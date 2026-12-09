@@ -19,6 +19,8 @@ You build the component catalogue on /components. Each component is a `Prim` (se
 - **One implementation.** A control used elsewhere on the site, such as the slider in the theme panel, is a shared `ui-*.tscl` component. The demo uses that component, not a copy.
 - **If clarusjs `ui-primitives` / `@clarusjs/ui` has the behaviour,** use it. If it doesn't, check epic #1223 and the audit issues (#1194–#1220) and link the matching issue in a comment.
 
+- **Headless and configurable.** Keep behaviour (state, keyboard, focus, ARIA) separate from look. The styled layer reads tokens and every part can be overridden (slots or parts, class props, `data-state`, CSS variables). Support both controlled and uncontrolled use. This is what made open-source UI libraries succeed.
+
 ## Verify
 - `clarusjs check`, the build, and the agent-brief check.
 - In the browser, each demo at 1280 and 390, light and dark.

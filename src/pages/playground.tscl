@@ -50,12 +50,8 @@
     },
   };
   const layouts = Object.keys(guide) as Layout[];
-  const setLayout = (v: string) => (layout = v as Layout);
-  const layoutOpts = layouts.map((l) => ({
-    value: l,
-    label: l,
-    hint: guide[l].use,
-  }));
+  const label = (l: Layout) =>
+    l === "kpi" ? "KPI" : l[0].toUpperCase() + l.slice(1);
   const anchors: Record<Layout, string> = {
     cards: "cards",
     bento: "bento-grids",
@@ -70,6 +66,27 @@
   let theme = shared(store.theme);
   let layout = state<Layout>("cards");
   let compare = state(false);
+  // Same workspace as /gallery: pattern list | canvas | theme inspector. Panels toggle; Ctrl/⌘+\ hides both.
+  let left = state(true);
+  let right = state(true);
+  const narrow = () => matchMedia("(max-width: 860px)").matches;
+  const closePanels = () => {
+    left = false;
+    right = false;
+  };
+  function toggleLeft() {
+    left = !left;
+    if (left && narrow()) right = false;
+  }
+  function toggleRight() {
+    right = !right;
+    if (right && narrow()) left = false;
+  }
+  const pick = (l: Layout) => {
+    layout = l;
+    history.replaceState(null, "", `#${l}`);
+    if (narrow()) left = false;
+  };
 
   const hues = derived(() => {
     const h = Number(theme.hue);
@@ -86,6 +103,41 @@
       });
     return w;
   });
+
+  effect(() => {
+    if (typeof window === "undefined") return;
+    const fromHash = () => {
+      const h = location.hash.slice(1);
+      return Object.hasOwn(guide, h) ? (h as Layout) : null;
+    };
+    // Deferred one tick: set during hydration, the server-rendered previews kept the default.
+    // ponytail: drop the setTimeout when https://github.com/forinda/clarusjs/issues/1229 lands.
+    const h = fromHash();
+    if (h) setTimeout(() => (layout = h));
+    const onHash = () => {
+      const h = fromHash();
+      if (h) layout = h;
+    };
+    addEventListener("hashchange", onHash);
+    if (narrow()) {
+      left = false;
+      right = false;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        const open = !(left || right);
+        left = open;
+        right = open;
+      } else if (e.key === "Escape" && narrow() && (left || right))
+        closePanels();
+    };
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("hashchange", onHash);
+    };
+  });
 </script>
 
 <cl-head>
@@ -96,67 +148,132 @@
   />
 </cl-head>
 
-<div class="grid min-h-0 flex-1 grid-cols-[300px_1fr] max-[860px]:grid-cols-1">
-  <aside
-    class="sticky top-13 flex h-[calc(100vh-52px)] flex-col gap-7 overflow-y-auto border-r border-neutral-200 bg-white p-5 max-[860px]:static max-[860px]:h-auto max-[860px]:border-r-0 max-[860px]:border-b"
-  >
-    <theme-controls />
+<div
+  class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-clip bg-neutral-100"
+>
+  @if (left || right) {
+    <button
+      type="button"
+      [class]="'ws-scrim ' + (left ? 'justify-end' : 'justify-start')"
+      aria-label="Close panels"
+      (click)="closePanels()"
+    >
+      <span class="ws-scrim-x"><icon name="lucide:x" class="size-4" /></span>
+    </button>
+  }
+  @if (left) {
+    <aside class="ws-panel left-0 w-64 border-r">
+      <header class="border-b border-neutral-200 px-3 py-2.5">
+        <h1 class="text-[13px] font-semibold">Playground</h1>
+        <p class="text-[11px] text-neutral-500">
+          {{ layouts.length }} layout patterns
+        </p>
+      </header>
+      <nav
+        class="min-h-0 flex-1 overflow-y-auto p-2"
+        aria-label="Layout patterns"
+      >
+        <ul class="grid gap-px">
+          @for (l of layouts; track l) {
+            <li>
+              <button
+                type="button"
+                class="w-full rounded-md px-2 py-1 text-left text-[13px] text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:text-white"
+                [aria-pressed]="layout === l ? 'true' : 'false'"
+                (click)="pick(l)"
+              >
+                {{ label(l) }}
+              </button>
+            </li>
+          }
+        </ul>
+        <div
+          class="mt-3 grid gap-1.5 rounded-lg bg-neutral-100 p-3 text-xs leading-relaxed text-neutral-600"
+        >
+          <b class="text-neutral-900">When to use {{ label(layout) }}</b>
+          <p><b>Use:</b> {{ guide[layout].use }}</p>
+          <p><b>Avoid:</b> {{ guide[layout].avoid }}</p>
+          <a
+            [href]="'/learn/layout-patterns#' + anchors[layout]"
+            class="font-medium underline"
+            >Read the {{ label(layout) }} pattern</a
+          >
+        </div>
+      </nav>
+    </aside>
+  }
 
-    <div class="tool-panel">
-      <h2>Layout</h2>
-      <div class="tool-field">
-        <span>Pattern</span>
-        <ui-combobox
-          label="Pattern"
-          [options]="layoutOpts"
-          [value]="layout"
-          (pick)="setLayout($event)"
-        />
+  <section class="flex min-w-0 flex-1 flex-col">
+    <div class="flex items-center gap-2 p-3">
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="left ? 'true' : 'false'"
+        title="Toggle pattern list"
+        (click)="toggleLeft()"
+      >
+        <icon name="lucide:panel-left" class="size-4" />
+      </button>
+      <div class="ws-bar min-w-0 px-2.5 py-1">
+        <b class="truncate text-[13px] font-semibold">{{ label(layout) }}</b>
       </div>
       <button
         type="button"
-        class="tool-btn"
+        class="ws-bar px-2.5 py-1 text-xs font-medium text-neutral-600 aria-pressed:bg-neutral-900 aria-pressed:text-white"
         [aria-pressed]="compare ? 'true' : 'false'"
         (click)="compare = !compare"
       >
         Compare 3 accents
       </button>
-      <div class="tool-note">
-        <b>When to use {{ layout }}</b>
-        <p><b>Use:</b> {{ guide[layout].use }}</p>
-        <p><b>Avoid:</b> {{ guide[layout].avoid }}</p>
-        <a
-          [href]="'/learn/layout-patterns#' + anchors[layout]"
-          class="font-medium underline"
-          >Read the {{ layout }} pattern</a
-        >
-      </div>
-      @for (w of warnings; track w.text) {
-        <p class="tool-warn">
-          {{ w.text }}
-          <a [href]="w.why" class="ml-1 font-medium whitespace-nowrap underline"
-            >Why?</a
-          >
-        </p>
-      }
-    </div>
-  </aside>
-
-  <div class="flex flex-col gap-6 p-6">
-    @for (h of hues; track h) {
-      <div
-        class="theme border-border flex flex-col gap-4 rounded-[calc(var(--radius)+4px)] border p-4"
-        [style]="themeStyle(theme, h)"
+      <span class="flex-1"></span>
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="right ? 'true' : 'false'"
+        title="Toggle theme panel"
+        (click)="toggleRight()"
       >
-        <header class="flex items-center gap-3">
-          <strong>Acme</strong>
-          <span class="muted t-small">hue {{ h }}</span>
-          <span class="flex-1"></span>
-          <button type="button" class="btn btn-ghost">Export</button>
-          <button type="button" class="btn btn-primary">New report</button>
-        </header>
-        <content-grid [layout]="layout" />
+        <icon name="lucide:panel-right" class="size-4" />
+      </button>
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-12 max-md:px-3">
+      <div class="mx-auto flex max-w-[1180px] flex-col gap-6">
+        @for (h of hues; track h) {
+          <div
+            class="theme border-border flex flex-col gap-4 rounded-[calc(var(--radius)+4px)] border p-4"
+            [style]="themeStyle(theme, h)"
+          >
+            <header class="flex items-center gap-3">
+              <strong>Acme</strong>
+              <span class="muted t-small">hue {{ h }}</span>
+              <span class="flex-1"></span>
+              <button type="button" class="btn btn-ghost">Export</button>
+              <button type="button" class="btn btn-primary">New report</button>
+            </header>
+            <content-grid [layout]="layout" />
+          </div>
+        }
       </div>
-    }
-  </div>
+    </div>
+  </section>
+
+  @if (right) {
+    <aside class="ws-panel right-0 w-72 overflow-y-auto border-l">
+      <theme-controls />
+      @if (warnings.length) {
+        <div class="grid gap-2 border-t border-neutral-200 p-4">
+          @for (w of warnings; track w.text) {
+            <p class="tool-warn">
+              {{ w.text }}
+              <a
+                [href]="w.why"
+                class="ml-1 font-medium whitespace-nowrap underline"
+                >Why?</a
+              >
+            </p>
+          }
+        </div>
+      }
+    </aside>
+  }
 </div>

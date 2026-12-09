@@ -21,6 +21,7 @@ You maintain the bridge between this site and the clarusjs monorepo (`~/dev/oss/
    - **Child body:** the use case on this site, the friction with a minimal repro or `file:line`, a proposed API sketch, acceptance criteria, and the workaround the site uses.
    - **Epic body:** the goal (extensibility and ease of use), a task list, and "awaiting review before implementation".
    - **Principle:** every capability is an opt-in extension; bundles are conveniences.
+   - **Ask of every styled component:** is there a headless primitive under it, and can every part be configured? If not, that's a gap to file.
    - No AI attribution, no emails, no absolute local paths.
 4. **Write a filing script** to the scratchpad with a `--dry` mode, run the dry run, and stop.
 

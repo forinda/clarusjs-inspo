@@ -13,7 +13,10 @@
   let right = state(true);
   // Below 860px the panels overlay the canvas: a scrim (tap) or Esc closes them.
   const narrow = () => matchMedia("(max-width: 860px)").matches;
-  const closePanels = () => (left = right = false);
+  const closePanels = () => {
+    left = false;
+    right = false;
+  };
   // Each group shows its first few kinds (plus the selected one); "Show N more" opens the rest.
   const PEEK = 5;
   let more = state<string[]>([]);
@@ -100,6 +103,7 @@
     if (typeof window === "undefined") return;
     const k = location.hash.slice(1);
     // Deferred one tick: set during hydration, the server-rendered previews kept the default kind.
+    // ponytail: drop the setTimeout when https://github.com/forinda/clarusjs/issues/1229 lands.
     if (Object.hasOwn(catalog, k)) setTimeout(() => (kind = k as SectionKind));
     // Same-page links (the Explore menu while already here) only change the hash.
     const onHash = () => {
@@ -107,12 +111,16 @@
       if (Object.hasOwn(catalog, k)) kind = k as SectionKind;
     };
     addEventListener("hashchange", onHash);
-    if (matchMedia("(max-width: 860px)").matches) left = right = false;
+    if (matchMedia("(max-width: 860px)").matches) {
+      left = false;
+      right = false;
+    }
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         const open = !(left || right);
-        left = right = open;
+        left = open;
+        right = open;
       } else if (e.key === "Escape" && narrow() && (left || right))
         closePanels();
     };
