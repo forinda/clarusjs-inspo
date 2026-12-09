@@ -182,12 +182,15 @@ export const lists = defineExtension({
   ],
 });
 
-/** A block after the one the selection is in, with the caret placed in what follows. */
+/** A block after the top-level one the selection is in (in place of it, when that's an empty paragraph). */
 const insertBlockAfter = (state: EditorState, node: PMNode) => {
   const { $from } = state.selection;
+  if ($from.depth === 1 && $from.parent.type.name === "paragraph" && !$from.parent.content.size) {
+    const at = $from.before(1);
+    return { tr: state.tr.replaceWith(at, $from.after(1), node), at };
+  }
   const at = $from.depth ? $from.after(1) : state.doc.content.size;
-  const tr = state.tr.insert(at, node);
-  return { tr, at };
+  return { tr: state.tr.insert(at, node), at };
 };
 
 export const hr = defineExtension({
@@ -203,8 +206,11 @@ export const hr = defineExtension({
   commands: (s) => ({
     hr: (): Command => (state, dispatch) => {
       const { tr, at } = insertBlockAfter(state, s.nodes.horizontal_rule!.create());
-      dispatch?.(tr);
-      return at >= 0;
+      // the caret goes to the block after the rule (a new paragraph when there's none)
+      const next = at + 1;
+      if (!tr.doc.nodeAt(next)?.isTextblock) tr.insert(next, s.nodes.paragraph!.create());
+      dispatch?.(tr.setSelection(TextSelection.create(tr.doc, next + 1)).scrollIntoView());
+      return true;
     },
   }),
   inputRules: (s) => [
@@ -911,7 +917,7 @@ export function moveBlock(view: EditorView, from: number, target: number, after:
   const tr = view.state.tr.delete(from, from + node.nodeSize);
   const at = tr.mapping.map(to);
   tr.insert(at, node);
-  tr.setSelection(node.isTextblock || node.isAtom ? NodeSelection.create(tr.doc, at) : TextSelection.near(tr.doc.resolve(at + 1)));
+  tr.setSelection(node.isAtom ? NodeSelection.create(tr.doc, at) : TextSelection.near(tr.doc.resolve(at + 1)));
   view.dispatch(tr.scrollIntoView());
 }
 
