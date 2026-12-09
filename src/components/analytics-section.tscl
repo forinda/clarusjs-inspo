@@ -1,0 +1,2417 @@
+<script lang="ts">
+  const { variant = "explore" } = defProps<{ variant?: string }>();
+  // BI / analytics patterns for a fabricated product ("Tallyline"). Charts are inline SVG from seeded numbers:
+  // deterministic, so the server render and hydration agree. Status tokens carry direction: success up, danger down,
+  // warning near a threshold.
+
+  const rnd = (i: number, s: number) => {
+    const r = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453;
+    return r - Math.floor(r);
+  };
+  const compact = (n: number) =>
+    Math.abs(n) >= 1e6
+      ? (n / 1e6).toFixed(1) + "M"
+      : Math.abs(n) >= 1e4
+        ? Math.round(n / 1000) + "k"
+        : Math.abs(n) >= 1000
+          ? (n / 1000).toFixed(1) + "k"
+          : String(Math.round(n));
+  const num = (n: number) => Math.round(n).toLocaleString("en-US");
+  const fmtv = (v: number, f: string) =>
+    f === "$"
+      ? "$" + compact(v)
+      : f === "%"
+        ? v.toFixed(1) + "%"
+        : f === "pts"
+          ? String(Math.round(v))
+          : compact(v);
+  const spct = (d: number) =>
+    (d >= 0 ? "+" : "−") + Math.abs(d * 100).toFixed(1) + "%";
+  const arrowUp = (d: number) => d >= 0;
+  const deltaCls = (good: boolean) =>
+    "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-step-xs font-semibold " +
+    (good ? "bg-success-soft text-success" : "bg-danger-soft text-danger");
+  const nice = (v: number) => {
+    const p = 10 ** Math.floor(Math.log10(v || 1));
+    const m = v / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  };
+  const sum = (a: number[]) => a.reduce((t, v) => t + v, 0);
+  const pct = (n: number) => Math.round(n * 100);
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const chipCls = (on: boolean) =>
+    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border text-muted hover:border-fg/40 hover:text-fg");
+  const strokes = [
+    "stroke-accent",
+    "stroke-accent-2",
+    "stroke-accent-3",
+    "stroke-accent-4",
+  ];
+  const fills = [
+    "fill-accent",
+    "fill-accent-2",
+    "fill-accent-3",
+    "fill-accent-4",
+  ];
+  const dots = ["bg-accent", "bg-accent-2", "bg-accent-3", "bg-accent-4"];
+  // Shared chart frame: viewBox W×H, 16px top, 24px axis at the bottom, band layout so lines and bars share x.
+  const W = 640;
+  const H = 220;
+  const y0 = H - 24;
+  const band = (n: number) => (W - 48) / n;
+  const xAt = (i: number, n: number) => 40 + (i + 0.5) * band(n);
+  const yAt = (v: number, max: number) => y0 - (v / max) * (y0 - 16);
+  const linePath = (pts: number[], max: number) =>
+    pts
+      .map(
+        (v, i) =>
+          (i ? "L" : "M") +
+          xAt(i, pts.length).toFixed(1) +
+          " " +
+          yAt(v, max).toFixed(1),
+      )
+      .join(" ");
+  const areaPath = (pts: number[], max: number) =>
+    linePath(pts, max) +
+    " L" +
+    xAt(pts.length - 1, pts.length).toFixed(1) +
+    " " +
+    y0 +
+    " L" +
+    xAt(0, pts.length).toFixed(1) +
+    " " +
+    y0 +
+    " Z";
+  const ticks = (max: number) =>
+    [0, 1, 2, 3, 4].map((k) => ({
+      v: (max * k) / 4,
+      y: yAt((max * k) / 4, max),
+    }));
+  // Tooltip x in % of the chart, clamped so it never leaves the frame.
+  const tipLeft = (i: number, n: number) =>
+    Math.min(82, Math.max(18, (xAt(i, n) / W) * 100)) + "%";
+  const stepKey = (e: KeyboardEvent, cur: number, n: number) => {
+    if (e.key === "ArrowRight") return cur < 0 ? 0 : Math.min(n - 1, cur + 1);
+    if (e.key === "ArrowLeft") return cur < 0 ? n - 1 : Math.max(0, cur - 1);
+    if (e.key === "Escape") return -1;
+    return cur;
+  };
+
+  // ---------- explore: metric + group-by + filters rebuild one chart ----------
+  const days = Array.from({ length: 14 }, (_, i) => "Dec " + (i + 1));
+  const dayIdx = days.map((_, i) => i);
+  const metrics = [
+    { id: "signups", label: "Signups", base: 420, fmt: "n" },
+    { id: "active", label: "Active users", base: 5200, fmt: "n" },
+    { id: "revenue", label: "Revenue", base: 18400, fmt: "$" },
+    { id: "conv", label: "Conversion rate", base: 3.4, fmt: "%" },
+  ];
+  const groupings: Record<string, { name: string; share: number }[]> = {
+    None: [{ name: "All", share: 1 }],
+    Plan: [
+      { name: "Free", share: 0.55 },
+      { name: "Pro", share: 0.3 },
+      { name: "Team", share: 0.15 },
+    ],
+    Country: [
+      { name: "US", share: 0.38 },
+      { name: "UK", share: 0.22 },
+      { name: "DE", share: 0.18 },
+      { name: "BR", share: 0.22 },
+    ],
+    Device: [
+      { name: "Desktop", share: 0.62 },
+      { name: "Mobile", share: 0.38 },
+    ],
+  };
+  const groupKeys = Object.keys(groupings);
+  const exFilters = [
+    { id: "internal", label: "Exclude internal", f: 0.96 },
+    { id: "paid", label: "Paid only", f: 0.34 },
+    { id: "new", label: "New users", f: 0.46 },
+  ];
+  const chartTypes = [
+    { id: "line", label: "Line" },
+    { id: "bar", label: "Bar" },
+    { id: "area", label: "Area" },
+    { id: "table", label: "Table" },
+  ];
+  let metric = state("signups");
+  let groupBy = state("Plan");
+  let exOn = state<string[]>(["internal"]);
+  let chart = state("line");
+  let hov = state(-1);
+  const mt = derived(() => metrics.find((x) => x.id === metric)!);
+  const toggleEx = (id: string) =>
+    (exOn = exOn.includes(id) ? exOn.filter((x) => x !== id) : [...exOn, id]);
+  const series = derived(() => {
+    const mi = metrics.indexOf(mt);
+    const rate = mt.fmt === "%";
+    const factor = rate
+      ? (exOn.includes("paid") ? 1.8 : 1) * (exOn.includes("new") ? 0.8 : 1)
+      : exFilters
+          .filter((f) => exOn.includes(f.id))
+          .reduce((t, f) => t * f.f, 1);
+    return groupings[groupBy].map((g, gi) => ({
+      name: g.name,
+      pts: days.map((_, i) => {
+        const wave =
+          1 +
+          0.16 * Math.sin((i + gi * 2) / 2.2) +
+          (rnd(i, gi + mi * 7) - 0.5) * 0.22 +
+          i * 0.012;
+        return mt.base * (rate ? 1 + (gi - 1) * 0.18 : g.share) * factor * wave;
+      }),
+    }));
+  });
+  const exMax = derived(() => nice(Math.max(...series.flatMap((s) => s.pts))));
+  const exPaths = derived(() =>
+    series.map((s, si) => ({
+      name: s.name,
+      d: linePath(s.pts, exMax),
+      a: areaPath(s.pts, exMax),
+      stroke: strokes[si],
+      fill: fills[si],
+    })),
+  );
+  const exBars = derived(() => {
+    const n = days.length;
+    const bw = (band(n) * 0.72) / series.length;
+    return series.flatMap((s, si) =>
+      s.pts.map((v, i) => ({
+        k: si + "-" + i,
+        x: xAt(i, n) - band(n) * 0.36 + si * bw,
+        y: yAt(v, exMax),
+        w: Math.max(1, bw - 1),
+        h: y0 - yAt(v, exMax),
+        fill: fills[si],
+      })),
+    );
+  });
+  // Headline: total (or average for a rate) over the last 7 days vs the 7 before.
+  const exHead = derived(() => {
+    const all = days.map(
+      (_, i) =>
+        sum(series.map((s) => s.pts[i])) / (mt.fmt === "%" ? series.length : 1),
+    );
+    const a = sum(all.slice(0, 7));
+    const b = sum(all.slice(7));
+    return { value: mt.fmt === "%" ? b / 7 : b, delta: b / a - 1 };
+  });
+  const exKey = (e: KeyboardEvent) => (hov = stepKey(e, hov, days.length));
+
+  // ---------- scorecard: value vs target, sparkline, period-over-period ----------
+  const scPeriods = [
+    { id: "7D", label: "7 days", mult: 0.24 },
+    { id: "30D", label: "30 days", mult: 1 },
+    { id: "QTD", label: "quarter to date", mult: 2.6 },
+  ];
+  const kpis = [
+    {
+      id: "rev",
+      label: "Net revenue",
+      base: 184000,
+      fmt: "$",
+      tgt: 1.02,
+      rate: false,
+      lower: false,
+    },
+    {
+      id: "mau",
+      label: "Active users",
+      base: 48200,
+      fmt: "n",
+      tgt: 0.97,
+      rate: false,
+      lower: false,
+    },
+    {
+      id: "trial",
+      label: "Trial → paid",
+      base: 14.2,
+      fmt: "%",
+      tgt: 1.04,
+      rate: true,
+      lower: false,
+    },
+    {
+      id: "churn",
+      label: "Logo churn",
+      base: 2.6,
+      fmt: "%",
+      tgt: 0.95,
+      rate: true,
+      lower: true,
+    },
+    {
+      id: "nps",
+      label: "NPS",
+      base: 41,
+      fmt: "pts",
+      tgt: 1.0,
+      rate: true,
+      lower: false,
+    },
+    {
+      id: "aov",
+      label: "Avg order value",
+      base: 86,
+      fmt: "$",
+      tgt: 0.99,
+      rate: true,
+      lower: false,
+    },
+  ];
+  let scP = state("30D");
+  const cards = derived(() => {
+    const pi = scPeriods.findIndex((p) => p.id === scP);
+    const mult = scPeriods[pi].mult;
+    return kpis.map((k, ki) => {
+      const scale = k.rate ? 1 : mult;
+      const value = k.base * scale * (1 + (rnd(ki, pi + 3) - 0.5) * 0.16);
+      const delta = (rnd(ki, pi + 11) - 0.42) * 0.3;
+      const prev = value / (1 + delta);
+      const target = k.base * scale * k.tgt;
+      const attain = k.lower ? target / value : value / target;
+      const good = k.lower ? delta < 0 : delta >= 0;
+      const pts = Array.from(
+        { length: 16 },
+        (_, i) =>
+          prev +
+          ((value - prev) * i) / 15 +
+          (rnd(i, ki * 5 + pi) - 0.5) * value * 0.05,
+      );
+      const mn = Math.min(...pts);
+      const mx = Math.max(...pts);
+      const spark = pts
+        .map(
+          (v, i) =>
+            (i ? "L" : "M") +
+            ((i * 120) / 15).toFixed(1) +
+            " " +
+            (4 + 28 * (1 - (v - mn) / (mx - mn || 1))).toFixed(1),
+        )
+        .join(" ");
+      const status =
+        attain >= 1 ? "On target" : attain >= 0.95 ? "Near target" : "Behind";
+      return { ...k, value, delta, prev, target, attain, good, spark, status };
+    });
+  });
+  const statusCls = (s: string) =>
+    "rounded-full px-2 py-0.5 text-step-xs font-semibold " +
+    (s === "On target"
+      ? "bg-success-soft text-success"
+      : s === "Near target"
+        ? "bg-warning-soft text-warning"
+        : "bg-danger-soft text-danger");
+  const barCls = (s: string) =>
+    "block h-full rounded-full " +
+    (s === "On target"
+      ? "bg-success"
+      : s === "Near target"
+        ? "bg-warning"
+        : "bg-danger");
+  const attainW = (a: number) => (Math.min(a, 1.2) / 1.2) * 100 + "%";
+  const scPeriodLabel = derived(
+    () => scPeriods.find((p) => p.id === scP)!.label,
+  );
+
+  // ---------- filterbar: date preset + compare + segment drive every tile ----------
+  const presets = [
+    {
+      id: "7d",
+      label: "Last 7 days",
+      short: "7d",
+      n: 7,
+      per: 3200,
+      unit: "day",
+    },
+    {
+      id: "30d",
+      label: "Last 30 days",
+      short: "30d",
+      n: 30,
+      per: 3200,
+      unit: "day",
+    },
+    {
+      id: "90d",
+      label: "Last 90 days",
+      short: "90d",
+      n: 13,
+      per: 22400,
+      unit: "week",
+    },
+    {
+      id: "ytd",
+      label: "Year to date",
+      short: "YTD",
+      n: 12,
+      per: 96000,
+      unit: "month",
+    },
+  ];
+  const segments = [
+    { id: "all", label: "All users", f: 1, conv: 1 },
+    { id: "new", label: "New visitors", f: 0.44, conv: 0.7 },
+    { id: "ret", label: "Returning", f: 0.56, conv: 1.25 },
+    { id: "ent", label: "Enterprise accounts", f: 0.06, conv: 2.4 },
+  ];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  let preset = state("30d");
+  let compare = state(true);
+  let segment = state("all");
+  let fbHov = state(-1);
+  const pr = derived(() => presets.find((p) => p.id === preset)!);
+  const sg = derived(() => segments.find((s) => s.id === segment)!);
+  const fbLabel = (i: number) =>
+    pr.unit === "month"
+      ? months[i]
+      : pr.unit === "week"
+        ? "Wk " + (38 + i)
+        : "Day " + (i + 1);
+  const fbData = derived(() => {
+    const pi = presets.indexOf(pr);
+    const si = segments.indexOf(sg);
+    const g = 0.04 + rnd(pi, si + 21) * 0.18 - (si === 1 ? 0.12 : 0);
+    const cur = Array.from(
+      { length: pr.n },
+      (_, i) =>
+        pr.per *
+        sg.f *
+        (1 +
+          0.14 * Math.sin(i / 1.7) +
+          (rnd(i, pi + si * 3) - 0.5) * 0.25 +
+          (i / pr.n) * 0.1),
+    );
+    const prev = Array.from(
+      { length: pr.n },
+      (_, i) =>
+        (pr.per *
+          sg.f *
+          (1 +
+            0.12 * Math.sin(i / 1.9 + 1) +
+            (rnd(i, pi + si * 3 + 40) - 0.5) * 0.25)) /
+        (1 + g),
+    );
+    return { cur, prev };
+  });
+  const fbMax = derived(() =>
+    nice(Math.max(...fbData.cur, ...(compare ? fbData.prev : []))),
+  );
+  const fbIdx = derived(() => fbData.cur.map((_, i) => i));
+  const tiles = derived(() => {
+    const v = sum(fbData.cur);
+    const pv = sum(fbData.prev);
+    const s = v * 0.031 * sg.conv;
+    const ps = pv * 0.031 * sg.conv * 0.96;
+    const r = s * 0.34 * 62 * (segment === "ent" ? 6 : 1);
+    const pr2 = ps * 0.34 * 60 * (segment === "ent" ? 6 : 1);
+    return [
+      { label: "Visitors", value: compact(v), d: v / pv - 1 },
+      { label: "Signups", value: compact(s), d: s / ps - 1 },
+      {
+        label: "Conversion",
+        value: ((s / v) * 100).toFixed(2) + "%",
+        d: s / v / (ps / pv) - 1,
+      },
+      { label: "Revenue", value: "$" + compact(r), d: r / pr2 - 1 },
+    ];
+  });
+  const channels = derived(() => {
+    const v = sum(fbData.cur);
+    const base = [
+      { name: "Organic search", share: segment === "ent" ? 0.22 : 0.41 },
+      { name: "Direct", share: segment === "ent" ? 0.38 : 0.24 },
+      { name: "Paid social", share: segment === "ent" ? 0.08 : 0.19 },
+      { name: "Referral", share: segment === "ent" ? 0.24 : 0.1 },
+      { name: "Email", share: segment === "ent" ? 0.08 : 0.06 },
+    ];
+    return base.map((c, i) => ({
+      ...c,
+      value: v * c.share,
+      d: (rnd(i, presets.indexOf(pr) + segments.indexOf(sg) * 4) - 0.45) * 0.4,
+    }));
+  });
+  const fbKey = (e: KeyboardEvent) => (fbHov = stepKey(e, fbHov, pr.n));
+  const pickPreset = (id: string) => {
+    preset = id;
+    fbHov = -1;
+  };
+  const resetFb = () => {
+    preset = "30d";
+    compare = true;
+    segment = "all";
+  };
+
+  // ---------- funnel: step bars, conversion from previous and from start ----------
+  const steps = [
+    "Viewed pricing",
+    "Started signup",
+    "Verified email",
+    "Created workspace",
+    "Invited a teammate",
+  ];
+  const funnelSegs = [
+    { id: "All", start: 24800, rates: [0.62, 0.71, 0.48, 0.66] },
+    { id: "Desktop", start: 14100, rates: [0.68, 0.76, 0.55, 0.7] },
+    { id: "Mobile", start: 10700, rates: [0.54, 0.63, 0.31, 0.58] },
+    { id: "Paid ads", start: 8200, rates: [0.57, 0.69, 0.41, 0.61] },
+    { id: "Organic", start: 16600, rates: [0.65, 0.48, 0.52, 0.69] },
+  ];
+  let fSeg = state("All");
+  let stepHov = state(-1);
+  const fs = derived(() => funnelSegs.find((s) => s.id === fSeg)!);
+  const fSteps = derived(() => {
+    let c = fs.start;
+    return steps.map((name, i) => {
+      const prev = c;
+      if (i > 0) c = Math.round(c * fs.rates[i - 1]);
+      return {
+        name,
+        i,
+        count: c,
+        fromPrev: i ? c / prev : 1,
+        fromStart: c / fs.start,
+        dropped: prev - c,
+        prevShare: prev / fs.start,
+      };
+    });
+  });
+  const worst = derived(() => fs.rates.indexOf(Math.min(...fs.rates)) + 1);
+  const funnelKey = (e: KeyboardEvent) =>
+    (stepHov = stepKey(e, stepHov, steps.length));
+
+  // ---------- cohort: weekly retention heatmap ----------
+  const cohortWeeks = [
+    "Oct 6",
+    "Oct 13",
+    "Oct 20",
+    "Oct 27",
+    "Nov 3",
+    "Nov 10",
+    "Nov 17",
+    "Nov 24",
+  ];
+  const weekCols = cohortWeeks.map((_, i) => i);
+  const cohorts = cohortWeeks.map((label, r) => {
+    const size = Math.round(900 + rnd(r, 61) * 600);
+    const a = 0.44 + r * 0.008;
+    const cells = Array.from({ length: cohortWeeks.length - r }, (_, w) => {
+      const p =
+        w === 0
+          ? 100
+          : Math.min(
+              99,
+              100 *
+                a *
+                Math.pow(w, -0.42) *
+                (1 + (rnd(r, w + 70) - 0.5) * 0.12),
+            );
+      return { w, p, users: Math.round((size * p) / 100) };
+    });
+    return { label, r, size, cells };
+  });
+  const cohortAvg = weekCols.map((w) => {
+    const rows = cohorts.filter((c) => c.cells[w]);
+    const tot = sum(rows.map((c) => c.size));
+    return sum(rows.map((c) => c.cells[w].p * c.size)) / tot;
+  });
+  const cohortTotal = sum(cohorts.map((c) => c.size));
+  let cMode = state("%");
+  let cell = state<{ r: number; w: number } | null>(null);
+  const heat = (p: number) =>
+    "background: color-mix(in oklch, var(--accent) " +
+    Math.round(p * 0.9 + 6) +
+    "%, var(--surface))";
+  const heatText = (p: number) => (p > 55 ? "text-on-accent" : "text-fg");
+  const cellText = (c: { p: number; users: number }) =>
+    cMode === "%" ? c.p.toFixed(c.p === 100 ? 0 : 1) + "%" : num(c.users);
+  const cellCls = (r: number, w: number) =>
+    "num relative h-9 min-w-14 px-2 text-center text-xs tabular-nums outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-fg " +
+    (cell && cell.r === r && cell.w === w ? "ring-2 ring-inset ring-fg" : "");
+  const cohortTip = derived(() => {
+    if (!cell) return "";
+    const c = cohorts[cell.r];
+    const x = c.cells[cell.w];
+    return (
+      "Signed up week of " +
+      c.label +
+      " · week " +
+      cell.w +
+      ": " +
+      num(x.users) +
+      " of " +
+      num(c.size) +
+      " users still active (" +
+      x.p.toFixed(1) +
+      "%)"
+    );
+  });
+  const pickCell = (r: number, w: number) => (cell = { r, w });
+  const clearCell = () => (cell = null);
+
+  // ---------- pivot: region → country, subtotals, totals, sort ----------
+  const regions = [
+    {
+      name: "Americas",
+      countries: ["United States", "Canada", "Brazil", "Mexico"],
+    },
+    {
+      name: "Europe",
+      countries: ["United Kingdom", "Germany", "France", "Spain"],
+    },
+    { name: "Asia Pacific", countries: ["Japan", "Australia", "Singapore"] },
+  ];
+  const pivotRaw = regions.map((g, gi) => ({
+    name: g.name,
+    rows: g.countries.map((c, ci) => {
+      const orders = Math.round(1200 + rnd(ci, gi * 9 + 2) * 9800);
+      const revenue = orders * (58 + rnd(ci, gi * 9 + 5) * 70);
+      const margin = 14 + rnd(ci, gi * 9 + 7) * 24;
+      return { name: c, orders, revenue, aov: revenue / orders, margin };
+    }),
+  }));
+  const pivotCols = [
+    { id: "orders", label: "Orders" },
+    { id: "revenue", label: "Revenue" },
+    { id: "aov", label: "Avg order" },
+    { id: "margin", label: "Margin" },
+  ];
+  type PRow = {
+    name: string;
+    orders: number;
+    revenue: number;
+    aov: number;
+    margin: number;
+  };
+  const rollup = (name: string, rows: PRow[]): PRow => {
+    const orders = sum(rows.map((r) => r.orders));
+    const revenue = sum(rows.map((r) => r.revenue));
+    return {
+      name,
+      orders,
+      revenue,
+      aov: revenue / orders,
+      margin: sum(rows.map((r) => r.margin * r.revenue)) / revenue,
+    };
+  };
+  let sortBy = state("revenue");
+  let sortDesc = state(true);
+  let openGroups = state<string[]>(["Europe"]);
+  const pv = (r: PRow, k: string) =>
+    k === "orders"
+      ? r.orders
+      : k === "revenue"
+        ? r.revenue
+        : k === "aov"
+          ? r.aov
+          : r.margin;
+  const pivot = derived(() => {
+    const cmp = (a: PRow, b: PRow) =>
+      sortDesc ? pv(b, sortBy) - pv(a, sortBy) : pv(a, sortBy) - pv(b, sortBy);
+    return pivotRaw
+      .map((g) => ({
+        name: g.name,
+        total: rollup(g.name, g.rows),
+        rows: [...g.rows].sort(cmp),
+      }))
+      .sort((a, b) => cmp(a.total, b.total));
+  });
+  const grand = rollup(
+    "Total",
+    pivotRaw.flatMap((g) => g.rows),
+  );
+  const sortPivot = (k: string) => {
+    if (sortBy === k) sortDesc = !sortDesc;
+    else {
+      sortBy = k;
+      sortDesc = true;
+    }
+  };
+  const toggleGroup = (n: string) =>
+    (openGroups = openGroups.includes(n)
+      ? openGroups.filter((x) => x !== n)
+      : [...openGroups, n]);
+  const allOpen = derived(() => openGroups.length === regions.length);
+  const toggleAll = () =>
+    (openGroups = allOpen ? [] : regions.map((r) => r.name));
+  const cellFmt = (r: PRow, k: string) =>
+    k === "orders"
+      ? num(r.orders)
+      : k === "revenue"
+        ? "$" + num(r.revenue)
+        : k === "aov"
+          ? "$" + r.aov.toFixed(2)
+          : r.margin.toFixed(1) + "%";
+  const marginCls = (m: number) =>
+    m < 20
+      ? "text-danger font-semibold"
+      : m < 25
+        ? "text-warning font-semibold"
+        : "";
+  const ariaSort = (k: string) =>
+    sortBy === k ? (sortDesc ? "descending" : "ascending") : "none";
+
+  // ---------- alerts: threshold band on the chart, alert feed ----------
+  const latency = Array.from({ length: 48 }, (_, i) => {
+    const spike =
+      i >= 17 && i <= 19
+        ? [190, 240, 160][i - 17]
+        : i === 36 || i === 37
+          ? [120, 105][i - 36]
+          : 0;
+    return Math.round(
+      270 + 40 * Math.sin(i / 4) + (rnd(i, 88) - 0.5) * 50 + spike,
+    );
+  });
+  const latIdx = latency.map((_, i) => i);
+  const latMax = 600;
+  const latPath = linePath(latency, latMax);
+  const latTime = (i: number) =>
+    String(Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00");
+  let thr = state(400);
+  let alHov = state(-1);
+  const breaches = derived(() => latency.filter((v) => v > thr).length);
+  const latDot = (v: number) =>
+    v > thr ? "fill-danger" : v > thr * 0.9 ? "fill-warning" : "";
+  const alKey = (e: KeyboardEvent) =>
+    (alHov = stepKey(e, alHov, latency.length));
+  let alerts = state([
+    {
+      id: "a1",
+      sev: "critical",
+      title: "p95 latency above threshold",
+      meta: "api-gateway · 520 ms for 3 points",
+      when: "09:30",
+      status: "open",
+    },
+    {
+      id: "a2",
+      sev: "warning",
+      title: "Signup conversion 18% below forecast",
+      meta: "web · last 6 h vs 4-week baseline",
+      when: "08:12",
+      status: "open",
+    },
+    {
+      id: "a3",
+      sev: "warning",
+      title: "Nightly sync running long",
+      meta: "warehouse · orders_daily, 42 min (usual 15)",
+      when: "04:40",
+      status: "open",
+    },
+    {
+      id: "a4",
+      sev: "critical",
+      title: "Error rate spike",
+      meta: "checkout-svc · 4.1% 5xx",
+      when: "Yesterday",
+      status: "acked",
+    },
+    {
+      id: "a5",
+      sev: "info",
+      title: "Anomaly resolved: event volume back to normal",
+      meta: "ingest · 2 h 10 min",
+      when: "Yesterday",
+      status: "muted",
+    },
+  ]);
+  let alTab = state("Open");
+  const shownAlerts = derived(() =>
+    alTab === "Open" ? alerts.filter((a) => a.status === "open") : alerts,
+  );
+  const openCount = derived(
+    () => alerts.filter((a) => a.status === "open").length,
+  );
+  const setAlert = (id: string, s: string) =>
+    (alerts = alerts.map((a) =>
+      a.id === id ? { ...a, status: a.status === s ? "open" : s } : a,
+    ));
+  const sevCls = (s: string) =>
+    "grid size-8 shrink-0 place-items-center rounded-full " +
+    (s === "critical"
+      ? "bg-danger-soft text-danger"
+      : s === "warning"
+        ? "bg-warning-soft text-warning"
+        : "bg-success-soft text-success");
+
+  // ---------- sql: schema, editor, simulated run, sortable grid ----------
+  const schema = [
+    {
+      t: "users",
+      cols: [
+        ["id", "uuid"],
+        ["plan", "text"],
+        ["country", "text"],
+        ["created_at", "timestamp"],
+      ],
+    },
+    {
+      t: "orders",
+      cols: [
+        ["id", "bigint"],
+        ["user_id", "uuid"],
+        ["amount", "numeric"],
+        ["created_at", "timestamp"],
+      ],
+    },
+    {
+      t: "events",
+      cols: [
+        ["user_id", "uuid"],
+        ["name", "text"],
+        ["ts", "timestamp"],
+      ],
+    },
+  ];
+  const defaultSql =
+    "select u.plan, u.country,\n       count(distinct u.id) as users,\n       sum(o.amount) as revenue\nfrom users u\nleft join orders o on o.user_id = u.id\ngroup by 1, 2\norder by revenue desc;";
+  let sql = state(defaultSql);
+  let running = state(false);
+  let ran = state<{
+    cols: string[];
+    rows: (string | number)[][];
+    ms: number;
+  } | null>(null);
+  const isNum = (v: string | number) => typeof v === "number";
+  let sqlErr = state("");
+  let sqlSort = state(-1);
+  let sqlDesc = state(true);
+  const planCountry = (() => {
+    const out: (string | number)[][] = [];
+    ["Team", "Pro", "Free"].forEach((p, pi) =>
+      ["US", "UK", "DE", "BR"].forEach((c, ci) => {
+        const users = Math.round(
+          (pi === 2 ? 4200 : pi === 1 ? 1300 : 380) * (0.5 + rnd(ci, pi + 30)),
+        );
+        out.push([
+          p,
+          c,
+          users,
+          pi === 2
+            ? 0
+            : Math.round(
+                users * (pi === 0 ? 96 : 24) * (0.8 + rnd(ci, pi + 33) * 0.4),
+              ),
+        ]);
+      }),
+    );
+    return out.sort((a, b) => Number(b[3]) - Number(a[3]));
+  })();
+  const resultFor = (q: string) => {
+    const s = q.toLowerCase();
+    if (/from\s+events/.test(s))
+      return {
+        cols: ["user_id", "name", "ts"],
+        rows: Array.from({ length: 10 }, (_, i) => [
+          "u_" + (4810 + i * 37).toString(16),
+          ["page_view", "signup", "invite_sent", "export"][i % 4],
+          "2026-12-0" + (1 + (i % 8)) + " 1" + (i % 10) + ":2" + i,
+        ]),
+      };
+    if (/from\s+orders/.test(s) && !/join/.test(s))
+      return {
+        cols: ["id", "user_id", "amount"],
+        rows: Array.from({ length: 12 }, (_, i) => [
+          90412 + i,
+          "u_" + (5120 + i * 53).toString(16),
+          Math.round(20 + rnd(i, 44) * 380),
+        ]),
+      };
+    return { cols: ["plan", "country", "users", "revenue"], rows: planCountry };
+  };
+  const runSql = () => {
+    if (running) return;
+    running = true;
+    sqlErr = "";
+    // ponytail: fake run; a real editor posts to the warehouse and streams rows back.
+    setTimeout(() => {
+      running = false;
+      if (!/^\s*(select|with)\b/i.test(sql)) {
+        sqlErr =
+          'syntax error at or near "' +
+          (sql.trim().split(/\s+/)[0] || "") +
+          '" (line 1). Only read queries run here.';
+        ran = null;
+        return;
+      }
+      const r = resultFor(sql);
+      ran = { ...r, ms: Math.round(90 + rnd(sql.length, 3) * 240) };
+      sqlSort = -1;
+    }, 650);
+  };
+  const sqlKey = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runSql();
+    }
+  };
+  const useTable = (e: Event, t: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sql = "select *\nfrom " + t + "\nlimit 50;";
+    runSql();
+  };
+  // Saved query: the last run's results show on load.
+  ran = { ...resultFor(defaultSql), ms: 184 };
+  const sqlRows = derived(() => {
+    if (!ran) return [];
+    if (sqlSort < 0) return ran.rows;
+    const k = sqlSort;
+    return [...ran.rows].sort((a, b) => {
+      const d =
+        typeof a[k] === "number"
+          ? Number(a[k]) - Number(b[k])
+          : String(a[k]).localeCompare(String(b[k]));
+      return sqlDesc ? -d : d;
+    });
+  });
+  const sortSql = (i: number) => {
+    if (sqlSort === i) sqlDesc = !sqlDesc;
+    else {
+      sqlSort = i;
+      sqlDesc = true;
+    }
+  };
+  const sqlCell = (v: string | number, col: string) =>
+    typeof v === "number"
+      ? col === "revenue" || col === "amount"
+        ? "$" + num(v)
+        : col === "id"
+          ? String(v)
+          : num(v)
+      : v;
+  const sqlLines = derived(() => sql.split("\n").map((_, i) => i + 1));
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "explore") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[15rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border bg-surface grid content-start gap-5 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <label class="grid gap-1.5">
+          <span
+            class="text-muted text-step-xs font-medium tracking-wide uppercase"
+            >Metric</span
+          >
+          <select class="input w-full" (change)="metric = $event.target.value">
+            @for (x of metrics; track x.id) {
+              <option [value]="x.id" [selected]="x.id === metric">
+                {{ x.label }}
+              </option>
+            }
+          </select>
+        </label>
+        <div class="grid gap-1.5">
+          <span
+            class="text-muted text-step-xs font-medium tracking-wide uppercase"
+            >Group by</span
+          >
+          <div
+            class="rounded-theme bg-surface-2 grid grid-cols-2 gap-0.5 p-0.5 @max-3xl:flex"
+            role="radiogroup"
+            aria-label="Group by"
+          >
+            @for (g of groupKeys; track g) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="g === groupBy"
+                [class]="seg(g === groupBy)"
+                (click)="groupBy = g"
+              >
+                {{ g }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid gap-1.5">
+          <span
+            class="text-muted text-step-xs font-medium tracking-wide uppercase"
+            >Filters</span
+          >
+          <div class="flex flex-wrap gap-1.5">
+            @for (f of exFilters; track f.id) {
+              <button
+                type="button"
+                [class]="chipCls(exOn.includes(f.id))"
+                [aria-pressed]="exOn.includes(f.id)"
+                (click)="toggleEx(f.id)"
+              >
+                @if (exOn.includes(f.id)) {
+                  <icon name="lucide:check" class="size-3" />
+                } @else {
+                  <icon name="lucide:plus" class="size-3" />
+                }
+                {{ f.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid gap-1.5">
+          <span
+            class="text-muted text-step-xs font-medium tracking-wide uppercase"
+            >Chart</span
+          >
+          <div
+            class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+            role="radiogroup"
+            aria-label="Chart type"
+          >
+            @for (c of chartTypes; track c.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="c.id === chart"
+                [aria-label]="c.label"
+                [class]="
+                  seg(c.id === chart) + ' grid flex-1 place-items-center'
+                "
+                (click)="chart = c.id"
+              >
+                @if (c.id === "line") {
+                  <icon name="lucide:chart-line" class="size-4" />
+                } @else if (c.id === "bar") {
+                  <icon name="lucide:chart-column" class="size-4" />
+                } @else if (c.id === "area") {
+                  <icon name="lucide:chart-area" class="size-4" />
+                } @else {
+                  <icon name="lucide:table" class="size-4" />
+                }
+              </button>
+            }
+          </div>
+        </div>
+      </aside>
+      <div class="grid min-w-0 content-start gap-4 p-5 @max-md:p-3">
+        <header class="flex flex-wrap items-end gap-x-6 gap-y-2">
+          <div>
+            <p class="text-muted text-xs">
+              {{ mt.label }} · last 7 days{{
+                groupBy === "None" ? "" : " · by " + groupBy.toLowerCase()
+              }}
+            </p>
+            <p class="num text-3xl font-bold tracking-tight">
+              {{ fmtv(exHead.value, mt.fmt) }}
+            </p>
+          </div>
+          <span [class]="deltaCls(exHead.delta >= 0)">
+            @if (arrowUp(exHead.delta)) {
+              <icon name="lucide:arrow-up-right" class="size-3" />
+            } @else {
+              <icon name="lucide:arrow-down-right" class="size-3" />
+            }
+            {{ spct(exHead.delta) }} vs prior 7 days
+          </span>
+          <span class="flex-1"></span>
+          <ul class="flex flex-wrap gap-3 text-xs" aria-label="Legend">
+            @for (p of exPaths; track p.name) {
+              <li class="inline-flex items-center gap-1.5">
+                <i
+                  [class]="'size-2.5 rounded-sm ' + dots[exPaths.indexOf(p)]"
+                ></i
+                >{{ p.name }}
+              </li>
+            }
+          </ul>
+        </header>
+        @if (chart === "table") {
+          <div
+            class="rounded-theme border-border max-h-80 overflow-auto border"
+          >
+            <table class="w-full text-right text-xs">
+              <thead class="bg-surface text-muted sticky top-0">
+                <tr>
+                  <th class="px-3 py-2 text-left font-medium">Day</th>
+                  @for (s of series; track s.name) {
+                    <th class="px-3 py-2 font-medium">{{ s.name }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (i of dayIdx; track i) {
+                  <tr class="border-border border-t">
+                    <td class="px-3 py-1.5 text-left">{{ days[i] }}</td>
+                    @for (s of series; track s.name) {
+                      <td class="num px-3 py-1.5">
+                        {{ fmtv(s.pts[i], mt.fmt) }}
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="relative">
+            <svg
+              viewBox="0 0 640 220"
+              class="focus-visible:ring-accent rounded-theme block h-auto w-full overflow-visible outline-none focus-visible:ring-2"
+              role="img"
+              tabindex="0"
+              [aria-label]="mt.label + ' chart. Use arrow keys for values.'"
+              (mouseleave)="hov = -1"
+              (keydown)="exKey($event)"
+              (blur)="hov = -1"
+            >
+              @for (t of ticks(exMax); track t.v) {
+                <line
+                  x1="40"
+                  [y1]="t.y"
+                  [x2]="W - 8"
+                  [y2]="t.y"
+                  class="stroke-border"
+                  stroke-dasharray="3 4"
+                />
+                <text
+                  x="34"
+                  [y]="t.y + 4"
+                  text-anchor="end"
+                  class="fill-muted text-[11px]"
+                >
+                  {{ fmtv(t.v, mt.fmt) }}
+                </text>
+              }
+              @for (i of dayIdx; track i) {
+                @if (i % 2 === 0) {
+                  <text
+                    [x]="xAt(i, days.length)"
+                    [y]="H - 6"
+                    text-anchor="middle"
+                    class="fill-muted text-[11px]"
+                  >
+                    {{ days[i] }}
+                  </text>
+                }
+              }
+              @if (hov >= 0) {
+                <rect
+                  [x]="xAt(hov, days.length) - band(days.length) / 2"
+                  y="16"
+                  [width]="band(days.length)"
+                  [height]="y0 - 16"
+                  class="fill-fg/5"
+                />
+              }
+              @if (chart === "bar") {
+                @for (b of exBars; track b.k) {
+                  <rect
+                    [x]="b.x"
+                    [y]="b.y"
+                    [width]="b.w"
+                    [height]="b.h"
+                    rx="2"
+                    [class]="b.fill"
+                  />
+                }
+              } @else {
+                @for (p of exPaths; track p.name) {
+                  @if (chart === "area") {
+                    <path [d]="p.a" [class]="p.fill + ' opacity-20'" />
+                  }
+                  <path
+                    [d]="p.d"
+                    fill="none"
+                    stroke-width="2.5"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                    [class]="p.stroke"
+                  />
+                }
+                @if (hov >= 0) {
+                  @for (s of series; track s.name) {
+                    <circle
+                      [cx]="xAt(hov, days.length)"
+                      [cy]="yAt(s.pts[hov], exMax)"
+                      r="4.5"
+                      stroke-width="2"
+                      [class]="fills[series.indexOf(s)] + ' stroke-bg'"
+                    />
+                  }
+                }
+              }
+              @for (i of dayIdx; track i) {
+                <rect
+                  [x]="xAt(i, days.length) - band(days.length) / 2"
+                  y="0"
+                  [width]="band(days.length)"
+                  [height]="H"
+                  fill="transparent"
+                  (mouseenter)="hov = i"
+                />
+              }
+            </svg>
+            @if (hov >= 0) {
+              <div
+                class="rounded-theme border-border bg-bg pointer-events-none absolute top-0 z-10 min-w-36 -translate-x-1/2 border p-2.5 text-xs shadow-lg"
+                [style.left]="tipLeft(hov, days.length)"
+                role="status"
+              >
+                <p class="mb-1 font-semibold">{{ days[hov] }}</p>
+                @for (s of series; track s.name) {
+                  <p class="flex items-center gap-2">
+                    <i
+                      [class]="'size-2 rounded-sm ' + dots[series.indexOf(s)]"
+                    ></i
+                    ><span class="flex-1">{{ s.name }}</span
+                    ><b class="num">{{ fmtv(s.pts[hov], mt.fmt) }}</b>
+                  </p>
+                }
+              </div>
+            }
+          </div>
+        }
+        <p class="text-muted text-xs">
+          {{
+            exOn.length
+              ? exOn.length +
+                " filter" +
+                (exOn.length > 1 ? "s" : "") +
+                " applied"
+              : "No filters"
+          }}
+          · Tallyline events, refreshed 4 min ago
+        </p>
+      </div>
+    </div>
+  } @else if (variant === "scorecard") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="flex-1">
+          <h2 class="text-lg font-semibold">Company scorecard</h2>
+          <p class="text-muted text-xs">
+            Against plan for the {{ scPeriodLabel }} · deltas vs the previous
+            {{ scPeriodLabel }}
+          </p>
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Period"
+        >
+          @for (p of scPeriods; track p.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="p.id === scP"
+              [class]="seg(p.id === scP)"
+              (click)="scP = p.id"
+            >
+              {{ p.id }}
+            </button>
+          }
+        </div>
+      </header>
+      <div
+        class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (k of cards; track k.id) {
+          <article
+            class="rounded-theme border-border bg-surface grid gap-3 border p-4"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-muted text-xs font-medium">{{ k.label }}</h3>
+              <span [class]="statusCls(k.status)">{{ k.status }}</span>
+            </div>
+            <div class="flex items-end justify-between gap-3">
+              <div>
+                <p class="num text-2xl font-bold tracking-tight">
+                  {{ fmtv(k.value, k.fmt) }}
+                </p>
+                <span [class]="deltaCls(k.good)">
+                  @if (arrowUp(k.delta)) {
+                    <icon name="lucide:arrow-up" class="size-3" />
+                  } @else {
+                    <icon name="lucide:arrow-down" class="size-3" />
+                  }
+                  {{ spct(k.delta) }}
+                </span>
+                <span class="text-muted text-step-xs ml-1"
+                  >from {{ fmtv(k.prev, k.fmt) }}</span
+                >
+              </div>
+              <svg
+                viewBox="0 0 120 36"
+                class="h-9 w-28 shrink-0"
+                aria-hidden="true"
+              >
+                <path
+                  [d]="k.spark"
+                  fill="none"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  [class]="k.good ? 'stroke-success' : 'stroke-danger'"
+                />
+              </svg>
+            </div>
+            <div class="grid gap-1">
+              <span
+                class="bg-surface-2 relative h-1.5 overflow-hidden rounded-full"
+              >
+                <i
+                  [class]="barCls(k.status)"
+                  [style.width]="attainW(k.attain)"
+                ></i>
+                <i
+                  class="bg-fg absolute inset-y-0 w-0.5"
+                  style="left: 83.33%"
+                  aria-hidden="true"
+                ></i>
+              </span>
+              <span class="text-muted text-step-xs flex justify-between">
+                <span>{{ pct(k.attain) }}% of target</span>
+                <span
+                  >Target {{ k.lower ? "≤ " : ""
+                  }}{{ fmtv(k.target, k.fmt) }}</span
+                >
+              </span>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+  } @else if (variant === "filterbar") {
+    <div class="rounded-theme border-border bg-bg grid border text-sm">
+      <div
+        class="border-border bg-surface sticky top-0 z-10 grid gap-3 border-b p-4 @max-md:p-3"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <div
+            class="rounded-theme bg-surface-2 flex flex-wrap gap-0.5 p-0.5"
+            role="radiogroup"
+            aria-label="Date range"
+          >
+            @for (p of presets; track p.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="p.id === preset"
+                [class]="seg(p.id === preset)"
+                (click)="pickPreset(p.id)"
+              >
+                <span class="@max-md:hidden">{{ p.label }}</span><span
+                  class="hidden @max-md:inline"
+                  >{{ p.short }}</span
+                >
+              </button>
+            }
+          </div>
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="compare"
+            class="rounded-theme border-border inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs"
+            (click)="compare = !compare"
+          >
+            <span
+              [class]="
+                'relative h-4 w-7 rounded-full transition-colors ' +
+                (compare ? 'bg-accent' : 'bg-border')
+              "
+              ><i
+                [class]="
+                  'bg-bg absolute top-0.5 size-3 rounded-full shadow transition-all ' +
+                  (compare ? 'left-3.5' : 'left-0.5')
+                "
+              ></i
+            ></span>
+            Compare to previous
+          </button>
+          <label
+            class="rounded-theme border-border inline-flex items-center gap-2 border px-2.5 py-1 text-xs"
+          >
+            <icon name="lucide:users" class="text-muted size-3.5" />
+            <span class="sr-only">Segment</span>
+            <select
+              class="bg-transparent py-0.5 outline-none"
+              (change)="segment = $event.target.value"
+            >
+              @for (s of segments; track s.id) {
+                <option [value]="s.id" [selected]="s.id === segment">
+                  {{ s.label }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+        <div
+          class="flex flex-wrap items-center gap-1.5 text-xs"
+          aria-label="Active filters"
+        >
+          <span class="text-muted mr-1">Showing</span>
+          <span class="bg-accent-soft rounded-full px-2.5 py-1 font-medium">{{
+            pr.label
+          }}</span>
+          @if (compare) {
+            <span
+              class="bg-surface-2 inline-flex items-center gap-1 rounded-full py-1 pr-1 pl-2.5"
+              >vs previous period<button
+                type="button"
+                class="hover:bg-border grid size-4 place-items-center rounded-full"
+                aria-label="Remove comparison"
+                (click)="compare = false"
+              >
+                <icon name="lucide:x" class="size-3" /></button
+            ></span>
+          }
+          @if (segment !== "all") {
+            <span
+              class="bg-surface-2 inline-flex items-center gap-1 rounded-full py-1 pr-1 pl-2.5"
+              >{{ sg.label
+              }}<button
+                type="button"
+                class="hover:bg-border grid size-4 place-items-center rounded-full"
+                aria-label="Remove segment"
+                (click)="segment = 'all'"
+              >
+                <icon name="lucide:x" class="size-3" /></button
+            ></span>
+          }
+          @if (preset !== "30d" || !compare || segment !== "all") {
+            <button
+              type="button"
+              class="text-muted hover:text-fg ml-1 underline"
+              (click)="resetFb()"
+            >
+              Reset
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid gap-4 p-4 @max-md:p-3">
+        <div class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+          @for (t of tiles; track t.label) {
+            <div class="rounded-theme border-border grid gap-1 border p-3">
+              <p class="text-muted text-xs">{{ t.label }}</p>
+              <p class="num text-xl font-bold tracking-tight">{{ t.value }}</p>
+              @if (compare) {
+                <span
+                  ><span [class]="deltaCls(t.d >= 0)">{{
+                    spct(t.d)
+                  }}</span></span
+                >
+              } @else {
+                <span class="text-muted text-step-xs">{{ pr.label }}</span>
+              }
+            </div>
+          }
+        </div>
+        <div class="grid grid-cols-[1fr_16rem] gap-4 @max-3xl:grid-cols-1">
+          <div class="rounded-theme border-border grid gap-2 border p-3">
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <p class="flex-1 font-semibold">Visitors per {{ pr.unit }}</p>
+              <span class="inline-flex items-center gap-1.5"
+                ><i class="bg-accent h-0.5 w-4"></i>Current</span
+              >
+              @if (compare) {
+                <span class="text-muted inline-flex items-center gap-1.5"
+                  ><i class="border-muted w-4 border-t-2 border-dashed"></i
+                  >Previous</span
+                >
+              }
+            </div>
+            <div class="relative">
+              <svg
+                viewBox="0 0 640 220"
+                class="rounded-theme focus-visible:ring-accent block h-auto w-full outline-none focus-visible:ring-2"
+                role="img"
+                tabindex="0"
+                aria-label="Visitors chart. Use arrow keys for values."
+                (mouseleave)="fbHov = -1"
+                (keydown)="fbKey($event)"
+                (blur)="fbHov = -1"
+              >
+                @for (t of ticks(fbMax); track t.v) {
+                  <line
+                    x1="40"
+                    [y1]="t.y"
+                    x2="632"
+                    [y2]="t.y"
+                    class="stroke-border"
+                    stroke-dasharray="3 4"
+                  />
+                  <text
+                    x="34"
+                    [y]="t.y + 4"
+                    text-anchor="end"
+                    class="fill-muted text-[11px]"
+                  >
+                    {{ compact(t.v) }}
+                  </text>
+                }
+                @if (compare) {
+                  <path
+                    [d]="linePath(fbData.prev, fbMax)"
+                    fill="none"
+                    stroke-width="2"
+                    stroke-dasharray="5 5"
+                    class="stroke-muted"
+                  />
+                }
+                <path
+                  [d]="areaPath(fbData.cur, fbMax)"
+                  class="fill-accent opacity-10"
+                />
+                <path
+                  [d]="linePath(fbData.cur, fbMax)"
+                  fill="none"
+                  stroke-width="2.5"
+                  stroke-linejoin="round"
+                  class="stroke-accent"
+                />
+                @if (fbHov >= 0) {
+                  <line
+                    [x1]="xAt(fbHov, pr.n)"
+                    y1="16"
+                    [x2]="xAt(fbHov, pr.n)"
+                    [y2]="y0"
+                    class="stroke-fg/30"
+                  />
+                  <circle
+                    [cx]="xAt(fbHov, pr.n)"
+                    [cy]="yAt(fbData.cur[fbHov], fbMax)"
+                    r="4.5"
+                    stroke-width="2"
+                    class="fill-accent stroke-bg"
+                  />
+                }
+                @for (i of fbIdx; track i) {
+                  @if (pr.n <= 13 || i % 5 === 0) {
+                    <text
+                      [x]="xAt(i, pr.n)"
+                      y="214"
+                      text-anchor="middle"
+                      class="fill-muted text-[11px]"
+                    >
+                      {{ fbLabel(i) }}
+                    </text>
+                  }
+                  <rect
+                    [x]="xAt(i, pr.n) - band(pr.n) / 2"
+                    y="0"
+                    [width]="band(pr.n)"
+                    height="220"
+                    fill="transparent"
+                    (mouseenter)="fbHov = i"
+                  />
+                }
+              </svg>
+              @if (fbHov >= 0) {
+                <div
+                  class="rounded-theme border-border bg-bg pointer-events-none absolute top-0 z-10 min-w-36 -translate-x-1/2 border p-2.5 text-xs shadow-lg"
+                  [style.left]="tipLeft(fbHov, pr.n)"
+                  role="status"
+                >
+                  <p class="mb-1 font-semibold">{{ fbLabel(fbHov) }}</p>
+                  <p class="flex gap-3">
+                    <span class="flex-1">Current</span
+                    ><b class="num">{{ num(fbData.cur[fbHov]) }}</b>
+                  </p>
+                  @if (compare) {
+                    <p class="text-muted flex gap-3">
+                      <span class="flex-1">Previous</span
+                      ><span class="num">{{ num(fbData.prev[fbHov]) }}</span>
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+          <div
+            class="rounded-theme border-border grid content-start gap-2.5 border p-3"
+          >
+            <p class="text-xs font-semibold">Top channels</p>
+            @for (c of channels; track c.name) {
+              <div class="grid gap-1">
+                <div class="flex items-baseline gap-2 text-xs">
+                  <span class="flex-1">{{ c.name }}</span>
+                  <b class="num">{{ compact(c.value) }}</b>
+                  @if (compare) {
+                    <span
+                      [class]="
+                        'num text-step-xs w-12 text-right ' +
+                        (c.d >= 0 ? 'text-success' : 'text-danger')
+                      "
+                      >{{ spct(c.d) }}</span
+                    >
+                  }
+                </div>
+                <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                  ><i
+                    class="bg-accent block h-full rounded-full"
+                    [style.width]="c.share * 200 + '%'"
+                  ></i
+                ></span>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "funnel") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="flex-1">
+          <h2 class="text-lg font-semibold">Self-serve activation</h2>
+          <p class="text-muted text-xs">
+            Unique users, 30 days, steps completed within 7 days
+          </p>
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex flex-wrap gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Segment"
+        >
+          @for (s of funnelSegs; track s.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="s.id === fSeg"
+              [class]="seg(s.id === fSeg)"
+              (click)="fSeg = s.id"
+            >
+              {{ s.id }}
+            </button>
+          }
+        </div>
+      </header>
+      <div
+        class="rounded-theme bg-danger-soft flex items-start gap-2 px-3 py-2 text-xs"
+      >
+        <icon
+          name="lucide:trending-down"
+          class="text-danger mt-0.5 size-4 shrink-0"
+        />
+        <p>
+          <b>Biggest drop-off:</b> {{ steps[worst - 1] }} → {{ steps[worst] }}.
+          {{ pct(1 - fSteps[worst].fromPrev) }}% of
+          {{ fSeg === "All" ? "users" : fSeg.toLowerCase() + " users" }} ({{
+            num(fSteps[worst].dropped)
+          }}) stop here.
+        </p>
+      </div>
+      <div class="-mt-14 overflow-x-auto pt-16">
+        <div
+          class="grid min-w-[36rem] grid-cols-5 gap-2"
+          role="list"
+          tabindex="0"
+          aria-label="Funnel steps. Use arrow keys."
+          (keydown)="funnelKey($event)"
+          (mouseleave)="stepHov = -1"
+        >
+          @for (s of fSteps; track s.name) {
+            <div
+              role="listitem"
+              class="relative grid gap-2"
+              (mouseenter)="stepHov = s.i"
+            >
+              <div>
+                <p class="text-muted flex items-center gap-1.5 text-xs">
+                  <span
+                    class="bg-surface-2 grid size-4 place-items-center rounded-full text-[10px] font-semibold"
+                    >{{ s.i + 1 }}</span
+                  ><span class="truncate">{{ s.name }}</span>
+                </p>
+                <p class="num text-lg font-bold">{{ pct(s.fromStart) }}%</p>
+                <p class="text-muted num text-xs">{{ num(s.count) }} users</p>
+              </div>
+              <div
+                class="bg-surface-2 rounded-theme relative h-48 overflow-hidden"
+              >
+                <i
+                  class="bg-danger/15 absolute inset-x-0 bottom-0 block bg-[repeating-linear-gradient(135deg,transparent_0_4px,var(--surface)_4px_8px)]"
+                  [style.height]="s.prevShare * 100 + '%'"
+                ></i>
+                <i
+                  [class]="
+                    'absolute inset-x-0 bottom-0 block rounded-t-[4px] transition-all ' +
+                    (s.i === stepHov
+                      ? 'bg-accent ring-fg/40 ring-2 ring-inset'
+                      : 'bg-accent')
+                  "
+                  [style.height]="s.fromStart * 100 + '%'"
+                ></i>
+              </div>
+              @if (s.i > 0) {
+                <span
+                  [class]="
+                    'num text-step-xs justify-self-start rounded-full px-2 py-0.5 font-semibold ' +
+                    (s.i === worst
+                      ? 'bg-danger-soft text-danger'
+                      : 'bg-surface-2')
+                  "
+                  >→ {{ pct(s.fromPrev) }}%</span
+                >
+              } @else {
+                <span class="text-muted text-step-xs">Entry step</span>
+              }
+              @if (s.i === stepHov) {
+                <div
+                  class="rounded-theme border-border bg-bg pointer-events-none absolute top-24 left-1/2 z-10 w-48 -translate-x-1/2 border p-2.5 text-xs shadow-lg"
+                  role="status"
+                >
+                  <p class="mb-1 font-semibold">{{ s.name }}</p>
+                  <p class="flex">
+                    <span class="flex-1">Users</span
+                    ><b class="num">{{ num(s.count) }}</b>
+                  </p>
+                  <p class="flex">
+                    <span class="flex-1">From previous</span
+                    ><b class="num">{{ pct(s.fromPrev) }}%</b>
+                  </p>
+                  <p class="flex">
+                    <span class="flex-1">From start</span
+                    ><b class="num">{{ pct(s.fromStart) }}%</b>
+                  </p>
+                  @if (s.i > 0) {
+                    <p class="text-danger flex">
+                      <span class="flex-1">Dropped</span
+                      ><b class="num">{{ num(s.dropped) }}</b>
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+      <footer
+        class="border-border text-muted flex flex-wrap items-center gap-x-6 gap-y-1 border-t pt-3 text-xs"
+      >
+        <span
+          >Overall conversion
+          <b class="text-fg num"
+            >{{ (fSteps[4].fromStart * 100).toFixed(1) }}%</b
+          ></span
+        >
+        <span>Median time to convert <b class="text-fg">2 d 4 h</b></span>
+        <span class="flex-1"></span>
+        <button type="button" class="btn btn-ghost text-xs">
+          <icon name="lucide:users" class="size-3.5" />Save dropped users as
+          cohort
+        </button>
+      </footer>
+    </div>
+  } @else if (variant === "cohort") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="flex-1">
+          <h2 class="text-lg font-semibold">Weekly retention</h2>
+          <p class="text-muted text-xs">
+            Users who did any key event N weeks after signup
+          </p>
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Show as"
+        >
+          @for (m of ["%", "Users"]; track m) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="m === cMode"
+              [class]="seg(m === cMode)"
+              (click)="cMode = m"
+            >
+              {{ m }}
+            </button>
+          }
+        </div>
+      </header>
+      <p
+        class="rounded-theme bg-surface text-muted min-h-9 px-3 py-2 text-xs"
+        role="status"
+      >
+        @if (cell) {
+          <span class="text-fg">{{ cohortTip }}</span>
+        } @else {
+          Hover or focus a cell for counts. Week 1 retention is up
+          {{ (cohorts[6].cells[1].p - cohorts[0].cells[1].p).toFixed(1) }} pts
+          since October.
+        }
+      </p>
+      <div class="overflow-x-auto" (mouseleave)="clearCell()">
+        <table class="w-full border-separate border-spacing-0.5">
+          <thead class="text-muted text-step-xs">
+            <tr>
+              <th class="px-2 py-1 text-left font-medium">Cohort</th>
+              <th class="px-2 py-1 text-right font-medium">Users</th>
+              @for (w of weekCols; track w) {
+                <th
+                  [class]="
+                    'px-2 py-1 font-medium ' +
+                    (cell && cell.w === w ? 'text-fg' : '')
+                  "
+                >
+                  W{{ w }}
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th class="px-2 py-1 text-left text-xs font-semibold">Average</th>
+              <td class="text-muted num px-2 text-right text-xs">
+                {{ num(cohortTotal) }}
+              </td>
+              @for (w of weekCols; track w) {
+                <td
+                  class="num border-border h-8 border-b-2 px-2 text-center text-xs font-semibold"
+                >
+                  {{ cohortAvg[w].toFixed(1) }}%
+                </td>
+              }
+            </tr>
+            @for (c of cohorts; track c.label) {
+              <tr>
+                <th
+                  [class]="
+                    'px-2 py-1 text-left text-xs font-medium whitespace-nowrap ' +
+                    (cell && cell.r === c.r ? 'text-fg' : 'text-muted')
+                  "
+                >
+                  {{ c.label }}
+                </th>
+                <td class="text-muted num px-2 text-right text-xs">
+                  {{ num(c.size) }}
+                </td>
+                @for (x of c.cells; track x.w) {
+                  <td
+                    [class]="cellCls(c.r, x.w) + ' ' + heatText(x.p)"
+                    [style]="heat(x.p)"
+                    tabindex="0"
+                    (mouseenter)="pickCell(c.r, x.w)"
+                    (focus)="pickCell(c.r, x.w)"
+                    (blur)="clearCell()"
+                  >
+                    {{ cellText(x) }}
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else if (variant === "pivot") {
+    <div class="rounded-theme border-border bg-bg grid border text-sm">
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4 @max-md:p-3"
+      >
+        <div class="flex-1">
+          <h2 class="font-semibold">Sales by region</h2>
+          <p class="text-muted text-xs">
+            Rows: region › country · Values: orders, revenue, avg order, margin
+            · Q4 to date
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost text-xs"
+          (click)="toggleAll()"
+        >
+          @if (allOpen) {
+            <icon name="lucide:chevrons-down-up" class="size-3.5" />Collapse all
+          } @else {
+            <icon name="lucide:chevrons-up-down" class="size-3.5" />Expand all
+          }
+        </button>
+      </header>
+      <div class="max-h-[30rem] overflow-auto">
+        <table class="w-full min-w-[34rem] text-right">
+          <thead class="bg-surface sticky top-0 z-10 text-xs">
+            <tr>
+              <th class="text-muted px-4 py-2 text-left font-medium">
+                Region / country
+              </th>
+              @for (c of pivotCols; track c.id) {
+                <th class="px-3 py-1 font-medium" [aria-sort]="ariaSort(c.id)">
+                  <button
+                    type="button"
+                    [class]="
+                      'hover:bg-surface-2 inline-flex items-center gap-1 rounded px-1 py-1 ' +
+                      (sortBy === c.id ? 'text-fg' : 'text-muted')
+                    "
+                    (click)="sortPivot(c.id)"
+                  >
+                    {{ c.label }}
+                    @if (sortBy !== c.id) {
+                      <icon
+                        name="lucide:chevrons-up-down"
+                        class="size-3 opacity-50"
+                      />
+                    } @else if (sortDesc) {
+                      <icon name="lucide:arrow-down" class="size-3" />
+                    } @else {
+                      <icon name="lucide:arrow-up" class="size-3" />
+                    }
+                  </button>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (g of pivot; track g.name) {
+              <tr class="border-border bg-surface/50 border-t font-semibold">
+                <th class="px-2 py-2 text-left">
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 inline-flex items-center gap-1.5 rounded px-2 py-0.5"
+                    [aria-expanded]="openGroups.includes(g.name)"
+                    (click)="toggleGroup(g.name)"
+                  >
+                    <icon
+                      name="lucide:chevron-right"
+                      [class]="
+                        'size-4 transition-transform ' +
+                        (openGroups.includes(g.name) ? 'rotate-90' : '')
+                      "
+                    />
+                    {{ g.name
+                    }}<span class="text-muted text-xs font-normal">{{
+                      g.rows.length
+                    }}</span>
+                  </button>
+                </th>
+                @for (c of pivotCols; track c.id) {
+                  <td
+                    [class]="
+                      'num px-4 py-2 ' +
+                      (c.id === 'margin' ? marginCls(g.total.margin) : '')
+                    "
+                  >
+                    {{ cellFmt(g.total, c.id) }}
+                  </td>
+                }
+              </tr>
+              @if (openGroups.includes(g.name)) {
+                @for (r of g.rows; track r.name) {
+                  <tr class="border-border hover:bg-surface-2 border-t">
+                    <th class="py-1.5 pr-2 pl-12 text-left font-normal">
+                      {{ r.name }}
+                    </th>
+                    @for (c of pivotCols; track c.id) {
+                      <td
+                        [class]="
+                          'num px-4 py-1.5 ' +
+                          (c.id === 'margin' ? marginCls(r.margin) : '')
+                        "
+                      >
+                        {{ cellFmt(r, c.id) }}
+                      </td>
+                    }
+                  </tr>
+                }
+              }
+            }
+          </tbody>
+          <tfoot class="bg-surface sticky bottom-0 font-bold">
+            <tr class="border-fg border-t-2">
+              <th class="px-4 py-2.5 text-left">Grand total</th>
+              @for (c of pivotCols; track c.id) {
+                <td class="num px-4 py-2.5">{{ cellFmt(grand, c.id) }}</td>
+              }
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p
+        class="border-border text-muted flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-xs"
+      >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-warning size-2 rounded-full"></i>Margin under 25%</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-danger size-2 rounded-full"></i>Under 20%</span
+        >
+      </p>
+    </div>
+  } @else if (variant === "alerts") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-5xl:grid-cols-1"
+    >
+      <div class="grid min-w-0 content-start gap-3 p-4 @max-md:p-3">
+        <header class="flex flex-wrap items-center gap-3">
+          <div class="flex-1">
+            <h2 class="font-semibold">api-gateway · p95 latency</h2>
+            <p class="text-muted text-xs">
+              Last 24 h, 30 min buckets ·
+              <b [class]="breaches ? 'text-danger' : 'text-success'"
+                >{{ breaches }} breach{{ breaches === 1 ? "" : "es" }}</b
+              >
+              at {{ thr }} ms
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-muted">Alert above</span>
+            <div
+              class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+              role="radiogroup"
+              aria-label="Threshold"
+            >
+              @for (t of [350, 400, 450]; track t) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="t === thr"
+                  [class]="seg(t === thr)"
+                  (click)="thr = t"
+                >
+                  {{ t }} ms
+                </button>
+              }
+            </div>
+          </div>
+        </header>
+        <div class="relative">
+          <svg
+            viewBox="0 0 640 220"
+            class="rounded-theme focus-visible:ring-accent block h-auto w-full outline-none focus-visible:ring-2"
+            role="img"
+            tabindex="0"
+            aria-label="Latency chart. Use arrow keys for values."
+            (mouseleave)="alHov = -1"
+            (keydown)="alKey($event)"
+            (blur)="alHov = -1"
+          >
+            <rect
+              x="40"
+              y="16"
+              width="592"
+              [height]="yAt(thr, latMax) - 16"
+              class="fill-danger-soft"
+            />
+            <rect
+              x="40"
+              [y]="yAt(thr, latMax)"
+              width="592"
+              [height]="yAt(thr * 0.9, latMax) - yAt(thr, latMax)"
+              class="fill-warning-soft"
+            />
+            @for (t of ticks(latMax); track t.v) {
+              <line
+                x1="40"
+                [y1]="t.y"
+                x2="632"
+                [y2]="t.y"
+                class="stroke-border"
+                stroke-dasharray="3 4"
+              />
+              <text
+                x="34"
+                [y]="t.y + 4"
+                text-anchor="end"
+                class="fill-muted text-[11px]"
+              >
+                {{ t.v }}
+              </text>
+            }
+            <line
+              x1="40"
+              [y1]="yAt(thr, latMax)"
+              x2="632"
+              [y2]="yAt(thr, latMax)"
+              stroke-width="1.5"
+              class="stroke-danger"
+            />
+            <text
+              x="628"
+              [y]="yAt(thr, latMax) - 5"
+              text-anchor="end"
+              class="fill-danger text-[11px] font-semibold"
+            >
+              threshold {{ thr }} ms
+            </text>
+            <path
+              [d]="latPath"
+              fill="none"
+              stroke-width="2"
+              stroke-linejoin="round"
+              class="stroke-fg"
+            />
+            @for (i of latIdx; track i) {
+              @if (latDot(latency[i])) {
+                <circle
+                  [cx]="xAt(i, 48)"
+                  [cy]="yAt(latency[i], latMax)"
+                  r="3.5"
+                  [class]="latDot(latency[i])"
+                />
+              }
+              @if (i % 8 === 0) {
+                <text
+                  [x]="xAt(i, 48)"
+                  y="214"
+                  text-anchor="middle"
+                  class="fill-muted text-[11px]"
+                >
+                  {{ latTime(i) }}
+                </text>
+              }
+            }
+            @if (alHov >= 0) {
+              <line
+                [x1]="xAt(alHov, 48)"
+                y1="16"
+                [x2]="xAt(alHov, 48)"
+                [y2]="y0"
+                class="stroke-fg/30"
+              />
+              <circle
+                [cx]="xAt(alHov, 48)"
+                [cy]="yAt(latency[alHov], latMax)"
+                r="5"
+                stroke-width="2"
+                class="fill-accent stroke-bg"
+              />
+            }
+            @for (i of latIdx; track i) {
+              <rect
+                [x]="xAt(i, 48) - band(48) / 2"
+                y="0"
+                [width]="band(48)"
+                height="220"
+                fill="transparent"
+                (mouseenter)="alHov = i"
+              />
+            }
+          </svg>
+          @if (alHov >= 0) {
+            <div
+              class="rounded-theme border-border bg-bg pointer-events-none absolute top-0 z-10 -translate-x-1/2 border p-2.5 text-xs shadow-lg"
+              [style.left]="tipLeft(alHov, 48)"
+              role="status"
+            >
+              <p class="font-semibold">{{ latTime(alHov) }}</p>
+              <p>
+                <b class="num">{{ latency[alHov] }} ms</b> p95
+              </p>
+              @if (latency[alHov] > thr) {
+                <p class="text-danger font-semibold">Above threshold</p>
+              } @else if (latency[alHov] > thr * 0.9) {
+                <p class="text-warning font-semibold">
+                  Within 10% of threshold
+                </p>
+              } @else {
+                <p class="text-success">Healthy</p>
+              }
+            </div>
+          }
+        </div>
+        <p class="rounded-theme bg-surface text-muted px-3 py-2 text-xs">
+          <icon name="lucide:bell" class="mr-1 inline size-3.5" />Rule: p95 &gt;
+          {{ thr }} ms for 2 consecutive buckets → notify #oncall-api. Amber
+          band = within 10%.
+        </p>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col border-l @max-5xl:border-t @max-5xl:border-l-0"
+      >
+        <div class="border-border flex items-center gap-2 border-b p-3">
+          <h3 class="flex-1 font-semibold">Alerts</h3>
+          <div
+            class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+            role="tablist"
+            aria-label="Alert filter"
+          >
+            @for (t of ["Open", "All"]; track t) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="t === alTab"
+                [class]="seg(t === alTab)"
+                (click)="alTab = t"
+              >
+                {{ t }}{{ t === "Open" ? " · " + openCount : "" }}
+              </button>
+            }
+          </div>
+        </div>
+        <ul class="grid content-start">
+          @for (a of shownAlerts; track a.id) {
+            <li
+              [class]="
+                'border-border flex gap-3 border-b p-3 ' +
+                (a.status === 'open' ? '' : 'opacity-60')
+              "
+            >
+              <span [class]="sevCls(a.sev)">
+                @if (a.sev === "critical") {
+                  <icon name="lucide:octagon-alert" class="size-4" />
+                } @else if (a.sev === "warning") {
+                  <icon name="lucide:triangle-alert" class="size-4" />
+                } @else {
+                  <icon name="lucide:circle-check" class="size-4" />
+                }
+              </span>
+              <div class="grid min-w-0 flex-1 gap-1">
+                <p class="leading-snug font-medium">{{ a.title }}</p>
+                <p class="text-muted text-xs">{{ a.meta }} · {{ a.when }}</p>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    [class]="
+                      'rounded-theme border px-2 py-0.5 text-xs ' +
+                      (a.status === 'acked'
+                        ? 'border-fg bg-fg text-bg'
+                        : 'border-border hover:border-fg/40')
+                    "
+                    [aria-pressed]="a.status === 'acked'"
+                    (click)="setAlert(a.id, 'acked')"
+                  >
+                    {{ a.status === "acked" ? "Acknowledged" : "Acknowledge" }}
+                  </button>
+                  <button
+                    type="button"
+                    [class]="
+                      'rounded-theme border px-2 py-0.5 text-xs ' +
+                      (a.status === 'muted'
+                        ? 'border-fg bg-fg text-bg'
+                        : 'border-border hover:border-fg/40')
+                    "
+                    [aria-pressed]="a.status === 'muted'"
+                    (click)="setAlert(a.id, 'muted')"
+                  >
+                    @if (a.status === "muted") {
+                      Muted 1 h
+                    } @else {
+                      Mute 1 h
+                    }
+                  </button>
+                </div>
+              </div>
+            </li>
+          } @empty {
+            <li
+              class="text-muted grid justify-items-center gap-2 p-8 text-center text-xs"
+            >
+              <icon name="lucide:circle-check" class="text-success size-6" />All
+              clear. Nothing open.
+            </li>
+          }
+        </ul>
+      </aside>
+    </div>
+  } @else if (variant === "sql") {
+    <div
+      class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[13rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border bg-surface grid content-start gap-1 border-r p-3 text-xs @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <p
+          class="text-muted flex items-center gap-1.5 px-1 pb-1 font-medium tracking-wide uppercase"
+        >
+          <icon name="lucide:database" class="size-3.5" />warehouse.public
+        </p>
+        @for (t of schema; track t.t) {
+          <details class="group" [open]="t.t !== 'events'">
+            <summary
+              class="hover:bg-surface-2 flex cursor-pointer list-none items-center gap-1.5 rounded px-1 py-1 font-medium"
+            >
+              <icon
+                name="lucide:chevron-right"
+                class="size-3.5 transition-transform group-open:rotate-90"
+              />
+              <icon name="lucide:table-2" class="text-muted size-3.5" />{{
+                t.t
+              }}
+              <button
+                type="button"
+                class="text-muted hover:text-fg text-step-xs ml-auto px-1"
+                [aria-label]="'Preview ' + t.t"
+                (click)="useTable($event, t.t)"
+              >
+                preview
+              </button>
+            </summary>
+            <ul class="grid gap-0.5 py-1 pl-7">
+              @for (c of t.cols; track c[0]) {
+                <li class="flex gap-2 font-mono">
+                  <span class="flex-1 truncate">{{ c[0] }}</span
+                  ><span class="text-muted">{{ c[1] }}</span>
+                </li>
+              }
+            </ul>
+          </details>
+        }
+      </aside>
+      <div class="grid min-w-0 grid-rows-[auto_auto_1fr]">
+        <div class="border-border flex items-center gap-2 border-b px-3 py-2">
+          <span class="bg-surface-2 rounded px-2 py-0.5 font-mono text-xs"
+            >revenue_by_plan.sql</span
+          >
+          <span class="flex-1"></span>
+          <span class="text-muted hidden text-xs @md:inline">Ctrl + Enter</span>
+          <button
+            type="button"
+            class="btn btn-primary py-1.5 text-xs"
+            [disabled]="running"
+            (click)="runSql()"
+          >
+            @if (running) {
+              <icon
+                name="lucide:loader-circle"
+                class="size-3.5 animate-spin"
+              />Running
+            } @else {
+              <icon name="lucide:play" class="size-3.5" />Run
+            }
+          </button>
+        </div>
+        <div
+          class="border-border grid grid-cols-[2.25rem_1fr] border-b font-mono text-xs leading-5"
+        >
+          <div
+            class="bg-surface text-muted py-3 pr-2 text-right select-none"
+            aria-hidden="true"
+          >
+            @for (l of sqlLines; track l) {
+              <div>{{ l }}</div>
+            }
+          </div>
+          <textarea
+            class="min-h-40 w-full resize-y bg-transparent px-3 py-3 whitespace-pre outline-none"
+            spellcheck="false"
+            aria-label="SQL query"
+            [rows]="sqlLines.length"
+            [value]="sql"
+            (input)="sql = $event.target.value"
+            (keydown)="sqlKey($event)"
+          ></textarea>
+        </div>
+        <div class="grid min-h-0 grid-rows-[auto_1fr]">
+          <div
+            class="text-muted flex items-center gap-3 px-3 py-2 text-xs"
+            role="status"
+          >
+            @if (running) {
+              <span>Executing on warehouse-xs…</span>
+            } @else if (sqlErr) {
+              <span
+                class="text-danger inline-flex items-center gap-1.5 font-medium"
+                ><icon name="lucide:circle-x" class="size-3.5" />Query
+                failed</span
+              >
+            } @else if (ran) {
+              <span
+                class="text-success inline-flex items-center gap-1.5 font-medium"
+                ><icon name="lucide:circle-check" class="size-3.5" />{{
+                  ran.rows.length
+                }}
+                rows</span
+              >
+              <span class="num">{{ ran.ms }} ms</span>
+              <span class="flex-1"></span>
+              <button
+                type="button"
+                class="hover:text-fg inline-flex items-center gap-1"
+              >
+                <icon name="lucide:download" class="size-3.5" />CSV
+              </button>
+            } @else {
+              <span>Run the query to see results.</span>
+            }
+          </div>
+          @if (sqlErr) {
+            <pre
+              class="bg-danger-soft text-danger mx-3 mb-3 overflow-x-auto rounded p-3 font-mono text-xs whitespace-pre-wrap"
+              >{{ sqlErr }}</pre>
+          } @else if (ran) {
+            <div class="border-border max-h-72 overflow-auto border-t">
+              <table class="w-full font-mono text-xs">
+                <thead class="bg-surface sticky top-0">
+                  <tr>
+                    <th
+                      class="text-muted w-8 px-2 py-1.5 text-right font-normal"
+                    >
+                      #
+                    </th>
+                    @for (c of ran.cols; track c) {
+                      <th
+                        class="px-1 py-1 text-left font-medium"
+                        [aria-sort]="
+                          sqlSort === ran.cols.indexOf(c)
+                            ? sqlDesc
+                              ? 'descending'
+                              : 'ascending'
+                            : 'none'
+                        "
+                      >
+                        <button
+                          type="button"
+                          class="hover:bg-surface-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5"
+                          (click)="sortSql(ran.cols.indexOf(c))"
+                        >
+                          {{ c }}
+                          @if (sqlSort === ran.cols.indexOf(c)) {
+                            @if (sqlDesc) {
+                              <icon name="lucide:arrow-down" class="size-3" />
+                            } @else {
+                              <icon name="lucide:arrow-up" class="size-3" />
+                            }
+                          }
+                        </button>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of sqlRows; track $index) {
+                    <tr class="border-border hover:bg-surface-2 border-t">
+                      <td class="text-muted px-2 py-1 text-right">
+                        {{ $index + 1 }}
+                      </td>
+                      @for (c of ran.cols; track c) {
+                        <td
+                          [class]="
+                            'px-3 py-1 whitespace-nowrap ' +
+                            (isNum(r[ran.cols.indexOf(c)]) ? 'text-right' : '')
+                          "
+                        >
+                          {{ sqlCell(r[ran.cols.indexOf(c)], c) }}
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</section>

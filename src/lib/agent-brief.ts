@@ -1,10 +1,30 @@
 // Hand a design to an AI coding agent: Markdown briefs built from the live catalogue, prims and theme engine.
 // Pure and deterministic (no DOM): the app copies/downloads them, the Vite plugin serves them as files,
 // and scripts/agent-brief.check.ts runs them in Node.
-import { catalog, groups, pageLints, type Section, type SectionKind } from "./sections.ts";
+import {
+  catalog,
+  groups,
+  pageLints,
+  type Section,
+  type SectionKind,
+} from "./sections.ts";
 import { prims, primGroups, type Prim } from "./prims/index.ts";
-import { defaultTheme, themeCss, themeDtcg, themeWarnings, type Theme } from "./theme.ts";
-import { fontsHref, lineHeight, pairings, sizes, stepNames, tracking, type PairingKey } from "./type.ts";
+import {
+  defaultTheme,
+  themeCss,
+  themeDtcg,
+  themeWarnings,
+  type Theme,
+} from "./theme.ts";
+import {
+  fontsHref,
+  lineHeight,
+  pairings,
+  sizes,
+  stepNames,
+  tracking,
+  type PairingKey,
+} from "./type.ts";
 import { concepts } from "./concepts.ts";
 import { encodeState } from "./share.ts";
 
@@ -17,8 +37,10 @@ export interface BriefOptions {
   markup?: string;
 }
 
-const fence = (lang: string, body: string) => "```" + lang + "\n" + body.trim() + "\n```";
-const variantOf = (kind: SectionKind, id: string) => catalog[kind].variants.find((v) => v.id === id);
+const fence = (lang: string, body: string) =>
+  "```" + lang + "\n" + body.trim() + "\n```";
+const variantOf = (kind: SectionKind, id: string) =>
+  catalog[kind].variants.find((v) => v.id === id);
 
 /** The part of src/style.css a rebuild needs: token → Tailwind mapping, motion, and the .theme component classes. */
 export function kitCss(styleCss: string): string {
@@ -30,25 +52,52 @@ export function kitCss(styleCss: string): string {
 /** Google Fonts link for just the faces this theme uses (null for the system pairing). */
 export function fontLink(t: Theme): string | null {
   const p = pairings[t.font as PairingKey] ?? pairings.inter;
-  const faces = [p.heading, p.body, p.mono ?? ""].map((f) => f.match(/^"([^"]+)"/)?.[1]).filter(Boolean) as string[];
-  const fams = fontsHref.slice(fontsHref.indexOf("?") + 1).split("&").filter((s) => s.startsWith("family="));
-  const used = [...new Set(faces)].map((f) => fams.find((s) => s.split(":")[0] === `family=${f.replace(/ /g, "+")}`)).filter(Boolean);
-  return used.length ? `https://fonts.googleapis.com/css2?${used.join("&")}&display=swap` : null;
+  const faces = [p.heading, p.body, p.mono ?? ""]
+    .map((f) => f.match(/^"([^"]+)"/)?.[1])
+    .filter(Boolean) as string[];
+  const fams = fontsHref
+    .slice(fontsHref.indexOf("?") + 1)
+    .split("&")
+    .filter((s) => s.startsWith("family="));
+  const used = [...new Set(faces)]
+    .map((f) =>
+      fams.find((s) => s.split(":")[0] === `family=${f.replace(/ /g, "+")}`),
+    )
+    .filter(Boolean);
+  return used.length
+    ? `https://fonts.googleapis.com/css2?${used.join("&")}&display=swap`
+    : null;
 }
 
 function typeTable(t: Theme): string {
   const p = pairings[t.font as PairingKey] ?? pairings.inter;
   const px = sizes(Number(t.base), t.scale);
   const roles: [string, string, (typeof stepNames)[number], boolean][] = [
-    ["Display", ".t-display", "6", true], ["H1", ".t-h1", "5", true], ["H2", ".t-h2", "4", true], ["H3", ".t-h3", "2", true],
-    ["Lead", ".t-lead", "2", false], ["Body", "(default)", "0", false], ["Small", ".t-small", "s", false], ["Eyebrow", ".eyebrow", "xs", false],
+    ["Display", ".t-display", "6", true],
+    ["H1", ".t-h1", "5", true],
+    ["H2", ".t-h2", "4", true],
+    ["H3", ".t-h3", "2", true],
+    ["Lead", ".t-lead", "2", false],
+    ["Body", "(default)", "0", false],
+    ["Small", ".t-small", "s", false],
+    ["Eyebrow", ".eyebrow", "xs", false],
   ];
   const rows = roles.map(([role, cls, step, heading]) => {
     const size = px[stepNames.indexOf(step)];
-    const weight = heading ? (p.single ? "400" : t.weight) : role === "Eyebrow" ? "600 uppercase" : "400";
+    const weight = heading
+      ? p.single
+        ? "400"
+        : t.weight
+      : role === "Eyebrow"
+        ? "600 uppercase"
+        : "400";
     return `| ${role} | \`${cls}\` | --fs-${step} = ${size}px | ${lineHeight(size)} | ${tracking(size, p.track)}em | ${weight} |`;
   });
-  return ["| Role | Class | Size | Leading | Tracking | Weight |", "|---|---|---|---|---|---|", ...rows].join("\n");
+  return [
+    "| Role | Class | Size | Leading | Tracking | Weight |",
+    "|---|---|---|---|---|---|",
+    ...rows,
+  ].join("\n");
 }
 
 function themeBlock(t: Theme, o: BriefOptions): string {
@@ -90,13 +139,21 @@ Headings use \`var(--ff-heading)\` at \`var(--heading-weight)\`; body uses \`var
 ${o.kit ? `The reference markup uses Tailwind v4 utilities mapped to the tokens (\`bg-surface\`, \`text-muted\`, \`bg-accent\`, \`rounded-theme\`, \`text-step-3\`…) plus these classes. Port them to the target stack as they are:\n\n${fence("css", o.kit)}` : `Tailwind v4 utilities mapped to the tokens, plus \`.wrap .section .section-head .t-* .btn .card .chip .input .eyebrow .muted\`: ${site}/design-kit.css`}`;
 }
 
-const sectionLine = (s: { kind: SectionKind; variant: string }, i: number, site: string) => {
+const sectionLine = (
+  s: { kind: SectionKind; variant: string },
+  i: number,
+  site: string,
+) => {
   const v = variantOf(s.kind, s.variant);
   return `${i + 1}. **${catalog[s.kind].label}: ${v?.label ?? s.variant}** · id \`${s.kind}/${s.variant}\`\n   Intent: ${v?.note ?? ""}\n   Variant docs: ${site}/gallery/${s.kind}.md · live: ${site}/gallery#${s.kind}`;
 };
 
 /** The full brief for a Composer page: theme + ordered sections + checks + acceptance criteria. */
-export function designBrief(t: Theme, sections: Section[], o: BriefOptions = {}): string {
+export function designBrief(
+  t: Theme,
+  sections: Section[],
+  o: BriefOptions = {},
+): string {
   const site = o.origin ?? "";
   const code = encodeState(t, sections);
   const checks = [...pageLints(sections), ...themeWarnings(t)];
@@ -140,7 +197,12 @@ ${o.markup ? `\n## Appendix: reference markup\n\nRendered HTML of the page (Tail
 }
 
 /** One Gallery variant, with its siblings for context. */
-export function sectionBrief(kind: SectionKind, variant: string, t: Theme = defaultTheme, o: BriefOptions = {}): string {
+export function sectionBrief(
+  kind: SectionKind,
+  variant: string,
+  t: Theme = defaultTheme,
+  o: BriefOptions = {},
+): string {
   const site = o.origin ?? "";
   const v = variantOf(kind, variant);
   const others = catalog[kind].variants.filter((x) => x.id !== variant);
@@ -158,7 +220,12 @@ ${o.markup ? `\n## Reference markup\n\n${fence("html", o.markup)}\n` : ""}`;
 }
 
 /** One /components primitive: when to use it, keyboard model, and the demo markup. */
-export function primBrief(p: Prim, t: Theme = defaultTheme, o: BriefOptions = {}, demo?: number): string {
+export function primBrief(
+  p: Prim,
+  t: Theme = defaultTheme,
+  o: BriefOptions = {},
+  demo?: number,
+): string {
   const site = o.origin ?? "";
   const group = primGroups.find((g) => g.id === p.group)?.label ?? p.group;
   return `# Component: ${p.name} (\`${p.id}\`, ${group})
@@ -216,13 +283,18 @@ ${concepts.map((c) => `- [${c.title}](${site}/learn/${c.slug}.md): ${c.blurb}`).
 }
 
 /** Every static agent file, path -> text. learn = slug -> raw Markdown of src/pages/learn/<slug>.md. */
-export function agentFiles(kit: string, learn: Record<string, string>): Record<string, string> {
+export function agentFiles(
+  kit: string,
+  learn: Record<string, string>,
+): Record<string, string> {
   const files: Record<string, string> = {
     "llms.txt": llmsTxt(),
     "design-kit.css": `/* Default theme tokens (change them in /composer) and the component classes. */\n${themeCss(defaultTheme)}\n\n${kit}\n`,
   };
-  for (const k of Object.keys(catalog) as SectionKind[]) files[`gallery/${k}.md`] = kindDoc(k);
+  for (const k of Object.keys(catalog) as SectionKind[])
+    files[`gallery/${k}.md`] = kindDoc(k);
   for (const p of prims) files[`components/${p.id}.md`] = primBrief(p);
-  for (const [slug, md] of Object.entries(learn)) files[`learn/${slug}.md`] = md;
+  for (const [slug, md] of Object.entries(learn))
+    files[`learn/${slug}.md`] = md;
   return files;
 }

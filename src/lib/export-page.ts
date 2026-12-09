@@ -10,7 +10,8 @@ export function cleanMarkup(preview: Element): string {
   while (walker.nextNode()) comments.push(walker.currentNode);
   comments.forEach((c) => c.parentNode?.removeChild(c));
   for (const el of [page, ...page.querySelectorAll("*")]) {
-    for (const a of [...el.attributes]) if (a.name.startsWith("data-cl")) el.removeAttribute(a.name);
+    for (const a of [...el.attributes])
+      if (a.name.startsWith("data-cl")) el.removeAttribute(a.name);
   }
   return page.outerHTML;
 }
@@ -19,15 +20,22 @@ export function cleanMarkup(preview: Element): string {
 export function agentMarkup(preview: Element): string {
   const box = document.createElement("div");
   box.innerHTML = cleanMarkup(preview);
-  for (const island of [...box.querySelectorAll("cl-island")]) island.replaceWith(...island.childNodes);
-  return box.innerHTML.replace(/ ?\bcl-c-[\w-]+/g, "").replace(/ class=""/g, "").replace(/\n\s*\n/g, "\n");
+  for (const island of [...box.querySelectorAll("cl-island")])
+    island.replaceWith(...island.childNodes);
+  return box.innerHTML
+    .replace(/ ?\bcl-c-[\w-]+/g, "")
+    .replace(/ class=""/g, "")
+    .replace(/\n\s*\n/g, "\n");
 }
 
 // Turn the live preview into a standalone HTML file: the page markup with its theme
 // variables inline, plus the stylesheet rules the app has loaded (Tailwind + primitives).
 export function pageHtml(preview: Element, title = "Page"): string {
   const style = preview.getAttribute("style") ?? "";
-  const markup = cleanMarkup(preview).replace('class="theme"', `class="theme" style="${style.replace(/"/g, "&quot;")}"`);
+  const markup = cleanMarkup(preview).replace(
+    'class="theme"',
+    `class="theme" style="${style.replace(/"/g, "&quot;")}"`,
+  );
 
   // ponytail: ships every loaded rule (~tens of KB), not just the ones the page uses; prune if size matters.
   const css = [...document.styleSheets]
@@ -62,7 +70,10 @@ ${markup}
 
 export function download(name: string, text: string, type = "text/html") {
   const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  const a = Object.assign(document.createElement("a"), {
+    href: url,
+    download: name,
+  });
   a.click();
   URL.revokeObjectURL(url);
 }

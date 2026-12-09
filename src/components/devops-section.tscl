@@ -1,0 +1,2380 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const { variant = "health" } = defProps<{ variant?: string }>();
+
+  // Deterministic noise so SSR and hydration agree.
+  const rnd = (n: number) => {
+    const x = Math.sin(n * 12.9898 + 4.1414) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const DAY = 864e5;
+  const TODAY = Date.UTC(2026, 11, 9);
+  const dayLabel = (back: number) =>
+    new Date(TODAY - back * DAY).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const statusText = (s: string) =>
+    s === "down"
+      ? "text-danger"
+      : s === "warn"
+        ? "text-warning"
+        : "text-success";
+  const statusSoft = (s: string) =>
+    "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-step-xs font-medium " +
+    (s === "down"
+      ? "bg-danger-soft text-danger"
+      : s === "warn"
+        ? "bg-warning-soft text-warning"
+        : "bg-success-soft text-success");
+  const dot = (s: string) =>
+    "size-2 shrink-0 rounded-full " +
+    (s === "down"
+      ? "bg-danger"
+      : s === "warn"
+        ? "bg-warning"
+        : s === "none"
+          ? "bg-border"
+          : "bg-success");
+  const segCls = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+
+  // ---------- uptime bars, shared by health and statuspage ----------
+  type Day = { s: string; mins: number; back: number };
+  const uptimeDays = (seed: number, today: string, risk = 1): Day[] =>
+    Array.from({ length: 90 }, (_, i) => {
+      const back = 89 - i;
+      if (back === 0)
+        return {
+          s: today,
+          mins: today === "down" ? 38 : today === "warn" ? 12 : 0,
+          back,
+        };
+      const r = rnd(seed * 997 + i);
+      const s = r < 0.012 * risk ? "down" : r < 0.05 * risk ? "warn" : "ok";
+      return {
+        s,
+        mins:
+          s === "down"
+            ? 20 + (Math.round(r * 2000) % 70)
+            : s === "warn"
+              ? 5 + (Math.round(r * 900) % 25)
+              : 0,
+        back,
+      };
+    });
+  const uptimePct = (d: Day[]) => {
+    const down = d.reduce(
+      (t, x) =>
+        t + (x.s === "down" ? x.mins : x.s === "warn" ? x.mins * 0.2 : 0),
+      0,
+    );
+    return (100 - (down / (d.length * 1440)) * 100).toFixed(2);
+  };
+  const barCls = (s: string, on: boolean) =>
+    "h-8 min-w-0 flex-1 rounded-[2px] transition-opacity " +
+    (s === "down" ? "bg-danger" : s === "warn" ? "bg-warning" : "bg-success") +
+    (on
+      ? " opacity-100 ring-2 ring-fg ring-offset-1 ring-offset-bg"
+      : " opacity-80 hover:opacity-100");
+  const dayNote = (d: Day) =>
+    dayLabel(d.back) +
+    " · " +
+    (d.s === "ok"
+      ? "No incidents"
+      : d.s === "down"
+        ? "Outage, " + d.mins + " min"
+        : "Degraded, " + d.mins + " min");
+
+  // health: internal service overview
+  const services = [
+    {
+      id: "checkout-api",
+      team: "Payments",
+      region: "eu-west-2",
+      today: "warn",
+      p95: 412,
+      rps: "2.4k",
+      risk: 1.6,
+    },
+    {
+      id: "auth-gateway",
+      team: "Identity",
+      region: "global",
+      today: "ok",
+      p95: 88,
+      rps: "6.1k",
+      risk: 0.6,
+    },
+    {
+      id: "search-indexer",
+      team: "Discovery",
+      region: "us-east-1",
+      today: "ok",
+      p95: 140,
+      rps: "910",
+      risk: 1.1,
+    },
+    {
+      id: "ledger-worker",
+      team: "Payments",
+      region: "eu-west-2",
+      today: "down",
+      p95: 0,
+      rps: "0",
+      risk: 1.3,
+    },
+    {
+      id: "edge-cdn",
+      team: "Platform",
+      region: "global",
+      today: "ok",
+      p95: 22,
+      rps: "48k",
+      risk: 0.3,
+    },
+    {
+      id: "notify-svc",
+      team: "Growth",
+      region: "us-east-1",
+      today: "ok",
+      p95: 165,
+      rps: "320",
+      risk: 0.9,
+    },
+    {
+      id: "pg-primary",
+      team: "Data",
+      region: "eu-west-2",
+      today: "ok",
+      p95: 9,
+      rps: "11k",
+      risk: 0.5,
+    },
+  ].map((s, i) => ({ ...s, days: uptimeDays(i + 3, s.today, s.risk) }));
+  let range = state(90);
+  let healthFilter = state("All");
+  let hoverBar = state("");
+  const healthCounts = (f: string) =>
+    f === "All"
+      ? services.length
+      : services.filter((s) =>
+          f === "Issues" ? s.today !== "ok" : s.today === "ok",
+        ).length;
+  const shownServices = derived(() =>
+    services
+      .filter(
+        (s) =>
+          healthFilter === "All" ||
+          (healthFilter === "Issues" ? s.today !== "ok" : s.today === "ok"),
+      )
+      .sort((a, b) => (a.today === "ok" ? 1 : 0) - (b.today === "ok" ? 1 : 0)),
+  );
+  const lastDays = (d: Day[]) => d.slice(90 - range);
+  const hovered = (id: string) => {
+    const [sid, back] = hoverBar.split(":");
+    if (sid !== id) return "";
+    const s = services.find((x) => x.id === id)!;
+    return dayNote(s.days[89 - Number(back)]);
+  };
+  const svcWord = (s: string) =>
+    s === "down" ? "Down" : s === "warn" ? "Degraded" : "Healthy";
+  let bannerOpen = state(true);
+
+  // ---------- logs: live tail ----------
+  const levels = ["DEBUG", "INFO", "WARN", "ERROR"];
+  const svcNames = [
+    "checkout-api",
+    "auth-gateway",
+    "ledger-worker",
+    "search-indexer",
+    "edge-cdn",
+  ];
+  const msgs: Record<string, string[]> = {
+    DEBUG: [
+      "cache lookup key=cart:{id} hit=true",
+      "pool stats active=14 idle=6 waiting=0",
+      "feature flag new-pricing evaluated=false",
+    ],
+    INFO: [
+      "GET /v2/orders/{id} 200 in {ms}ms",
+      "POST /v2/checkout 201 in {ms}ms",
+      "user session refreshed uid={id}",
+      "job settle-batch completed items=128",
+      "deploy v4.18.2 health check passed",
+    ],
+    WARN: [
+      "slow query on orders_by_customer took {ms}ms",
+      "retrying upstream payments-core attempt=2",
+      "rate limit at 80% for tenant t_{id}",
+    ],
+    ERROR: [
+      "upstream timeout payments-core after 5000ms",
+      "POST /v2/checkout 502 bad gateway",
+      "ledger write failed: deadlock detected, rolling back",
+    ],
+  };
+  type Line = {
+    seq: number;
+    ts: string;
+    level: string;
+    svc: string;
+    msg: string;
+    trace: string;
+  };
+  const makeLine = (seq: number): Line => {
+    const r = rnd(seq + 11);
+    const level =
+      r < 0.12 ? "DEBUG" : r < 0.78 ? "INFO" : r < 0.92 ? "WARN" : "ERROR";
+    const pool = msgs[level];
+    const msg = pool[Math.floor(rnd(seq * 3) * pool.length)]
+      .replace("{id}", String(1000 + Math.floor(rnd(seq * 7) * 9000)))
+      .replace(
+        "{ms}",
+        String(Math.floor(20 + rnd(seq * 5) * (level === "WARN" ? 2400 : 300))),
+      );
+    const t = 10 * 3600 + 42 * 60 + seq * 0.7;
+    const ms = Math.floor((t % 1) * 1000);
+    return {
+      seq,
+      level,
+      msg,
+      ts:
+        pad(Math.floor(t / 3600)) +
+        ":" +
+        pad(Math.floor((t / 60) % 60)) +
+        ":" +
+        pad(Math.floor(t % 60)) +
+        "." +
+        String(ms).padStart(3, "0"),
+      svc: svcNames[Math.floor(rnd(seq * 13) * svcNames.length)],
+      trace: Math.floor(rnd(seq * 17) * 0xffffffff)
+        .toString(16)
+        .padStart(8, "0"),
+    };
+  };
+  let logLines = state<Line[]>(
+    Array.from({ length: 48 }, (_, i) => makeLine(i)),
+  );
+  let logLevels = state<string[]>(["INFO", "WARN", "ERROR"]);
+  let logQuery = state("");
+  let paused = state(false);
+  let follow = state(true);
+  let openLine = state(-1);
+  let newWhilePaused = state(0);
+  const toggleLevel = (l: string) =>
+    (logLevels = logLevels.includes(l)
+      ? logLevels.filter((x) => x !== l)
+      : [...logLevels, l]);
+  const levelCount = (l: string) =>
+    logLines.filter((x) => x.level === l).length;
+  const shownLines = derived(() => {
+    const q = logQuery.trim().toLowerCase();
+    return logLines.filter(
+      (l) =>
+        logLevels.includes(l.level) &&
+        (!q || (l.msg + " " + l.svc).toLowerCase().includes(q)),
+    );
+  });
+  const parts = (text: string) => {
+    const q = logQuery.trim();
+    if (!q) return [{ t: text, hit: false }];
+    const out: { t: string; hit: boolean }[] = [];
+    const lower = text.toLowerCase();
+    const ql = q.toLowerCase();
+    let i = 0;
+    for (let j = lower.indexOf(ql); j !== -1; j = lower.indexOf(ql, i)) {
+      if (j > i) out.push({ t: text.slice(i, j), hit: false });
+      out.push({ t: text.slice(j, j + q.length), hit: true });
+      i = j + q.length;
+    }
+    if (i < text.length) out.push({ t: text.slice(i), hit: false });
+    return out;
+  };
+  const levelCls = (l: string) =>
+    "w-12 shrink-0 font-semibold " +
+    (l === "ERROR"
+      ? "text-danger"
+      : l === "WARN"
+        ? "text-warning"
+        : l === "DEBUG"
+          ? "text-muted"
+          : "text-success");
+  const levelChip = (l: string) =>
+    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors " +
+    (logLevels.includes(l)
+      ? "border-fg/40 bg-surface font-medium"
+      : "border-border text-muted line-through");
+  const lineCls = (l: Line) =>
+    "flex w-full gap-3 px-3 py-0.5 text-left whitespace-nowrap transition-colors hover:bg-surface-2 " +
+    (l.level === "ERROR" ? "bg-danger-soft/50 " : "") +
+    (openLine === l.seq ? "bg-accent-soft" : "");
+  // ponytail: follow-tail scrolls every pane marked dx-follow on the page; fine for one logs preview per page.
+  const toBottom = () =>
+    setTimeout(
+      () =>
+        document
+          .querySelectorAll<HTMLElement>(".dx-follow")
+          .forEach((el) => (el.scrollTop = el.scrollHeight)),
+      0,
+    );
+  const pushLine = () => {
+    const next = makeLine(logLines[logLines.length - 1].seq + 1);
+    logLines = [...logLines.slice(-299), next];
+    if (follow) toBottom();
+  };
+  effect(() => {
+    if (!browser || variant !== "logs") return;
+    const id = setInterval(() => {
+      if (paused) newWhilePaused = newWhilePaused + 1;
+      else pushLine();
+    }, 900);
+    return () => clearInterval(id);
+  });
+  const togglePause = () => {
+    paused = !paused;
+    if (!paused) {
+      for (let i = 0; i < newWhilePaused; i++) pushLine();
+      newWhilePaused = 0;
+    }
+  };
+  // Position is checked after the scroll settles; wheel-up and Up/PageUp/Home stop following at once.
+  const onLogScroll = (e: Event) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[role=log]");
+    if (!el) return;
+    // Scrolling up is intent enough: stop following now, before the next line pulls the pane down.
+    if (e instanceof WheelEvent && e.deltaY < 0) follow = false;
+    else if (
+      e instanceof KeyboardEvent &&
+      ["ArrowUp", "PageUp", "Home"].includes(e.key)
+    )
+      follow = false;
+    setTimeout(() => {
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      if (follow !== atBottom) follow = atBottom;
+    }, 300);
+  };
+  const jumpLatest = () => {
+    follow = true;
+    toBottom();
+  };
+  const setLogQuery = (e: Event) =>
+    (logQuery = (e.target as HTMLInputElement).value);
+  const toggleLine = (seq: number) => (openLine = openLine === seq ? -1 : seq);
+  const lineJson = (l: Line) =>
+    JSON.stringify(
+      {
+        ts: "2026-12-09T" + l.ts + "Z",
+        level: l.level.toLowerCase(),
+        service: l.svc,
+        trace_id: l.trace,
+        host: l.svc + "-7c9f4-" + l.trace.slice(0, 5),
+        region: "eu-west-2",
+        msg: l.msg,
+      },
+      null,
+      2,
+    );
+
+  // ---------- metrics: latency percentiles ----------
+  const ranges = [
+    { id: "1h", n: 60, step: 1, unit: "min" },
+    { id: "6h", n: 72, step: 5, unit: "min" },
+    { id: "24h", n: 96, step: 15, unit: "min" },
+    { id: "7d", n: 84, step: 120, unit: "min" },
+  ];
+  let mRange = state("6h");
+  const pickRange = (id: string) => {
+    mRange = id;
+    mHov = -1;
+  };
+  const mr = derived(() => ranges.find((r) => r.id === mRange)!);
+  const series = [
+    {
+      id: "p50",
+      label: "p50",
+      cls: "stroke-accent/45",
+      dot: "bg-accent/45",
+      fill: "fill-accent/45",
+      base: 70,
+      spread: 18,
+    },
+    {
+      id: "p95",
+      label: "p95",
+      cls: "stroke-accent",
+      dot: "bg-accent",
+      fill: "fill-accent",
+      base: 190,
+      spread: 60,
+    },
+    {
+      id: "p99",
+      label: "p99",
+      cls: "stroke-fg",
+      dot: "bg-fg",
+      fill: "fill-fg",
+      base: 310,
+      spread: 110,
+    },
+  ];
+  let shownSeries = state<string[]>(["p50", "p95", "p99"]);
+  const toggleSeries = (id: string) =>
+    (shownSeries = shownSeries.includes(id)
+      ? shownSeries.length > 1
+        ? shownSeries.filter((x) => x !== id)
+        : shownSeries
+      : [...shownSeries, id]);
+  const values = derived(() => {
+    const r = mr;
+    const seed = ranges.indexOf(r) * 1000;
+    return series.map((s, si) =>
+      Array.from({ length: r.n }, (_, i) => {
+        const wave = Math.sin((i / r.n) * Math.PI * 3 + si) * 0.25;
+        const spike = 1.4 * Math.exp(-(((i / r.n - 0.66) / 0.035) ** 2));
+        return Math.round(
+          s.base * (1 + wave + spike * (si + 1) * 0.35) +
+            rnd(seed + si * 300 + i) * s.spread,
+        );
+      }),
+    );
+  });
+  const W = 640;
+  const H = 240;
+  const PAD = 36;
+  const SLO = 500;
+  const yMax = derived(() =>
+    Math.max(600, Math.ceil(Math.max(...values.flat()) / 100) * 100),
+  );
+  const xAt = (i: number) => PAD + (i / (mr.n - 1)) * (W - PAD - 8);
+  const yAt = (v: number) => H - 20 - (v / yMax) * (H - 32);
+  const pathFor = (vals: number[]) =>
+    vals
+      .map(
+        (v, i) => (i ? "L" : "M") + xAt(i).toFixed(1) + " " + yAt(v).toFixed(1),
+      )
+      .join(" ");
+  const ticks = derived(() =>
+    [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(yMax * f)),
+  );
+  let mHov = state(-1);
+  // Minutes back from "now" (Dec 9, 14:30) for point i.
+  const timeAt = (i: number) => {
+    const t = 14 * 60 + 30 - (mr.n - 1 - i) * mr.step;
+    const back = t < 0 ? Math.ceil(-t / 1440) : 0;
+    const m = ((t % 1440) + 1440) % 1440;
+    const hm = pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+    return mRange === "7d" ? dayLabel(back) + " " + hm : hm;
+  };
+  const xLabels = derived(() => [
+    0,
+    Math.floor(mr.n / 3),
+    Math.floor((2 * mr.n) / 3),
+    mr.n - 1,
+  ]);
+  const mKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight")
+      mHov = Math.min(mr.n - 1, mHov < 0 ? 0 : mHov + 1);
+    else if (e.key === "ArrowLeft")
+      mHov = Math.max(0, mHov < 0 ? mr.n - 1 : mHov - 1);
+    else return;
+    e.preventDefault();
+  };
+  const hovLeft = () => (xAt(mHov) / W) * 100 > 60;
+  const idx = derived(() => Array.from({ length: mr.n }, (_, i) => i));
+  const bandW = () => (W - PAD - 8) / (mr.n - 1);
+  const breaches = derived(() => values[2].filter((v) => v > SLO).length);
+
+  // ---------- pipeline: stages with retry and approval ----------
+  const stages = [
+    {
+      id: "build",
+      name: "Build",
+      jobs: [
+        { id: "compile", name: "Compile", d: "1m 12s" },
+        { id: "image", name: "Container image", d: "2m 40s" },
+      ],
+    },
+    {
+      id: "test",
+      name: "Test",
+      jobs: [
+        { id: "unit", name: "Unit tests", d: "3m 05s" },
+        { id: "integ", name: "Integration tests", d: "4m 18s" },
+        { id: "lint", name: "Lint and types", d: "48s" },
+      ],
+    },
+    {
+      id: "scan",
+      name: "Security",
+      jobs: [
+        { id: "sast", name: "Static analysis", d: "1m 31s" },
+        { id: "deps", name: "Dependency audit", d: "22s" },
+      ],
+    },
+    {
+      id: "staging",
+      name: "Staging",
+      jobs: [
+        { id: "deploy-stg", name: "Deploy staging", d: "1m 54s" },
+        { id: "smoke", name: "Smoke tests", d: "39s" },
+      ],
+    },
+    {
+      id: "approve",
+      name: "Approval",
+      jobs: [{ id: "gate", name: "Release manager", d: "" }],
+    },
+    {
+      id: "prod",
+      name: "Production",
+      jobs: [
+        { id: "canary", name: "Canary 10%", d: "5m 00s" },
+        { id: "rollout", name: "Full rollout", d: "3m 12s" },
+      ],
+    },
+  ];
+  const initialJobs: Record<string, string> = {
+    compile: "passed",
+    image: "passed",
+    unit: "passed",
+    integ: "failed",
+    lint: "passed",
+    sast: "passed",
+    deps: "passed",
+    "deploy-stg": "waiting",
+    smoke: "waiting",
+    gate: "waiting",
+    canary: "waiting",
+    rollout: "waiting",
+  };
+  let jobs = state<Record<string, string>>({ ...initialJobs });
+  let clock = state(10 * 60 + 52);
+  const clockText = () => pad(Math.floor(clock / 60)) + ":" + pad(clock % 60);
+  let runLog = state([
+    { t: "10:31", text: "Pipeline #2148 started by push to main", s: "info" },
+    {
+      t: "10:44",
+      text: "Integration tests failed: 2 of 318 specs (checkout.refund)",
+      s: "failed",
+    },
+  ]);
+  const logEvent = (text: string, s: string) => {
+    clock = clock + 1;
+    runLog = [...runLog, { t: clockText(), text, s }];
+  };
+  const stageStatus = (st: { jobs: { id: string }[] }) => {
+    const ss = st.jobs.map((j) => jobs[j.id]);
+    if (ss.includes("failed")) return "failed";
+    if (ss.includes("running")) return "running";
+    if (ss.includes("manual")) return "manual";
+    if (ss.every((s) => s === "passed")) return "passed";
+    return "waiting";
+  };
+  const setJob = (id: string, s: string) => (jobs = { ...jobs, [id]: s });
+  // Run the next stage once everything before it passed; the approval stage waits for a person.
+  const kick = () => {
+    const next = stages.find((st) => stageStatus(st) !== "passed");
+    if (!next || stageStatus(next) !== "waiting") {
+      if (!next) logEvent("Released v4.19.0 to production", "passed");
+      return;
+    }
+    if (next.id === "approve") {
+      setJob("gate", "manual");
+      logEvent("Waiting for approval to deploy to production", "manual");
+      return;
+    }
+    next.jobs.forEach((j) => setJob(j.id, "running"));
+    logEvent(next.name + " started", "info");
+    setTimeout(() => {
+      next.jobs.forEach((j) => setJob(j.id, "passed"));
+      logEvent(next.name + " passed", "passed");
+      kick();
+    }, 1600);
+  };
+  const retry = (id: string) => {
+    setJob(id, "running");
+    logEvent("Integration tests retried by you (attempt 2)", "info");
+    setTimeout(() => {
+      setJob(id, "passed");
+      logEvent("Integration tests passed on retry", "passed");
+      kick();
+    }, 1800);
+  };
+  const approve = () => {
+    setJob("gate", "passed");
+    logEvent("Approved by you", "passed");
+    kick();
+  };
+  const resetRun = () => {
+    jobs = { ...initialJobs };
+    clock = 10 * 60 + 52;
+    runLog = runLog.slice(0, 2);
+  };
+  const jobIcon = (s: string) =>
+    "grid size-5 shrink-0 place-items-center rounded-full " +
+    (s === "passed"
+      ? "bg-success text-bg"
+      : s === "failed"
+        ? "bg-danger text-bg"
+        : s === "running"
+          ? "bg-accent-soft text-accent"
+          : s === "manual"
+            ? "bg-warning-soft text-warning"
+            : "border border-dashed border-border text-muted");
+  const stageCls = (s: string) =>
+    "rounded-theme grid content-start gap-2 border p-3 " +
+    (s === "failed"
+      ? "border-danger/60 bg-danger-soft/40"
+      : s === "running"
+        ? "border-accent bg-accent-soft/40"
+        : s === "manual"
+          ? "border-warning/60"
+          : "border-border bg-surface");
+  const stageWord = (s: string) =>
+    ({
+      passed: "Passed",
+      failed: "Failed",
+      running: "Running",
+      manual: "Needs approval",
+      waiting: "Waiting",
+    })[s];
+  const eventDot = (s: string) =>
+    "mt-1.5 size-2 shrink-0 rounded-full " +
+    (s === "passed"
+      ? "bg-success"
+      : s === "failed"
+        ? "bg-danger"
+        : s === "manual"
+          ? "bg-warning"
+          : "bg-muted");
+  const runState = derived(() => {
+    const ss = stages.map(stageStatus);
+    return ss.includes("failed")
+      ? "failed"
+      : ss.every((s) => s === "passed")
+        ? "passed"
+        : ss.includes("manual")
+          ? "manual"
+          : "running";
+  });
+  const deploys = fakeList(4410, 4, (f, i) => ({
+    v: "v4.18." + (3 - i),
+    env: i % 2 ? "staging" : "production",
+    who: f.person.firstName() + " " + f.person.lastName(),
+    when: [
+      "Yesterday 17:20",
+      "Yesterday 11:02",
+      "Dec 7, 15:48",
+      "Dec 6, 09:14",
+    ][i],
+    dur: ["9m 41s", "6m 02s", "11m 15s", "8m 30s"][i],
+    s: i === 2 ? "failed" : "passed",
+  }));
+
+  // ---------- incident ----------
+  const incSteps = ["Investigating", "Identified", "Monitoring", "Resolved"];
+  let incStep = state(1);
+  const responders = fakeList(5120, 4, (f, i) => ({
+    name: f.person.firstName() + " " + f.person.lastName(),
+    role: [
+      "Incident commander",
+      "Communications",
+      "Operations",
+      "Subject expert",
+    ][i],
+    since: ["09:44", "09:51", "09:46", "10:05"][i],
+  }));
+  let incUpdates = state([
+    {
+      t: "10:18",
+      who: responders[0].name,
+      kind: "Identified",
+      text: "Root cause: a connection-pool limit on ledger-worker after this morning's config push. Rolling back config to rev 311.",
+    },
+    {
+      t: "10:02",
+      who: responders[2].name,
+      kind: "Note",
+      text: "Error rate on POST /v2/checkout at 7.8%. Retries are amplifying load on payments-core.",
+    },
+    {
+      t: "09:51",
+      who: responders[1].name,
+      kind: "Investigating",
+      text: "Status page updated: some customers may see failed checkouts. Next update in 30 minutes.",
+    },
+    {
+      t: "09:42",
+      who: "Alertbot",
+      kind: "Alert",
+      text: "checkout-api 5xx rate above 5% for 5 minutes (SLO burn rate 14x).",
+    },
+  ]);
+  let incDraft = state("");
+  let incPublic = state(true);
+  let incClock = state(10 * 60 + 24);
+  const setIncDraft = (e: Event) =>
+    (incDraft = (e.target as HTMLTextAreaElement).value);
+  const postUpdate = (kind: string, text: string) => {
+    incClock = incClock + 3;
+    const t = pad(Math.floor(incClock / 60)) + ":" + pad(incClock % 60);
+    incUpdates = [{ t, who: "You", kind, text }, ...incUpdates];
+  };
+  const submitUpdate = (e: Event) => {
+    e.preventDefault();
+    if (!incDraft.trim()) return;
+    postUpdate(incPublic ? "Public update" : "Note", incDraft.trim());
+    incDraft = "";
+  };
+  const advanceInc = (i: number) => {
+    if (i <= incStep) return;
+    incStep = i;
+    postUpdate(
+      incSteps[i],
+      i === 3
+        ? "Resolved. Error rate back to baseline for 30 minutes. Postmortem to follow."
+        : "Status changed to " + incSteps[i] + ".",
+    );
+  };
+  const stepCls = (i: number) =>
+    "flex flex-1 items-center gap-2 rounded-theme border px-3 py-2 text-left text-xs transition-colors " +
+    (i === incStep
+      ? "border-accent bg-accent-soft font-medium"
+      : i < incStep
+        ? "border-border text-muted"
+        : "border-dashed border-border text-muted hover:border-fg/40 hover:text-fg");
+  const kindCls = (k: string) =>
+    "rounded-full px-2 py-0.5 text-step-xs font-medium " +
+    (k === "Alert"
+      ? "bg-danger-soft text-danger"
+      : k === "Resolved"
+        ? "bg-success-soft text-success"
+        : k === "Note"
+          ? "bg-surface-2 text-muted"
+          : "bg-warning-soft text-warning");
+  const incDuration = () => {
+    const m = incClock - (9 * 60 + 42);
+    return Math.floor(m / 60) + "h " + pad(m % 60) + "m";
+  };
+
+  // ---------- cluster: nodes and pods heat ----------
+  const nsList = ["all", "payments", "search", "platform", "web"];
+  type Pod = {
+    id: string;
+    app: string;
+    ns: string;
+    cpu: number;
+    mem: number;
+    status: string;
+    restarts: number;
+    age: string;
+  };
+  const apps = [
+    "checkout-api",
+    "ledger-worker",
+    "search-indexer",
+    "query-api",
+    "ingress",
+    "coredns",
+    "web-ssr",
+    "img-resizer",
+  ];
+  const appNs: Record<string, string> = {
+    "checkout-api": "payments",
+    "ledger-worker": "payments",
+    "search-indexer": "search",
+    "query-api": "search",
+    ingress: "platform",
+    coredns: "platform",
+    "web-ssr": "web",
+    "img-resizer": "web",
+  };
+  const nodes = Array.from({ length: 6 }, (_, n) => {
+    const count = 9 + Math.floor(rnd(n * 31) * 7);
+    const pods: Pod[] = Array.from({ length: count }, (_, p) => {
+      const k = n * 100 + p;
+      const app = apps[Math.floor(rnd(k * 3) * apps.length)];
+      const hot = n === 3 ? 0.35 : 0;
+      const status =
+        k === 304
+          ? "CrashLoopBackOff"
+          : k === 108 || k === 512
+            ? "Pending"
+            : "Running";
+      return {
+        id:
+          app +
+          "-" +
+          Math.floor(rnd(k * 7) * 0xfffff)
+            .toString(36)
+            .padStart(4, "0") +
+          "-" +
+          Math.floor(rnd(k * 11) * 0xffff).toString(36),
+        app,
+        ns: appNs[app],
+        status,
+        cpu:
+          status === "Pending"
+            ? 0
+            : Math.min(99, Math.round((rnd(k * 5) * 0.7 + hot) * 100)),
+        mem:
+          status === "Pending"
+            ? 0
+            : Math.min(
+                99,
+                Math.round((rnd(k * 9) * 0.6 + 0.2 + hot * 0.6) * 100),
+              ),
+        restarts:
+          status === "CrashLoopBackOff" ? 17 : Math.floor(rnd(k * 13) * 1.6),
+        age: Math.floor(1 + rnd(k * 17) * 20) + "d",
+      };
+    });
+    return {
+      id: "ip-10-0-" + (12 + n * 7) + "-" + (40 + n * 13),
+      zone: "eu-west-2" + "abc"[n % 3],
+      type: n < 4 ? "m7g.2xlarge" : "c7g.4xlarge",
+      pods,
+    };
+  });
+  let heatBy = state("cpu");
+  let ns = state("all");
+  const setNs = (e: Event) => (ns = (e.target as HTMLSelectElement).value);
+  let podSel = state(nodes[3].pods[4].id);
+  const allPods = nodes.flatMap((n) =>
+    n.pods.map((p) => ({ ...p, node: n.id })),
+  );
+  const selPod = derived(
+    () => allPods.find((p) => p.id === podSel) ?? allPods[0],
+  );
+  const nodeLoad = (pods: Pod[], k: string) =>
+    Math.round(
+      pods.reduce((t, p) => t + (k === "cpu" ? p.cpu : p.mem), 0) / pods.length,
+    );
+  const podStyle = (p: Pod) => {
+    const v = heatBy === "cpu" ? p.cpu : p.mem;
+    if (p.status === "Pending") return "";
+    const col =
+      v >= 85 ? "var(--danger)" : v >= 70 ? "var(--warning)" : "var(--accent)";
+    return (
+      "background: color-mix(in oklab, " +
+      col +
+      " " +
+      Math.max(14, v) +
+      "%, var(--surface-2))"
+    );
+  };
+  const podCls = (p: Pod) =>
+    "relative aspect-square rounded-[3px] transition-[opacity,box-shadow] " +
+    (ns !== "all" && p.ns !== ns ? "opacity-15 " : "") +
+    (p.status === "Pending"
+      ? "border border-dashed border-warning bg-transparent "
+      : "") +
+    (p.status === "CrashLoopBackOff" ? "ring-2 ring-danger ring-inset " : "") +
+    (p.id === podSel
+      ? "outline-2 outline-offset-1 outline-fg"
+      : "hover:outline-2 hover:outline-offset-1 hover:outline-fg/40");
+  const meterCls = (v: number) =>
+    "h-full rounded-full " +
+    (v >= 85 ? "bg-danger" : v >= 70 ? "bg-warning" : "bg-accent");
+  const podStatusCls = (s: string) =>
+    statusSoft(s === "Running" ? "ok" : s === "Pending" ? "warn" : "down");
+  const clusterIssues = allPods.filter((p) => p.status !== "Running").length;
+  let restarted = state("");
+  const restartPod = () => (restarted = podSel);
+
+  // ---------- cost: month to date vs budget ----------
+  const BUDGET = 48000;
+  const groupings: Record<string, { name: string; share: number }[]> = {
+    Service: [
+      { name: "Compute", share: 0.38 },
+      { name: "Managed Postgres", share: 0.21 },
+      { name: "Kubernetes", share: 0.14 },
+      { name: "Object storage", share: 0.1 },
+      { name: "Network egress", share: 0.09 },
+      { name: "Other", share: 0.08 },
+    ],
+    Team: [
+      { name: "Payments", share: 0.31 },
+      { name: "Discovery", share: 0.24 },
+      { name: "Platform", share: 0.19 },
+      { name: "Data", share: 0.14 },
+      { name: "Growth", share: 0.07 },
+      { name: "Untagged", share: 0.05 },
+    ],
+    Environment: [
+      { name: "production", share: 0.64 },
+      { name: "staging", share: 0.15 },
+      { name: "preview", share: 0.09 },
+      { name: "ci", share: 0.07 },
+      { name: "sandbox", share: 0.03 },
+      { name: "Untagged", share: 0.02 },
+    ],
+  };
+  const changes = [12.4, -3.1, 28.6, 1.2, -8.4, 4.9];
+  let costBy = state("Service");
+  let costHov = state(-1);
+  const costFills = [
+    "fill-accent",
+    "fill-accent-2",
+    "fill-accent-3",
+    "fill-accent-4",
+    "fill-fg/45",
+    "fill-border",
+  ];
+  const costDots = [
+    "bg-accent",
+    "bg-accent-2",
+    "bg-accent-3",
+    "bg-accent-4",
+    "bg-fg/45",
+    "bg-border",
+  ];
+  const DAYS = 31;
+  const ELAPSED = 9;
+  const dailyTotal = Array.from({ length: DAYS }, (_, d) =>
+    Math.round(
+      1550 + rnd(d * 19) * 280 + (d % 7 > 4 ? -260 : 0) + (d === 6 ? 900 : 0),
+    ),
+  );
+  const mtd = dailyTotal.slice(0, ELAPSED).reduce((a, b) => a + b, 0);
+  const forecast = dailyTotal.reduce((a, b) => a + b, 0);
+  const costRows = derived(() =>
+    groupings[costBy].map((g, i) => ({
+      ...g,
+      i,
+      cost: Math.round(mtd * g.share),
+      change: changes[i],
+    })),
+  );
+  const cMax = Math.max(...dailyTotal) * 1.1;
+  const stack = derived(() =>
+    dailyTotal.map((total, d) => {
+      let y = 180;
+      return groupings[costBy].map((g, i) => {
+        const h =
+          ((total * g.share * (0.9 + rnd(d * 7 + i) * 0.2)) / cMax) * 170;
+        y -= h;
+        return { i, d, y, h };
+      });
+    }),
+  );
+  const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
+  const costSegCls = (i: number, d: number) =>
+    costFills[i] +
+    " transition-opacity " +
+    (d >= ELAPSED ? "opacity-30 " : "") +
+    (costHov >= 0 && costHov !== i ? "opacity-20" : "");
+  const costRowCls = (i: number) =>
+    "cursor-default border-t border-border transition-colors " +
+    (costHov === i ? "bg-surface-2" : "");
+  const overBudget = forecast > BUDGET;
+
+  // ---------- statuspage: public ----------
+  const groupsPublic = [
+    {
+      id: "api",
+      name: "Public API",
+      comps: [
+        { n: "REST API", s: "warn" },
+        { n: "GraphQL API", s: "ok" },
+        { n: "Webhooks", s: "warn" },
+      ],
+    },
+    {
+      id: "app",
+      name: "Dashboard",
+      comps: [
+        { n: "Web app", s: "ok" },
+        { n: "Sign-in and SSO", s: "ok" },
+      ],
+    },
+    {
+      id: "regions",
+      name: "Regions",
+      comps: [
+        { n: "EU (Frankfurt)", s: "warn" },
+        { n: "US (Virginia)", s: "ok" },
+        { n: "AP (Singapore)", s: "ok" },
+      ],
+    },
+  ].map((g, gi) => ({
+    ...g,
+    comps: g.comps.map((c, ci) => ({
+      ...c,
+      days: uptimeDays(40 + gi * 10 + ci, c.s, 0.6),
+    })),
+  }));
+  let openGroups = state<string[]>(["api"]);
+  const toggleGroup = (id: string) =>
+    (openGroups = openGroups.includes(id)
+      ? openGroups.filter((x) => x !== id)
+      : [...openGroups, id]);
+  const groupState = (g: { comps: { s: string }[] }) =>
+    g.comps.some((c) => c.s === "down")
+      ? "down"
+      : g.comps.some((c) => c.s === "warn")
+        ? "warn"
+        : "ok";
+  let subEmail = state("");
+  let subscribed = state(false);
+  const setSub = (e: Event) =>
+    (subEmail = (e.target as HTMLInputElement).value);
+  const subscribe = (e: Event) => {
+    e.preventDefault();
+    if (subEmail.includes("@")) subscribed = true;
+  };
+  let spHover = state("");
+  const spNote = (key: string, days: Day[]) => {
+    const [k, back] = spHover.split("|");
+    return k === key ? dayNote(days[89 - Number(back)]) : "";
+  };
+  const pastIncidents = [
+    {
+      day: dayLabel(0),
+      items: [
+        {
+          title: "Elevated API error rates in EU",
+          s: "warn",
+          updates: [
+            {
+              k: "Monitoring",
+              t: "10:41 UTC",
+              text: "A fix is in place and error rates are recovering. We're watching closely.",
+            },
+            {
+              k: "Identified",
+              t: "10:18 UTC",
+              text: "We found a configuration issue affecting a subset of API requests in EU.",
+            },
+          ],
+        },
+      ],
+    },
+    { day: dayLabel(1), items: [] },
+    {
+      day: dayLabel(2),
+      items: [
+        {
+          title: "Delayed webhook deliveries",
+          s: "ok",
+          updates: [
+            {
+              k: "Resolved",
+              t: "16:02 UTC",
+              text: "All queued webhooks have been delivered. Delays peaked at 11 minutes.",
+            },
+          ],
+        },
+      ],
+    },
+    { day: dayLabel(3), items: [] },
+  ];
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "health") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      @if (bannerOpen) {
+        <div
+          class="bg-danger-soft border-danger/30 flex items-start gap-3 border-b px-4 py-3"
+          role="status"
+        >
+          <icon
+            name="lucide:siren"
+            class="text-danger mt-0.5 size-4 shrink-0"
+          />
+          <p class="min-w-0 flex-1">
+            <span class="font-semibold">INC-2041 · ledger-worker is down.</span>
+            <span class="text-muted"
+              >Checkout degraded while settlements queue. Investigating since
+              09:42, 3 responders.</span
+            >
+          </p>
+          <a
+            href="#"
+            class="font-medium whitespace-nowrap underline underline-offset-2"
+            >Open incident</a
+          >
+          <button
+            type="button"
+            class="text-muted hover:text-fg"
+            aria-label="Dismiss banner"
+            (click)="bannerOpen = false"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+      }
+      <header class="flex flex-wrap items-end gap-4 p-4">
+        <div class="min-w-0 flex-1">
+          <p class="text-muted text-xs">Halyard · production</p>
+          <h2 class="text-step-2 font-semibold tracking-tight">
+            Service health
+          </h2>
+        </div>
+        <div
+          class="bg-surface rounded-theme flex gap-0.5 p-0.5"
+          role="group"
+          aria-label="Filter services"
+        >
+          @for (f of ["All", "Issues", "Healthy"]; track f) {
+            <button
+              type="button"
+              [class]="segCls(f === healthFilter)"
+              [aria-pressed]="f === healthFilter"
+              (click)="healthFilter = f"
+            >
+              {{ f }} <span class="num text-muted">{{ healthCounts(f) }}</span>
+            </button>
+          }
+        </div>
+        <div
+          class="bg-surface rounded-theme flex gap-0.5 p-0.5"
+          role="group"
+          aria-label="Uptime window"
+        >
+          @for (r of [30, 60, 90]; track r) {
+            <button
+              type="button"
+              [class]="segCls(r === range)"
+              [aria-pressed]="r === range"
+              (click)="range = r"
+            >
+              {{ r }}d
+            </button>
+          }
+        </div>
+      </header>
+      <ul class="border-border border-t">
+        @for (s of shownServices; track s.id) {
+          <li
+            class="border-border grid grid-cols-[14rem_1fr_8rem] items-center gap-4 border-b px-4 py-3 last:border-b-0 @max-3xl:grid-cols-1 @max-3xl:gap-2"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <i [class]="dot(s.today)"></i>
+              <div class="min-w-0">
+                <p class="truncate font-mono text-[13px] font-medium">
+                  {{ s.id }}
+                </p>
+                <p class="text-muted text-xs">{{ s.team }} · {{ s.region }}</p>
+              </div>
+              <span
+                [class]="
+                  statusSoft(s.today) + ' ml-auto hidden @max-3xl:inline-flex'
+                "
+                >{{ svcWord(s.today) }}</span
+              >
+            </div>
+            <div class="grid min-w-0 gap-1" (mouseleave)="hoverBar = ''">
+              <div
+                class="flex gap-px"
+                role="img"
+                [aria-label]="
+                  s.id +
+                  ' uptime ' +
+                  uptimePct(lastDays(s.days)) +
+                  '% over ' +
+                  range +
+                  ' days'
+                "
+              >
+                @for (d of lastDays(s.days); track d.back) {
+                  <i
+                    [class]="barCls(d.s, hoverBar === s.id + ':' + d.back)"
+                    (mouseenter)="hoverBar = s.id + ':' + d.back"
+                  ></i>
+                }
+              </div>
+              <p class="text-muted text-step-xs flex justify-between">
+                @if (hovered(s.id)) {
+                  <span class="text-fg">{{ hovered(s.id) }}</span>
+                } @else {
+                  <span>{{ range }} days ago</span><span>Today</span>
+                }
+              </p>
+            </div>
+            <div
+              class="text-right @max-3xl:flex @max-3xl:justify-between @max-3xl:text-left"
+            >
+              <p class="num font-semibold">
+                {{ uptimePct(lastDays(s.days)) }}%
+              </p>
+              <p class="text-muted num text-xs">
+                @if (s.today === "down") {
+                  <span class="text-danger">no traffic</span>
+                } @else {
+                  p95 {{ s.p95 }} ms · {{ s.rps }}/s
+                }
+              </p>
+            </div>
+          </li>
+        }
+      </ul>
+      <footer
+        class="text-muted border-border flex flex-wrap gap-4 border-t px-4 py-2.5 text-xs"
+      >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-success size-2 rounded-[2px]"></i>No issues</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-warning size-2 rounded-[2px]"></i>Degraded</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-danger size-2 rounded-[2px]"></i>Outage</span
+        >
+        <span class="ml-auto">Checked every 30 s from 6 locations</span>
+      </footer>
+    </div>
+  } @else if (variant === "logs") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-2 border-b p-3"
+      >
+        <label
+          class="rounded-theme border-border bg-surface flex min-w-48 flex-1 items-center gap-2 border px-2.5 py-1.5"
+        >
+          <icon name="lucide:search" class="text-muted size-4" />
+          <input
+            class="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
+            placeholder="Search messages, e.g. timeout"
+            aria-label="Search logs"
+            [value]="logQuery"
+            (input)="setLogQuery($event)"
+          />
+        </label>
+        <div
+          class="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Log levels"
+        >
+          @for (l of levels; track l) {
+            <button
+              type="button"
+              [class]="levelChip(l)"
+              [aria-pressed]="logLevels.includes(l)"
+              (click)="toggleLevel(l)"
+            >
+              <i
+                [class]="
+                  dot(
+                    l === 'ERROR'
+                      ? 'down'
+                      : l === 'WARN'
+                        ? 'warn'
+                        : l === 'DEBUG'
+                          ? 'none'
+                          : 'ok'
+                  )
+                "
+              ></i
+              >{{ l }}<span class="num text-muted">{{ levelCount(l) }}</span>
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          [class]="'btn ' + (paused ? 'btn-primary' : 'btn-ghost')"
+          [aria-pressed]="paused"
+          (click)="togglePause()"
+        >
+          @if (paused) {
+            <icon name="lucide:play" class="size-4" />Resume
+          } @else {
+            <icon name="lucide:pause" class="size-4" />Pause
+          }
+        </button>
+      </header>
+      <div
+        class="text-muted border-border flex items-center gap-3 border-b px-3 py-1.5 text-xs"
+      >
+        @if (paused) {
+          <span class="text-warning inline-flex items-center gap-1.5"
+            ><i class="bg-warning size-2 rounded-full"></i>Paused ·
+            {{ newWhilePaused }} new lines buffered</span
+          >
+        } @else {
+          <span class="text-success inline-flex items-center gap-1.5"
+            ><i class="bg-success size-2 animate-pulse rounded-full"></i>Live
+            tail</span
+          >
+        }
+        <span
+          >service:* · env:production · {{ shownLines.length }} of
+          {{ logLines.length }} lines</span
+        >
+      </div>
+      <div class="relative">
+        <div
+          [class]="
+            'h-[26rem] overflow-auto py-1 font-mono text-xs leading-5 ' +
+            (follow ? 'dx-follow' : '')
+          "
+          role="log"
+          aria-label="Log lines"
+          tabindex="0"
+          (scroll)="onLogScroll($event)"
+          (wheel)="onLogScroll($event)"
+          (touchmove)="onLogScroll($event)"
+          (keydown)="onLogScroll($event)"
+        >
+          @for (l of shownLines; track l.seq) {
+            <button
+              type="button"
+              [class]="lineCls(l)"
+              [aria-expanded]="openLine === l.seq"
+              (click)="toggleLine(l.seq)"
+            >
+              <span class="text-muted shrink-0">{{ l.ts }}</span>
+              <span [class]="levelCls(l.level)">{{ l.level }}</span>
+              <span class="text-accent w-28 shrink-0 truncate">{{
+                l.svc
+              }}</span>
+              <span>@for (p of parts(l.msg); track $index) {@if (p.hit) {<mark class="bg-warning-soft text-fg rounded-[2px] px-px">{{ p.t }}</mark>} @else {<span>{{ p.t }}</span>}}</span>
+            </button>
+            @if (openLine === l.seq) {
+              <div
+                class="border-border bg-surface mx-3 my-1 grid gap-2 rounded border p-3"
+              >
+                <div class="flex flex-wrap gap-2 font-sans">
+                  <span class="chip">trace {{ l.trace }}</span>
+                  <button
+                    type="button"
+                    class="text-accent text-xs underline"
+                    (click)="logQuery = l.svc"
+                  >
+                    Only {{ l.svc }}
+                  </button>
+                </div>
+                <pre class="text-muted overflow-x-auto">{{ lineJson(l) }}</pre>
+              </div>
+            }
+          } @empty {
+            <p class="text-muted p-8 text-center font-sans">
+              No lines match. Clear the search or turn a level back on.
+            </p>
+          }
+        </div>
+        @if (!follow) {
+          <button
+            type="button"
+            class="btn btn-primary absolute bottom-3 left-1/2 -translate-x-1/2 shadow-lg"
+            (click)="jumpLatest()"
+          >
+            <icon name="lucide:arrow-down" class="size-4" />Jump to latest
+          </button>
+        }
+      </div>
+    </div>
+  } @else if (variant === "metrics") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_15rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid min-w-0 content-start gap-4 p-4">
+        <header class="flex flex-wrap items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-muted font-mono text-xs">
+              checkout-api · http.server.duration
+            </p>
+            <h2 class="text-step-1 font-semibold">Request latency</h2>
+          </div>
+          <div
+            class="bg-surface rounded-theme flex gap-0.5 p-0.5"
+            role="group"
+            aria-label="Time range"
+          >
+            @for (r of ranges; track r.id) {
+              <button
+                type="button"
+                [class]="segCls(r.id === mRange)"
+                [aria-pressed]="r.id === mRange"
+                (click)="pickRange(r.id)"
+              >
+                {{ r.id }}
+              </button>
+            }
+          </div>
+        </header>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Series">
+          @for (s of series; track s.id) {
+            <button
+              type="button"
+              [class]="
+                'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs transition-colors ' +
+                (shownSeries.includes(s.id)
+                  ? 'border-fg/30'
+                  : 'border-border text-muted opacity-60')
+              "
+              [aria-pressed]="shownSeries.includes(s.id)"
+              (click)="toggleSeries(s.id)"
+            >
+              <i [class]="'h-0.5 w-4 rounded ' + s.dot"></i>{{ s.label }}
+            </button>
+          }
+          <span class="text-muted inline-flex items-center gap-2 px-1 text-xs"
+            ><i class="border-danger w-4 border-t-2 border-dashed"></i>SLO
+            {{ SLO }} ms</span
+          >
+        </div>
+        <div class="relative">
+          <svg
+            viewBox="0 0 640 240"
+            class="rounded-theme focus-visible:ring-accent block h-auto w-full overflow-visible outline-none focus-visible:ring-2"
+            role="img"
+            tabindex="0"
+            aria-label="Latency chart. Use arrow keys to read values."
+            (mouseleave)="mHov = -1"
+            (keydown)="mKey($event)"
+            (blur)="mHov = -1"
+          >
+            @for (t of ticks; track t) {
+              <line
+                [x1]="PAD"
+                [x2]="W - 8"
+                [y1]="yAt(t)"
+                [y2]="yAt(t)"
+                class="stroke-border"
+                stroke-width="1"
+              />
+              <text
+                x="0"
+                [y]="yAt(t) + 4"
+                class="fill-muted font-mono text-[10px]"
+              >
+                {{ t }}
+              </text>
+            }
+            @for (i of xLabels; track i) {
+              <text
+                [x]="xAt(i)"
+                [y]="H - 2"
+                text-anchor="middle"
+                class="fill-muted font-mono text-[10px]"
+              >
+                {{ timeAt(i) }}
+              </text>
+            }
+            <line
+              [x1]="PAD"
+              [x2]="W - 8"
+              [y1]="yAt(SLO)"
+              [y2]="yAt(SLO)"
+              class="stroke-danger"
+              stroke-width="1.5"
+              stroke-dasharray="5 4"
+            />
+            @for (s of series; track s.id) {
+              @if (shownSeries.includes(s.id)) {
+                <path
+                  [d]="pathFor(values[$index])"
+                  fill="none"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  [class]="s.cls"
+                />
+              }
+            }
+            @if (mHov >= 0) {
+              <line
+                [x1]="xAt(mHov)"
+                [x2]="xAt(mHov)"
+                y1="8"
+                [y2]="H - 20"
+                class="stroke-fg/50"
+                stroke-width="1"
+              />
+              @for (s of series; track s.id) {
+                @if (shownSeries.includes(s.id)) {
+                  <circle
+                    [cx]="xAt(mHov)"
+                    [cy]="yAt(values[$index][mHov])"
+                    r="4"
+                    stroke-width="2"
+                    [class]="s.fill + ' stroke-bg'"
+                  />
+                }
+              }
+            }
+            @for (i of idx; track i) {
+              <rect
+                [x]="xAt(i) - bandW() / 2"
+                y="0"
+                [width]="bandW()"
+                [height]="H"
+                fill="transparent"
+                (mouseenter)="mHov = i"
+              />
+            }
+          </svg>
+          @if (mHov >= 0) {
+            <div
+              [class]="
+                'rounded-theme border-border bg-bg pointer-events-none absolute top-2 grid min-w-36 gap-1 border p-2.5 text-xs shadow-lg ' +
+                (hovLeft() ? '-translate-x-[calc(100%+12px)]' : 'translate-x-3')
+              "
+              [style]="'left:' + (xAt(mHov) / W) * 100 + '%'"
+            >
+              <p class="text-muted font-mono">{{ timeAt(mHov) }}</p>
+              @for (s of series; track s.id) {
+                @if (shownSeries.includes(s.id)) {
+                  <p class="flex items-center gap-2">
+                    <i [class]="'size-2 rounded-full ' + s.dot"></i>{{ s.label
+                    }}<span
+                      [class]="
+                        'num ml-auto font-semibold ' +
+                        (values[$index][mHov] > SLO ? 'text-danger' : '')
+                      "
+                      >{{ values[$index][mHov] }} ms</span
+                    >
+                  </p>
+                }
+              }
+            </div>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-3 border-l p-4 @max-3xl:grid-cols-2 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div class="rounded-theme border-border bg-bg border p-3">
+          <p class="text-muted text-xs">Throughput</p>
+          <p class="num text-step-2 font-semibold">
+            2,418<span class="text-muted text-xs font-normal"> req/s</span>
+          </p>
+        </div>
+        <div class="rounded-theme border-border bg-bg border p-3">
+          <p class="text-muted text-xs">Error rate</p>
+          <p class="num text-step-2 text-warning font-semibold">1.84%</p>
+          <p class="text-muted text-xs">SLO 1.0%</p>
+        </div>
+        <div class="rounded-theme border-border bg-bg border p-3">
+          <p class="text-muted text-xs">p99 over SLO</p>
+          <p
+            [class]="
+              'num text-step-2 font-semibold ' +
+              (breaches > 0 ? 'text-danger' : 'text-success')
+            "
+          >
+            {{ breaches
+            }}<span class="text-muted text-xs font-normal">
+              of {{ mr.n }} points</span
+            >
+          </p>
+        </div>
+        <div class="rounded-theme border-border bg-bg border p-3">
+          <p class="text-muted text-xs">Error budget left</p>
+          <div class="bg-surface-2 mt-2 h-1.5 overflow-hidden rounded-full">
+            <i class="bg-warning block h-full w-[38%]"></i>
+          </div>
+          <p class="num mt-1 text-xs">38% · 11 days to reset</p>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "pipeline") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <span
+          [class]="
+            statusSoft(
+              runState === 'failed'
+                ? 'down'
+                : runState === 'passed'
+                  ? 'ok'
+                  : 'warn'
+            ) + ' text-xs'
+          "
+        >
+          @if (runState === "failed") {
+            <icon name="lucide:circle-x" class="size-3.5" />Failed
+          } @else if (runState === "passed") {
+            <icon name="lucide:circle-check" class="size-3.5" />Released
+          } @else if (runState === "manual") {
+            <icon name="lucide:hand" class="size-3.5" />Needs approval
+          } @else {
+            <icon
+              name="lucide:loader-circle"
+              class="size-3.5 animate-spin"
+            />Running
+          }
+        </span>
+        <div class="min-w-0 flex-1">
+          <h2 class="truncate font-semibold">
+            Pipeline #2148 · fix: idempotent refund webhook
+          </h2>
+          <p class="text-muted truncate text-xs">
+            <span class="font-mono">main</span> ·
+            <span class="font-mono">a91f3c2</span> · pushed by Ines Duarte ·
+            v4.19.0
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost" (click)="resetRun()">
+          <icon name="lucide:rotate-ccw" class="size-4" />Reset demo
+        </button>
+      </header>
+      <div class="overflow-x-auto p-4">
+        <ol class="grid min-w-[68rem] grid-cols-6 gap-3 [&>li]:min-w-0">
+          @for (st of stages; track st.id) {
+            <li [class]="stageCls(stageStatus(st))">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium">{{ st.name }}</span>
+                <span class="text-muted text-step-xs">{{
+                  stageWord(stageStatus(st))
+                }}</span>
+              </div>
+              @for (j of st.jobs; track j.id) {
+                <div
+                  class="rounded-theme bg-bg border-border flex min-w-0 items-center gap-2 border px-2 py-1.5 text-xs"
+                >
+                  <span [class]="jobIcon(jobs[j.id])">
+                    @if (jobs[j.id] === "passed") {
+                      <icon name="lucide:check" class="size-3" />
+                    } @else if (jobs[j.id] === "failed") {
+                      <icon name="lucide:x" class="size-3" />
+                    } @else if (jobs[j.id] === "running") {
+                      <icon
+                        name="lucide:loader-circle"
+                        class="size-3 animate-spin"
+                      />
+                    } @else if (jobs[j.id] === "manual") {
+                      <icon name="lucide:hand" class="size-3" />
+                    } @else {
+                      <icon name="lucide:clock" class="size-3" />
+                    }
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate" [title]="j.name">{{
+                      j.name
+                    }}</span>
+                    @if (jobs[j.id] === "passed" && j.d) {
+                      <span class="text-muted num text-step-xs block">{{
+                        j.d
+                      }}</span>
+                    }
+                  </span>
+                  @if (jobs[j.id] === "failed") {
+                    <button
+                      type="button"
+                      class="text-danger hover:bg-danger-soft grid size-6 shrink-0 place-items-center rounded"
+                      [aria-label]="'Retry ' + j.name"
+                      title="Retry"
+                      (click)="retry(j.id)"
+                    >
+                      <icon name="lucide:refresh-cw" class="size-3.5" />
+                    </button>
+                  }
+                </div>
+              }
+              @if (st.id === "approve" && jobs.gate === "manual") {
+                <button
+                  type="button"
+                  class="btn btn-primary w-full text-xs"
+                  (click)="approve()"
+                >
+                  Approve deploy
+                </button>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+      <div
+        class="border-border grid grid-cols-[1fr_20rem] border-t @max-3xl:grid-cols-1"
+      >
+        <div class="p-4">
+          <h3 class="mb-3 text-xs font-semibold tracking-wide uppercase">
+            Run timeline
+          </h3>
+          <ol class="grid gap-2.5" aria-live="polite">
+            @for (e of runLog; track $index) {
+              <li class="flex gap-3">
+                <span class="text-muted num w-10 shrink-0 font-mono text-xs">{{
+                  e.t
+                }}</span
+                ><i [class]="eventDot(e.s)"></i
+                ><span class="min-w-0">{{ e.text }}</span>
+              </li>
+            }
+          </ol>
+        </div>
+        <div
+          class="border-border bg-surface border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <h3 class="mb-3 text-xs font-semibold tracking-wide uppercase">
+            Recent deploys
+          </h3>
+          <ul class="grid gap-2.5">
+            @for (d of deploys; track d.v) {
+              <li class="flex items-center gap-3">
+                <i [class]="dot(d.s === 'failed' ? 'down' : 'ok')"></i>
+                <div class="min-w-0 flex-1">
+                  <p>
+                    <span class="font-mono font-medium">{{ d.v }}</span>
+                    <span class="text-muted">to {{ d.env }}</span>
+                  </p>
+                  <p class="text-muted truncate text-xs">
+                    {{ d.who }} · {{ d.when }}
+                  </p>
+                </div>
+                <span class="text-muted num text-xs">{{ d.dur }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "incident") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header class="border-border grid gap-3 border-b p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class="bg-danger text-bg rounded-[4px] px-1.5 py-0.5 text-xs font-bold"
+            >SEV 2</span
+          >
+          <span class="text-muted font-mono text-xs">INC-2041</span>
+          <span class="text-muted text-xs"
+            >· open {{ incDuration() }} · started 09:42 UTC</span
+          >
+        </div>
+        <h2 class="text-step-2 font-semibold tracking-tight">
+          Checkout failures from ledger-worker pool exhaustion
+        </h2>
+        <ol
+          class="flex gap-2 @max-3xl:grid @max-3xl:grid-cols-2"
+          aria-label="Incident status"
+        >
+          @for (s of incSteps; track s) {
+            <li class="flex flex-1">
+              <button
+                type="button"
+                [class]="stepCls($index)"
+                [aria-current]="$index === incStep ? 'step' : null"
+                [disabled]="$index <= incStep"
+                (click)="advanceInc($index)"
+              >
+                @if ($index < incStep) {
+                  <icon name="lucide:check" class="text-success size-3.5" />
+                } @else if ($index === incStep) {
+                  <i class="bg-accent size-2 rounded-full"></i>
+                } @else {
+                  <i class="border-border size-2 rounded-full border"></i>
+                }
+                {{ s }}
+              </button>
+            </li>
+          }
+        </ol>
+      </header>
+      <div class="grid grid-cols-[1fr_17rem] @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4 p-4">
+          <form
+            class="rounded-theme border-border bg-surface grid gap-2 border p-3"
+            (submit)="submitUpdate($event)"
+          >
+            <textarea
+              class="min-h-16 resize-y bg-transparent outline-none"
+              placeholder="Post an update. Say what changed and when the next one is due."
+              aria-label="Update"
+              [value]="incDraft"
+              (input)="setIncDraft($event)"
+            ></textarea>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-2 text-xs"
+                ><input
+                  type="checkbox"
+                  class="accent-[var(--accent)]"
+                  [checked]="incPublic"
+                  (change)="incPublic = !incPublic"
+                />Also post to status page</label
+              >
+              <button
+                type="submit"
+                class="btn btn-primary ml-auto"
+                [disabled]="!incDraft.trim()"
+              >
+                Post update
+              </button>
+            </div>
+          </form>
+          <ol
+            class="border-border relative grid gap-4 border-l pl-5"
+            aria-live="polite"
+          >
+            @for (u of incUpdates; track u.t + u.text) {
+              <li class="relative grid gap-1">
+                <i
+                  class="bg-bg border-fg/40 absolute top-1 -left-[1.6rem] size-2.5 rounded-full border-2"
+                ></i>
+                <p class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="num text-muted font-mono">{{ u.t }}</span
+                  ><span [class]="kindCls(u.kind)">{{ u.kind }}</span
+                  ><span class="font-medium">{{ u.who }}</span>
+                </p>
+                <p>{{ u.text }}</p>
+              </li>
+            }
+          </ol>
+        </div>
+        <aside
+          class="border-border bg-surface grid content-start gap-5 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <div class="grid gap-2">
+            <h3 class="text-xs font-semibold tracking-wide uppercase">
+              Responders
+            </h3>
+            @for (r of responders; track r.name) {
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="bg-surface-2 border-border grid size-8 shrink-0 place-items-center rounded-full border text-xs font-semibold"
+                  >{{ initials(r.name) }}</span
+                >
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium">{{ r.name }}</p>
+                  <p class="text-muted text-xs">{{ r.role }}</p>
+                </div>
+                <span class="text-muted num text-xs">{{ r.since }}</span>
+              </div>
+            }
+            <button type="button" class="btn btn-ghost mt-1">
+              <icon name="lucide:user-plus" class="size-4" />Page someone
+            </button>
+          </div>
+          <div class="grid gap-2">
+            <h3 class="text-xs font-semibold tracking-wide uppercase">
+              Impact
+            </h3>
+            <div class="flex flex-wrap gap-1.5">
+              <span [class]="statusSoft('down')">ledger-worker</span>
+              <span [class]="statusSoft('warn')">checkout-api</span>
+              <span [class]="statusSoft('warn')">webhooks</span>
+            </div>
+            <p class="text-muted text-xs">
+              ~3.1% of checkouts failed · EU only
+            </p>
+          </div>
+          <div class="grid gap-1.5 text-sm">
+            <a href="#" class="inline-flex items-center gap-2 hover:underline"
+              ><icon
+                name="lucide:message-square"
+                class="text-muted size-4"
+              />#inc-2041 channel</a
+            >
+            <a href="#" class="inline-flex items-center gap-2 hover:underline"
+              ><icon
+                name="lucide:activity"
+                class="text-muted size-4"
+              />Error-rate dashboard</a
+            >
+            @if (incStep === 3) {
+              <a
+                href="#"
+                class="text-accent inline-flex items-center gap-2 font-medium hover:underline"
+                ><icon name="lucide:file-pen" class="size-4" />Write
+                postmortem</a
+              >
+            } @else {
+              <span class="text-muted inline-flex items-center gap-2"
+                ><icon name="lucide:file-clock" class="size-4" />Postmortem
+                opens on resolve</span
+              >
+            }
+          </div>
+        </aside>
+      </div>
+    </div>
+  } @else if (variant === "cluster") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_18rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid min-w-0 content-start gap-4 p-4">
+        <header class="flex flex-wrap items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-muted text-xs">Cluster</p>
+            <h2 class="font-mono text-base font-semibold">prod-eu-west-2</h2>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs"
+            >Namespace
+            <select
+              class="rounded-theme border-border bg-surface border px-2 py-1.5"
+              [value]="ns"
+              (change)="setNs($event)"
+            >
+              @for (n of nsList; track n) {
+                <option [value]="n" [selected]="n === ns">{{ n }}</option>
+              }
+            </select>
+          </label>
+          <div
+            class="bg-surface rounded-theme flex gap-0.5 p-0.5"
+            role="group"
+            aria-label="Heat by"
+          >
+            <button
+              type="button"
+              [class]="segCls(heatBy === 'cpu')"
+              [aria-pressed]="heatBy === 'cpu'"
+              (click)="heatBy = 'cpu'"
+            >
+              CPU
+            </button>
+            <button
+              type="button"
+              [class]="segCls(heatBy === 'mem')"
+              [aria-pressed]="heatBy === 'mem'"
+              (click)="heatBy = 'mem'"
+            >
+              Memory
+            </button>
+          </div>
+        </header>
+        <div class="text-muted flex flex-wrap gap-4 text-xs">
+          <span>{{ nodes.length }} nodes</span
+          ><span>{{ allPods.length }} pods</span>
+          <span class="text-danger inline-flex items-center gap-1"
+            ><icon name="lucide:triangle-alert" class="size-3.5" />{{
+              clusterIssues
+            }}
+            not running</span
+          >
+          <span class="ml-auto inline-flex items-center gap-1.5"
+            >0%<i
+              class="h-2 w-20 rounded-full bg-[linear-gradient(90deg,color-mix(in_oklab,var(--accent)_14%,var(--surface-2)),var(--accent)_70%,var(--warning)_80%,var(--danger))]"
+            ></i
+            >100%</span
+          >
+        </div>
+        <div
+          class="grid grid-cols-3 gap-3 @max-4xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (n of nodes; track n.id) {
+            <div
+              class="rounded-theme border-border bg-surface grid gap-2.5 border p-3"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="truncate font-mono text-xs font-medium">
+                    {{ n.id }}
+                  </p>
+                  <p class="text-muted text-step-xs">
+                    {{ n.type }} · {{ n.zone }}
+                  </p>
+                </div>
+                <span class="num text-muted text-xs"
+                  >{{ n.pods.length }} pods</span
+                >
+              </div>
+              <div
+                class="text-step-xs grid grid-cols-[2.5rem_1fr_2.5rem] items-center gap-x-2 gap-y-1"
+              >
+                <span class="text-muted">CPU</span
+                ><span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                  ><i
+                    [class]="meterCls(nodeLoad(n.pods, 'cpu')) + ' block'"
+                    [style]="'width:' + nodeLoad(n.pods, 'cpu') + '%'"
+                  ></i></span
+                ><span class="num text-right"
+                  >{{ nodeLoad(n.pods, "cpu") }}%</span
+                >
+                <span class="text-muted">Mem</span
+                ><span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                  ><i
+                    [class]="meterCls(nodeLoad(n.pods, 'mem')) + ' block'"
+                    [style]="'width:' + nodeLoad(n.pods, 'mem') + '%'"
+                  ></i></span
+                ><span class="num text-right"
+                  >{{ nodeLoad(n.pods, "mem") }}%</span
+                >
+              </div>
+              <div class="grid grid-cols-8 gap-1">
+                @for (p of n.pods; track p.id) {
+                  <button
+                    type="button"
+                    [class]="podCls(p)"
+                    [style]="podStyle(p)"
+                    [aria-label]="p.id + ', ' + p.status"
+                    [aria-pressed]="p.id === podSel"
+                    [title]="p.id"
+                    (click)="podSel = p.id"
+                  ></button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div>
+          <p class="text-muted text-xs">Pod · {{ selPod.ns }}</p>
+          <p class="font-mono text-sm font-semibold break-all">
+            {{ selPod.id }}
+          </p>
+        </div>
+        <span [class]="podStatusCls(selPod.status) + ' w-fit'">{{
+          selPod.status
+        }}</span>
+        <dl class="grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <dt class="text-muted">Node</dt>
+            <dd class="truncate font-mono">{{ selPod.node }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Age</dt>
+            <dd>{{ selPod.age }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Restarts</dt>
+            <dd
+              [class]="selPod.restarts > 3 ? 'text-danger font-semibold' : ''"
+            >
+              {{ restarted === selPod.id ? 0 : selPod.restarts }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted">Image</dt>
+            <dd class="truncate font-mono">{{ selPod.app }}:4.18.2</dd>
+          </div>
+        </dl>
+        @for (
+          m of [
+            { k: "CPU", v: selPod.cpu, lim: "500m" },
+            { k: "Memory", v: selPod.mem, lim: "1Gi" },
+          ];
+          track m.k
+        ) {
+          <div class="grid gap-1 text-xs">
+            <p class="flex justify-between">
+              <span>{{ m.k }}</span
+              ><span class="num text-muted">{{ m.v }}% of {{ m.lim }}</span>
+            </p>
+            <span class="bg-surface-2 h-2 overflow-hidden rounded-full"
+              ><i
+                [class]="meterCls(m.v) + ' block'"
+                [style]="'width:' + m.v + '%'"
+              ></i
+            ></span>
+          </div>
+        }
+        @if (selPod.status === "CrashLoopBackOff") {
+          <pre
+            class="bg-danger-soft text-danger text-step-xs overflow-x-auto rounded p-2.5 font-mono"
+          >
+Back-off restarting failed container
+exit code 137 (OOMKilled)</pre>
+        }
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:scroll-text" class="size-4" />Logs
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="restarted === selPod.id"
+            (click)="restartPod()"
+          >
+            <icon name="lucide:rotate-cw" class="size-4" />{{
+              restarted === selPod.id ? "Restarting" : "Restart"
+            }}
+          </button>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "cost") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-5 overflow-hidden border p-4 text-sm"
+    >
+      <header class="flex flex-wrap items-end gap-4">
+        <div class="min-w-0 flex-1">
+          <p class="text-muted text-xs">
+            Cloud spend, month to date · December 2026 · all accounts
+          </p>
+          <p class="num text-step-4 font-semibold tracking-tight">
+            {{ money(mtd) }}
+          </p>
+        </div>
+        <div
+          class="bg-surface rounded-theme flex gap-0.5 p-0.5"
+          role="group"
+          aria-label="Group by"
+        >
+          @for (g of ["Service", "Team", "Environment"]; track g) {
+            <button
+              type="button"
+              [class]="segCls(g === costBy)"
+              [aria-pressed]="g === costBy"
+              (click)="costBy = g"
+            >
+              {{ g }}
+            </button>
+          }
+        </div>
+      </header>
+      <div class="grid gap-2">
+        <div class="flex flex-wrap justify-between gap-2 text-xs">
+          <span
+            >Budget
+            <span class="num font-semibold">{{ money(BUDGET) }}</span></span
+          >
+          <span
+            [class]="overBudget ? 'text-warning font-medium' : 'text-success'"
+          >
+            Forecast <span class="num">{{ money(forecast) }}</span> ·
+            {{ overBudget ? money(forecast - BUDGET) + " over" : "on track" }}
+          </span>
+        </div>
+        <div
+          class="bg-surface-2 relative h-3 overflow-hidden rounded-full"
+          role="img"
+          [aria-label]="
+            'Spent ' +
+            money(mtd) +
+            ', forecast ' +
+            money(forecast) +
+            ' of ' +
+            money(BUDGET) +
+            ' budget'
+          "
+        >
+          <i
+            class="bg-warning/35 absolute inset-y-0 left-0 block"
+            [style]="'width:' + Math.min(100, (forecast / BUDGET) * 100) + '%'"
+          ></i>
+          <i
+            class="bg-fg absolute inset-y-0 left-0 block rounded-full"
+            [style]="'width:' + (mtd / BUDGET) * 100 + '%'"
+          ></i>
+        </div>
+        <p class="text-muted text-xs">
+          {{ Math.round((mtd / BUDGET) * 100) }}% used with
+          {{ DAYS - ELAPSED }} days left. Alerts at 80% and 100% go to #finops.
+        </p>
+      </div>
+      <div class="grid grid-cols-[1fr_22rem] gap-5 @max-4xl:grid-cols-1">
+        <div class="min-w-0">
+          <svg
+            viewBox="0 0 620 200"
+            class="block h-auto w-full"
+            role="img"
+            aria-label="Daily spend, stacked by group. Faded bars are forecast."
+          >
+            @for (day of stack; track $index) {
+              @for (seg of day; track seg.i) {
+                <rect
+                  [x]="8 + seg.d * 19.6"
+                  [y]="seg.y"
+                  width="15"
+                  [height]="Math.max(0, seg.h - 1)"
+                  rx="1.5"
+                  [class]="costSegCls(seg.i, seg.d)"
+                />
+              }
+            }
+            <line
+              [x1]="8 + ELAPSED * 19.6 - 2.5"
+              [x2]="8 + ELAPSED * 19.6 - 2.5"
+              y1="0"
+              y2="184"
+              class="stroke-fg/40"
+              stroke-dasharray="3 3"
+            />
+            <text
+              [x]="8 + ELAPSED * 19.6 + 2"
+              y="10"
+              class="fill-muted text-[10px]"
+            >
+              forecast
+            </text>
+            <text x="8" y="198" class="fill-muted text-[10px]">Dec 1</text>
+            <text
+              x="612"
+              y="198"
+              text-anchor="end"
+              class="fill-muted text-[10px]"
+            >
+              Dec 31
+            </text>
+          </svg>
+        </div>
+        <table class="w-full text-xs" (mouseleave)="costHov = -1">
+          <thead>
+            <tr class="text-muted text-left">
+              <th class="py-1.5 font-medium">{{ costBy }}</th>
+              <th class="py-1.5 text-right font-medium">MTD</th>
+              <th class="py-1.5 text-right font-medium">vs Nov</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of costRows; track r.name) {
+              <tr [class]="costRowCls(r.i)" (mouseenter)="costHov = r.i">
+                <td class="py-2">
+                  <span class="flex items-center gap-2"
+                    ><i
+                      [class]="
+                        'size-2.5 shrink-0 rounded-[3px] ' + costDots[r.i]
+                      "
+                    ></i
+                    >{{ r.name }}</span
+                  >
+                </td>
+                <td class="num py-2 text-right font-medium">
+                  {{ money(r.cost) }}
+                </td>
+                <td
+                  [class]="
+                    'num py-2 text-right ' +
+                    (r.change > 10
+                      ? 'text-warning'
+                      : r.change < 0
+                        ? 'text-success'
+                        : 'text-muted')
+                  "
+                >
+                  {{ r.change > 0 ? "+" : "" }}{{ r.change }}%
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else if (variant === "statuspage") {
+    <div
+      class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-6 border p-6 text-sm @max-md:p-4"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <span class="bg-fg text-bg grid size-8 place-items-center rounded-lg"
+          ><icon name="lucide:anchor" class="size-4"
+        /></span>
+        <span class="text-base font-semibold"
+          >Halyard <span class="text-muted font-normal">Status</span></span
+        >
+        @if (subscribed) {
+          <span
+            class="text-success ml-auto inline-flex items-center gap-1.5 text-xs"
+            ><icon name="lucide:check" class="size-4" />Subscribed as
+            {{ subEmail }}</span
+          >
+        } @else {
+          <form
+            class="ml-auto flex gap-2 @max-md:ml-0 @max-md:w-full"
+            (submit)="subscribe($event)"
+          >
+            <input
+              type="email"
+              class="input min-w-0 flex-1 py-1.5 text-xs"
+              placeholder="you@company.dev"
+              aria-label="Email for updates"
+              [value]="subEmail"
+              (input)="setSub($event)"
+            />
+            <button type="submit" class="btn btn-primary text-xs">
+              Subscribe
+            </button>
+          </form>
+        }
+      </header>
+      <div
+        class="rounded-theme bg-warning-soft border-warning/40 grid gap-1 border p-4"
+      >
+        <p class="text-warning flex items-center gap-2 text-base font-semibold">
+          <icon name="lucide:triangle-alert" class="size-5" />Partial
+          degradation
+        </p>
+        <p>
+          Elevated API error rates in EU. A fix is in place and we're
+          monitoring. <span class="text-muted">Updated 10:41 UTC</span>
+        </p>
+      </div>
+      <div class="rounded-theme border-border divide-border divide-y border">
+        @for (g of groupsPublic; track g.id) {
+          <div>
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 px-4 py-3 text-left"
+              [aria-expanded]="openGroups.includes(g.id)"
+              (click)="toggleGroup(g.id)"
+            >
+              @if (openGroups.includes(g.id)) {
+                <icon name="lucide:chevron-down" class="text-muted size-4" />
+              } @else {
+                <icon name="lucide:chevron-right" class="text-muted size-4" />
+              }
+              <span class="flex-1 font-medium">{{ g.name }}</span>
+              <span [class]="'text-xs ' + statusText(groupState(g))">{{
+                groupState(g) === "ok" ? "Operational" : "Degraded"
+              }}</span>
+            </button>
+            @if (openGroups.includes(g.id)) {
+              <div class="grid gap-4 px-4 pb-4 pl-11 @max-md:pl-4">
+                @for (c of g.comps; track c.n) {
+                  <div class="grid gap-1" (mouseleave)="spHover = ''">
+                    <p class="flex items-center justify-between gap-2 text-xs">
+                      <span class="font-medium">{{ c.n }}</span
+                      ><span class="text-muted num"
+                        >{{ uptimePct(c.days) }}% uptime</span
+                      >
+                    </p>
+                    <div class="flex gap-px">
+                      @for (d of c.days; track d.back) {
+                        <i
+                          [class]="
+                            barCls(d.s, spHover === c.n + '|' + d.back) + ' h-6'
+                          "
+                          (mouseenter)="spHover = c.n + '|' + d.back"
+                        ></i>
+                      }
+                    </div>
+                    <p class="text-muted text-step-xs flex justify-between">
+                      @if (spNote(c.n, c.days)) {
+                        <span class="text-fg">{{ spNote(c.n, c.days) }}</span>
+                      } @else {
+                        <span>90 days ago</span><span>Today</span>
+                      }
+                    </p>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+      <div class="grid gap-4">
+        <h3 class="text-base font-semibold">Past incidents</h3>
+        @for (d of pastIncidents; track d.day) {
+          <div class="border-border grid gap-2 border-b pb-4 last:border-b-0">
+            <p class="font-medium">{{ d.day }}</p>
+            @for (inc of d.items; track inc.title) {
+              <div class="grid gap-2">
+                <p [class]="'font-semibold ' + statusText(inc.s)">
+                  {{ inc.title }}
+                </p>
+                @for (u of inc.updates; track u.t) {
+                  <p>
+                    <span class="font-medium">{{ u.k }}</span> · {{ u.text }}
+                    <span class="text-muted text-xs">{{ u.t }}</span>
+                  </p>
+                }
+              </div>
+            } @empty {
+              <p class="text-muted">No incidents reported.</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

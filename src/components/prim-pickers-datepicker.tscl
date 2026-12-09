@@ -5,18 +5,34 @@
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const t0 = today.getTime();
-  const plus = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n).getTime();
-  const long = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  const plus = (n: number) =>
+    new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + n,
+    ).getTime();
+  const long = (t: number) =>
+    new Date(t).toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
 
   // ── schedule a post ──
-  const author = fake(250, (f) => ({ name: `${f.person.firstName()} ${f.person.lastName()}`, product: f.commerce.productName() }));
+  const author = fake(250, (f) => ({
+    name: `${f.person.firstName()} ${f.person.lastName()}`,
+    product: f.commerce.productName(),
+  }));
   let postDay = state(plus(3));
   let postTime = state("09:00");
-  const times = ["08:00", "09:00", "12:30", "17:00", "19:30"].map((t) => ({ value: t, label: t }));
+  const times = ["08:00", "09:00", "12:30", "17:00", "19:30"].map((t) => ({
+    value: t,
+    label: t,
+  }));
 
   // ── task due ──
   let due = state(0);
-  const nextMon = plus(((8 - today.getDay()) % 7) || 7);
+  const nextMon = plus((8 - today.getDay()) % 7 || 7);
   const quick = [
     { label: "Today", t: t0 },
     { label: "Tomorrow", t: plus(1) },
@@ -25,7 +41,11 @@
   const dueNote = derived(() => {
     if (!due) return "";
     const d = Math.round((due - t0) / 86400000);
-    return d < 0 ? `Overdue by ${-d} day${d === -1 ? "" : "s"}` : d === 0 ? "Due today" : `Due in ${d} day${d === 1 ? "" : "s"}`;
+    return d < 0
+      ? `Overdue by ${-d} day${d === -1 ? "" : "s"}`
+      : d === 0
+        ? "Due today"
+        : `Due in ${d} day${d === 1 ? "" : "s"}`;
   });
 </script>
 
@@ -33,45 +53,105 @@
   @if (demo === 0) {
     <div class="card grid gap-4 p-5">
       <div class="flex items-center gap-3">
-        <span class="bg-accent-soft grid size-9 place-items-center rounded-full text-xs font-semibold">{{ initials(author.name) }}</span>
-        <div><p class="text-sm font-medium">{{ author.name }}</p><p class="text-muted text-xs">Scheduling to 3 channels</p></div>
+        <span
+          class="bg-accent-soft grid size-9 place-items-center rounded-full text-xs font-semibold"
+          >{{ initials(author.name) }}</span
+        >
+        <div>
+          <p class="text-sm font-medium">{{ author.name }}</p>
+          <p class="text-muted text-xs">Scheduling to 3 channels</p>
+        </div>
       </div>
-      <textarea class="input w-full min-h-20 text-sm" rows="3" aria-label="Post text" [value]="'Meet the new ' + author.product + ': lighter, faster, and in three colours.'"></textarea>
+      <textarea
+        class="input min-h-20 w-full text-sm"
+        rows="3"
+        aria-label="Post text"
+        [value]="
+          'Meet the new ' +
+          author.product +
+          ': lighter, faster, and in three colours.'
+        "
+      ></textarea>
       <div class="grid grid-cols-[1fr_7rem] gap-3 @max-md:grid-cols-1">
         <div class="grid gap-1.5">
           <span id="dp-post-l" class="text-sm font-medium">Date</span>
-          <prim-pickers-dp uid="dp-post" labelledby="dp-post-l" [min]="t0" [(value)]="postDay" />
+          <prim-pickers-dp
+            uid="dp-post"
+            labelledby="dp-post-l"
+            [min]="t0"
+            [(value)]="postDay"
+          />
         </div>
         <div class="grid gap-1.5">
           <span id="dp-time-l" class="text-sm font-medium">Time</span>
-          <prim-pickers-listbox uid="dp-time" labelledby="dp-time-l" [options]="times" [(value)]="postTime" />
+          <prim-pickers-listbox
+            uid="dp-time"
+            labelledby="dp-time-l"
+            [options]="times"
+            [(value)]="postTime"
+          />
         </div>
       </div>
       <div class="flex items-center justify-between gap-3">
-        <p class="text-muted text-xs">{{ postDay ? 'Publishes ' + long(postDay) + ' at ' + postTime : 'Pick a date' }}</p>
-        <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="!postDay">Schedule</button>
+        <p class="text-muted text-xs">
+          {{
+            postDay
+              ? "Publishes " + long(postDay) + " at " + postTime
+              : "Pick a date"
+          }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          [disabled]="!postDay"
+        >
+          Schedule
+        </button>
       </div>
     </div>
   } @else {
     <div class="card grid gap-4 p-5">
       <label class="flex items-start gap-3">
-        <input type="checkbox" class="accent-[var(--accent)] mt-1 size-4" />
-        <span><span class="block font-medium">Send revised quote to client</span><span class="text-muted text-sm">Project: Kitchen refit</span></span>
+        <input type="checkbox" class="mt-1 size-4 accent-[var(--accent)]" />
+        <span
+          ><span class="block font-medium">Send revised quote to client</span
+          ><span class="text-muted text-sm">Project: Kitchen refit</span></span
+        >
       </label>
       <div class="grid gap-1.5">
         <span id="dp-due-l" class="text-sm font-medium">Due date</span>
         <prim-pickers-dp uid="dp-due" labelledby="dp-due-l" [(value)]="due" />
         <div class="flex flex-wrap items-center gap-1.5">
           @for (q of quick; track q.label) {
-            <button type="button" class="border-border hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft rounded-full border px-2.5 py-0.5 text-xs" [aria-pressed]="due === q.t ? 'true' : 'false'" (click)="due = q.t">{{ q.label }}</button>
+            <button
+              type="button"
+              class="border-border hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft rounded-full border px-2.5 py-0.5 text-xs"
+              [aria-pressed]="due === q.t ? 'true' : 'false'"
+              (click)="due = q.t"
+            >
+              {{ q.label }}
+            </button>
           }
           @if (due) {
-            <button type="button" class="text-muted hover:text-fg ml-auto text-xs underline underline-offset-2" (click)="due = 0">Clear</button>
+            <button
+              type="button"
+              class="text-muted hover:text-fg ml-auto text-xs underline underline-offset-2"
+              (click)="due = 0"
+            >
+              Clear
+            </button>
           }
         </div>
       </div>
       @if (due) {
-        <p [class]="'flex items-center gap-1.5 text-sm ' + (due < t0 ? 'text-danger' : 'text-muted')"><icon name="lucide:clock" class="size-4" />{{ dueNote }}</p>
+        <p
+          [class]="
+            'flex items-center gap-1.5 text-sm ' +
+            (due < t0 ? 'text-danger' : 'text-muted')
+          "
+        >
+          <icon name="lucide:clock" class="size-4" />{{ dueNote }}
+        </p>
       }
     </div>
   }

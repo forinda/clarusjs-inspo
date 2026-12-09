@@ -5,7 +5,15 @@ import type { Lint } from "./sections.ts";
 // surfaces for elevation and a lighter, less saturated accent.
 
 import { harmonyAccents, type Harmony } from "./color.ts";
-import { lineHeight, pairings, sizes, stepNames, tracking, typeTokens, type PairingKey } from "./type.ts";
+import {
+  lineHeight,
+  pairings,
+  sizes,
+  stepNames,
+  tracking,
+  typeTokens,
+  type PairingKey,
+} from "./type.ts";
 
 export interface Theme {
   hue: string;
@@ -45,7 +53,10 @@ const r = (n: number) => Number(n.toFixed(3));
 type Lch = [number, number, number];
 
 /** Colour roles as raw OKLCH triples: the single source for CSS and token exports. */
-export function themeColors(t: Theme, hue = Number(t.hue)): Record<string, Lch> {
+export function themeColors(
+  t: Theme,
+  hue = Number(t.hue),
+): Record<string, Lch> {
   const c = Number(t.chroma);
   const n = Number(t.tint);
   const k = Number(t.contrast);
@@ -79,23 +90,39 @@ export function themeColors(t: Theme, hue = Number(t.hue)): Record<string, Lch> 
   // Supporting accents from the harmony scheme; in dark mode lighter and less saturated, like the main accent.
   // Status colours: fixed hues (green/amber/red) so meaning survives any accent, lightness matched to the mode.
   // Chroma is capped so they sit beside the theme rather than shout over it.
-  const status: [string, number][] = [["success", 150], ["warning", 75], ["danger", 27]];
+  const status: [string, number][] = [
+    ["success", 150],
+    ["warning", 75],
+    ["danger", 27],
+  ];
   for (const [name, hh] of status) {
     const sc = name === "warning" ? 0.15 : 0.17;
-    base[name] = t.dark ? lch(name === "warning" ? 0.8 : 0.72, sc * 0.85, hh) : lch(name === "warning" ? 0.66 : 0.56, sc, hh);
-    base[`${name}-soft`] = t.dark ? lch(0.3, sc / 2.6, hh) : lch(0.95, sc / 4, hh);
+    base[name] = t.dark
+      ? lch(name === "warning" ? 0.8 : 0.72, sc * 0.85, hh)
+      : lch(name === "warning" ? 0.66 : 0.56, sc, hh);
+    base[`${name}-soft`] = t.dark
+      ? lch(0.3, sc / 2.6, hh)
+      : lch(0.95, sc / 4, hh);
   }
 
   harmonyAccents(h, t.harmony ?? "complementary").forEach(([hh, l, f], i) => {
-    base[`accent-${i + 2}`] = t.dark ? lch(Math.min(l + 0.12, 0.9), c * f * 0.8, hh) : lch(l, c * f, hh);
+    base[`accent-${i + 2}`] = t.dark
+      ? lch(Math.min(l + 0.12, 0.9), c * f * 0.8, hh)
+      : lch(l, c * f, hh);
   });
   return base;
 }
 
-export function themeTokens(t: Theme, hue = Number(t.hue)): Record<string, string> {
+export function themeTokens(
+  t: Theme,
+  hue = Number(t.hue),
+): Record<string, string> {
   const d = Number(t.density);
   const colors = Object.fromEntries(
-    Object.entries(themeColors(t, hue)).map(([name, [l, c, h]]) => [`--${name}`, `oklch(${l} ${c} ${h})`]),
+    Object.entries(themeColors(t, hue)).map(([name, [l, c, h]]) => [
+      `--${name}`,
+      `oklch(${l} ${c} ${h})`,
+    ]),
   );
   return {
     ...colors,
@@ -115,16 +142,26 @@ export function themeDtcg(t: Theme): string {
       { $type: "color", $value: { colorSpace: "oklch", components } },
     ]),
   );
-  const dimension = (value: number) => ({ $type: "dimension", $value: { value, unit: "px" } });
+  const dimension = (value: number) => ({
+    $type: "dimension",
+    $value: { value, unit: "px" },
+  });
   const px = sizes(Number(t.base), t.scale);
   const roles: [string, (typeof stepNames)[number], boolean][] = [
-    ["display", "6", true], ["h1", "5", true], ["h2", "4", true], ["h3", "2", true], ["body", "0", false], ["small", "s", false],
+    ["display", "6", true],
+    ["h1", "5", true],
+    ["h2", "4", true],
+    ["h3", "2", true],
+    ["body", "0", false],
+    ["small", "s", false],
   ];
   return JSON.stringify(
     {
       color,
       radius: { base: dimension(Number(t.radius)) },
-      "font-size": Object.fromEntries(stepNames.map((n, i) => [`step-${n}`, dimension(px[i])])),
+      "font-size": Object.fromEntries(
+        stepNames.map((n, i) => [`step-${n}`, dimension(px[i])]),
+      ),
       // DTCG 2025.10 composite typography tokens, one per role.
       typography: Object.fromEntries(
         roles.map(([role, step, heading]) => {
@@ -145,7 +182,10 @@ export function themeDtcg(t: Theme): string {
           ];
         }),
       ),
-      space: { base: dimension(r(16 * Number(t.density))), section: dimension(Number(t.section)) },
+      space: {
+        base: dimension(r(16 * Number(t.density))),
+        section: dimension(Number(t.section)),
+      },
     },
     null,
     2,
@@ -166,17 +206,45 @@ export const themeCss = (t: Theme) =>
 
 export function themeWarnings(t: Theme): Lint[] {
   const w: Lint[] = [];
-  const warn = (text: string, why: string) => w.push({ level: "warn", text, why });
-  if (Number(t.chroma) > 0.25) warn("Accent is very saturated. Top-scoring products spend saturated colour once per view.", "/learn/color#spend-color-once");
-  if (Number(t.tint) > 0.03) warn("Neutrals are heavily tinted. Keep neutral chroma between 0 and 0.03.", "/learn/color#tinted-neutrals");
-  if ((t.harmony === "triadic" || t.harmony === "square") && Number(t.chroma) > 0.18)
-    warn("Triadic/square at high chroma clash. Keep extra hues to the 10% (charts, tags), not chrome.", "/learn/color#harmony-schemes");
-  if (Number(t.contrast) < 0.7) warn("Low contrast spread: text levels stop reading as a hierarchy.", "/learn/ui-principles#contrast-and-emphasis");
+  const warn = (text: string, why: string) =>
+    w.push({ level: "warn", text, why });
+  if (Number(t.chroma) > 0.25)
+    warn(
+      "Accent is very saturated. Top-scoring products spend saturated colour once per view.",
+      "/learn/color#spend-color-once",
+    );
+  if (Number(t.tint) > 0.03)
+    warn(
+      "Neutrals are heavily tinted. Keep neutral chroma between 0 and 0.03.",
+      "/learn/color#tinted-neutrals",
+    );
+  if (
+    (t.harmony === "triadic" || t.harmony === "square") &&
+    Number(t.chroma) > 0.18
+  )
+    warn(
+      "Triadic/square at high chroma clash. Keep extra hues to the 10% (charts, tags), not chrome.",
+      "/learn/color#harmony-schemes",
+    );
+  if (Number(t.contrast) < 0.7)
+    warn(
+      "Low contrast spread: text levels stop reading as a hierarchy.",
+      "/learn/ui-principles#contrast-and-emphasis",
+    );
   if (Number(t.scale) > 1.333)
-    warn("Ratio above 1.333: an expressive, marketing scale. App screens read better at 1.125–1.25 or the hand-tuned scale.", "/learn/typography#type-scales");
+    warn(
+      "Ratio above 1.333: an expressive, marketing scale. App screens read better at 1.125–1.25 or the hand-tuned scale.",
+      "/learn/typography#type-scales",
+    );
   if (Number(t.base) < 16 && Number(t.section) >= 96)
-    warn("14px body is the dense-app size; marketing pages use 16px body.", "/learn/typography#type-scales");
+    warn(
+      "14px body is the dense-app size; marketing pages use 16px body.",
+      "/learn/typography#type-scales",
+    );
   if (Number(t.weight) < 500 && !pairings[t.font as PairingKey]?.single)
-    warn("Headings at regular weight need size or a serif voice to lead; check the hierarchy still reads.", "/learn/typography#weights-and-numerals");
+    warn(
+      "Headings at regular weight need size or a serif voice to lead; check the hierarchy still reads.",
+      "/learn/typography#weights-and-numerals",
+    );
   return w;
 }

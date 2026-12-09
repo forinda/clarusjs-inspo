@@ -1,0 +1,1486 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "catalogue" } = defProps<{ variant?: string }>();
+  // Learning platform patterns for a fabricated school ("Lumen Academy"). Names via Faker, covers via picsum.
+
+  const tutors = fakeList(
+    7301,
+    8,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+  ];
+  const disc = (i: number, size = "size-9") =>
+    "grid shrink-0 place-items-center rounded-full text-xs font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const clock = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+
+  // ---------- catalogue ----------
+  const topics = ["All", "Design", "Code", "Data", "Business"];
+  const levels = ["Any level", "Beginner", "Intermediate", "Advanced"];
+  const lengths = [
+    { id: "any", label: "Any length" },
+    { id: "short", label: "Under 3 h" },
+    { id: "mid", label: "3–10 h" },
+    { id: "long", label: "10 h+" },
+  ];
+  const courses = [
+    {
+      id: "c1",
+      title: "Type and layout for screens",
+      topic: "Design",
+      level: "Beginner",
+      hours: 4.5,
+      rating: 4.8,
+      learners: 12840,
+      t: 0,
+    },
+    {
+      id: "c2",
+      title: "Practical TypeScript",
+      topic: "Code",
+      level: "Intermediate",
+      hours: 11,
+      rating: 4.9,
+      learners: 30211,
+      t: 1,
+    },
+    {
+      id: "c3",
+      title: "SQL for analysts",
+      topic: "Data",
+      level: "Beginner",
+      hours: 6,
+      rating: 4.7,
+      learners: 21490,
+      t: 2,
+    },
+    {
+      id: "c4",
+      title: "Pricing your product",
+      topic: "Business",
+      level: "Intermediate",
+      hours: 2.5,
+      rating: 4.6,
+      learners: 5320,
+      t: 3,
+    },
+    {
+      id: "c5",
+      title: "Design systems in depth",
+      topic: "Design",
+      level: "Advanced",
+      hours: 14,
+      rating: 4.9,
+      learners: 8710,
+      t: 0,
+    },
+    {
+      id: "c6",
+      title: "Web performance budgets",
+      topic: "Code",
+      level: "Advanced",
+      hours: 3,
+      rating: 4.7,
+      learners: 4120,
+      t: 4,
+    },
+    {
+      id: "c7",
+      title: "Dashboards people read",
+      topic: "Data",
+      level: "Intermediate",
+      hours: 5,
+      rating: 4.5,
+      learners: 9930,
+      t: 5,
+    },
+    {
+      id: "c8",
+      title: "Writing for interfaces",
+      topic: "Design",
+      level: "Beginner",
+      hours: 1.5,
+      rating: 4.8,
+      learners: 15600,
+      t: 6,
+    },
+    {
+      id: "c9",
+      title: "Statistics without fear",
+      topic: "Data",
+      level: "Advanced",
+      hours: 12,
+      rating: 4.6,
+      learners: 7040,
+      t: 7,
+    },
+  ];
+  let topic = state("All");
+  let level = state("Any level");
+  let len = state("any");
+  const fitsLen = (h: number) =>
+    len === "any" ||
+    (len === "short" ? h < 3 : len === "mid" ? h >= 3 && h <= 10 : h > 10);
+  const shown = derived(() =>
+    courses.filter(
+      (c) =>
+        (topic === "All" || c.topic === topic) &&
+        (level === "Any level" || c.level === level) &&
+        fitsLen(c.hours),
+    ),
+  );
+  const clearFilters = () => {
+    topic = "All";
+    level = "Any level";
+    len = "any";
+  };
+  const k = (n: number) =>
+    n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+
+  // ---------- course ----------
+  const curriculum = [
+    {
+      id: "s1",
+      title: "Getting started",
+      lessons: [
+        { id: "l1", title: "Welcome and course map", min: 4 },
+        { id: "l2", title: "Setting up your editor", min: 9 },
+        { id: "l3", title: "Your first typed function", min: 12 },
+      ],
+    },
+    {
+      id: "s2",
+      title: "Types that model your domain",
+      lessons: [
+        { id: "l4", title: "Unions and narrowing", min: 14 },
+        { id: "l5", title: "Discriminated unions", min: 11 },
+        { id: "l6", title: "Generics without tears", min: 17 },
+        { id: "l7", title: "Exercise: an order state machine", min: 20 },
+      ],
+    },
+    {
+      id: "s3",
+      title: "Working with real code",
+      lessons: [
+        { id: "l8", title: "Typing API responses", min: 13 },
+        { id: "l9", title: "Strict mode migration", min: 16 },
+        { id: "l10", title: "Final project brief", min: 6 },
+      ],
+    },
+  ];
+  const allLessons = curriculum.flatMap((s) => s.lessons);
+  let done = state<string[]>(["l1", "l2", "l3", "l4"]);
+  let openSec = state<string[]>(["s2"]);
+  const toggleDone = (id: string) =>
+    (done = done.includes(id) ? done.filter((x) => x !== id) : [...done, id]);
+  const toggleSec = (id: string) =>
+    (openSec = openSec.includes(id)
+      ? openSec.filter((x) => x !== id)
+      : [...openSec, id]);
+  const secDone = (s: { lessons: { id: string }[] }) =>
+    s.lessons.filter((l) => done.includes(l.id)).length;
+  const overall = derived(() =>
+    Math.round((done.length / allLessons.length) * 100),
+  );
+  const nextLesson = derived(() =>
+    allLessons.find((l) => !done.includes(l.id)),
+  );
+
+  // ---------- lesson ----------
+  const dur = 754;
+  const chapters = [
+    { at: 0, title: "Why narrowing matters" },
+    { at: 128, title: "typeof and in guards" },
+    { at: 301, title: "Custom type predicates" },
+    { at: 495, title: "Exhaustive switch with never" },
+    { at: 660, title: "Recap and exercise" },
+  ];
+  let t = state(214);
+  let playing = state(false);
+  let notes = state([
+    {
+      at: 96,
+      text: "Narrowing works on control flow, not on the variable's declared type.",
+    },
+    { at: 188, text: "`in` guard needs the key to be unique to one member." },
+  ]);
+  let draft = state("");
+  const tick = () => {
+    t = Math.min(dur, t + 1);
+    if (t >= dur) playing = false;
+  };
+  // ponytail: 1 simulated second per 200 ms so the demo visibly moves; a real player listens to timeupdate.
+  effect(() => {
+    if (!browser || variant !== "lesson" || !playing) return;
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  });
+  const togglePlay = () => {
+    if (t >= dur) t = 0;
+    playing = !playing;
+  };
+  const seek = (e: Event) =>
+    (t = Number((e.currentTarget as HTMLInputElement).value));
+  const jump = (s: number) => (t = s);
+  const chapterNow = derived(
+    () => chapters.filter((c) => c.at <= t).length - 1,
+  );
+  const addNote = () => {
+    const text = draft.trim();
+    if (!text) return;
+    notes = [...notes, { at: t, text }].sort((a, b) => a.at - b.at);
+    draft = "";
+  };
+  const noteKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      addNote();
+    }
+  };
+  const playerKey = (e: KeyboardEvent) => {
+    if (e.key === " " || e.key === "k") {
+      e.preventDefault();
+      togglePlay();
+    }
+    if (e.key === "ArrowRight") t = Math.min(dur, t + 5);
+    if (e.key === "ArrowLeft") t = Math.max(0, t - 5);
+  };
+  const outline = curriculum[1].lessons;
+
+  // ---------- quiz ----------
+  const questions = [
+    {
+      q: 'After `if (typeof x === "string")`, what is the type of x inside the block?',
+      opts: ["unknown", "string", "string | undefined", "any"],
+      a: 1,
+      why: "typeof is a type guard: TypeScript narrows x to string for the rest of that branch.",
+    },
+    {
+      q: "Which property makes a union discriminated?",
+      opts: [
+        "An optional id on every member",
+        "A shared literal field like kind",
+        "An index signature",
+        "A generic parameter",
+      ],
+      a: 1,
+      why: "A literal field present on every member lets a switch on that field narrow to one member.",
+    },
+    {
+      q: "What does assigning to a `never` variable in a default branch catch?",
+      opts: [
+        "Runtime errors",
+        "Unused imports",
+        "Cases you forgot to handle",
+        "Implicit any",
+      ],
+      a: 2,
+      why: "If a new union member is added and not handled, it reaches the default and fails to assign to never.",
+    },
+    {
+      q: "`function isFish(p: Pet): p is Fish` is a…",
+      opts: ["Type predicate", "Type assertion", "Overload", "Decorator"],
+      a: 0,
+      why: "The `p is Fish` return type makes it a user-defined type guard the compiler trusts.",
+    },
+  ];
+  let qi = state(0);
+  let pick = state(-1);
+  let checked = state(false);
+  let answers = state<number[]>([]);
+  const cur = derived(() => questions[Math.min(qi, questions.length - 1)]);
+  const finished = derived(
+    () => answers.length === questions.length && qi === questions.length,
+  );
+  const score = derived(
+    () => answers.filter((a, i) => a === questions[i].a).length,
+  );
+  const check = () => {
+    if (pick < 0) return;
+    checked = true;
+    answers = [...answers, pick];
+  };
+  const nextQ = () => {
+    qi = qi + 1;
+    pick = -1;
+    checked = false;
+  };
+  const retry = () => {
+    qi = 0;
+    pick = -1;
+    checked = false;
+    answers = [];
+  };
+  const choose = (i: number) => {
+    if (!checked) pick = i;
+  };
+  const optCls = (i: number) => {
+    const base =
+      "rounded-theme flex w-full items-center gap-3 border p-3 text-left transition-colors ";
+    if (checked && i === cur.a) return base + "border-success bg-success-soft";
+    if (checked && i === pick) return base + "border-danger bg-danger-soft";
+    if (i === pick) return base + "border-accent bg-accent-soft";
+    return (
+      base +
+      "border-border bg-surface " +
+      (checked ? "opacity-60" : "hover:border-fg/30")
+    );
+  };
+
+  // ---------- student ----------
+  const week = ["M", "T", "W", "T", "F", "S", "S"];
+  const streakDays = [true, true, true, true, false, true, true];
+  let dueTab = state("Due soon");
+  const work = [
+    {
+      title: "Exercise: order state machine",
+      course: "Practical TypeScript",
+      when: "Tomorrow",
+      tab: "Due soon",
+      kind: "Assignment",
+    },
+    {
+      title: "Module 2 quiz",
+      course: "Practical TypeScript",
+      when: "Fri 12 Dec",
+      tab: "Due soon",
+      kind: "Quiz",
+    },
+    {
+      title: "Peer review: two dashboards",
+      course: "Dashboards people read",
+      when: "Mon 15 Dec",
+      tab: "Due soon",
+      kind: "Review",
+    },
+    {
+      title: "Join exercise set B",
+      course: "SQL for analysts",
+      when: "2 days late",
+      tab: "Overdue",
+      kind: "Assignment",
+    },
+    {
+      title: "Setup checklist",
+      course: "Practical TypeScript",
+      when: "Done 2 Dec",
+      tab: "Done",
+      kind: "Task",
+    },
+    {
+      title: "Module 1 quiz · 9/10",
+      course: "SQL for analysts",
+      when: "Done 28 Nov",
+      tab: "Done",
+      kind: "Quiz",
+    },
+  ];
+  const dueList = derived(() => work.filter((w) => w.tab === dueTab));
+  const dueCount = (tab: string) => work.filter((w) => w.tab === tab).length;
+  const badge = (tab: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium " +
+    (tab === "Overdue"
+      ? "bg-danger-soft text-danger"
+      : tab === "Done"
+        ? "bg-success-soft text-success"
+        : "bg-warning-soft text-warning");
+  const enrolled = [
+    { title: "SQL for analysts", pct: 72, t: 2 },
+    { title: "Dashboards people read", pct: 35, t: 5 },
+    { title: "Writing for interfaces", pct: 100, t: 6 },
+  ];
+
+  // ---------- instructor ----------
+  const ranges = ["7 days", "30 days", "90 days"];
+  let range = state("30 days");
+  const stats: Record<
+    string,
+    {
+      enrol: number;
+      enrolD: number;
+      comp: number;
+      compD: number;
+      rating: number;
+      revenue: number;
+      bars: number[];
+      funnel: number[];
+    }
+  > = {
+    "7 days": {
+      enrol: 412,
+      enrolD: 8,
+      comp: 41,
+      compD: 2,
+      rating: 4.8,
+      revenue: 6180,
+      bars: [48, 61, 55, 72, 66, 59, 51],
+      funnel: [412, 351, 230, 169],
+    },
+    "30 days": {
+      enrol: 1864,
+      enrolD: 14,
+      comp: 38,
+      compD: -3,
+      rating: 4.7,
+      revenue: 27960,
+      bars: [52, 58, 49, 63, 70, 66, 74, 61, 69, 77, 81, 72],
+      funnel: [1864, 1491, 912, 708],
+    },
+    "90 days": {
+      enrol: 5203,
+      enrolD: 21,
+      comp: 36,
+      compD: 1,
+      rating: 4.7,
+      revenue: 78040,
+      bars: [410, 455, 398, 502, 470, 533, 561, 590, 548, 612, 640, 655, 701],
+      funnel: [5203, 4110, 2490, 1873],
+    },
+  };
+  const st = derived(() => stats[range]);
+  const barMax = derived(() => Math.max(...st.bars));
+  const funnelSteps = [
+    "Enrolled",
+    "Started lesson 1",
+    "Reached halfway",
+    "Completed",
+  ];
+  const dropoff = [
+    { lesson: "2.3 Generics without tears", left: 31, mins: 17 },
+    { lesson: "2.4 Exercise: order state machine", left: 18, mins: 20 },
+    { lesson: "3.2 Strict mode migration", left: 12, mins: 16 },
+    { lesson: "1.2 Setting up your editor", left: 7, mins: 9 },
+  ];
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+
+  // ---------- certificate ----------
+  const certId = "LMA-7Q4K-2291-TS";
+  let copied = state(false);
+  const copyId = () => {
+    navigator.clipboard?.writeText(certId).catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  };
+  const skills = [
+    "Type narrowing",
+    "Generics",
+    "Discriminated unions",
+    "Strict mode",
+    "API typing",
+  ];
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "catalogue") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[14rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border grid content-start gap-5 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+        aria-label="Filters"
+      >
+        <div class="grid gap-2">
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            Topic
+          </p>
+          <div class="flex flex-wrap gap-1.5">
+            @for (tp of topics; track tp) {
+              <button
+                type="button"
+                [class]="chipCls(tp === topic)"
+                [aria-pressed]="tp === topic"
+                (click)="topic = tp"
+              >
+                {{ tp }}
+              </button>
+            }
+          </div>
+        </div>
+        <label class="grid gap-2">
+          <span class="text-muted text-xs font-semibold tracking-wide uppercase"
+            >Level</span
+          >
+          <select
+            class="rounded-theme border-border bg-surface border px-2.5 py-2"
+            [value]="level"
+            (change)="level = $event.target.value"
+          >
+            @for (l of levels; track l) {
+              <option [value]="l" [selected]="l === level">{{ l }}</option>
+            }
+          </select>
+        </label>
+        <fieldset class="grid gap-1.5">
+          <legend
+            class="text-muted mb-2 text-xs font-semibold tracking-wide uppercase"
+          >
+            Length
+          </legend>
+          @for (l of lengths; track l.id) {
+            <label class="flex cursor-pointer items-center gap-2">
+              <input
+                type="radio"
+                name="lms-len"
+                class="accent-[var(--accent)]"
+                [checked]="l.id === len"
+                (change)="len = l.id"
+              />{{ l.label }}
+            </label>
+          }
+        </fieldset>
+      </aside>
+      <div class="grid content-start gap-4 p-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="flex-1 text-lg font-semibold">Explore courses</h2>
+          <span class="text-muted text-xs" aria-live="polite"
+            >{{ shown.length }} of {{ courses.length }} courses</span
+          >
+        </div>
+        <div
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (c of shown; track c.id) {
+            <a
+              href="#"
+              class="rounded-theme border-border bg-surface group hover:border-fg/30 grid overflow-hidden border transition-colors"
+            >
+              <span class="bg-surface-2 block aspect-[16/9] overflow-hidden">
+                <img
+                  [src]="pic('lms-' + c.id, 480, 270)"
+                  alt=""
+                  class="size-full object-cover transition-transform group-hover:scale-105"
+                  loading="lazy"
+                />
+              </span>
+              <span class="grid gap-2 p-3">
+                <span class="text-muted text-xs"
+                  >{{ c.topic }} · {{ c.level }}</span
+                >
+                <b class="leading-snug font-semibold">{{ c.title }}</b>
+                <span class="text-muted text-xs">{{ tutors[c.t] }}</span>
+                <span class="text-muted flex items-center gap-3 text-xs">
+                  <span
+                    class="text-fg inline-flex items-center gap-1 font-medium"
+                    ><icon name="lucide:star" class="size-3.5" />{{
+                      c.rating
+                    }}</span
+                  >
+                  <span class="inline-flex items-center gap-1"
+                    ><icon name="lucide:clock" class="size-3.5" />{{
+                      c.hours
+                    }}
+                    h</span
+                  >
+                  <span class="inline-flex items-center gap-1"
+                    ><icon name="lucide:users" class="size-3.5" />{{
+                      k(c.learners)
+                    }}</span
+                  >
+                </span>
+              </span>
+            </a>
+          } @empty {
+            <div
+              class="rounded-theme border-border col-span-full grid justify-items-center gap-3 border border-dashed p-10 text-center"
+            >
+              <icon name="lucide:search-x" class="text-muted size-6" />
+              <p class="font-medium">No courses match these filters</p>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="clearFilters()"
+              >
+                Clear filters
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "course") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-5 p-6 @max-md:p-4">
+        <div class="grid gap-2">
+          <p class="text-muted text-xs">Code · Intermediate · 11 h</p>
+          <h2 class="text-2xl font-semibold tracking-tight">
+            Practical TypeScript
+          </h2>
+          <p class="text-muted">
+            Model real product data with types that catch bugs before review.
+          </p>
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid gap-2 border p-4"
+        >
+          <div class="flex items-baseline justify-between">
+            <span class="font-medium">Your progress</span>
+            <span class="num"
+              ><b>{{ overall }}%</b>
+              <span class="text-muted"
+                >· {{ done.length }}/{{ allLessons.length }} lessons</span
+              ></span
+            >
+          </div>
+          <div
+            class="bg-border h-2 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Course progress"
+            [aria-valuenow]="overall"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <i
+              class="bg-accent block h-full transition-[width] duration-300"
+              [style.width]="overall + '%'"
+            ></i>
+          </div>
+        </div>
+        <div
+          class="rounded-theme border-border divide-border divide-y overflow-hidden border"
+        >
+          @for (s of curriculum; track s.id) {
+            <div>
+              <button
+                type="button"
+                class="bg-surface hover:bg-surface-2 flex w-full items-center gap-3 px-4 py-3 text-left"
+                [aria-expanded]="openSec.includes(s.id)"
+                (click)="toggleSec(s.id)"
+              >
+                <span class="flex-1">
+                  <b class="block font-semibold"
+                    >{{ $index + 1 }}. {{ s.title }}</b
+                  >
+                  <span class="text-muted text-xs"
+                    >{{ secDone(s) }}/{{ s.lessons.length }} done</span
+                  >
+                </span>
+                @if (secDone(s) === s.lessons.length) {
+                  <span
+                    class="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-medium"
+                    >Complete</span
+                  >
+                }
+                <icon
+                  name="lucide:chevron-down"
+                  [class]="
+                    'size-4 transition-transform ' +
+                    (openSec.includes(s.id) ? 'rotate-180' : '')
+                  "
+                />
+              </button>
+              @if (openSec.includes(s.id)) {
+                <ul class="grid">
+                  @for (l of s.lessons; track l.id) {
+                    <li>
+                      <label
+                        class="hover:bg-surface flex cursor-pointer items-center gap-3 px-4 py-2.5"
+                      >
+                        <input
+                          type="checkbox"
+                          class="size-4 accent-[var(--success)]"
+                          [checked]="done.includes(l.id)"
+                          (change)="toggleDone(l.id)"
+                        />
+                        <icon
+                          name="lucide:play-circle"
+                          class="text-muted size-4"
+                        />
+                        <span
+                          [class]="
+                            'flex-1 ' +
+                            (done.includes(l.id) ? 'text-muted' : '')
+                          "
+                          >{{ l.title }}</span
+                        >
+                        <span class="num text-muted text-xs"
+                          >{{ l.min }} min</span
+                        >
+                      </label>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div class="bg-surface-2 rounded-theme aspect-[16/9] overflow-hidden">
+          <img
+            [src]="pic('lms-c2', 480, 270)"
+            alt=""
+            class="size-full object-cover"
+            loading="lazy"
+          />
+        </div>
+        @if (nextLesson) {
+          <button type="button" class="btn btn-primary w-full">
+            <icon name="lucide:play" class="size-4" />Continue:
+            {{ nextLesson.title }}
+          </button>
+        } @else {
+          <button type="button" class="btn btn-primary w-full">
+            <icon name="lucide:award" class="size-4" />Get your certificate
+          </button>
+        }
+        <div class="flex items-center gap-3">
+          <span [class]="disc(1, 'size-10')">{{ initials(tutors[1]) }}</span>
+          <span
+            ><b class="block font-medium">{{ tutors[1] }}</b
+            ><span class="text-muted text-xs"
+              >Staff engineer · 6 courses</span
+            ></span
+          >
+        </div>
+        <ul class="text-muted grid gap-2 text-xs">
+          <li class="flex items-center gap-2">
+            <icon name="lucide:list-video" class="size-4" />10 lessons · 2
+            exercises
+          </li>
+          <li class="flex items-center gap-2">
+            <icon name="lucide:file-check" class="size-4" />Graded final project
+          </li>
+          <li class="flex items-center gap-2">
+            <icon name="lucide:award" class="size-4" />Certificate on completion
+          </li>
+        </ul>
+      </aside>
+    </div>
+  } @else if (variant === "lesson") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid min-w-0 grid-cols-1 content-start gap-4 p-4">
+        <div
+          class="rounded-theme relative overflow-hidden bg-black outline-offset-2 focus-visible:outline-2"
+          tabindex="0"
+          role="group"
+          aria-label="Video player. Space to play or pause, arrows to seek."
+          (keydown)="playerKey($event)"
+        >
+          <img
+            [src]="pic('lms-lesson-l4', 960, 540)"
+            alt=""
+            class="aspect-[16/9] w-full object-cover opacity-70"
+          />
+          <button
+            type="button"
+            class="absolute inset-0 grid place-items-center"
+            [aria-label]="playing ? 'Pause' : 'Play'"
+            (click)="togglePlay()"
+          >
+            @if (!playing) {
+              <span
+                class="bg-bg/90 text-fg grid size-16 place-items-center rounded-full shadow-lg"
+                ><icon name="lucide:play" class="size-7"
+              /></span>
+            }
+          </button>
+          <div
+            class="absolute inset-x-0 bottom-0 grid gap-1 bg-gradient-to-t from-black/80 to-transparent px-3 pt-8 pb-2 text-white"
+          >
+            <input
+              type="range"
+              min="0"
+              [max]="dur"
+              [value]="t"
+              class="w-full accent-[var(--accent)]"
+              aria-label="Seek"
+              (input)="seek($event)"
+            />
+            <div class="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                class="grid size-7 place-items-center"
+                [aria-label]="playing ? 'Pause' : 'Play'"
+                (click)="togglePlay()"
+              >
+                @if (playing) {
+                  <icon name="lucide:pause" class="size-4" />
+                } @else {
+                  <icon name="lucide:play" class="size-4" />
+                }
+              </button>
+              <span class="num">{{ clock(t) }} / {{ clock(dur) }}</span>
+              <span class="min-w-0 flex-1 truncate opacity-80">{{
+                chapters[chapterNow].title
+              }}</span>
+              <icon name="lucide:captions" class="size-4" />
+              <icon name="lucide:maximize" class="size-4" />
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex-1">
+            <p class="text-muted text-xs">Module 2 · Lesson 1</p>
+            <h2 class="text-lg font-semibold">Unions and narrowing</h2>
+          </div>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:chevron-left" class="size-4" />Previous
+          </button>
+          <button type="button" class="btn btn-primary">
+            Next lesson<icon name="lucide:chevron-right" class="size-4" />
+          </button>
+        </div>
+        <div class="grid min-w-0 grid-cols-1 gap-3">
+          <p class="font-semibold">
+            Notes
+            <span class="text-muted font-normal">· {{ notes.length }}</span>
+          </p>
+          <div
+            class="rounded-theme border-border bg-surface flex items-center gap-2 border p-2"
+          >
+            <span
+              class="num bg-accent-soft rounded-[4px] px-1.5 py-0.5 text-xs font-medium"
+              >{{ clock(t) }}</span
+            >
+            <input
+              class="min-w-0 flex-1 bg-transparent outline-none"
+              placeholder="Add a note at this moment"
+              aria-label="New note"
+              [value]="draft"
+              (input)="draft = $event.target.value"
+              (keydown)="noteKey($event)"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost px-3 py-1"
+              [disabled]="!draft.trim()"
+              (click)="addNote()"
+            >
+              Save
+            </button>
+          </div>
+          <ul class="grid gap-2">
+            @for (n of notes; track n.at + n.text) {
+              <li class="flex items-start gap-3">
+                <button
+                  type="button"
+                  class="num text-accent shrink-0 text-xs font-semibold hover:underline"
+                  [aria-label]="'Jump to ' + clock(n.at)"
+                  (click)="jump(n.at)"
+                >
+                  {{ clock(n.at) }}
+                </button>
+                <span>{{ n.text }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div>
+          <p class="font-semibold">In this lesson</p>
+          <ol class="mt-2 grid gap-0.5">
+            @for (c of chapters; track c.at) {
+              <li>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme flex w-full items-center gap-3 px-2 py-1.5 text-left ' +
+                    ($index === chapterNow
+                      ? 'bg-accent-soft font-medium'
+                      : 'hover:bg-surface-2')
+                  "
+                  [aria-current]="$index === chapterNow ? 'true' : 'false'"
+                  (click)="jump(c.at)"
+                >
+                  <span class="num text-muted w-10 text-xs">{{
+                    clock(c.at)
+                  }}</span>
+                  <span class="flex-1">{{ c.title }}</span>
+                </button>
+              </li>
+            }
+          </ol>
+        </div>
+        <div class="border-border border-t pt-4">
+          <p class="font-semibold">Module 2</p>
+          <ol class="mt-2 grid gap-1">
+            @for (l of outline; track l.id) {
+              <li
+                [class]="
+                  'rounded-theme flex items-center gap-3 px-2 py-1.5 ' +
+                  ($index === 0 ? 'bg-bg border-border border' : '')
+                "
+                [aria-current]="$index === 0 ? 'step' : 'false'"
+              >
+                @if ($index === 0) {
+                  <icon name="lucide:circle-play" class="text-accent size-4" />
+                } @else {
+                  <icon name="lucide:circle" class="text-muted size-4" />
+                }
+                <span
+                  [class]="
+                    'flex-1 ' + ($index === 0 ? 'font-medium' : 'text-muted')
+                  "
+                  >{{ l.title }}</span
+                >
+                <span class="num text-muted text-xs">{{ l.min }}m</span>
+              </li>
+            }
+          </ol>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "quiz") {
+    <div
+      class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-5 overflow-hidden border p-6 text-sm @max-md:p-4"
+    >
+      @if (finished) {
+        <div class="grid justify-items-center gap-3 text-center">
+          <span
+            [class]="
+              'grid size-16 place-items-center rounded-full ' +
+              (score >= 3
+                ? 'bg-success-soft text-success'
+                : 'bg-warning-soft text-warning')
+            "
+            ><icon name="lucide:trophy" class="size-7"
+          /></span>
+          <h2 class="text-2xl font-semibold">
+            {{ score }} / {{ questions.length }} correct
+          </h2>
+          <p class="text-muted">
+            {{
+              score >= 3
+                ? "Passed. Module 3 is unlocked."
+                : "You need 3 to pass. Review the misses and try again."
+            }}
+          </p>
+        </div>
+        <ol class="grid gap-2">
+          @for (q of questions; track q.q) {
+            <li
+              class="rounded-theme border-border flex items-start gap-3 border p-3"
+            >
+              @if (answers[$index] === q.a) {
+                <icon
+                  name="lucide:circle-check"
+                  class="text-success mt-0.5 size-4 shrink-0"
+                />
+              } @else {
+                <icon
+                  name="lucide:circle-x"
+                  class="text-danger mt-0.5 size-4 shrink-0"
+                />
+              }
+              <span class="flex-1"
+                >{{ q.q
+                }}<span class="text-muted block text-xs"
+                  >Answer: {{ q.opts[q.a] }}</span
+                ></span
+              >
+            </li>
+          }
+        </ol>
+        <button
+          type="button"
+          class="btn btn-primary justify-self-center"
+          (click)="retry()"
+        >
+          <icon name="lucide:rotate-ccw" class="size-4" />Retry quiz
+        </button>
+      } @else {
+        <div class="grid gap-2">
+          <div class="text-muted flex items-center justify-between text-xs">
+            <span
+              >Module 2 check · Question {{ qi + 1 }} of
+              {{ questions.length }}</span
+            >
+            <span class="num">{{ score }} correct</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            @for (q of questions; track q.q) {
+              <i
+                [class]="
+                  'h-1.5 rounded-full ' +
+                  ($index < answers.length
+                    ? answers[$index] === q.a
+                      ? 'bg-success'
+                      : 'bg-danger'
+                    : $index === qi
+                      ? 'bg-accent'
+                      : 'bg-border')
+                "
+              ></i>
+            }
+          </div>
+        </div>
+        <h2 class="text-lg leading-snug font-semibold">{{ cur.q }}</h2>
+        <div class="grid gap-2" role="radiogroup" aria-label="Answers">
+          @for (o of cur.opts; track o) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="$index === pick"
+              [aria-disabled]="checked"
+              [class]="optCls($index)"
+              (click)="choose($index)"
+            >
+              <span
+                class="border-border bg-bg grid size-6 shrink-0 place-items-center rounded-full border text-xs font-semibold"
+                >{{ "ABCD"[$index] }}</span
+              >
+              <span class="flex-1">{{ o }}</span>
+              @if (checked && $index === cur.a) {
+                <icon name="lucide:check" class="text-success size-4" />
+              } @else if (checked && $index === pick) {
+                <icon name="lucide:x" class="text-danger size-4" />
+              }
+            </button>
+          }
+        </div>
+        @if (checked) {
+          <div
+            [class]="
+              'rounded-theme grid gap-1 p-4 ' +
+              (pick === cur.a ? 'bg-success-soft' : 'bg-danger-soft')
+            "
+            role="status"
+          >
+            <b [class]="pick === cur.a ? 'text-success' : 'text-danger'">{{
+              pick === cur.a ? "Correct" : "Not quite"
+            }}</b>
+            <p>{{ cur.why }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary justify-self-end"
+            (click)="nextQ()"
+          >
+            {{ qi + 1 < questions.length ? "Next question" : "See results"
+            }}<icon name="lucide:arrow-right" class="size-4" />
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary justify-self-end"
+            [disabled]="pick < 0"
+            (click)="check()"
+          >
+            Check answer
+          </button>
+        }
+      }
+    </div>
+  } @else if (variant === "student") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-5 overflow-hidden border p-6 text-sm @max-md:p-4"
+    >
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="flex-1">
+          <p class="text-muted text-xs">Lumen Academy</p>
+          <h2 class="text-2xl font-semibold tracking-tight">
+            Good morning, {{ tutors[6].split(" ")[0] }}
+          </h2>
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface flex items-center gap-3 border px-3 py-2"
+        >
+          <icon name="lucide:flame" class="text-warning size-5" />
+          <span><b class="num">12-day</b> streak</span>
+          <span class="flex gap-1" aria-label="This week: 6 of 7 days">
+            @for (d of week; track $index) {
+              <span
+                [class]="
+                  'text-step-xs grid size-6 place-items-center rounded-full font-medium ' +
+                  (streakDays[$index]
+                    ? 'bg-warning-soft text-warning'
+                    : 'bg-surface-2 text-muted')
+                "
+                >{{ d }}</span
+              >
+            }
+          </span>
+        </div>
+      </div>
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_20rem] gap-5 @max-3xl:grid-cols-1"
+      >
+        <div class="grid min-w-0 grid-cols-1 content-start gap-5">
+          <a
+            href="#"
+            class="rounded-theme border-border bg-surface hover:border-fg/30 grid grid-cols-[10rem_1fr] overflow-hidden border transition-colors @max-md:grid-cols-1"
+          >
+            <span class="bg-surface-2 block @max-md:aspect-[16/9]"
+              ><img
+                [src]="pic('lms-c2', 320, 200)"
+                alt=""
+                class="size-full object-cover"
+                loading="lazy"
+            /></span>
+            <span class="grid gap-2 p-4">
+              <span class="text-muted text-xs"
+                >Continue where you left off</span
+              >
+              <b class="font-semibold"
+                >Practical TypeScript · 2.1 Unions and narrowing</b
+              >
+              <span class="bg-border h-1.5 overflow-hidden rounded-full"
+                ><i class="bg-accent block h-full w-[40%]"></i
+              ></span>
+              <span class="text-muted text-xs"
+                >40% · 9 min left in this lesson</span
+              >
+            </span>
+          </a>
+          <div class="grid gap-3">
+            <div
+              class="border-border flex gap-1 border-b"
+              role="tablist"
+              aria-label="Work"
+            >
+              @for (tb of ["Due soon", "Overdue", "Done"]; track tb) {
+                <button
+                  type="button"
+                  role="tab"
+                  [aria-selected]="tb === dueTab"
+                  [class]="
+                    '-mb-px border-b-2 px-3 py-2 transition-colors ' +
+                    (tb === dueTab
+                      ? 'border-fg font-semibold'
+                      : 'text-muted hover:text-fg border-transparent')
+                  "
+                  (click)="dueTab = tb"
+                >
+                  {{ tb }}
+                  <span class="text-muted num text-xs">{{ dueCount(tb) }}</span>
+                </button>
+              }
+            </div>
+            <ul class="grid gap-2" role="tabpanel">
+              @for (w of dueList; track w.title) {
+                <li
+                  class="rounded-theme border-border flex items-center gap-3 border p-3"
+                >
+                  <span
+                    class="rounded-theme bg-surface-2 grid size-9 shrink-0 place-items-center"
+                  >
+                    @if (w.kind === "Quiz") {
+                      <icon name="lucide:list-checks" class="size-4" />
+                    } @else if (w.kind === "Review") {
+                      <icon name="lucide:users" class="size-4" />
+                    } @else {
+                      <icon name="lucide:file-pen" class="size-4" />
+                    }
+                  </span>
+                  <span class="min-w-0 flex-1"
+                    ><b class="block truncate font-medium">{{ w.title }}</b
+                    ><span class="text-muted text-xs"
+                      >{{ w.kind }} · {{ w.course }}</span
+                    ></span
+                  >
+                  <span [class]="badge(w.tab)">{{ w.when }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+        <aside
+          class="rounded-theme border-border bg-surface grid content-start gap-4 border p-4"
+        >
+          <p class="font-semibold">My courses</p>
+          @for (c of enrolled; track c.title) {
+            <div class="grid gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate">{{ c.title }}</span
+                ><span class="num text-muted text-xs">{{ c.pct }}%</span>
+              </div>
+              <span class="bg-border h-1.5 overflow-hidden rounded-full"
+                ><i
+                  [class]="
+                    'block h-full ' +
+                    (c.pct === 100 ? 'bg-success' : 'bg-accent')
+                  "
+                  [style.width]="c.pct + '%'"
+                ></i
+              ></span>
+            </div>
+          }
+          <div
+            class="border-border grid grid-cols-2 gap-3 border-t pt-4 text-center"
+          >
+            <span
+              ><b class="num block text-xl">4.2 h</b
+              ><span class="text-muted text-xs">this week</span></span
+            >
+            <span
+              ><b class="num block text-xl">1</b
+              ><span class="text-muted text-xs">certificate</span></span
+            >
+          </div>
+        </aside>
+      </div>
+    </div>
+  } @else if (variant === "instructor") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-5 overflow-hidden border p-6 text-sm @max-md:p-4"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex-1">
+          <p class="text-muted text-xs">Instructor · Practical TypeScript</p>
+          <h2 class="text-xl font-semibold">Course analytics</h2>
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-1 p-1"
+          role="tablist"
+          aria-label="Range"
+        >
+          @for (r of ranges; track r) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="r === range"
+              [class]="seg(r === range)"
+              (click)="range = r"
+            >
+              {{ r }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+        <div
+          class="rounded-theme border-border bg-surface grid gap-1 border p-4"
+        >
+          <span class="text-muted text-xs">Enrolments</span
+          ><b class="num text-2xl">{{ st.enrol.toLocaleString("en-US") }}</b>
+          <span class="text-success text-xs"
+            >+{{ st.enrolD }}% vs previous</span
+          >
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid gap-1 border p-4"
+        >
+          <span class="text-muted text-xs">Completion rate</span
+          ><b class="num text-2xl">{{ st.comp }}%</b>
+          <span
+            [class]="
+              'text-xs ' + (st.compD < 0 ? 'text-danger' : 'text-success')
+            "
+            >{{ st.compD < 0 ? "−" + -st.compD : "+" + st.compD }} pts vs
+            previous</span
+          >
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid gap-1 border p-4"
+        >
+          <span class="text-muted text-xs">Average rating</span
+          ><b class="num text-2xl">{{ st.rating }}</b>
+          <span class="text-muted text-xs">from learners who finished</span>
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid gap-1 border p-4"
+        >
+          <span class="text-muted text-xs">Revenue</span
+          ><b class="num text-2xl">{{ money(st.revenue) }}</b>
+          <span class="text-muted text-xs">after platform fee</span>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-5 @max-3xl:grid-cols-1">
+        <div class="rounded-theme border-border grid gap-3 border p-4">
+          <p class="font-semibold">New enrolments</p>
+          <div
+            class="flex h-40 items-end gap-1.5"
+            role="img"
+            [aria-label]="'Enrolments over ' + range"
+          >
+            @for (b of st.bars; track $index) {
+              <i
+                [class]="
+                  'block flex-1 rounded-t-[3px] transition-[height] duration-300 ' +
+                  ($last ? 'bg-accent' : 'bg-accent/35')
+                "
+                [style.height]="Math.round((b / barMax) * 100) + '%'"
+              ></i>
+            }
+          </div>
+          <p class="text-muted text-xs">
+            {{
+              range === "7 days"
+                ? "Per day"
+                : range === "30 days"
+                  ? "Per 2.5 days"
+                  : "Per week"
+            }}
+            · latest highlighted
+          </p>
+        </div>
+        <div
+          class="rounded-theme border-border grid content-start gap-3 border p-4"
+        >
+          <p class="font-semibold">Completion funnel</p>
+          @for (f of st.funnel; track $index) {
+            <div class="grid gap-1">
+              <div class="flex justify-between text-xs">
+                <span>{{ funnelSteps[$index] }}</span
+                ><span class="num text-muted"
+                  >{{ f.toLocaleString("en-US") }} ·
+                  {{ Math.round((f / st.funnel[0]) * 100) }}%</span
+                >
+              </div>
+              <span class="bg-surface-2 h-3 overflow-hidden rounded-full"
+                ><i
+                  class="bg-fg block h-full transition-[width] duration-300"
+                  [style.width]="Math.round((f / st.funnel[0]) * 100) + '%'"
+                ></i
+              ></span>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="rounded-theme border-border overflow-x-auto border">
+        <table class="w-full text-left">
+          <thead class="bg-surface text-muted text-xs">
+            <tr>
+              <th class="px-4 py-2 font-medium">Where learners stop</th>
+              <th class="px-4 py-2 text-right font-medium">Left here</th>
+              <th class="px-4 py-2 text-right font-medium @max-md:hidden">
+                Length
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of dropoff; track d.lesson) {
+              <tr class="border-border border-t">
+                <td class="px-4 py-2.5">
+                  {{ d.lesson }}
+                  @if ($first) {
+                    <span
+                      class="bg-danger-soft text-danger ml-2 rounded-full px-2 py-0.5 text-xs font-medium"
+                      >Biggest drop</span
+                    >
+                  }
+                </td>
+                <td class="num px-4 py-2.5 text-right font-medium">
+                  {{ d.left }}%
+                </td>
+                <td
+                  class="num text-muted px-4 py-2.5 text-right @max-md:hidden"
+                >
+                  {{ d.mins }} min
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else if (variant === "certificate") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-6 overflow-hidden border p-6 text-sm @max-3xl:grid-cols-1 @max-md:p-4"
+    >
+      <article
+        class="bg-surface border-border relative grid gap-6 rounded-[calc(var(--radius)+4px)] border-8 border-double p-10 text-center shadow-lg @max-md:p-5"
+        aria-label="Certificate of completion"
+      >
+        <div class="flex items-center justify-center gap-2 font-semibold">
+          <icon name="lucide:graduation-cap" class="size-5" />Lumen Academy
+        </div>
+        <div class="grid gap-2">
+          <p class="text-muted text-xs tracking-[0.2em] uppercase">
+            Certificate of completion
+          </p>
+          <p class="text-muted">This certifies that</p>
+          <p
+            class="font-display text-4xl font-semibold tracking-tight @max-md:text-2xl"
+          >
+            {{ tutors[6] }}
+          </p>
+          <p class="text-muted">has completed</p>
+          <p class="text-xl font-semibold">Practical TypeScript</p>
+          <p class="text-muted text-xs">
+            11 hours · 10 lessons · graded final project
+          </p>
+        </div>
+        <div
+          class="grid grid-cols-2 items-end gap-6 text-xs @max-md:grid-cols-1"
+        >
+          <div class="grid gap-1">
+            <span
+              class="font-display border-border border-b pb-1 text-lg italic"
+              >{{ tutors[1] }}</span
+            ><span class="text-muted">Instructor</span>
+          </div>
+          <div class="grid gap-1">
+            <span class="num border-border border-b pb-1 text-lg"
+              >9 December 2026</span
+            ><span class="text-muted">Date issued</span>
+          </div>
+        </div>
+        <span
+          class="bg-accent text-on-accent absolute -top-4 right-6 grid size-14 place-items-center rounded-full shadow @max-md:size-11"
+          aria-hidden="true"
+          ><icon name="lucide:award" class="size-7"
+        /></span>
+      </article>
+      <aside class="grid gap-4">
+        <div class="grid gap-2">
+          <p class="font-semibold">Verify this certificate</p>
+          <div
+            class="rounded-theme border-border bg-surface flex items-center gap-2 border p-2"
+          >
+            <code class="num min-w-0 flex-1 truncate font-mono text-xs">{{
+              certId
+            }}</code>
+            <button
+              type="button"
+              class="btn btn-ghost px-2.5 py-1 text-xs"
+              (click)="copyId()"
+            >
+              @if (copied) {
+                <icon name="lucide:check" class="text-success size-3.5" />Copied
+              } @else {
+                <icon name="lucide:copy" class="size-3.5" />Copy ID
+              }
+            </button>
+          </div>
+          <p class="text-muted text-xs">
+            Anyone can check it at lumen.example/verify.
+          </p>
+        </div>
+        <div class="grid gap-2">
+          <button type="button" class="btn btn-primary">
+            <icon name="lucide:share-2" class="size-4" />Add to profile
+          </button>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:download" class="size-4" />Download PDF
+          </button>
+        </div>
+        <div class="grid gap-2">
+          <p class="font-semibold">Skills shown</p>
+          <div class="flex flex-wrap gap-1.5">
+            @for (s of skills; track s) {
+              <span class="bg-surface-2 rounded-full px-2.5 py-1 text-xs">{{
+                s
+              }}</span>
+            }
+          </div>
+        </div>
+      </aside>
+    </div>
+  }
+</section>

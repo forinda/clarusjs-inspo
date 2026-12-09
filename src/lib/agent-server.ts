@@ -4,10 +4,22 @@ import { agentFiles, designBrief } from "./agent-brief.ts";
 import { kit } from "./kit.ts";
 import { decodeState } from "./share.ts";
 
-const learn = import.meta.glob<string>("/src/pages/learn/*.md", { query: "?raw", import: "default", eager: true });
+const learn = import.meta.glob<string>("/src/pages/learn/*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
 
 export const files = () =>
-  agentFiles(kit, Object.fromEntries(Object.entries(learn).map(([path, md]) => [path.split("/").pop()!.replace(/\.md$/, ""), md])));
+  agentFiles(
+    kit,
+    Object.fromEntries(
+      Object.entries(learn).map(([path, md]) => [
+        path.split("/").pop()!.replace(/\.md$/, ""),
+        md,
+      ]),
+    ),
+  );
 
 /** null when the code doesn't decode to a design. */
 export function spec(code: string, origin: string): string | null {

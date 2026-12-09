@@ -7,62 +7,181 @@
   const LOSS = "color: var(--danger)";
 
   const fmt = (n: number) =>
-    Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
   const whole = (n: number) => (n < 0 ? "−" : "") + "$" + fmt(n).split(".")[0];
   const cents = (n: number) => "." + fmt(n).split(".")[1];
   const signed = (n: number) => (n >= 0 ? "+" : "−") + "$" + fmt(n);
-  const tints = ["bg-accent-soft", "bg-accent-2/25", "bg-accent-3/25", "bg-accent-4/25", "bg-surface-2"];
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+    "bg-surface-2",
+  ];
   const mono = (i: number, size = "size-9") =>
-    "grid shrink-0 place-items-center rounded-full text-xs font-semibold " + size + " " + tints[i % tints.length];
-  const initials = (s: string) => s.split(" ").map((w) => w[0]).join("").slice(0, 2);
-  const pct = (a: number, b: number) => Math.min(100, Math.round((a / b) * 100)) + "%";
+    "grid shrink-0 place-items-center rounded-full text-xs font-semibold " +
+    size +
+    " " +
+    tints[i % tints.length];
+  const initials = (s: string) =>
+    s
+      .split(" ")
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2);
+  const pct = (a: number, b: number) =>
+    Math.min(100, Math.round((a / b) * 100)) + "%";
   const line = (pts: number[], w: number, h: number) => {
     const mn = Math.min(...pts);
     const mx = Math.max(...pts);
     return pts
-      .map((p, i) => (i ? "L" : "M") + ((i * w) / (pts.length - 1)).toFixed(1) + " " + (4 + (h - 8) * (1 - (p - mn) / (mx - mn || 1))).toFixed(1))
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          ((i * w) / (pts.length - 1)).toFixed(1) +
+          " " +
+          (4 + (h - 8) * (1 - (p - mn) / (mx - mn || 1))).toFixed(1),
+      )
       .join(" ");
   };
-  const area = (pts: number[], w: number, h: number) => line(pts, w, h) + " L " + w + " " + h + " L 0 " + h + " Z";
+  const area = (pts: number[], w: number, h: number) =>
+    line(pts, w, h) + " L " + w + " " + h + " L 0 " + h + " Z";
   const seg = (on: boolean) =>
     "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
-    (on ? "bg-surface text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
   const chipCls = (on: boolean) =>
     "rounded-full border px-3 py-1 text-xs font-medium transition-colors " +
     (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
   const track = (on: boolean) =>
-    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 " + (on ? "bg-accent" : "bg-border");
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 " +
+    (on ? "bg-accent" : "bg-border");
   const knob = (on: boolean) =>
-    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " + (on ? "translate-x-4" : "translate-x-0");
+    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " +
+    (on ? "translate-x-4" : "translate-x-0");
 
   // accounts
   const accounts = [
-    { name: "Everyday checking", mask: "4821", bal: 12480.32, kind: "Checking" },
-    { name: "Rainy day savings", mask: "0937", bal: 28150.0, kind: "4.10% APY" },
-    { name: "Northwind Studio LLC", mask: "7710", bal: 64912.07, kind: "Business" },
-    { name: "Travel card", mask: "2256", bal: -1284.55, kind: "Credit · due Dec 18" },
+    {
+      name: "Everyday checking",
+      mask: "4821",
+      bal: 12480.32,
+      kind: "Checking",
+    },
+    {
+      name: "Rainy day savings",
+      mask: "0937",
+      bal: 28150.0,
+      kind: "4.10% APY",
+    },
+    {
+      name: "Northwind Studio LLC",
+      mask: "7710",
+      bal: 64912.07,
+      kind: "Business",
+    },
+    {
+      name: "Travel card",
+      mask: "2256",
+      bal: -1284.55,
+      kind: "Credit · due Dec 18",
+    },
   ];
   const total = accounts.reduce((s, a) => s + a.bal, 0);
-  const trend = [96, 97, 96.4, 98, 99.1, 98.6, 100.2, 101, 100.4, 102.3, 101.8, 103.6, 104.1, 103.2, 105, 104.4, 106.2, 106.9, 106.1, 107.8];
+  const trend = [
+    96, 97, 96.4, 98, 99.1, 98.6, 100.2, 101, 100.4, 102.3, 101.8, 103.6, 104.1,
+    103.2, 105, 104.4, 106.2, 106.9, 106.1, 107.8,
+  ];
   let hidden = state(false);
 
   // transactions
   const txns = [
-    { day: "Today", who: "Harbour Coffee", cat: "Dining", amt: -6.4, meta: "Card •• 4821 · 08:12", pending: true },
-    { day: "Today", who: "Globex Payroll", cat: "Income", amt: 4250.0, meta: "Direct deposit", pending: false },
-    { day: "Today", who: "City Transit", cat: "Transport", amt: -2.9, meta: "Card •• 4821 · 07:41", pending: false },
-    { day: "Yesterday", who: "Fresh Market", cat: "Groceries", amt: -84.17, meta: "Card •• 4821 · 18:30", pending: false },
-    { day: "Yesterday", who: "Umbrella Energy", cat: "Bills", amt: -112.0, meta: "Direct debit", pending: false },
-    { day: "Yesterday", who: "Maya Reyes", cat: "Income", amt: 36.5, meta: "Split · dinner", pending: false },
-    { day: "Mon, Dec 7", who: "Initech Cloud", cat: "Bills", amt: -24.0, meta: "Subscription", pending: false },
-    { day: "Mon, Dec 7", who: "Ride Co", cat: "Transport", amt: -18.6, meta: "Card •• 4821 · 23:04", pending: false },
-    { day: "Mon, Dec 7", who: "Noodle Bar", cat: "Dining", amt: -27.35, meta: "Card •• 4821 · 19:52", pending: false },
+    {
+      day: "Today",
+      who: "Harbour Coffee",
+      cat: "Dining",
+      amt: -6.4,
+      meta: "Card •• 4821 · 08:12",
+      pending: true,
+    },
+    {
+      day: "Today",
+      who: "Globex Payroll",
+      cat: "Income",
+      amt: 4250.0,
+      meta: "Direct deposit",
+      pending: false,
+    },
+    {
+      day: "Today",
+      who: "City Transit",
+      cat: "Transport",
+      amt: -2.9,
+      meta: "Card •• 4821 · 07:41",
+      pending: false,
+    },
+    {
+      day: "Yesterday",
+      who: "Fresh Market",
+      cat: "Groceries",
+      amt: -84.17,
+      meta: "Card •• 4821 · 18:30",
+      pending: false,
+    },
+    {
+      day: "Yesterday",
+      who: "Umbrella Energy",
+      cat: "Bills",
+      amt: -112.0,
+      meta: "Direct debit",
+      pending: false,
+    },
+    {
+      day: "Yesterday",
+      who: "Maya Reyes",
+      cat: "Income",
+      amt: 36.5,
+      meta: "Split · dinner",
+      pending: false,
+    },
+    {
+      day: "Mon, Dec 7",
+      who: "Initech Cloud",
+      cat: "Bills",
+      amt: -24.0,
+      meta: "Subscription",
+      pending: false,
+    },
+    {
+      day: "Mon, Dec 7",
+      who: "Ride Co",
+      cat: "Transport",
+      amt: -18.6,
+      meta: "Card •• 4821 · 23:04",
+      pending: false,
+    },
+    {
+      day: "Mon, Dec 7",
+      who: "Noodle Bar",
+      cat: "Dining",
+      amt: -27.35,
+      meta: "Card •• 4821 · 19:52",
+      pending: false,
+    },
   ];
   const cats = ["All", "Groceries", "Dining", "Transport", "Bills", "Income"];
   let q = state("");
   let cat = state("All");
   const shownTx = derived(() =>
-    txns.filter((t) => (cat === "All" || t.cat === cat) && t.who.toLowerCase().includes(q.trim().toLowerCase())),
+    txns.filter(
+      (t) =>
+        (cat === "All" || t.cat === cat) &&
+        t.who.toLowerCase().includes(q.trim().toLowerCase()),
+    ),
   );
   const days = derived(() => [...new Set(shownTx.map((t) => t.day))]);
   const inDay = (d: string) => shownTx.filter((t) => t.day === d);
@@ -85,19 +204,46 @@
     { name: "Entertainment", cap: 120, spent: [64, 90, 41] },
   ];
   const capTotal = budgets.reduce((s, b) => s + b.cap, 0);
-  const spentTotal = derived(() => budgets.reduce((s, b) => s + b.spent[month], 0));
-  const overCount = derived(() => budgets.filter((b) => b.spent[month] > b.cap).length);
+  const spentTotal = derived(() =>
+    budgets.reduce((s, b) => s + b.spent[month], 0),
+  );
+  const overCount = derived(
+    () => budgets.filter((b) => b.spent[month] > b.cap).length,
+  );
   const bState = (b: { cap: number; spent: number[] }) => {
     const s = b.spent[month];
     return s > b.cap ? "over" : s / b.cap >= 0.9 ? "near" : "ok";
   };
   const barFill = (b: { cap: number; spent: number[] }) =>
-    "block h-full rounded-full transition-[width] duration-500 " + (bState(b) === "ok" ? "bg-accent" : bState(b) === "near" ? "bg-warning" : "bg-danger");
+    "block h-full rounded-full transition-[width] duration-500 " +
+    (bState(b) === "ok"
+      ? "bg-accent"
+      : bState(b) === "near"
+        ? "bg-warning"
+        : "bg-danger");
 
   // cards
   const cards = [
-    { id: "virtual", label: "Virtual", mask: "4821", full: "4821 7730 1956 4821", exp: "09/29", cvc: "318", limit: 3000, used: 1240 },
-    { id: "physical", label: "Physical", mask: "0937", full: "5213 0441 8820 0937", exp: "04/30", cvc: "702", limit: 5000, used: 3920 },
+    {
+      id: "virtual",
+      label: "Virtual",
+      mask: "4821",
+      full: "4821 7730 1956 4821",
+      exp: "09/29",
+      cvc: "318",
+      limit: 3000,
+      used: 1240,
+    },
+    {
+      id: "physical",
+      label: "Physical",
+      mask: "0937",
+      full: "5213 0441 8820 0937",
+      exp: "04/30",
+      cvc: "702",
+      limit: 5000,
+      used: 3920,
+    },
   ];
   let cardIx = state(0);
   let frozen = state<string[]>([]);
@@ -107,7 +253,9 @@
   const isFrozen = derived(() => frozen.includes(cards[cardIx].id));
   const toggleFreeze = () => {
     const id = cards[cardIx].id;
-    frozen = frozen.includes(id) ? frozen.filter((f) => f !== id) : [...frozen, id];
+    frozen = frozen.includes(id)
+      ? frozen.filter((f) => f !== id)
+      : [...frozen, id];
   };
   const pickCard = (i: number) => {
     cardIx = i;
@@ -124,7 +272,9 @@
   let amt = state("250");
   let sendStep = state(0);
   const amount = derived(() => Number(amt) || 0);
-  const fee = derived(() => (amount ? Math.round((0.43 + amount * 0.0041) * 100) / 100 : 0));
+  const fee = derived(() =>
+    amount ? Math.round((0.43 + amount * 0.0041) * 100) / 100 : 0,
+  );
   const gets = derived(() => Math.max(0, (amount - fee) * recipients[to].rate));
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
   const press = (k: string) => {
@@ -145,38 +295,125 @@
   let sm = state(2);
   let focus = state("");
   const spendCats = [
-    { name: "Housing", v: [1850, 1850, 1850], fill: "text-accent", dot: "bg-accent" },
-    { name: "Groceries", v: [540, 612, 418], fill: "text-accent-2", dot: "bg-accent-2" },
-    { name: "Dining", v: [210, 198, 292], fill: "text-accent-3", dot: "bg-accent-3" },
-    { name: "Transport", v: [150, 176, 96], fill: "text-accent-4", dot: "bg-accent-4" },
+    {
+      name: "Housing",
+      v: [1850, 1850, 1850],
+      fill: "text-accent",
+      dot: "bg-accent",
+    },
+    {
+      name: "Groceries",
+      v: [540, 612, 418],
+      fill: "text-accent-2",
+      dot: "bg-accent-2",
+    },
+    {
+      name: "Dining",
+      v: [210, 198, 292],
+      fill: "text-accent-3",
+      dot: "bg-accent-3",
+    },
+    {
+      name: "Transport",
+      v: [150, 176, 96],
+      fill: "text-accent-4",
+      dot: "bg-accent-4",
+    },
     { name: "Other", v: [402, 520, 361], fill: "text-muted", dot: "bg-muted" },
   ];
   const spendTotal = derived(() => spendCats.reduce((s, c) => s + c.v[sm], 0));
   const share = (c: { v: number[] }) => (c.v[sm] / spendTotal) * 100;
-  const offset = (i: number) => 25 - spendCats.slice(0, i).reduce((s, c) => s + share(c), 0);
-  const vsPrev = (c: { v: number[] }) => (sm === 0 ? 0 : Math.round(((c.v[sm] - c.v[sm - 1]) / c.v[sm - 1]) * 100));
+  const offset = (i: number) =>
+    25 - spendCats.slice(0, i).reduce((s, c) => s + share(c), 0);
+  const vsPrev = (c: { v: number[] }) =>
+    sm === 0 ? 0 : Math.round(((c.v[sm] - c.v[sm - 1]) / c.v[sm - 1]) * 100);
 
   // invoices
   const invoices = [
-    { no: "INV-1042", who: "Northwind", issued: "Dec 4", due: "Jan 3", status: "Open", amt: 4800 },
-    { no: "INV-1041", who: "Globex", issued: "Dec 1", due: "Dec 31", status: "Open", amt: 2150 },
-    { no: "INV-1040", who: "Initech", issued: "Nov 12", due: "Nov 27", status: "Overdue", amt: 3200, late: 12 },
-    { no: "INV-1039", who: "Umbrella", issued: "Nov 9", due: "Nov 24", status: "Overdue", amt: 1700, late: 15 },
-    { no: "INV-1038", who: "Hooli", issued: "Nov 2", due: "Dec 2", status: "Paid", amt: 9600 },
-    { no: "INV-1037", who: "Stark", issued: "Oct 28", due: "Nov 27", status: "Paid", amt: 12400 },
-    { no: "INV-1043", who: "Globex", issued: "—", due: "—", status: "Draft", amt: 880 },
+    {
+      no: "INV-1042",
+      who: "Northwind",
+      issued: "Dec 4",
+      due: "Jan 3",
+      status: "Open",
+      amt: 4800,
+    },
+    {
+      no: "INV-1041",
+      who: "Globex",
+      issued: "Dec 1",
+      due: "Dec 31",
+      status: "Open",
+      amt: 2150,
+    },
+    {
+      no: "INV-1040",
+      who: "Initech",
+      issued: "Nov 12",
+      due: "Nov 27",
+      status: "Overdue",
+      amt: 3200,
+      late: 12,
+    },
+    {
+      no: "INV-1039",
+      who: "Umbrella",
+      issued: "Nov 9",
+      due: "Nov 24",
+      status: "Overdue",
+      amt: 1700,
+      late: 15,
+    },
+    {
+      no: "INV-1038",
+      who: "Hooli",
+      issued: "Nov 2",
+      due: "Dec 2",
+      status: "Paid",
+      amt: 9600,
+    },
+    {
+      no: "INV-1037",
+      who: "Stark",
+      issued: "Oct 28",
+      due: "Nov 27",
+      status: "Paid",
+      amt: 12400,
+    },
+    {
+      no: "INV-1043",
+      who: "Globex",
+      issued: "—",
+      due: "—",
+      status: "Draft",
+      amt: 880,
+    },
   ];
   const statuses = ["All", "Draft", "Open", "Overdue", "Paid"];
   let inv = state("All");
-  const shownInv = derived(() => (inv === "All" ? invoices : invoices.filter((i) => i.status === inv)));
-  const count = (s: string) => (s === "All" ? invoices.length : invoices.filter((i) => i.status === s).length);
-  const sumOf = (s: string) => invoices.filter((i) => i.status === s).reduce((a, i) => a + i.amt, 0);
+  const shownInv = derived(() =>
+    inv === "All" ? invoices : invoices.filter((i) => i.status === inv),
+  );
+  const count = (s: string) =>
+    s === "All"
+      ? invoices.length
+      : invoices.filter((i) => i.status === s).length;
+  const sumOf = (s: string) =>
+    invoices.filter((i) => i.status === s).reduce((a, i) => a + i.amt, 0);
   const pill = (s: string) =>
     "inline-flex rounded-full px-2 py-0.5 text-xs font-medium " +
-    (s === "Paid" ? "bg-accent-soft" : s === "Open" ? "border-border border" : s === "Draft" ? "bg-surface-2 text-muted" : "border border-current");
+    (s === "Paid"
+      ? "bg-accent-soft"
+      : s === "Open"
+        ? "border-border border"
+        : s === "Draft"
+          ? "bg-surface-2 text-muted"
+          : "border border-current");
   const invTab = (s: string) =>
     "flex items-center gap-1.5 border-b-2 px-1 pb-2.5 text-sm transition-colors " +
-    (s === inv ? "border-accent text-fg font-medium" : "text-muted hover:text-fg border-transparent");
+    (s === inv
+      ? "border-accent text-fg font-medium"
+      : "text-muted hover:text-fg border-transparent");
 
   // insights
   const flow = [
@@ -190,14 +427,36 @@
   let fm = state(5);
   const flowMax = 16;
   const changes = [
-    { title: "Software spend", note: "3 new subscriptions this month", d: 18, bad: true },
-    { title: "Customer payments", note: "Northwind paid 2 invoices early", d: 12, bad: false },
-    { title: "Travel", note: "No trips booked since October", d: -64, bad: false },
-    { title: "Card fees", note: "FX fees on 4 purchases abroad", d: 9, bad: true },
+    {
+      title: "Software spend",
+      note: "3 new subscriptions this month",
+      d: 18,
+      bad: true,
+    },
+    {
+      title: "Customer payments",
+      note: "Northwind paid 2 invoices early",
+      d: 12,
+      bad: false,
+    },
+    {
+      title: "Travel",
+      note: "No trips booked since October",
+      d: -64,
+      bad: false,
+    },
+    {
+      title: "Card fees",
+      note: "FX fees on 4 purchases abroad",
+      d: 9,
+      bad: true,
+    },
   ];
 
-  const frame = "rounded-theme border-border bg-bg overflow-hidden border text-step-0";
-  const head = "border-border flex flex-wrap items-center gap-3 border-b px-6 py-4 @max-md:px-4";
+  const frame =
+    "rounded-theme border-border bg-bg overflow-hidden border text-step-0";
+  const head =
+    "border-border flex flex-wrap items-center gap-3 border-b px-6 py-4 @max-md:px-4";
 </script>
 
 <section class="section bg-surface-2">
@@ -208,7 +467,13 @@
           <div class="p-6 @max-md:p-4">
             <div class="text-muted flex items-center gap-2 text-sm">
               Total balance
-              <button type="button" class="hover:text-fg" [aria-pressed]="hidden ? 'true' : 'false'" aria-label="Hide balances" (click)="hidden = !hidden">
+              <button
+                type="button"
+                class="hover:text-fg"
+                [aria-pressed]="hidden ? 'true' : 'false'"
+                aria-label="Hide balances"
+                (click)="hidden = !hidden"
+              >
                 @if (hidden) {
                   <icon name="lucide:eye-off" class="size-4" />
                 } @else {
@@ -216,26 +481,70 @@
                 }
               </button>
             </div>
-            <p class="num mt-1 text-step-6 leading-none font-semibold tracking-tight @max-md:text-4xl">
+            <p
+              class="num text-step-6 mt-1 leading-none font-semibold tracking-tight @max-md:text-4xl"
+            >
               @if (hidden) {
                 <span class="text-muted">$ ••••••</span>
               } @else {
-                {{ whole(total) }}<span class="text-muted text-[0.5em] align-[0.6em]">{{ cents(total) }}</span>
+                {{ whole(total)
+                }}<span class="text-muted align-[0.6em] text-[0.5em]">{{
+                  cents(total)
+                }}</span>
               }
             </p>
-            <p class="num mt-2 text-sm"><span [style]="GAIN">{{ signed(4182.4) }}</span> <span class="text-muted">this month · 4 accounts</span></p>
-            <svg viewBox="0 0 300 80" preserveAspectRatio="none" class="text-accent mt-4 h-24 w-full" aria-hidden="true">
-              <path [d]="area(trend, 300, 80)" class="fill-current opacity-10" />
-              <path [d]="line(trend, 300, 80)" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+            <p class="num mt-2 text-sm">
+              <span [style]="GAIN">{{ signed(4182.4) }}</span>
+              <span class="text-muted">this month · 4 accounts</span>
+            </p>
+            <svg
+              viewBox="0 0 300 80"
+              preserveAspectRatio="none"
+              class="text-accent mt-4 h-24 w-full"
+              aria-hidden="true"
+            >
+              <path
+                [d]="area(trend, 300, 80)"
+                class="fill-current opacity-10"
+              />
+              <path
+                [d]="line(trend, 300, 80)"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
             </svg>
             <div class="mt-5 grid grid-cols-4 gap-2 @max-md:grid-cols-2">
-              <button type="button" class="btn btn-primary flex-col gap-1 py-3 text-sm"><icon name="lucide:send" class="size-4" />Send</button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-sm"><icon name="lucide:plus" class="size-4" />Add money</button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-sm"><icon name="lucide:arrow-left-right" class="size-4" />Move</button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-sm"><icon name="lucide:hand-coins" class="size-4" />Request</button>
+              <button
+                type="button"
+                class="btn btn-primary flex-col gap-1 py-3 text-sm"
+              >
+                <icon name="lucide:send" class="size-4" />Send
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-sm"
+              >
+                <icon name="lucide:plus" class="size-4" />Add money
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-sm"
+              >
+                <icon name="lucide:arrow-left-right" class="size-4" />Move
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-sm"
+              >
+                <icon name="lucide:hand-coins" class="size-4" />Request
+              </button>
             </div>
           </div>
-          <div class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4">
+          <div
+            class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+          >
             <div class="flex items-center justify-between">
               <h3 class="font-semibold">Accounts</h3>
               <a href="#" class="text-muted hover:text-fg text-sm">Manage</a>
@@ -245,20 +554,30 @@
                 <li class="flex items-center gap-3 py-3">
                   <span [class]="mono($index)">{{ initials(a.name) }}</span>
                   <span class="min-w-0 flex-1">
-                    <b class="block truncate text-sm font-medium">{{ a.name }}</b>
-                    <span class="text-muted text-xs">{{ a.kind }} · •• {{ a.mask }}</span>
+                    <b class="block truncate text-sm font-medium">{{
+                      a.name
+                    }}</b>
+                    <span class="text-muted text-xs"
+                      >{{ a.kind }} · •• {{ a.mask }}</span
+                    >
                   </span>
                   <span class="num text-right text-sm font-medium">
                     @if (hidden) {
                       <span class="text-muted">••••</span>
                     } @else {
-                      {{ whole(a.bal) }}<span class="text-muted text-xs">{{ cents(a.bal) }}</span>
+                      {{ whole(a.bal)
+                      }}<span class="text-muted text-xs">{{
+                        cents(a.bal)
+                      }}</span>
                     }
                   </span>
                 </li>
               }
             </ul>
-            <button type="button" class="text-muted hover:text-fg border-border rounded-theme mt-2 flex w-full items-center justify-center gap-1.5 border border-dashed py-2.5 text-sm">
+            <button
+              type="button"
+              class="text-muted hover:text-fg border-border rounded-theme mt-2 flex w-full items-center justify-center gap-1.5 border border-dashed py-2.5 text-sm"
+            >
               <icon name="lucide:plus" class="size-4" /> Link an account
             </button>
           </div>
@@ -267,38 +586,73 @@
         <div [class]="head">
           <h3 class="text-lg font-semibold">Transactions</h3>
           <span class="flex-1"></span>
-          <label class="rounded-theme border-border bg-surface flex w-64 items-center gap-2 border px-3 py-1.5 @max-md:w-full">
+          <label
+            class="rounded-theme border-border bg-surface flex w-64 items-center gap-2 border px-3 py-1.5 @max-md:w-full"
+          >
             <icon name="lucide:search" class="text-muted size-4" />
-            <input class="min-w-0 flex-1 bg-transparent text-sm outline-none" placeholder="Search merchants" [value]="q" (input)="onQ($event)" />
+            <input
+              class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              placeholder="Search merchants"
+              [value]="q"
+              (input)="onQ($event)"
+            />
           </label>
         </div>
-        <div class="border-border flex gap-2 overflow-x-auto border-b px-6 py-3 @max-md:px-4">
+        <div
+          class="border-border flex gap-2 overflow-x-auto border-b px-6 py-3 @max-md:px-4"
+        >
           @for (c of cats; track c) {
-            <button type="button" [class]="chipCls(c === cat)" [aria-pressed]="c === cat ? 'true' : 'false'" (click)="cat = c">{{ c }}</button>
+            <button
+              type="button"
+              [class]="chipCls(c === cat)"
+              [aria-pressed]="c === cat ? 'true' : 'false'"
+              (click)="cat = c"
+            >
+              {{ c }}
+            </button>
           }
         </div>
-        <div class="max-h-[520px] overflow-y-auto px-6 pb-4 @max-md:px-4" aria-live="polite">
+        <div
+          class="max-h-[520px] overflow-y-auto px-6 pb-4 @max-md:px-4"
+          aria-live="polite"
+        >
           @for (d of days; track d) {
-            <div class="bg-bg text-muted sticky top-0 flex justify-between pt-4 pb-1.5 text-xs font-semibold tracking-wide uppercase">
-              <span>{{ d }}</span><span class="num">{{ signed(dayNet(d)) }}</span>
+            <div
+              class="bg-bg text-muted sticky top-0 flex justify-between pt-4 pb-1.5 text-xs font-semibold tracking-wide uppercase"
+            >
+              <span>{{ d }}</span><span class="num">{{
+                signed(dayNet(d))
+              }}</span>
             </div>
             <ul class="divide-border divide-y">
               @for (t of inDay(d); track t.who + t.amt) {
                 <li class="flex items-center gap-3 py-2.5">
-                  <span [class]="mono(t.who.length)">{{ initials(t.who) }}</span>
+                  <span [class]="mono(t.who.length)">{{
+                    initials(t.who)
+                  }}</span>
                   <span class="min-w-0 flex-1">
-                    <b class="block truncate text-sm font-medium">{{ t.who }}</b>
+                    <b class="block truncate text-sm font-medium">{{
+                      t.who
+                    }}</b>
                     <span class="text-muted text-xs">{{ t.meta }}</span>
                   </span>
                   <span class="chip @max-md:hidden">{{ t.cat }}</span>
                   <span class="num w-24 text-right text-sm font-medium">
                     @if (t.amt > 0) {
-                      <span [style]="GAIN">+{{ whole(t.amt).slice(0) }}<span class="text-xs">{{ cents(t.amt) }}</span></span>
+                      <span [style]="GAIN"
+                        >+{{ whole(t.amt).slice(0)
+                        }}<span class="text-xs">{{ cents(t.amt) }}</span></span
+                      >
                     } @else {
-                      {{ whole(t.amt) }}<span class="text-muted text-xs">{{ cents(t.amt) }}</span>
+                      {{ whole(t.amt)
+                      }}<span class="text-muted text-xs">{{
+                        cents(t.amt)
+                      }}</span>
                     }
                     @if (t.pending) {
-                      <span class="text-muted block text-step-xs font-normal">Pending</span>
+                      <span class="text-muted text-step-xs block font-normal"
+                        >Pending</span
+                      >
                     }
                   </span>
                 </li>
@@ -309,7 +663,13 @@
             <div class="text-muted grid place-items-center gap-2 py-16 text-sm">
               <icon name="lucide:search-x" class="size-6" />
               No transactions match “{{ q }}”
-              <button type="button" class="btn btn-ghost text-sm" (click)="clearTx()">Clear filters</button>
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="clearTx()"
+              >
+                Clear filters
+              </button>
             </div>
           }
         </div>
@@ -318,41 +678,89 @@
           <h3 class="text-lg font-semibold">Budget</h3>
           <span class="flex-1"></span>
           <div class="flex items-center gap-1">
-            <button type="button" class="btn btn-ghost size-8 p-0 disabled:opacity-40" aria-label="Previous month" [disabled]="month === 0" (click)="month = month - 1"><icon name="lucide:chevron-left" class="size-4" /></button>
-            <span class="w-36 text-center text-sm font-medium">{{ months[month] }}</span>
-            <button type="button" class="btn btn-ghost size-8 p-0 disabled:opacity-40" aria-label="Next month" [disabled]="month === 2" (click)="month = month + 1"><icon name="lucide:chevron-right" class="size-4" /></button>
+            <button
+              type="button"
+              class="btn btn-ghost size-8 p-0 disabled:opacity-40"
+              aria-label="Previous month"
+              [disabled]="month === 0"
+              (click)="month = month - 1"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <span class="w-36 text-center text-sm font-medium">{{
+              months[month]
+            }}</span>
+            <button
+              type="button"
+              class="btn btn-ghost size-8 p-0 disabled:opacity-40"
+              aria-label="Next month"
+              [disabled]="month === 2"
+              (click)="month = month + 1"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
           </div>
         </div>
         <div class="p-6 @max-md:p-4">
           <div class="flex flex-wrap items-end justify-between gap-2">
-            <p class="num text-3xl font-semibold tracking-tight">${{ spentTotal.toLocaleString("en-US") }} <span class="text-muted text-base font-normal">of ${{ capTotal.toLocaleString("en-US") }}</span></p>
+            <p class="num text-3xl font-semibold tracking-tight">
+              ${{ spentTotal.toLocaleString("en-US") }}
+              <span class="text-muted text-base font-normal"
+                >of ${{ capTotal.toLocaleString("en-US") }}</span
+              >
+            </p>
             <p class="text-muted text-sm">
               @if (overCount) {
-                <span [style]="LOSS">{{ overCount }} {{ overCount === 1 ? "category" : "categories" }} over</span> ·
+                <span [style]="LOSS"
+                  >{{ overCount }}
+                  {{ overCount === 1 ? "category" : "categories" }} over</span
+                >
+                ·
               }
               {{ month === 2 ? "22 days left" : "Month closed" }}
             </p>
           </div>
           <div class="bg-surface-2 mt-3 h-2.5 overflow-hidden rounded-full">
-            <i class="bg-accent block h-full rounded-full transition-[width] duration-500" [style.width]="pct(spentTotal, capTotal)"></i>
+            <i
+              class="bg-accent block h-full rounded-full transition-[width] duration-500"
+              [style.width]="pct(spentTotal, capTotal)"
+            ></i>
           </div>
-          <ul class="mt-6 grid gap-x-10 gap-y-5 grid-cols-2 @max-3xl:grid-cols-1">
+          <ul
+            class="mt-6 grid grid-cols-2 gap-x-10 gap-y-5 @max-3xl:grid-cols-1"
+          >
             @for (b of budgets; track b.name) {
               <li [style]="bState(b) === 'over' ? LOSS : ''">
-                <div class="text-fg flex items-baseline justify-between gap-2 text-sm">
+                <div
+                  class="text-fg flex items-baseline justify-between gap-2 text-sm"
+                >
                   <b class="font-medium">{{ b.name }}</b>
-                  <span class="num"><b class="font-medium">${{ b.spent[month] }}</b> <span class="text-muted">/ ${{ b.cap }}</span></span>
+                  <span class="num"
+                    ><b class="font-medium">${{ b.spent[month] }}</b>
+                    <span class="text-muted">/ ${{ b.cap }}</span></span
+                  >
                 </div>
-                <div class="bg-surface-2 mt-1.5 h-2 overflow-hidden rounded-full">
-                  <i [class]="barFill(b)" [style.width]="pct(b.spent[month], b.cap)"></i>
+                <div
+                  class="bg-surface-2 mt-1.5 h-2 overflow-hidden rounded-full"
+                >
+                  <i
+                    [class]="barFill(b)"
+                    [style.width]="pct(b.spent[month], b.cap)"
+                  ></i>
                 </div>
                 <p class="mt-1 text-xs">
                   @if (bState(b) === "over") {
-                    <span class="font-medium">Over by ${{ b.spent[month] - b.cap }}</span>
+                    <span class="font-medium"
+                      >Over by ${{ b.spent[month] - b.cap }}</span
+                    >
                   } @else if (bState(b) === "near") {
-                    <span class="text-muted">Almost there · ${{ b.cap - b.spent[month] }} left</span>
+                    <span class="text-muted"
+                      >Almost there · ${{ b.cap - b.spent[month] }} left</span
+                    >
                   } @else {
-                    <span class="text-muted">${{ b.cap - b.spent[month] }} left</span>
+                    <span class="text-muted"
+                      >${{ b.cap - b.spent[month] }} left</span
+                    >
                   }
                 </p>
               </li>
@@ -365,11 +773,21 @@
           <span class="flex-1"></span>
           <div class="bg-surface-2 rounded-theme flex p-0.5" role="tablist">
             @for (c of cards; track c.id) {
-              <button type="button" role="tab" [class]="seg($index === cardIx)" [aria-selected]="$index === cardIx ? 'true' : 'false'" (click)="pickCard($index)">{{ c.label }} •• {{ c.mask }}</button>
+              <button
+                type="button"
+                role="tab"
+                [class]="seg($index === cardIx)"
+                [aria-selected]="$index === cardIx ? 'true' : 'false'"
+                (click)="pickCard($index)"
+              >
+                {{ c.label }} •• {{ c.mask }}
+              </button>
             }
           </div>
         </div>
-        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 p-6 @max-3xl:grid-cols-1 @max-md:p-4">
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 p-6 @max-3xl:grid-cols-1 @max-md:p-4"
+        >
           <div>
             <div
               [class]="
@@ -377,59 +795,150 @@
                 (isFrozen ? 'opacity-60 grayscale' : '')
               "
             >
-              <i class="absolute -top-16 -right-10 size-52 rounded-full bg-white/10"></i>
-              <i class="absolute -bottom-20 -left-10 size-52 rounded-full bg-black/10"></i>
+              <i
+                class="absolute -top-16 -right-10 size-52 rounded-full bg-white/10"
+              ></i>
+              <i
+                class="absolute -bottom-20 -left-10 size-52 rounded-full bg-black/10"
+              ></i>
               <div class="relative flex h-full flex-col">
                 <div class="flex items-center justify-between">
                   <b class="text-lg">Acme</b>
-                  <span class="rounded-full bg-black/20 px-2 py-0.5 text-xs">{{ cards[cardIx].label }}</span>
+                  <span class="rounded-full bg-black/20 px-2 py-0.5 text-xs">{{
+                    cards[cardIx].label
+                  }}</span>
                 </div>
                 @if (isFrozen) {
-                  <span class="mt-3 inline-flex items-center gap-1 self-start rounded-full bg-white/90 px-2 py-0.5 text-xs font-medium text-black"><icon name="lucide:snowflake" class="size-3.5" />Frozen</span>
+                  <span
+                    class="mt-3 inline-flex items-center gap-1 self-start rounded-full bg-white/90 px-2 py-0.5 text-xs font-medium text-black"
+                    ><icon
+                      name="lucide:snowflake"
+                      class="size-3.5"
+                    />Frozen</span
+                  >
                 }
                 <span class="flex-1"></span>
-                <p class="num text-xl tracking-[0.12em] @max-md:text-base @max-md:tracking-[0.06em]">{{ reveal ? cards[cardIx].full : "•••• •••• •••• " + cards[cardIx].mask }}</p>
+                <p
+                  class="num text-xl tracking-[0.12em] @max-md:text-base @max-md:tracking-[0.06em]"
+                >
+                  {{
+                    reveal
+                      ? cards[cardIx].full
+                      : "•••• •••• •••• " + cards[cardIx].mask
+                  }}
+                </p>
                 <div class="num mt-2 flex gap-6 text-xs opacity-80">
-                  <span>MAYA REYES</span><span>EXP {{ cards[cardIx].exp }}</span><span>CVC {{ reveal ? cards[cardIx].cvc : "•••" }}</span>
+                  <span>MAYA REYES</span><span>EXP {{ cards[cardIx].exp }}</span
+                  ><span>CVC {{ reveal ? cards[cardIx].cvc : "•••" }}</span>
                 </div>
               </div>
             </div>
             <div class="mt-4 grid grid-cols-3 gap-2">
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-xs" [aria-pressed]="isFrozen ? 'true' : 'false'" (click)="toggleFreeze()">
-                <icon name="lucide:snowflake" class="size-4" />{{ isFrozen ? "Unfreeze" : "Freeze" }}
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-xs"
+                [aria-pressed]="isFrozen ? 'true' : 'false'"
+                (click)="toggleFreeze()"
+              >
+                <icon name="lucide:snowflake" class="size-4" />{{
+                  isFrozen ? "Unfreeze" : "Freeze"
+                }}
               </button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-xs" [aria-pressed]="reveal ? 'true' : 'false'" (click)="reveal = !reveal">
-                <icon name="lucide:eye" class="size-4" />{{ reveal ? "Hide details" : "Show details" }}
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-xs"
+                [aria-pressed]="reveal ? 'true' : 'false'"
+                (click)="reveal = !reveal"
+              >
+                <icon name="lucide:eye" class="size-4" />{{
+                  reveal ? "Hide details" : "Show details"
+                }}
               </button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 py-3 text-xs"><icon name="lucide:key-round" class="size-4" />View PIN</button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 py-3 text-xs"
+              >
+                <icon name="lucide:key-round" class="size-4" />View PIN
+              </button>
             </div>
           </div>
           <div class="grid content-start gap-5">
             @if (isFrozen) {
-              <p class="rounded-theme bg-surface-2 animate-fade-up flex gap-2 p-3 text-sm">
+              <p
+                class="rounded-theme bg-surface-2 animate-fade-up flex gap-2 p-3 text-sm"
+              >
                 <icon name="lucide:info" class="mt-0.5 size-4 shrink-0" />
-                New purchases are declined. Subscriptions and refunds still go through. Unfreeze any time.
+                New purchases are declined. Subscriptions and refunds still go
+                through. Unfreeze any time.
               </p>
             }
             <div>
-              <div class="flex justify-between text-sm"><b class="font-medium">Monthly limit</b><span class="num text-muted">${{ cards[cardIx].used.toLocaleString("en-US") }} of ${{ cards[cardIx].limit.toLocaleString("en-US") }}</span></div>
-              <div class="bg-surface-2 mt-2 h-2 overflow-hidden rounded-full"><i class="bg-accent block h-full rounded-full transition-[width] duration-500" [style.width]="pct(cards[cardIx].used, cards[cardIx].limit)"></i></div>
-              <p class="text-muted mt-1 text-xs">Resets Jan 1 · <a href="#" class="underline">Change limit</a></p>
+              <div class="flex justify-between text-sm">
+                <b class="font-medium">Monthly limit</b
+                ><span class="num text-muted"
+                  >${{ cards[cardIx].used.toLocaleString("en-US") }} of ${{
+                    cards[cardIx].limit.toLocaleString("en-US")
+                  }}</span
+                >
+              </div>
+              <div class="bg-surface-2 mt-2 h-2 overflow-hidden rounded-full">
+                <i
+                  class="bg-accent block h-full rounded-full transition-[width] duration-500"
+                  [style.width]="pct(cards[cardIx].used, cards[cardIx].limit)"
+                ></i>
+              </div>
+              <p class="text-muted mt-1 text-xs">
+                Resets Jan 1 · <a href="#" class="underline">Change limit</a>
+              </p>
             </div>
-            <ul class="divide-border border-border rounded-theme divide-y border">
+            <ul
+              class="divide-border border-border rounded-theme divide-y border"
+            >
               <li class="flex items-center gap-3 px-4 py-3">
-                <span class="flex-1"><b class="block text-sm font-medium">Online payments</b><span class="text-muted text-xs">Shops, apps and subscriptions</span></span>
-                <button type="button" role="switch" [class]="track(online)" [aria-checked]="online ? 'true' : 'false'" aria-label="Online payments" (click)="online = !online"><i [class]="knob(online)"></i></button>
+                <span class="flex-1"
+                  ><b class="block text-sm font-medium">Online payments</b
+                  ><span class="text-muted text-xs"
+                    >Shops, apps and subscriptions</span
+                  ></span
+                >
+                <button
+                  type="button"
+                  role="switch"
+                  [class]="track(online)"
+                  [aria-checked]="online ? 'true' : 'false'"
+                  aria-label="Online payments"
+                  (click)="online = !online"
+                >
+                  <i [class]="knob(online)"></i>
+                </button>
               </li>
               <li class="flex items-center gap-3 px-4 py-3">
-                <span class="flex-1"><b class="block text-sm font-medium">Contactless</b><span class="text-muted text-xs">Tap to pay in store</span></span>
-                <button type="button" role="switch" [class]="track(contactless)" [aria-checked]="contactless ? 'true' : 'false'" aria-label="Contactless" (click)="contactless = !contactless"><i [class]="knob(contactless)"></i></button>
+                <span class="flex-1"
+                  ><b class="block text-sm font-medium">Contactless</b
+                  ><span class="text-muted text-xs"
+                    >Tap to pay in store</span
+                  ></span
+                >
+                <button
+                  type="button"
+                  role="switch"
+                  [class]="track(contactless)"
+                  [aria-checked]="contactless ? 'true' : 'false'"
+                  aria-label="Contactless"
+                  (click)="contactless = !contactless"
+                >
+                  <i [class]="knob(contactless)"></i>
+                </button>
               </li>
               <li class="flex items-center gap-3 px-4 py-3 text-sm">
-                <span class="flex-1 font-medium">ATM withdrawals</span><span class="num text-muted">$500 / day</span><icon name="lucide:chevron-right" class="text-muted size-4" />
+                <span class="flex-1 font-medium">ATM withdrawals</span
+                ><span class="num text-muted">$500 / day</span
+                ><icon name="lucide:chevron-right" class="text-muted size-4" />
               </li>
               <li class="flex items-center gap-3 px-4 py-3 text-sm">
-                <span class="flex-1 font-medium">Replace card</span><span class="text-muted">Lost, stolen or damaged</span><icon name="lucide:chevron-right" class="text-muted size-4" />
+                <span class="flex-1 font-medium">Replace card</span
+                ><span class="text-muted">Lost, stolen or damaged</span
+                ><icon name="lucide:chevron-right" class="text-muted size-4" />
               </li>
             </ul>
           </div>
@@ -437,26 +946,55 @@
       } @else if (variant === "send") {
         <div [class]="head">
           @if (sendStep > 0 && sendStep < 2) {
-            <button type="button" class="btn btn-ghost size-8 p-0" aria-label="Back" (click)="sendStep = 0"><icon name="lucide:arrow-left" class="size-4" /></button>
+            <button
+              type="button"
+              class="btn btn-ghost size-8 p-0"
+              aria-label="Back"
+              (click)="sendStep = 0"
+            >
+              <icon name="lucide:arrow-left" class="size-4" />
+            </button>
           }
-          <h3 class="text-lg font-semibold">{{ sendStep === 0 ? "Send money" : sendStep === 1 ? "Review transfer" : "Sent" }}</h3>
+          <h3 class="text-lg font-semibold">
+            {{
+              sendStep === 0
+                ? "Send money"
+                : sendStep === 1
+                  ? "Review transfer"
+                  : "Sent"
+            }}
+          </h3>
           <span class="flex-1"></span>
-          <span class="text-muted text-sm">From Everyday checking · <span class="num">$12,480.32</span></span>
+          <span class="text-muted text-sm"
+            >From Everyday checking · <span class="num">$12,480.32</span></span
+          >
         </div>
         @if (sendStep === 0) {
-          <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 p-6 @max-3xl:grid-cols-1 @max-md:p-4">
+          <div
+            class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 p-6 @max-3xl:grid-cols-1 @max-md:p-4"
+          >
             <div>
               <p class="text-muted text-sm">To</p>
               <div class="mt-2 grid gap-2">
                 @for (r of recipients; track r.name) {
                   <button
                     type="button"
-                    [class]="'rounded-theme flex items-center gap-3 border p-2.5 text-left transition-colors ' + ($index === to ? 'border-fg bg-surface' : 'border-border hover:bg-surface')"
+                    [class]="
+                      'rounded-theme flex items-center gap-3 border p-2.5 text-left transition-colors ' +
+                      ($index === to
+                        ? 'border-fg bg-surface'
+                        : 'border-border hover:bg-surface')
+                    "
                     [aria-pressed]="$index === to ? 'true' : 'false'"
                     (click)="to = $index"
                   >
                     <span [class]="mono($index)">{{ initials(r.name) }}</span>
-                    <span class="flex-1"><b class="block text-sm font-medium">{{ r.name }}</b><span class="text-muted text-xs">{{ r.where }}</span></span>
+                    <span class="flex-1"
+                      ><b class="block text-sm font-medium">{{ r.name }}</b
+                      ><span class="text-muted text-xs">{{
+                        r.where
+                      }}</span></span
+                    >
                     @if ($index === to) {
                       <icon name="lucide:check" class="size-4" />
                     }
@@ -466,10 +1004,21 @@
             </div>
             <div>
               <p class="text-muted text-center text-sm">You send</p>
-              <p class="num mt-1 text-center text-5xl font-semibold tracking-tight">${{ amt || "0" }}</p>
+              <p
+                class="num mt-1 text-center text-5xl font-semibold tracking-tight"
+              >
+                ${{ amt || "0" }}
+              </p>
               <div class="mx-auto mt-4 grid max-w-xs grid-cols-3 gap-1">
                 @for (k of keys; track k) {
-                  <button type="button" class="rounded-theme hover:bg-surface-2 num h-12 text-xl transition-colors active:scale-95" [aria-label]="k === '⌫' ? 'Delete' : k" (click)="press(k)">{{ k }}</button>
+                  <button
+                    type="button"
+                    class="rounded-theme hover:bg-surface-2 num h-12 text-xl transition-colors active:scale-95"
+                    [aria-label]="k === '⌫' ? 'Delete' : k"
+                    (click)="press(k)"
+                  >
+                    {{ k }}
+                  </button>
                 }
               </div>
             </div>
@@ -478,24 +1027,76 @@
         @if (sendStep < 2) {
           <div class="border-border bg-surface border-t px-6 py-4 @max-md:px-4">
             <dl class="num grid gap-2 text-sm">
-              <div class="flex justify-between"><dt class="text-muted">Fee (0.41% + $0.43)</dt><dd>−${{ fmt(fee) }}</dd></div>
-              <div class="flex justify-between"><dt class="text-muted">We convert</dt><dd>${{ fmt(Math.max(0, amount - fee)) }}</dd></div>
-              <div class="flex justify-between"><dt class="text-muted">Rate · locked 24h</dt><dd>1 USD = {{ recipients[to].rate }} {{ recipients[to].cur }}</dd></div>
-              <div class="border-border flex justify-between border-t pt-2 text-base"><dt class="font-medium">{{ recipients[to].name.split(" ")[0] }} gets</dt><dd class="font-semibold">{{ sym(recipients[to].cur) }}{{ fmt(gets) }}</dd></div>
-              <div class="text-muted flex items-center gap-1.5"><icon name="lucide:clock" class="size-4" />Should arrive today, in about 2 hours</div>
+              <div class="flex justify-between">
+                <dt class="text-muted">Fee (0.41% + $0.43)</dt>
+                <dd>−${{ fmt(fee) }}</dd>
+              </div>
+              <div class="flex justify-between">
+                <dt class="text-muted">We convert</dt>
+                <dd>${{ fmt(Math.max(0, amount - fee)) }}</dd>
+              </div>
+              <div class="flex justify-between">
+                <dt class="text-muted">Rate · locked 24h</dt>
+                <dd>
+                  1 USD = {{ recipients[to].rate }} {{ recipients[to].cur }}
+                </dd>
+              </div>
+              <div
+                class="border-border flex justify-between border-t pt-2 text-base"
+              >
+                <dt class="font-medium">
+                  {{ recipients[to].name.split(" ")[0] }} gets
+                </dt>
+                <dd class="font-semibold">
+                  {{ sym(recipients[to].cur) }}{{ fmt(gets) }}
+                </dd>
+              </div>
+              <div class="text-muted flex items-center gap-1.5">
+                <icon name="lucide:clock" class="size-4" />Should arrive today,
+                in about 2 hours
+              </div>
             </dl>
             @if (sendStep === 0) {
-              <button type="button" class="btn btn-primary mt-4 w-full disabled:opacity-50" [disabled]="amount <= 1" (click)="sendStep = 1">Review transfer</button>
+              <button
+                type="button"
+                class="btn btn-primary mt-4 w-full disabled:opacity-50"
+                [disabled]="amount <= 1"
+                (click)="sendStep = 1"
+              >
+                Review transfer
+              </button>
             } @else {
-              <button type="button" class="btn btn-primary mt-4 w-full" (click)="sendStep = 2">Send ${{ fmt(amount) }} to {{ recipients[to].name }}</button>
+              <button
+                type="button"
+                class="btn btn-primary mt-4 w-full"
+                (click)="sendStep = 2"
+              >
+                Send ${{ fmt(amount) }} to {{ recipients[to].name }}
+              </button>
             }
           </div>
         } @else {
-          <div class="animate-fade-up grid place-items-center gap-3 px-6 py-16 text-center">
-            <span class="bg-accent-soft grid size-14 place-items-center rounded-full"><icon name="lucide:check" class="size-7" /></span>
-            <p class="text-xl font-semibold">{{ sym(recipients[to].cur) }}{{ fmt(gets) }} is on its way</p>
-            <p class="text-muted text-sm">{{ recipients[to].name }} should have it by 4:30 pm. We'll email the receipt.</p>
-            <button type="button" class="btn btn-ghost mt-2 text-sm" (click)="resetSend()">Send another</button>
+          <div
+            class="animate-fade-up grid place-items-center gap-3 px-6 py-16 text-center"
+          >
+            <span
+              class="bg-accent-soft grid size-14 place-items-center rounded-full"
+              ><icon name="lucide:check" class="size-7"
+            /></span>
+            <p class="text-xl font-semibold">
+              {{ sym(recipients[to].cur) }}{{ fmt(gets) }} is on its way
+            </p>
+            <p class="text-muted text-sm">
+              {{ recipients[to].name }} should have it by 4:30 pm. We'll email
+              the receipt.
+            </p>
+            <button
+              type="button"
+              class="btn btn-ghost mt-2 text-sm"
+              (click)="resetSend()"
+            >
+              Send another
+            </button>
           </div>
         }
       } @else if (variant === "spending") {
@@ -504,26 +1105,61 @@
           <span class="flex-1"></span>
           <div class="bg-surface-2 rounded-theme flex p-0.5">
             @for (m of spendMonths; track m) {
-              <button type="button" [class]="seg($index === sm)" [aria-pressed]="$index === sm ? 'true' : 'false'" (click)="sm = $index">{{ m }}</button>
+              <button
+                type="button"
+                [class]="seg($index === sm)"
+                [aria-pressed]="$index === sm ? 'true' : 'false'"
+                (click)="sm = $index"
+              >
+                {{ m }}
+              </button>
             }
           </div>
         </div>
-        <div class="grid grid-cols-[260px_minmax(0,1fr)] items-center gap-10 p-6 @max-3xl:grid-cols-1 @max-md:p-4">
+        <div
+          class="grid grid-cols-[260px_minmax(0,1fr)] items-center gap-10 p-6 @max-3xl:grid-cols-1 @max-md:p-4"
+        >
           <div class="relative mx-auto size-56">
-            <svg viewBox="0 0 42 42" class="size-full -rotate-0" aria-hidden="true">
-              <circle cx="21" cy="21" r="15.9155" fill="none" class="stroke-surface-2" stroke-width="5" />
+            <svg
+              viewBox="0 0 42 42"
+              class="size-full -rotate-0"
+              aria-hidden="true"
+            >
+              <circle
+                cx="21"
+                cy="21"
+                r="15.9155"
+                fill="none"
+                class="stroke-surface-2"
+                stroke-width="5"
+              />
               @for (c of spendCats; track c.name) {
                 <circle
-                  cx="21" cy="21" r="15.9155" fill="none" stroke="currentColor" stroke-width="5"
-                  [class]="c.fill + ' transition-opacity duration-300 ' + (focus && focus !== c.name ? 'opacity-20' : '')"
-                  [stroke-dasharray]="share(c).toFixed(2) + ' ' + (100 - share(c)).toFixed(2)"
+                  cx="21"
+                  cy="21"
+                  r="15.9155"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="5"
+                  [class]="
+                    c.fill +
+                    ' transition-opacity duration-300 ' +
+                    (focus && focus !== c.name ? 'opacity-20' : '')
+                  "
+                  [stroke-dasharray]="
+                    share(c).toFixed(2) + ' ' + (100 - share(c)).toFixed(2)
+                  "
                   [stroke-dashoffset]="offset($index).toFixed(2)"
                 />
               }
             </svg>
             <div class="absolute inset-0 grid place-content-center text-center">
-              <span class="text-muted text-xs">Spent in {{ spendMonths[sm] }}</span>
-              <b class="num text-2xl font-semibold">${{ spendTotal.toLocaleString("en-US") }}</b>
+              <span class="text-muted text-xs"
+                >Spent in {{ spendMonths[sm] }}</span
+              >
+              <b class="num text-2xl font-semibold"
+                >${{ spendTotal.toLocaleString("en-US") }}</b
+              >
             </div>
           </div>
           <ul class="grid gap-1">
@@ -531,18 +1167,37 @@
               <li>
                 <button
                   type="button"
-                  [class]="'rounded-theme grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-left transition-colors ' + (focus === c.name ? 'bg-surface-2' : 'hover:bg-surface')"
+                  [class]="
+                    'rounded-theme grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-left transition-colors ' +
+                    (focus === c.name ? 'bg-surface-2' : 'hover:bg-surface')
+                  "
                   [aria-pressed]="focus === c.name ? 'true' : 'false'"
                   (click)="focus = focus === c.name ? '' : c.name"
                 >
                   <i [class]="'size-2.5 rounded-full ' + c.dot"></i>
-                  <span class="text-sm font-medium">{{ c.name }} <span class="text-muted num font-normal">· {{ share(c).toFixed(0) }}%</span></span>
-                  <span class="num text-right text-sm font-medium">${{ c.v[sm].toLocaleString("en-US") }}</span>
+                  <span class="text-sm font-medium"
+                    >{{ c.name }}
+                    <span class="text-muted num font-normal"
+                      >· {{ share(c).toFixed(0) }}%</span
+                    ></span
+                  >
+                  <span class="num text-right text-sm font-medium"
+                    >${{ c.v[sm].toLocaleString("en-US") }}</span
+                  >
                   <span></span>
-                  <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"><i [class]="'block h-full rounded-full transition-[width] duration-500 ' + c.dot" [style.width]="share(c).toFixed(1) + '%'"></i></span>
+                  <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                    ><i
+                      [class]="
+                        'block h-full rounded-full transition-[width] duration-500 ' +
+                        c.dot
+                      "
+                      [style.width]="share(c).toFixed(1) + '%'"
+                    ></i
+                  ></span>
                   <span class="num text-muted text-right text-xs">
                     @if (sm > 0) {
-                      {{ vsPrev(c) > 0 ? "↑" : vsPrev(c) < 0 ? "↓" : "" }} {{ Math.abs(vsPrev(c)) }}% vs {{ spendMonths[sm - 1] }}
+                      {{ vsPrev(c) > 0 ? "↑" : vsPrev(c) < 0 ? "↓" : "" }}
+                      {{ Math.abs(vsPrev(c)) }}% vs {{ spendMonths[sm - 1] }}
                     }
                   </span>
                 </button>
@@ -554,18 +1209,55 @@
         <div [class]="head">
           <h3 class="text-lg font-semibold">Invoices</h3>
           <span class="flex-1"></span>
-          <button type="button" class="btn btn-ghost text-sm"><icon name="lucide:download" class="size-4" />Export</button>
-          <button type="button" class="btn btn-primary text-sm"><icon name="lucide:plus" class="size-4" />New invoice</button>
+          <button type="button" class="btn btn-ghost text-sm">
+            <icon name="lucide:download" class="size-4" />Export
+          </button>
+          <button type="button" class="btn btn-primary text-sm">
+            <icon name="lucide:plus" class="size-4" />New invoice
+          </button>
         </div>
-        <div class="border-border grid grid-cols-3 border-b @max-md:grid-cols-1">
-          <div class="px-6 py-4"><p class="text-muted text-xs">Outstanding</p><p class="num mt-0.5 text-xl font-semibold">${{ (sumOf("Open") + sumOf("Overdue")).toLocaleString("en-US") }}</p></div>
-          <div class="border-border border-l px-6 py-4 @max-md:border-t @max-md:border-l-0"><p class="text-muted text-xs">Overdue</p><p class="num mt-0.5 text-xl font-semibold" [style]="LOSS">${{ sumOf("Overdue").toLocaleString("en-US") }}</p></div>
-          <div class="border-border border-l px-6 py-4 @max-md:border-t @max-md:border-l-0"><p class="text-muted text-xs">Paid · last 30 days</p><p class="num mt-0.5 text-xl font-semibold">${{ sumOf("Paid").toLocaleString("en-US") }}</p></div>
+        <div
+          class="border-border grid grid-cols-3 border-b @max-md:grid-cols-1"
+        >
+          <div class="px-6 py-4">
+            <p class="text-muted text-xs">Outstanding</p>
+            <p class="num mt-0.5 text-xl font-semibold">
+              ${{ (sumOf("Open") + sumOf("Overdue")).toLocaleString("en-US") }}
+            </p>
+          </div>
+          <div
+            class="border-border border-l px-6 py-4 @max-md:border-t @max-md:border-l-0"
+          >
+            <p class="text-muted text-xs">Overdue</p>
+            <p class="num mt-0.5 text-xl font-semibold" [style]="LOSS">
+              ${{ sumOf("Overdue").toLocaleString("en-US") }}
+            </p>
+          </div>
+          <div
+            class="border-border border-l px-6 py-4 @max-md:border-t @max-md:border-l-0"
+          >
+            <p class="text-muted text-xs">Paid · last 30 days</p>
+            <p class="num mt-0.5 text-xl font-semibold">
+              ${{ sumOf("Paid").toLocaleString("en-US") }}
+            </p>
+          </div>
         </div>
-        <nav class="border-border flex gap-5 overflow-x-auto border-b px-6 pt-3" role="tablist">
+        <nav
+          class="border-border flex gap-5 overflow-x-auto border-b px-6 pt-3"
+          role="tablist"
+        >
           @for (s of statuses; track s) {
-            <button type="button" role="tab" [class]="invTab(s)" [aria-selected]="s === inv ? 'true' : 'false'" (click)="inv = s">
-              {{ s }} <span class="bg-surface-2 num rounded-full px-1.5 text-xs">{{ count(s) }}</span>
+            <button
+              type="button"
+              role="tab"
+              [class]="invTab(s)"
+              [aria-selected]="s === inv ? 'true' : 'false'"
+              (click)="inv = s"
+            >
+              {{ s }}
+              <span class="bg-surface-2 num rounded-full px-1.5 text-xs">{{
+                count(s)
+              }}</span>
             </button>
           }
         </nav>
@@ -583,19 +1275,38 @@
             </thead>
             <tbody>
               @for (i of shownInv; track i.no) {
-                <tr class="border-border hover:bg-surface border-b last:border-0">
+                <tr
+                  class="border-border hover:bg-surface border-b last:border-0"
+                >
                   <td class="num py-3 pr-3 pl-6 font-medium">{{ i.no }}</td>
-                  <td class="px-3 py-3"><span class="flex items-center gap-2"><span [class]="mono(i.who.length, 'size-6 text-step-xs')">{{ i.who[0] }}</span>{{ i.who }}</span></td>
+                  <td class="px-3 py-3">
+                    <span class="flex items-center gap-2"
+                      ><span
+                        [class]="mono(i.who.length, 'text-step-xs size-6')"
+                        >{{ i.who[0] }}</span
+                      >{{ i.who }}</span
+                    >
+                  </td>
                   <td class="text-muted px-3 py-3">{{ i.issued }}</td>
                   <td class="px-3 py-3">
                     @if (i.status === "Overdue") {
-                      <span [style]="LOSS">{{ i.due }} · {{ i.late }}d late</span>
+                      <span [style]="LOSS"
+                        >{{ i.due }} · {{ i.late }}d late</span
+                      >
                     } @else {
                       <span class="text-muted">{{ i.due }}</span>
                     }
                   </td>
-                  <td class="px-3 py-3"><span [class]="pill(i.status)" [style]="i.status === 'Overdue' ? LOSS : ''">{{ i.status }}</span></td>
-                  <td class="num py-3 pr-6 pl-3 text-right font-medium">${{ fmt(i.amt) }}</td>
+                  <td class="px-3 py-3">
+                    <span
+                      [class]="pill(i.status)"
+                      [style]="i.status === 'Overdue' ? LOSS : ''"
+                      >{{ i.status }}</span
+                    >
+                  </td>
+                  <td class="num py-3 pr-6 pl-3 text-right font-medium">
+                    ${{ fmt(i.amt) }}
+                  </td>
                 </tr>
               }
             </tbody>
@@ -606,44 +1317,127 @@
           <h3 class="text-lg font-semibold">Cash flow</h3>
           <span class="text-muted text-sm">Last 6 months · all accounts</span>
         </div>
-        <div class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @max-3xl:grid-cols-1">
+        <div
+          class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+        >
           <div class="p-6 @max-md:p-4">
             <div class="flex flex-wrap gap-8">
-              <div><p class="text-muted text-xs">Money in · {{ flow[fm].m }}</p><p class="num text-2xl font-semibold">${{ flow[fm].inn.toFixed(1) }}k</p></div>
-              <div><p class="text-muted text-xs">Money out</p><p class="num text-2xl font-semibold">${{ flow[fm].out.toFixed(1) }}k</p></div>
-              <div><p class="text-muted text-xs">Net</p><p class="num text-2xl font-semibold" [style]="flow[fm].inn >= flow[fm].out ? GAIN : LOSS">{{ flow[fm].inn >= flow[fm].out ? "+" : "−" }}${{ Math.abs(flow[fm].inn - flow[fm].out).toFixed(1) }}k</p></div>
+              <div>
+                <p class="text-muted text-xs">Money in · {{ flow[fm].m }}</p>
+                <p class="num text-2xl font-semibold">
+                  ${{ flow[fm].inn.toFixed(1) }}k
+                </p>
+              </div>
+              <div>
+                <p class="text-muted text-xs">Money out</p>
+                <p class="num text-2xl font-semibold">
+                  ${{ flow[fm].out.toFixed(1) }}k
+                </p>
+              </div>
+              <div>
+                <p class="text-muted text-xs">Net</p>
+                <p
+                  class="num text-2xl font-semibold"
+                  [style]="flow[fm].inn >= flow[fm].out ? GAIN : LOSS"
+                >
+                  {{ flow[fm].inn >= flow[fm].out ? "+" : "−" }}${{
+                    Math.abs(flow[fm].inn - flow[fm].out).toFixed(1)
+                  }}k
+                </p>
+              </div>
             </div>
             <div class="mt-6 flex h-48 items-end gap-3 @max-md:gap-1.5">
               @for (f of flow; track f.m) {
-                <button type="button" class="group flex h-full flex-1 flex-col items-center justify-end gap-1.5" [aria-pressed]="$index === fm ? 'true' : 'false'" [aria-label]="f.m + ': in $' + f.inn + 'k, out $' + f.out + 'k'" (click)="fm = $index">
-                  <span class="flex h-full w-full items-end justify-center gap-1">
-                    <i [class]="'animate-grow block w-1/3 origin-bottom rounded-t-sm transition-opacity ' + ($index === fm ? 'bg-accent' : 'bg-accent opacity-35 group-hover:opacity-60')" [style]="'height:' + (f.inn / flowMax) * 100 + '%;animation-delay:' + $index * 60 + 'ms'"></i>
-                    <i [class]="'animate-grow block w-1/3 origin-bottom rounded-t-sm transition-opacity ' + ($index === fm ? 'bg-fg/60' : 'bg-fg/20 group-hover:bg-fg/35')" [style]="'height:' + (f.out / flowMax) * 100 + '%;animation-delay:' + ($index * 60 + 30) + 'ms'"></i>
+                <button
+                  type="button"
+                  class="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
+                  [aria-pressed]="$index === fm ? 'true' : 'false'"
+                  [aria-label]="
+                    f.m + ': in $' + f.inn + 'k, out $' + f.out + 'k'
+                  "
+                  (click)="fm = $index"
+                >
+                  <span
+                    class="flex h-full w-full items-end justify-center gap-1"
+                  >
+                    <i
+                      [class]="
+                        'animate-grow block w-1/3 origin-bottom rounded-t-sm transition-opacity ' +
+                        ($index === fm
+                          ? 'bg-accent'
+                          : 'bg-accent opacity-35 group-hover:opacity-60')
+                      "
+                      [style]="
+                        'height:' +
+                        (f.inn / flowMax) * 100 +
+                        '%;animation-delay:' +
+                        $index * 60 +
+                        'ms'
+                      "
+                    ></i>
+                    <i
+                      [class]="
+                        'animate-grow block w-1/3 origin-bottom rounded-t-sm transition-opacity ' +
+                        ($index === fm
+                          ? 'bg-fg/60'
+                          : 'bg-fg/20 group-hover:bg-fg/35')
+                      "
+                      [style]="
+                        'height:' +
+                        (f.out / flowMax) * 100 +
+                        '%;animation-delay:' +
+                        ($index * 60 + 30) +
+                        'ms'
+                      "
+                    ></i>
                   </span>
-                  <span [class]="'text-xs ' + ($index === fm ? 'font-medium' : 'text-muted')">{{ f.m }}</span>
+                  <span
+                    [class]="
+                      'text-xs ' +
+                      ($index === fm ? 'font-medium' : 'text-muted')
+                    "
+                    >{{ f.m }}</span
+                  >
                 </button>
               }
             </div>
             <div class="text-muted mt-3 flex gap-4 text-xs">
-              <span class="flex items-center gap-1.5"><i class="bg-accent size-2 rounded-full"></i>In</span>
-              <span class="flex items-center gap-1.5"><i class="bg-fg/60 size-2 rounded-full"></i>Out</span>
+              <span class="flex items-center gap-1.5"
+                ><i class="bg-accent size-2 rounded-full"></i>In</span
+              >
+              <span class="flex items-center gap-1.5"
+                ><i class="bg-fg/60 size-2 rounded-full"></i>Out</span
+              >
             </div>
           </div>
-          <div class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4">
+          <div
+            class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+          >
             <h4 class="font-semibold">Notable changes</h4>
             <p class="text-muted text-xs">December vs November</p>
             <ul class="mt-4 grid gap-3">
               @for (c of changes; track c.title) {
-                <li class="reveal rounded-theme border-border bg-bg flex items-start gap-3 border p-3">
-                  <span class="bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full">
+                <li
+                  class="reveal rounded-theme border-border bg-bg flex items-start gap-3 border p-3"
+                >
+                  <span
+                    class="bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full"
+                  >
                     @if (c.d > 0) {
                       <icon name="lucide:trending-up" class="size-4" />
                     } @else {
                       <icon name="lucide:trending-down" class="size-4" />
                     }
                   </span>
-                  <span class="flex-1"><b class="block text-sm font-medium">{{ c.title }}</b><span class="text-muted text-xs">{{ c.note }}</span></span>
-                  <span class="num text-sm font-medium" [style]="c.bad ? LOSS : GAIN">{{ c.d > 0 ? "+" : "−" }}{{ Math.abs(c.d) }}%</span>
+                  <span class="flex-1"
+                    ><b class="block text-sm font-medium">{{ c.title }}</b
+                    ><span class="text-muted text-xs">{{ c.note }}</span></span
+                  >
+                  <span
+                    class="num text-sm font-medium"
+                    [style]="c.bad ? LOSS : GAIN"
+                    >{{ c.d > 0 ? "+" : "−" }}{{ Math.abs(c.d) }}%</span
+                  >
                 </li>
               }
             </ul>

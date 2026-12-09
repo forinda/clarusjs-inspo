@@ -11,22 +11,89 @@
   let kind = state<SectionKind>("testimonials");
   let left = state(true);
   let right = state(true);
+  // Below 860px the panels overlay the canvas: a scrim (tap) or Esc closes them.
+  const narrow = () => matchMedia("(max-width: 860px)").matches;
+  const closePanels = () => (left = right = false);
+  // Each group shows its first few kinds (plus the selected one); "Show N more" opens the rest.
+  const PEEK = 5;
+  let more = state<string[]>([]);
+  function shown(label: string, list: SectionKind[]): SectionKind[] {
+    if (q || more.includes(label) || list.length <= PEEK + 1) return list;
+    return list.filter((k, i) => i < PEEK || k === kind);
+  }
+  const toggleMore = (label: string) =>
+    (more = more.includes(label)
+      ? more.filter((x) => x !== label)
+      : [...more, label]);
+  // On narrow screens only one overlay panel is open at a time.
+  function toggleLeft() {
+    left = !left;
+    if (left && narrow()) right = false;
+  }
+  function toggleRight() {
+    right = !right;
+    if (right && narrow()) left = false;
+  }
   const total = kinds.reduce((n, k) => n + catalog[k].variants.length, 0);
+
+  // Search: matches a section label, and each variant label and note.
+  let query = state("");
+  const norm = (t: string) => t.toLowerCase();
+  const q = derived(() => norm(query.trim()));
+  const variantHits = (k: SectionKind) =>
+    q
+      ? catalog[k].variants.filter((v) =>
+          norm(v.label + " " + v.note).includes(q),
+        )
+      : catalog[k].variants;
+  const kindHit = (k: SectionKind) =>
+    !q || norm(catalog[k].label).includes(q) || variantHits(k).length > 0;
+  const results = derived(() =>
+    groups
+      .map((g) => ({ label: g.label, kinds: g.kinds.filter(kindHit) }))
+      .filter((g) => g.kinds.length),
+  );
+  const hitCount = derived(() =>
+    results.reduce((n, g) => n + g.kinds.length, 0),
+  );
+  // In the canvas, a search narrows the selected section to its matching variants (all of them if only the section matched).
+  const visibleVariants = derived(() => {
+    const hits = variantHits(kind);
+    return hits.length ? hits : catalog[kind].variants;
+  });
+  function onQuery(e: Event) {
+    query = (e.target as HTMLInputElement).value;
+    const first = results[0]?.kinds[0];
+    if (first && !results.some((g) => g.kinds.includes(kind))) kind = first;
+  }
 
   let copied = state("");
   /** Brief for one variant, with its rendered markup (the preview inside the same article). */
   async function copyBrief(e: Event, variant: string) {
-    const preview = (e.currentTarget as HTMLElement).closest("article")?.querySelector(".theme");
+    const preview = (e.currentTarget as HTMLElement)
+      .closest("article")
+      ?.querySelector(".theme");
     const markup = preview ? agentMarkup(preview) : undefined;
-    await navigator.clipboard.writeText(sectionBrief(kind, variant, theme, { origin: location.origin, kit, markup }));
+    await navigator.clipboard.writeText(
+      sectionBrief(kind, variant, theme, {
+        origin: location.origin,
+        kit,
+        markup,
+      }),
+    );
     copied = variant;
     setTimeout(() => (copied = ""), 1500);
   }
 
   const pick = (k: SectionKind) => {
     kind = k;
-    if (typeof location !== "undefined") history.replaceState(null, "", `#${k}`);
-    if (typeof matchMedia !== "undefined" && matchMedia("(max-width: 860px)").matches) left = false;
+    if (typeof location !== "undefined")
+      history.replaceState(null, "", `#${k}`);
+    if (
+      typeof matchMedia !== "undefined" &&
+      matchMedia("(max-width: 860px)").matches
+    )
+      left = false;
   };
 
   effect(() => {
@@ -34,32 +101,80 @@
     const k = location.hash.slice(1);
     // Deferred one tick: set during hydration, the server-rendered previews kept the default kind.
     if (Object.hasOwn(catalog, k)) setTimeout(() => (kind = k as SectionKind));
+    // Same-page links (the Explore menu while already here) only change the hash.
+    const onHash = () => {
+      const k = location.hash.slice(1);
+      if (Object.hasOwn(catalog, k)) kind = k as SectionKind;
+    };
+    addEventListener("hashchange", onHash);
     if (matchMedia("(max-width: 860px)").matches) left = right = false;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         const open = !(left || right);
         left = right = open;
-      }
+      } else if (e.key === "Escape" && narrow() && (left || right))
+        closePanels();
     };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("hashchange", onHash);
+    };
   });
 </script>
 
-<div class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-hidden bg-neutral-100">
+<cl-head>
+  <title>Gallery · clarusjs-inspo</title>
+  <meta
+    name="description"
+    content="Hundreds of page section and app-screen variants, each with the reason it works, themed live by an OKLCH colour, type and spacing inspector."
+  />
+</cl-head>
+
+<div
+  class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-clip bg-neutral-100"
+>
+  @if (left || right) {
+    <button
+      type="button"
+      [class]="'ws-scrim ' + (left ? 'justify-end' : 'justify-start')"
+      aria-label="Close panels"
+      (click)="closePanels()"
+    >
+      <span class="ws-scrim-x"><icon name="lucide:x" class="size-4" /></span>
+    </button>
+  }
   @if (left) {
     <aside class="ws-panel left-0 w-56 border-r">
       <header class="border-b border-neutral-200 px-3 py-2.5">
         <h1 class="text-[13px] font-semibold">Gallery</h1>
         <p class="text-[11px] text-neutral-500">{{ total }} variants</p>
+        <div class="relative mt-2">
+          <icon
+            name="lucide:search"
+            class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-neutral-400"
+          />
+          <input
+            type="search"
+            class="h-7 w-full rounded-md bg-neutral-100 pr-2 pl-7 text-xs outline-none focus:bg-white focus:ring-1 focus:ring-neutral-300"
+            placeholder="Search sections and variants"
+            aria-label="Search sections and variants"
+            [value]="query"
+            (input)="onQuery($event)"
+          />
+        </div>
       </header>
       <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Sections">
-        @for (g of groups; track g.label) {
+        @for (g of results; track g.label) {
           <details class="mb-1" open>
-            <summary class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900">{{ g.label }}<span class="font-normal">{{ g.kinds.length }}</span></summary>
+            <summary
+              class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900"
+            >
+              {{ g.label }}<span class="font-normal">{{ g.kinds.length }}</span>
+            </summary>
             <ul class="grid gap-px">
-              @for (k of g.kinds; track k) {
+              @for (k of shown(g.label, g.kinds); track k) {
                 <li>
                   <button
                     type="button"
@@ -68,12 +183,35 @@
                     (click)="pick(k)"
                   >
                     <span class="truncate">{{ catalog[k].label }}</span>
-                    <span class="opacity-60">{{ catalog[k].variants.length }}</span>
+                    <span class="opacity-60">{{
+                      catalog[k].variants.length
+                    }}</span>
                   </button>
                 </li>
               }
             </ul>
+            @if (!q && g.kinds.length > PEEK + 1) {
+              <button
+                type="button"
+                class="ws-more"
+                [aria-expanded]="more.includes(g.label) ? 'true' : 'false'"
+                (click)="toggleMore(g.label)"
+              >
+                {{
+                  more.includes(g.label)
+                    ? "Show less"
+                    : "Show " +
+                      (g.kinds.length - shown(g.label, g.kinds).length) +
+                      " more"
+                }}
+              </button>
+            }
           </details>
+        }
+        @if (!hitCount) {
+          <p class="px-2 py-4 text-xs text-neutral-500">
+            Nothing matches “{{ query }}”.
+          </p>
         }
       </nav>
     </aside>
@@ -81,27 +219,62 @@
 
   <section class="flex min-w-0 flex-1 flex-col">
     <div class="flex items-center gap-2 p-3">
-      <button type="button" class="ws-tool" [aria-pressed]="left ? 'true' : 'false'" title="Toggle section list" (click)="left = !left"><icon name="lucide:panel-left" class="size-4" /></button>
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="left ? 'true' : 'false'"
+        title="Toggle section list"
+        (click)="toggleLeft()"
+      >
+        <icon name="lucide:panel-left" class="size-4" />
+      </button>
       <div class="ws-bar min-w-0 px-2.5 py-1">
-        <b class="truncate text-[13px] font-semibold">{{ catalog[kind].label }}</b>
-        <span class="ml-2 text-xs text-neutral-500">{{ catalog[kind].variants.length }} variants</span>
+        <b class="truncate text-[13px] font-semibold">{{
+          catalog[kind].label
+        }}</b>
+        <span class="ml-2 text-xs text-neutral-500">{{
+          visibleVariants.length === catalog[kind].variants.length
+            ? catalog[kind].variants.length + " variants"
+            : visibleVariants.length +
+              " of " +
+              catalog[kind].variants.length +
+              " variants match"
+        }}</span>
       </div>
       <span class="flex-1"></span>
-      <button type="button" class="ws-tool" [aria-pressed]="right ? 'true' : 'false'" title="Toggle theme panel" (click)="right = !right"><icon name="lucide:panel-right" class="size-4" /></button>
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="right ? 'true' : 'false'"
+        title="Toggle theme panel"
+        (click)="toggleRight()"
+      >
+        <icon name="lucide:panel-right" class="size-4" />
+      </button>
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-12 max-md:px-3">
       <div class="mx-auto flex max-w-[1180px] flex-col gap-10">
-        @for (v of catalog[kind].variants; track kind + v.id) {
+        @for (v of visibleVariants; track kind + v.id) {
           <article class="grid gap-2.5">
             <header class="flex flex-wrap items-baseline gap-x-3">
               <h2 class="text-sm font-semibold">{{ v.label }}</h2>
-              <code class="text-xs text-neutral-500">{{ kind }}/{{ v.id }}</code>
-              <button type="button" class="ml-auto inline-flex items-center gap-1 self-center text-xs text-neutral-500 hover:text-neutral-900" title="Copy a Markdown brief for an AI agent: tokens, intent and this variant's markup" (click)="copyBrief($event, v.id)">
+              <code class="text-xs text-neutral-500"
+                >{{ kind }}/{{ v.id }}</code
+              >
+              <button
+                type="button"
+                class="ml-auto inline-flex items-center gap-1 self-center text-xs text-neutral-500 hover:text-neutral-900"
+                title="Copy a Markdown brief for an AI agent: tokens, intent and this variant's markup"
+                (click)="copyBrief($event, v.id)"
+              >
                 @if (copied === v.id) {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
               </button>
               <p class="w-full text-[13px] text-neutral-500">{{ v.note }}</p>
             </header>
-            <page-preview [sections]="[{ id: 1, kind, variant: v.id }]" [tokens]="themeStyle(theme)" />
+            <page-preview
+              [sections]="[{ id: 1, kind, variant: v.id }]"
+              [tokens]="themeStyle(theme)"
+            />
           </article>
         }
       </div>

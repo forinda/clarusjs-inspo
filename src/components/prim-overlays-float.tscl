@@ -7,7 +7,8 @@
   const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
 
   const panel = "rounded-theme border-border bg-surface border shadow-xl";
-  const item = "hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full items-start gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-2 text-left text-sm outline-none";
+  const item =
+    "hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full items-start gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-2 text-left text-sm outline-none";
   let back: HTMLElement | null = null;
   const remember = () => (back = document.activeElement as HTMLElement | null);
 
@@ -15,7 +16,11 @@
   let shareOpen = state(false);
   let copied = state(false);
   let access = state("Anyone at the company");
-  const people = fakeList(310, 4, (f) => `${f.person.firstName()} ${f.person.lastName()}`);
+  const people = fakeList(
+    310,
+    4,
+    (f) => `${f.person.firstName()} ${f.person.lastName()}`,
+  );
   const toggleShare = () => {
     if (!shareOpen) remember();
     shareOpen = !shareOpen;
@@ -35,14 +40,25 @@
   let notes = state(
     fakeList(311, 5, (f, i) => ({
       who: `${f.person.firstName()} ${f.person.lastName()}`,
-      what: f.helpers.arrayElement(["commented on", "assigned you", "mentioned you in", "approved"]),
-      doc: f.helpers.arrayElement(["Q4 roadmap", "Pricing page copy", "Onboarding emails", "Invoice #" + f.number.int({ min: 1000, max: 9999 })]),
+      what: f.helpers.arrayElement([
+        "commented on",
+        "assigned you",
+        "mentioned you in",
+        "approved",
+      ]),
+      doc: f.helpers.arrayElement([
+        "Q4 roadmap",
+        "Pricing page copy",
+        "Onboarding emails",
+        "Invoice #" + f.number.int({ min: 1000, max: 9999 }),
+      ]),
       ago: `${(i + 1) * f.number.int({ min: 3, max: 9 })} min`,
       unread: i < 3,
     })),
   );
   const unread = derived(() => notes.filter((n) => n.unread).length);
-  const readOne = (i: number) => (notes = notes.map((n, j) => (j === i ? { ...n, unread: false } : n)));
+  const readOne = (i: number) =>
+    (notes = notes.map((n, j) => (j === i ? { ...n, unread: false } : n)));
   const toggleBell = () => {
     if (!bellOpen) remember();
     bellOpen = !bellOpen;
@@ -62,36 +78,98 @@
   let rendered = state<Side>("bottom");
   let fallbackPos = state(""); // left/top for browsers without anchor positioning
   let stage: HTMLElement | null = null;
-  const presets: [string, number, number][] = [["Centre", 50, 50], ["Top edge", 50, 8], ["Bottom edge", 50, 90], ["Left edge", 14, 50], ["Right edge", 86, 50]];
+  const presets: [string, number, number][] = [
+    ["Centre", 50, 50],
+    ["Top edge", 50, 8],
+    ["Bottom edge", 50, 90],
+    ["Left edge", 14, 50],
+    ["Right edge", 86, 50],
+  ];
   // Physical keywords; centre uses span-all + anchor-center because Chrome won't flip a plain `center` area.
   const area = derived(() => {
     const vert = side === "top" || side === "bottom";
-    if (align === "center") return vert ? `${side} span-all;justify-self:anchor-center` : `span-all ${side};align-self:anchor-center`;
-    const a = vert ? (align === "start" ? "span-right" : "span-left") : align === "start" ? "span-bottom" : "span-top";
+    if (align === "center")
+      return vert
+        ? `${side} span-all;justify-self:anchor-center`
+        : `span-all ${side};align-self:anchor-center`;
+    const a = vert
+      ? align === "start"
+        ? "span-right"
+        : "span-left"
+      : align === "start"
+        ? "span-bottom"
+        : "span-top";
     return vert ? `${side} ${a}` : `${a} ${side}`;
   });
-  const flip: Record<Side, Side> = { top: "bottom", bottom: "top", left: "right", right: "left" };
+  const flip: Record<Side, Side> = {
+    top: "bottom",
+    bottom: "top",
+    left: "right",
+    right: "left",
+  };
   const relayout = () =>
     requestAnimationFrame(() => {
       if (!stage) return;
       const st = stage.getBoundingClientRect();
-      const a = stage.querySelector<HTMLElement>("[data-anchor]")!.getBoundingClientRect();
+      const a = stage
+        .querySelector<HTMLElement>("[data-anchor]")!
+        .getBoundingClientRect();
       const pop = stage.querySelector<HTMLElement>("[data-float]")!;
       if (!CSS.supports("anchor-name: --a")) {
         // ponytail: fallback flips the side only and clamps the cross axis; no shift/size middleware
-        const w = pop.offsetWidth, h = pop.offsetHeight, g = 8, W = st.width, H = st.height;
-        const r = { left: a.left - st.left, top: a.top - st.top, right: a.right - st.left, bottom: a.bottom - st.top, w: a.width, h: a.height };
-        const fits = (s: Side) => (s === "bottom" ? r.bottom + g + h <= H : s === "top" ? r.top - g - h >= 0 : s === "right" ? r.right + g + w <= W : r.left - g - w >= 0);
+        const w = pop.offsetWidth,
+          h = pop.offsetHeight,
+          g = 8,
+          W = st.width,
+          H = st.height;
+        const r = {
+          left: a.left - st.left,
+          top: a.top - st.top,
+          right: a.right - st.left,
+          bottom: a.bottom - st.top,
+          w: a.width,
+          h: a.height,
+        };
+        const fits = (s: Side) =>
+          s === "bottom"
+            ? r.bottom + g + h <= H
+            : s === "top"
+              ? r.top - g - h >= 0
+              : s === "right"
+                ? r.right + g + w <= W
+                : r.left - g - w >= 0;
         const s = fits(side) || !fits(flip[side]) ? side : flip[side];
-        const along = (start: number, size: number, own: number) => (align === "start" ? start : align === "end" ? start + size - own : start + size / 2 - own / 2);
+        const along = (start: number, size: number, own: number) =>
+          align === "start"
+            ? start
+            : align === "end"
+              ? start + size - own
+              : start + size / 2 - own / 2;
         const clamp = (v: number, max: number) => Math.max(0, Math.min(v, max));
-        const top = s === "bottom" ? r.bottom + g : s === "top" ? r.top - g - h : clamp(along(r.top, r.h, h), H - h);
-        const left = s === "right" ? r.right + g : s === "left" ? r.left - g - w : clamp(along(r.left, r.w, w), W - w);
+        const top =
+          s === "bottom"
+            ? r.bottom + g
+            : s === "top"
+              ? r.top - g - h
+              : clamp(along(r.top, r.h, h), H - h);
+        const left =
+          s === "right"
+            ? r.right + g
+            : s === "left"
+              ? r.left - g - w
+              : clamp(along(r.left, r.w, w), W - w);
         fallbackPos = `left:${left}px;top:${top}px;`;
       }
       requestAnimationFrame(() => {
         const p = pop.getBoundingClientRect();
-        rendered = p.bottom <= a.top + 1 ? "top" : p.top >= a.bottom - 1 ? "bottom" : p.right <= a.left + 1 ? "left" : "right";
+        rendered =
+          p.bottom <= a.top + 1
+            ? "top"
+            : p.top >= a.bottom - 1
+              ? "bottom"
+              : p.right <= a.left + 1
+                ? "left"
+                : "right";
       });
     });
   const setStage = (el: HTMLElement) => {
@@ -109,35 +187,67 @@
     relayout();
   };
   const nudge = (e: KeyboardEvent) => {
-    const d = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key];
+    const d = {
+      ArrowLeft: [-4, 0],
+      ArrowRight: [4, 0],
+      ArrowUp: [0, -6],
+      ArrowDown: [0, 6],
+    }[e.key];
     if (!d) return;
     e.preventDefault();
     moveTo(ax + d[0], ay + d[1]);
   };
-  const seg = "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs capitalize aria-pressed:bg-surface aria-pressed:shadow-sm";
+  const seg =
+    "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs capitalize aria-pressed:bg-surface aria-pressed:shadow-sm";
 
   // ── PreviewCard: open after 500 ms, stay 300 ms after leaving so the pointer can reach it ──
-  const site = fake(312, (f) => ({ domain: f.internet.domainName(), title: f.company.catchPhrase(), desc: f.company.buzzPhrase() }));
-  const links: Record<string, { url: string; title: string; desc: string; img: string }> = {
+  const site = fake(312, (f) => ({
+    domain: f.internet.domainName(),
+    title: f.company.catchPhrase(),
+    desc: f.company.buzzPhrase(),
+  }));
+  const links: Record<
+    string,
+    { url: string; title: string; desc: string; img: string }
+  > = {
     effect: {
       url: "effect.website",
       title: "Effect – the missing standard library for TypeScript",
       desc: "Build robust apps with typed errors, retries, concurrency and resource safety out of the box.",
       img: pic("prim-preview-effect", 560, 280),
     },
-    other: { url: site.domain, title: site.title, desc: `Guides and examples to ${site.desc}.`, img: pic("prim-preview-other", 560, 280) },
+    other: {
+      url: site.domain,
+      title: site.title,
+      desc: `Guides and examples to ${site.desc}.`,
+      img: pic("prim-preview-other", 560, 280),
+    },
   };
   const members = fakeList(313, 3, (f) => {
     const n = `${f.person.firstName()} ${f.person.lastName()}`;
-    return { name: n, handle: n.split(" ")[0].toLowerCase(), role: f.person.jobTitle(), company: f.company.name(), city: f.location.city(), text: "" };
+    return {
+      name: n,
+      handle: n.split(" ")[0].toLowerCase(),
+      role: f.person.jobTitle(),
+      company: f.company.name(),
+      city: f.location.city(),
+      text: "",
+    };
   });
-  const lines = ["can you check the copy on the pricing page before Friday?", "the invoices look right now, thanks for the quick fix.", "I'll run the release checklist after lunch."];
+  const lines = [
+    "can you check the copy on the pricing page before Friday?",
+    "the invoices look right now, thanks for the quick fix.",
+    "I'll run the release checklist after lunch.",
+  ];
   members.forEach((m, i) => (m.text = lines[i]));
   let card = state("");
   let cardTimer = 0;
   const cardIn = (id: string, now = false) => {
     clearTimeout(cardTimer);
-    cardTimer = setTimeout(() => (card = id), card || now ? 0 : 500) as unknown as number;
+    cardTimer = setTimeout(
+      () => (card = id),
+      card || now ? 0 : 500,
+    ) as unknown as number;
   };
   const cardOut = () => {
     clearTimeout(cardTimer);
@@ -169,79 +279,181 @@
   };
   let title = state("");
   let published = state(false);
-  const bubble = "bg-fg text-bg animate-fade-up pointer-events-none absolute z-20 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap shadow-lg [animation-duration:120ms]";
+  const bubble =
+    "bg-fg text-bg animate-fade-up pointer-events-none absolute z-20 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap shadow-lg [animation-duration:120ms]";
 </script>
 
-<div [class]="'prim-demo relative grid w-full max-w-[640px] text-step-0 ' + (name === 'popover' || name === 'preview-card' ? 'min-h-[25rem] content-start justify-items-center pt-4' : 'min-h-72 place-items-center')">
+<div
+  [class]="
+    'prim-demo text-step-0 relative grid w-full max-w-[640px] ' +
+    (name === 'popover' || name === 'preview-card'
+      ? 'min-h-[25rem] content-start justify-items-center pt-4'
+      : 'min-h-72 place-items-center')
+  "
+>
   @if (name === "popover" && demo === 0) {
     <div class="card grid w-full max-w-md gap-3">
       <div class="flex items-center gap-2">
-        <div class="flex-1"><p class="font-semibold">Q4 roadmap</p><p class="text-muted text-xs">Edited 2 hours ago</p></div>
+        <div class="flex-1">
+          <p class="font-semibold">Q4 roadmap</p>
+          <p class="text-muted text-xs">Edited 2 hours ago</p>
+        </div>
         <div class="relative supports-[anchor-name:--a]:static">
-          <button type="button" class="btn btn-primary text-sm [anchor-name:--prim-share]" aria-haspopup="dialog" aria-controls="share-pop" [aria-expanded]="shareOpen" (click)="toggleShare()"><icon name="lucide:share-2" class="size-4" />Share</button>
+          <button
+            type="button"
+            class="btn btn-primary text-sm [anchor-name:--prim-share]"
+            aria-haspopup="dialog"
+            aria-controls="share-pop"
+            [aria-expanded]="shareOpen"
+            (click)="toggleShare()"
+          >
+            <icon name="lucide:share-2" class="size-4" />Share
+          </button>
           @if (shareOpen) {
             <div
               id="share-pop"
               role="dialog"
               aria-label="Share Q4 roadmap"
-              [class]="panel + ' animate-fade-up absolute top-full right-0 z-20 mt-2 w-72 p-4 supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2 [animation-duration:160ms] [position-anchor:--prim-share] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline]'"
+              [class]="
+                panel +
+                ' animate-fade-up absolute top-full right-0 z-20 mt-2 w-72 p-4 [animation-duration:160ms] [position-anchor:--prim-share] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2'
+              "
               [use]="[focusIn, dismissable(closeShare)]"
               (keydown.esc)="closeShare('esc')"
             >
               <p class="text-sm font-semibold">Share this page</p>
               <div class="mt-3 flex gap-2">
-                <input class="input num text-muted min-w-0 text-xs" value="acme.app/docs/q4-roadmap" readonly aria-label="Link" />
-                <button type="button" class="btn btn-ghost px-3 text-sm" data-autofocus (click)="copy()">
-                  @if (copied) { <icon name="lucide:check" class="size-4" />Copied } @else { <icon name="lucide:copy" class="size-4" />Copy }
+                <input
+                  class="input num text-muted min-w-0 text-xs"
+                  value="acme.app/docs/q4-roadmap"
+                  readonly
+                  aria-label="Link"
+                />
+                <button
+                  type="button"
+                  class="btn btn-ghost px-3 text-sm"
+                  data-autofocus
+                  (click)="copy()"
+                >
+                  @if (copied) {
+                    <icon name="lucide:check" class="size-4" />Copied
+                  } @else {
+                    <icon name="lucide:copy" class="size-4" />Copy
+                  }
                 </button>
               </div>
-              <label class="mt-3 block text-xs font-medium">General access
-                <select class="input mt-1 w-full text-sm" (change)="access = $event.target.value">
-                  <option>Anyone at the company</option><option>Only invited people</option><option>Anyone with the link</option>
+              <label class="mt-3 block text-xs font-medium"
+                >General access
+                <select
+                  class="input mt-1 w-full text-sm"
+                  (change)="access = $event.target.value"
+                >
+                  <option>Anyone at the company</option>
+                  <option>Only invited people</option>
+                  <option>Anyone with the link</option>
                 </select>
               </label>
-              <p class="text-muted mt-3 text-xs">{{ access === "Only invited people" ? people.length + " people have access" : access + " can view" }}</p>
+              <p class="text-muted mt-3 text-xs">
+                {{
+                  access === "Only invited people"
+                    ? people.length + " people have access"
+                    : access + " can view"
+                }}
+              </p>
               <div class="mt-2 flex -space-x-1.5">
                 @for (p of people; track p) {
-                  <span class="bg-accent-soft ring-surface grid size-8 place-items-center rounded-full text-[11px] font-semibold ring-2" [title]="p">{{ initials(p) }}</span>
+                  <span
+                    class="bg-accent-soft ring-surface grid size-8 place-items-center rounded-full text-[11px] font-semibold ring-2"
+                    [title]="p"
+                    >{{ initials(p) }}</span
+                  >
                 }
               </div>
             </div>
           }
         </div>
       </div>
-      <div class="grid gap-1.5"><span class="bg-muted/20 h-2 w-full rounded-full"></span><span class="bg-muted/20 h-2 w-5/6 rounded-full"></span><span class="bg-muted/20 h-2 w-2/3 rounded-full"></span></div>
-      <p class="text-muted text-xs">Esc returns focus to Share; clicking outside or tabbing away closes it.</p>
+      <div class="grid gap-1.5">
+        <span class="bg-muted/20 h-2 w-full rounded-full"></span
+        ><span class="bg-muted/20 h-2 w-5/6 rounded-full"></span
+        ><span class="bg-muted/20 h-2 w-2/3 rounded-full"></span>
+      </div>
+      <p class="text-muted text-xs">
+        Esc returns focus to Share; clicking outside or tabbing away closes it.
+      </p>
     </div>
   } @else if (name === "popover") {
     <div class="card flex w-full max-w-md items-center gap-3">
       <span class="bg-accent size-6 rounded-[calc(var(--radius)/2)]"></span>
       <span class="flex-1 text-sm font-semibold">Acme</span>
       <div class="relative supports-[anchor-name:--a]:static">
-        <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 relative grid size-9 place-items-center rounded-full [anchor-name:--prim-bell]" [aria-label]="'Notifications, ' + unread + ' unread'" aria-haspopup="dialog" aria-controls="bell-pop" [aria-expanded]="bellOpen" (click)="toggleBell()">
+        <button
+          type="button"
+          class="text-muted hover:text-fg hover:bg-surface-2 relative grid size-9 place-items-center rounded-full [anchor-name:--prim-bell]"
+          [aria-label]="'Notifications, ' + unread + ' unread'"
+          aria-haspopup="dialog"
+          aria-controls="bell-pop"
+          [aria-expanded]="bellOpen"
+          (click)="toggleBell()"
+        >
           <icon name="lucide:bell" class="size-5" />
-          @if (unread) { <span class="bg-danger text-bg absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full text-[10px] font-semibold">{{ unread }}</span> }
+          @if (unread) {
+            <span
+              class="bg-danger text-bg absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full text-[10px] font-semibold"
+              >{{ unread }}</span
+            >
+          }
         </button>
         @if (bellOpen) {
           <div
             id="bell-pop"
             role="dialog"
             aria-label="Notifications"
-            [class]="panel + ' animate-fade-up absolute top-full right-0 z-20 mt-2 w-80 max-w-[85vw] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2 [animation-duration:160ms] [position-anchor:--prim-bell] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline]'"
+            [class]="
+              panel +
+              ' animate-fade-up absolute top-full right-0 z-20 mt-2 w-80 max-w-[85vw] [animation-duration:160ms] [position-anchor:--prim-bell] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2'
+            "
             [use]="[focusIn, dismissable(closeBell)]"
             (keydown.esc)="closeBell('esc')"
           >
-            <header class="border-border flex items-center justify-between border-b px-3 py-2">
+            <header
+              class="border-border flex items-center justify-between border-b px-3 py-2"
+            >
               <p class="text-sm font-semibold">Notifications</p>
-              <button type="button" class="text-accent text-xs font-medium disabled:opacity-50" [disabled]="!unread" (click)="notes = notes.map((n) => ({ ...n, unread: false }))">Mark all read</button>
+              <button
+                type="button"
+                class="text-accent text-xs font-medium disabled:opacity-50"
+                [disabled]="!unread"
+                (click)="notes = notes.map((n) => ({ ...n, unread: false }))"
+              >
+                Mark all read
+              </button>
             </header>
             <ul class="max-h-60 overflow-y-auto p-1">
               @for (n of notes; track $index) {
                 <li>
-                  <button type="button" [class]="item" (click)="readOne($index)">
-                    <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(n.who) }}</span>
-                    <span class="min-w-0 flex-1"><span class="font-medium">{{ n.who }}</span> <span class="text-muted">{{ n.what }}</span> {{ n.doc }}<span class="text-muted block text-xs">{{ n.ago }} ago</span></span>
-                    @if (n.unread) { <i class="bg-accent mt-1.5 size-2 shrink-0 rounded-full" aria-label="Unread"></i> }
+                  <button
+                    type="button"
+                    [class]="item"
+                    (click)="readOne($index)"
+                  >
+                    <span
+                      class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                      >{{ initials(n.who) }}</span
+                    >
+                    <span class="min-w-0 flex-1"
+                      ><span class="font-medium">{{ n.who }}</span>
+                      <span class="text-muted">{{ n.what }}</span> {{ n.doc
+                      }}<span class="text-muted block text-xs"
+                        >{{ n.ago }} ago</span
+                      ></span
+                    >
+                    @if (n.unread) {
+                      <i
+                        class="bg-accent mt-1.5 size-2 shrink-0 rounded-full"
+                        aria-label="Unread"
+                      ></i>
+                    }
                   </button>
                 </li>
               }
@@ -249,73 +461,160 @@
           </div>
         }
       </div>
-      <span class="bg-surface-2 grid size-8 place-items-center rounded-full text-xs font-semibold">{{ initials(people[0]) }}</span>
+      <span
+        class="bg-surface-2 grid size-8 place-items-center rounded-full text-xs font-semibold"
+        >{{ initials(people[0]) }}</span
+      >
     </div>
   } @else if (name === "positioning") {
     <div class="grid w-full gap-3">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        <div class="flex items-center gap-1.5"><span class="text-muted">Side</span>
-          <div class="bg-surface-2 border-border flex gap-0.5 rounded-theme border p-0.5" role="group" aria-label="Side">
+        <div class="flex items-center gap-1.5">
+          <span class="text-muted">Side</span>
+          <div
+            class="bg-surface-2 border-border rounded-theme flex gap-0.5 border p-0.5"
+            role="group"
+            aria-label="Side"
+          >
             @for (s of ["top", "right", "bottom", "left"]; track s) {
-              <button type="button" [class]="seg" [aria-pressed]="side === s" (click)="place(s, align)">{{ s }}</button>
+              <button
+                type="button"
+                [class]="seg"
+                [aria-pressed]="side === s"
+                (click)="place(s, align)"
+              >
+                {{ s }}
+              </button>
             }
           </div>
         </div>
         @if (demo === 0) {
-          <div class="flex items-center gap-1.5"><span class="text-muted">Align</span>
-            <div class="bg-surface-2 border-border flex gap-0.5 rounded-theme border p-0.5" role="group" aria-label="Align">
+          <div class="flex items-center gap-1.5">
+            <span class="text-muted">Align</span>
+            <div
+              class="bg-surface-2 border-border rounded-theme flex gap-0.5 border p-0.5"
+              role="group"
+              aria-label="Align"
+            >
               @for (a of ["start", "center", "end"]; track a) {
-                <button type="button" [class]="seg" [aria-pressed]="align === a" (click)="place(side, a)">{{ a }}</button>
+                <button
+                  type="button"
+                  [class]="seg"
+                  [aria-pressed]="align === a"
+                  (click)="place(side, a)"
+                >
+                  {{ a }}
+                </button>
               }
             </div>
           </div>
         } @else {
-          <div class="flex flex-wrap items-center gap-1.5"><span class="text-muted">Anchor</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-muted">Anchor</span>
             @for (p of presets; track p[0]) {
-              <button type="button" class="border-border hover:bg-surface rounded-full border px-2 py-0.5" (click)="moveTo(p[1], p[2])">{{ p[0] }}</button>
+              <button
+                type="button"
+                class="border-border hover:bg-surface rounded-full border px-2 py-0.5"
+                (click)="moveTo(p[1], p[2])"
+              >
+                {{ p[0] }}
+              </button>
             }
           </div>
         }
       </div>
-      <div class="bg-bg border-border rounded-theme relative h-64 overflow-clip border border-dashed" [use]="setStage">
+      <div
+        class="bg-bg border-border rounded-theme relative h-64 overflow-clip border border-dashed"
+        [use]="setStage"
+      >
         <button
           type="button"
           data-anchor
           class="btn btn-primary absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 text-xs [anchor-name:--prim-pos]"
           [style]="'left:' + ax + '%;top:' + ay + '%'"
           (keydown)="nudge($event)"
-        ><icon name="lucide:move" class="size-3.5" />Anchor</button>
+        >
+          <icon name="lucide:move" class="size-3.5" />Anchor
+        </button>
         <div
           data-float
           role="tooltip"
           [class]="panel + ' absolute m-2 w-40 p-2.5 text-xs'"
-          [style]="'position-anchor:--prim-pos;position-area:' + area + ';position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;' + fallbackPos"
+          [style]="
+            'position-anchor:--prim-pos;position-area:' +
+            area +
+            ';position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;' +
+            fallbackPos
+          "
         >
           <p class="font-semibold capitalize">{{ rendered }} · {{ align }}</p>
-          <p class="text-muted font-mono">position-area: {{ area.split(";")[0] }}</p>
+          <p class="text-muted font-mono">
+            position-area: {{ area.split(";")[0] }}
+          </p>
         </div>
       </div>
       <p class="text-muted text-xs" aria-live="polite">
-        Preferred <span class="text-fg font-medium">{{ side }}</span> · rendered <span class="text-fg font-medium">{{ rendered }}</span>
-        @if (rendered !== side) { <span class="bg-warning-soft text-fg ml-1 rounded-full px-2 py-0.5">flipped: not enough room</span> }
+        Preferred <span class="text-fg font-medium">{{ side }}</span> · rendered
+        <span class="text-fg font-medium">{{ rendered }}</span>
+        @if (rendered !== side) {
+          <span class="bg-warning-soft text-fg ml-1 rounded-full px-2 py-0.5"
+            >flipped: not enough room</span
+          >
+        }
         · Focus the anchor and use the arrow keys to push it toward an edge.
       </p>
     </div>
   } @else if (name === "preview-card" && demo === 0) {
-    <article class="card w-full max-w-lg text-sm leading-relaxed" (keydown.esc)="card = ''">
+    <article
+      class="card w-full max-w-lg text-sm leading-relaxed"
+      (keydown.esc)="card = ''"
+    >
       <p class="mb-2 font-semibold">Picking a runtime library</p>
       <p class="text-muted">
         For typed errors and retries we leaned on
         @for (id of ["effect", "other"]; track id) {
-          <span class="relative inline-block supports-[anchor-name:--a]:static" [style]="'anchor-name:--pc-' + id" (mouseenter)="cardIn(id)" (mouseleave)="cardOut()" (focusin)="cardIn(id, true)" (focusout)="cardOut()">
-            <a href="#" class="text-accent font-medium underline underline-offset-2" [aria-describedby]="card === id ? 'pc-' + id : null" (click)="$event.preventDefault()">{{ links[id].url }}</a>
+          <span
+            class="relative inline-block supports-[anchor-name:--a]:static"
+            [style]="'anchor-name:--pc-' + id"
+            (mouseenter)="cardIn(id)"
+            (mouseleave)="cardOut()"
+            (focusin)="cardIn(id, true)"
+            (focusout)="cardOut()"
+          >
+            <a
+              href="#"
+              class="text-accent font-medium underline underline-offset-2"
+              [aria-describedby]="card === id ? 'pc-' + id : null"
+              (click)="$event.preventDefault()"
+              >{{ links[id].url }}</a
+            >
             @if (card === id) {
-              <span [id]="'pc-' + id" [class]="panel + ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-72 max-w-[85vw] overflow-hidden supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2 [animation-duration:160ms] [position-area:bottom_span-right] [position-try-fallbacks:flip-inline,flip-block,flip-block_flip-inline]'" [style]="'position-anchor:--pc-' + id" (mouseenter)="cardKeep()">
-                <img [src]="links[id].img" alt="" class="bg-surface-2 block aspect-[2/1] w-full object-cover" />
+              <span
+                [id]="'pc-' + id"
+                [class]="
+                  panel +
+                  ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-72 max-w-[85vw] overflow-hidden [animation-duration:160ms] [position-area:bottom_span-right] [position-try-fallbacks:flip-inline,flip-block,flip-block_flip-inline] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2'
+                "
+                [style]="'position-anchor:--pc-' + id"
+                (mouseenter)="cardKeep()"
+              >
+                <img
+                  [src]="links[id].img"
+                  alt=""
+                  class="bg-surface-2 block aspect-[2/1] w-full object-cover"
+                />
                 <span class="block p-3">
-                  <span class="text-fg block font-semibold leading-snug">{{ links[id].title }}</span>
-                  <span class="text-muted mt-1 block text-xs leading-snug">{{ links[id].desc }}</span>
-                  <span class="text-muted mt-2 flex items-center gap-1 text-xs"><icon name="lucide:globe" class="size-3" />{{ links[id].url }}</span>
+                  <span class="text-fg block leading-snug font-semibold">{{
+                    links[id].title
+                  }}</span>
+                  <span class="text-muted mt-1 block text-xs leading-snug">{{
+                    links[id].desc
+                  }}</span>
+                  <span class="text-muted mt-2 flex items-center gap-1 text-xs"
+                    ><icon name="lucide:globe" class="size-3" />{{
+                      links[id].url
+                    }}</span
+                  >
                 </span>
               </span>
             }
@@ -326,25 +625,80 @@
       </p>
     </article>
   } @else if (name === "preview-card") {
-    <div class="card grid w-full max-w-lg gap-4 text-sm" (keydown.esc)="card = ''">
+    <div
+      class="card grid w-full max-w-lg gap-4 text-sm"
+      (keydown.esc)="card = ''"
+    >
       @for (m of members; track m.handle) {
         <div class="flex gap-3">
-          <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(m.name) }}</span>
+          <span
+            class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+            >{{ initials(m.name) }}</span
+          >
           <p class="min-w-0">
             <span class="font-semibold">{{ m.name }}</span>
             <span class="text-muted">
               @if ($index < members.length - 1) {
-                <span class="relative inline-block" (mouseenter)="cardIn(members[$index + 1].handle)" (mouseleave)="cardOut()" (focusin)="cardIn(members[$index + 1].handle, true)" (focusout)="cardOut()">
-                  <a href="#" class="bg-accent-soft text-fg rounded px-1 font-medium" (click)="$event.preventDefault()">{{ "@" + members[$index + 1].handle }}</a>
+                <span
+                  class="relative inline-block"
+                  (mouseenter)="cardIn(members[$index + 1].handle)"
+                  (mouseleave)="cardOut()"
+                  (focusin)="cardIn(members[$index + 1].handle, true)"
+                  (focusout)="cardOut()"
+                >
+                  <a
+                    href="#"
+                    class="bg-accent-soft text-fg rounded px-1 font-medium"
+                    (click)="$event.preventDefault()"
+                    >{{ "@" + members[$index + 1].handle }}</a
+                  >
                   @if (card === members[$index + 1].handle) {
-                    <span [class]="panel + ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-64 p-3 [animation-duration:160ms]'" role="dialog" [aria-label]="members[$index + 1].name" (mouseenter)="cardKeep()">
+                    <span
+                      [class]="
+                        panel +
+                        ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-64 p-3 [animation-duration:160ms]'
+                      "
+                      role="dialog"
+                      [aria-label]="members[$index + 1].name"
+                      (mouseenter)="cardKeep()"
+                    >
                       <span class="flex items-center gap-3">
-                        <span class="bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full font-semibold">{{ initials(members[$index + 1].name) }}</span>
-                        <span class="min-w-0"><span class="text-fg block font-semibold">{{ members[$index + 1].name }}</span><span class="block truncate text-xs">{{ members[$index + 1].role }}</span></span>
+                        <span
+                          class="bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full font-semibold"
+                          >{{ initials(members[$index + 1].name) }}</span
+                        >
+                        <span class="min-w-0"
+                          ><span class="text-fg block font-semibold">{{
+                            members[$index + 1].name
+                          }}</span
+                          ><span class="block truncate text-xs">{{
+                            members[$index + 1].role
+                          }}</span></span
+                        >
                       </span>
-                      <span class="mt-2 flex items-center gap-1 text-xs"><icon name="lucide:building-2" class="size-3" />{{ members[$index + 1].company }}</span>
-                      <span class="mt-1 flex items-center gap-1 text-xs"><icon name="lucide:map-pin" class="size-3" />{{ members[$index + 1].city }}</span>
-                      <span class="mt-3 flex gap-2"><button type="button" class="btn btn-primary flex-1 py-1 text-xs">Message</button><button type="button" class="btn btn-ghost flex-1 py-1 text-xs">Profile</button></span>
+                      <span class="mt-2 flex items-center gap-1 text-xs"
+                        ><icon name="lucide:building-2" class="size-3" />{{
+                          members[$index + 1].company
+                        }}</span
+                      >
+                      <span class="mt-1 flex items-center gap-1 text-xs"
+                        ><icon name="lucide:map-pin" class="size-3" />{{
+                          members[$index + 1].city
+                        }}</span
+                      >
+                      <span class="mt-3 flex gap-2"
+                        ><button
+                          type="button"
+                          class="btn btn-primary flex-1 py-1 text-xs"
+                        >
+                          Message</button
+                        ><button
+                          type="button"
+                          class="btn btn-ghost flex-1 py-1 text-xs"
+                        >
+                          Profile
+                        </button></span
+                      >
                     </span>
                   }
                 </span>
@@ -357,7 +711,11 @@
     </div>
   } @else if (name === "tooltip" && demo === 0) {
     <div class="grid w-full max-w-lg gap-4">
-      <div class="border-border rounded-theme bg-surface flex items-center gap-0.5 self-start justify-self-start border p-1" role="toolbar" aria-label="Formatting">
+      <div
+        class="border-border rounded-theme bg-surface flex items-center gap-0.5 self-start justify-self-start border p-1"
+        role="toolbar"
+        aria-label="Formatting"
+      >
         @for (t of tools; track t.id) {
           <span class="relative">
             <button
@@ -371,36 +729,72 @@
               (blur)="tipOut()"
               (keydown.esc)="tipOut()"
             >
-              @if (t.id === "bold") { <icon name="lucide:bold" class="size-4" /> }
-              @else if (t.id === "italic") { <icon name="lucide:italic" class="size-4" /> }
-              @else if (t.id === "link") { <icon name="lucide:link" class="size-4" /> }
-              @else if (t.id === "list") { <icon name="lucide:list" class="size-4" /> }
-              @else if (t.id === "image") { <icon name="lucide:image" class="size-4" /> }
-              @else { <icon name="lucide:undo-2" class="size-4" /> }
+              @if (t.id === "bold") {
+                <icon name="lucide:bold" class="size-4" />
+              } @else if (t.id === "italic") {
+                <icon name="lucide:italic" class="size-4" />
+              } @else if (t.id === "link") {
+                <icon name="lucide:link" class="size-4" />
+              } @else if (t.id === "list") {
+                <icon name="lucide:list" class="size-4" />
+              } @else if (t.id === "image") {
+                <icon name="lucide:image" class="size-4" />
+              } @else {
+                <icon name="lucide:undo-2" class="size-4" />
+              }
             </button>
             @if (tip === t.id) {
-              <span [id]="'tip-' + t.id" role="tooltip" [class]="bubble + ' top-full left-1/2 mt-2 -translate-x-1/2'">
-                <i class="bg-fg absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"></i>
+              <span
+                [id]="'tip-' + t.id"
+                role="tooltip"
+                [class]="bubble + ' top-full left-1/2 mt-2 -translate-x-1/2'"
+              >
+                <i
+                  class="bg-fg absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"
+                ></i>
                 {{ t.label }}
-                @if (t.keys) { <span class="opacity-60">{{ t.keys }}</span> }
+                @if (t.keys) {
+                  <span class="opacity-60">{{ t.keys }}</span>
+                }
               </span>
             }
           </span>
         }
       </div>
-      <div class="rounded-theme border-border bg-surface border p-4 text-sm leading-relaxed">
+      <div
+        class="rounded-theme border-border bg-surface border p-4 text-sm leading-relaxed"
+      >
         <p class="font-semibold">Welcome email</p>
-        <p class="text-muted mt-1">Hi there, thanks for signing up. Here is everything you need for your first week.</p>
+        <p class="text-muted mt-1">
+          Hi there, thanks for signing up. Here is everything you need for your
+          first week.
+        </p>
       </div>
-      <p class="text-muted text-xs">Tooltips open after 600 ms; moving to a neighbour within 300 ms opens it instantly. Tab to the buttons to see them on focus.</p>
+      <p class="text-muted text-xs">
+        Tooltips open after 600 ms; moving to a neighbour within 300 ms opens it
+        instantly. Tab to the buttons to see them on focus.
+      </p>
     </div>
   } @else if (name === "tooltip") {
-    <form class="card grid w-full max-w-sm gap-3" (submit.prevent)="title.trim() && (published = true)">
-      <label class="grid gap-1 text-sm font-medium">Post title
-        <input class="input font-normal" placeholder="Untitled" [value]="title" (input)="title = $event.target.value; published = false" />
+    <form
+      class="card grid w-full max-w-sm gap-3"
+      (submit.prevent)="title.trim() && (published = true)"
+    >
+      <label class="grid gap-1 text-sm font-medium"
+        >Post title
+        <input
+          class="input font-normal"
+          placeholder="Untitled"
+          [value]="title"
+          (input)="title = $event.target.value; published = false"
+        />
       </label>
       <div class="flex items-center justify-end gap-2">
-        @if (published) { <span class="text-success mr-auto flex items-center gap-1 text-sm"><icon name="lucide:circle-check" class="size-4" />Published</span> }
+        @if (published) {
+          <span class="text-success mr-auto flex items-center gap-1 text-sm"
+            ><icon name="lucide:circle-check" class="size-4" />Published</span
+          >
+        }
         <button type="button" class="btn btn-ghost text-sm">Save draft</button>
         <span class="relative">
           <!-- aria-disabled, not disabled: stays focusable and hoverable so the reason can show -->
@@ -414,9 +808,15 @@
             (focus)="title.trim() || tipIn('pub')"
             (blur)="tipOut()"
             (keydown.esc)="tipOut()"
-          >Publish</button>
+          >
+            Publish
+          </button>
           @if (tip === "pub" && !title.trim()) {
-            <span id="tip-pub" role="tooltip" [class]="bubble + ' right-0 bottom-full mb-2'">
+            <span
+              id="tip-pub"
+              role="tooltip"
+              [class]="bubble + ' right-0 bottom-full mb-2'"
+            >
               <i class="bg-fg absolute right-6 -bottom-1 size-2 rotate-45"></i>
               Add a title before publishing
             </span>

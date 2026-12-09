@@ -5,21 +5,46 @@
   // Social platform patterns for a fabricated network ("Loop"). Like, follow and the profile peek are the shared
   // like-button / follow-button / profile-peek components, also used by motion/social and profile/*.
 
-  const tints = ["bg-accent-soft", "bg-accent-2/25", "bg-accent-3/25", "bg-accent-4/25"];
-  const disc = (i: number, size: string) => "relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold " + size + " " + tints[i % 4];
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+  ];
+  const disc = (i: number, size: string) =>
+    "relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
   const avatar = (seed: string, s = 160) => pic(`avatar-${seed}`, s, s);
-  const compact = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n));
+  const compact = (n: number) =>
+    n >= 1e6
+      ? (n / 1e6).toFixed(1) + "M"
+      : n >= 1000
+        ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k"
+        : String(n);
   const people = fakeList(5401, 12, (f, i) => {
     const first = f.person.firstName();
     const last = f.person.lastName();
-    return { name: first + " " + last, handle: "@" + (first + last.slice(0, 2)).toLowerCase(), role: f.person.jobTitle(), followers: f.number.int({ min: 300, max: 90000 }), seed: `so-${i}` };
+    return {
+      name: first + " " + last,
+      handle: "@" + (first + last.slice(0, 2)).toLowerCase(),
+      role: f.person.jobTitle(),
+      followers: f.number.int({ min: 300, max: 90000 }),
+      seed: `so-${i}`,
+    };
   });
-  const tabCls = (on: boolean) => "flex-1 border-b-2 py-2.5 text-sm transition-colors " + (on ? "border-fg font-semibold" : "text-muted hover:text-fg border-transparent");
+  const tabCls = (on: boolean) =>
+    "flex-1 border-b-2 py-2.5 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "text-muted hover:text-fg border-transparent");
   // Focus into a sheet/viewer once it has rendered (retries a few frames).
   const focusSoon = (root: Element | null, sel: string, tries = 10) => {
     const el = root?.querySelector<HTMLElement>(sel);
     if (el) el.focus();
-    else if (tries > 0) requestAnimationFrame(() => focusSoon(root, sel, tries - 1));
+    else if (tries > 0)
+      requestAnimationFrame(() => focusSoon(root, sel, tries - 1));
   };
 
   // ---------- post ----------
@@ -31,10 +56,30 @@
   let replies = state(false);
   let shared = state("");
   let lb = state(0);
-  const shots = [0, 1, 2].map((i) => ({ src: pic(`so-post-${i}`, 1200, 900), thumb: pic(`so-post-${i}`, 600, 450), alt: ["Harbour at first light", "Fish market stalls", "Ferry crossing in fog"][i] }));
+  const shots = [0, 1, 2].map((i) => ({
+    src: pic(`so-post-${i}`, 1200, 900),
+    thumb: pic(`so-post-${i}`, 600, 450),
+    alt: [
+      "Harbour at first light",
+      "Fish market stalls",
+      "Ferry crossing in fog",
+    ][i],
+  }));
   const comments = [
-    { p: people[1], text: "That second photo is unreal. What time did you get there?", likes: 42, ago: "2h", replies: 4 },
-    { p: people[2], text: "Saving this for my trip in March.", likes: 9, ago: "1h", replies: 0 },
+    {
+      p: people[1],
+      text: "That second photo is unreal. What time did you get there?",
+      likes: 42,
+      ago: "2h",
+      replies: 4,
+    },
+    {
+      p: people[2],
+      text: "Saving this for my trip in March.",
+      likes: 9,
+      ago: "1h",
+      replies: 0,
+    },
   ];
   const replyList = [
     { p: people[0], text: "Just after six. The boats come in around seven." },
@@ -45,18 +90,25 @@
   let commentLikes = state([false, false]);
   const openLb = (i: number, e: MouseEvent) => {
     lb = i;
-    (e.currentTarget as HTMLElement).closest("section")?.querySelector("dialog")?.showModal();
+    (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector("dialog")
+      ?.showModal();
   };
-  const closeLb = (e: Event) => (e.currentTarget as HTMLElement).closest("dialog")?.close();
+  const closeLb = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("dialog")?.close();
   const lbBackdrop = (e: MouseEvent) => {
-    if (e.target === e.currentTarget) (e.currentTarget as HTMLDialogElement).close();
+    if (e.target === e.currentTarget)
+      (e.currentTarget as HTMLDialogElement).close();
   };
   const lbKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowRight") lb = (lb + 1) % shots.length;
     if (e.key === "ArrowLeft") lb = (lb + shots.length - 1) % shots.length;
   };
   const share = () => {
-    navigator.clipboard?.writeText("https://loop.example/p/8812").catch(() => {});
+    navigator.clipboard
+      ?.writeText("https://loop.example/p/8812")
+      .catch(() => {});
     shared = "Link copied";
     setTimeout(() => (shared = ""), 1800);
   };
@@ -67,7 +119,11 @@
   let bellOpen = state(false);
   const bells = [
     { id: "all", label: "All", note: "Every upload and live" },
-    { id: "personal", label: "Personalised", note: "Highlights we think you'll like" },
+    {
+      id: "personal",
+      label: "Personalised",
+      note: "Highlights we think you'll like",
+    },
     { id: "none", label: "None", note: "No notifications" },
   ] as const;
   const subs = 248310;
@@ -77,22 +133,38 @@
   };
   const toggleBell = (e: MouseEvent) => {
     bellOpen = !bellOpen;
-    if (bellOpen) focusSoon((e.currentTarget as HTMLElement).closest(".so-bell"), "[role=menuitemradio][aria-checked=true]");
+    if (bellOpen)
+      focusSoon(
+        (e.currentTarget as HTMLElement).closest(".so-bell"),
+        "[role=menuitemradio][aria-checked=true]",
+      );
   };
   const pickBell = (id: "all" | "personal" | "none", e: MouseEvent) => {
     bell = id;
     bellOpen = false;
-    (e.currentTarget as HTMLElement).closest(".so-bell")?.querySelector<HTMLElement>("button")?.focus();
+    (e.currentTarget as HTMLElement)
+      .closest(".so-bell")
+      ?.querySelector<HTMLElement>("button")
+      ?.focus();
   };
   const menuKey = (e: KeyboardEvent) => {
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[role^=menuitem]")];
+    const items = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role^=menuitem]",
+      ),
+    ];
     const i = items.indexOf(document.activeElement as HTMLElement);
     if (e.key === "Escape") {
       bellOpen = false;
-      (e.currentTarget as HTMLElement).closest(".so-bell")?.querySelector<HTMLElement>("button")?.focus();
+      (e.currentTarget as HTMLElement)
+        .closest(".so-bell")
+        ?.querySelector<HTMLElement>("button")
+        ?.focus();
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+      items[
+        (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length
+      ]?.focus();
     }
   };
   const bellBlur = (e: FocusEvent) => {
@@ -100,7 +172,8 @@
     if (!to || !(e.currentTarget as HTMLElement).contains(to)) bellOpen = false;
   };
   let followMap = state<Record<string, boolean>>({});
-  const setFollow = (seed: string, v: boolean) => (followMap = { ...followMap, [seed]: v });
+  const setFollow = (seed: string, v: boolean) =>
+    (followMap = { ...followMap, [seed]: v });
   let creatorFollow = state(false);
 
   // ---------- explore ----------
@@ -110,27 +183,53 @@
   let sheetQ = state("");
   const followerList = people.slice(0, 8);
   const followingList = people.slice(4, 12);
-  const sheetList = derived(() => (sheet === "Following" ? followingList : followerList).filter((p) => p.name.toLowerCase().includes(sheetQ.trim().toLowerCase())));
+  const sheetList = derived(() =>
+    (sheet === "Following" ? followingList : followerList).filter((p) =>
+      p.name.toLowerCase().includes(sheetQ.trim().toLowerCase()),
+    ),
+  );
   const openSheet = (which: "Followers" | "Following", e: MouseEvent) => {
     sheet = which;
     sheetQ = "";
-    focusSoon((e.currentTarget as HTMLElement).closest(".so-phone"), ".so-sheet input");
+    focusSoon(
+      (e.currentTarget as HTMLElement).closest(".so-phone"),
+      ".so-sheet input",
+    );
   };
   const sheetEsc = (e: KeyboardEvent) => {
     if (e.key === "Escape") sheet = "";
   };
   const gridItems = derived(() =>
-    [0, 1, 2, 3, 4, 5].map((i) => ({ src: pic(`so-grid-${gridTab}-${i}`, 400, gridTab === "Reels" ? 700 : 400), views: compact(1200 + i * 3310) })),
+    [0, 1, 2, 3, 4, 5].map((i) => ({
+      src: pic(`so-grid-${gridTab}-${i}`, 400, gridTab === "Reels" ? 700 : 400),
+      views: compact(1200 + i * 3310),
+    })),
   );
   let hidden = state<string[]>([]);
-  const suggested = derived(() => people.slice(6, 12).filter((p) => !hidden.includes(p.seed)));
+  const suggested = derived(() =>
+    people.slice(6, 12).filter((p) => !hidden.includes(p.seed)),
+  );
   const scrollRow = (dir: number, e: MouseEvent) => {
-    const row = (e.currentTarget as HTMLElement).closest(".so-sugg")?.querySelector(".so-row");
-    row?.scrollBy({ left: dir * 180, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const row = (e.currentTarget as HTMLElement)
+      .closest(".so-sugg")
+      ?.querySelector(".so-row");
+    row?.scrollBy({
+      left: dir * 180,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   };
 
   // ---------- menus (drill-down) ----------
-  const panelTitle: Record<string, string> = { root: "Settings", account: "Account", privacy: "Privacy", blocked: "Blocked accounts", notifs: "Notifications", language: "Language" };
+  const panelTitle: Record<string, string> = {
+    root: "Settings",
+    account: "Account",
+    privacy: "Privacy",
+    blocked: "Blocked accounts",
+    notifs: "Notifications",
+    language: "Language",
+  };
   // ponytail: three fixed panel slots (max depth 2); grow the array if menus nest deeper.
   let stack = state(["root", "", ""]);
   let depth = state(0);
@@ -141,16 +240,23 @@
   let lang = state("English");
   const langs = ["English", "Español", "Français", "Deutsch", "Português"];
   let blocked = state(people.slice(8, 11));
-  const panelsOf = (e: Event) => (e.currentTarget as HTMLElement).closest(".so-drill")?.querySelectorAll<HTMLElement>(".so-panel");
+  const panelsOf = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest(".so-drill")
+      ?.querySelectorAll<HTMLElement>(".so-panel");
   const settle = (root: HTMLElement | null | undefined, d: number) =>
     setTimeout(() => {
       const p = root?.querySelectorAll<HTMLElement>(".so-panel")[d];
       if (!p) return;
       viewH = p.offsetHeight;
-      p.querySelector<HTMLElement>("h3, button")?.focus({ preventScroll: true });
+      p.querySelector<HTMLElement>("h3, button")?.focus({
+        preventScroll: true,
+      });
     }, 20);
   const go = (id: string, e: MouseEvent) => {
-    const root = (e.currentTarget as HTMLElement).closest<HTMLElement>(".so-drill");
+    const root = (e.currentTarget as HTMLElement).closest<HTMLElement>(
+      ".so-drill",
+    );
     const cur = panelsOf(e)?.[depth];
     if (cur) viewH = cur.offsetHeight; // pin the current height so the change can transition
     const next = [...stack];
@@ -161,38 +267,62 @@
     settle(root, depth);
   };
   const back = (e: MouseEvent) => {
-    const root = (e.currentTarget as HTMLElement).closest<HTMLElement>(".so-drill");
+    const root = (e.currentTarget as HTMLElement).closest<HTMLElement>(
+      ".so-drill",
+    );
     const cur = panelsOf(e)?.[depth];
     if (cur) viewH = cur.offsetHeight;
     depth = Math.max(0, depth - 1);
     settle(root, depth);
   };
-  const flipNotif = (i: number) => (notifs = notifs.map((n, j) => (j === i ? !n : n)));
-  const sw = (on: boolean) => "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors " + (on ? "bg-accent" : "bg-border");
-  const knob = (on: boolean) => "absolute left-0.5 size-5 rounded-full bg-white shadow transition-transform " + (on ? "translate-x-4" : "");
-  const rowCls = "flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-surface-2";
+  const flipNotif = (i: number) =>
+    (notifs = notifs.map((n, j) => (j === i ? !n : n)));
+  const sw = (on: boolean) =>
+    "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "absolute left-0.5 size-5 rounded-full bg-white shadow transition-transform " +
+    (on ? "translate-x-4" : "");
+  const rowCls =
+    "flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-surface-2";
 
   // share sheet
   let shareOpen = state(false);
   let picked = state<string[]>([]);
   let sentTo = state("");
-  const pick = (seed: string) => (picked = picked.includes(seed) ? picked.filter((s) => s !== seed) : [...picked, seed]);
+  const pick = (seed: string) =>
+    (picked = picked.includes(seed)
+      ? picked.filter((s) => s !== seed)
+      : [...picked, seed]);
   const openShare = (e: MouseEvent) => {
     shareOpen = true;
     picked = [];
     sentTo = "";
-    focusSoon((e.currentTarget as HTMLElement).closest(".so-phone"), ".so-sheet button");
+    focusSoon(
+      (e.currentTarget as HTMLElement).closest(".so-phone"),
+      ".so-sheet button",
+    );
   };
   const shareEsc = (e: KeyboardEvent) => {
     if (e.key === "Escape") shareOpen = false;
   };
   const sendShare = () => {
-    sentTo = picked.length === 1 ? people.find((p) => p.seed === picked[0])?.name ?? "" : `${picked.length} people`;
+    sentTo =
+      picked.length === 1
+        ? (people.find((p) => p.seed === picked[0])?.name ?? "")
+        : `${picked.length} people`;
     shareOpen = false;
   };
 
   // ---------- stories ----------
-  const storyUsers = people.slice(0, 7).map((p, i) => ({ ...p, segs: [0, 1, 2].slice(0, 2 + (i % 2)).map((k) => pic(`so-story-${i}-${k}`, 540, 960)) }));
+  const storyUsers = people
+    .slice(0, 7)
+    .map((p, i) => ({
+      ...p,
+      segs: [0, 1, 2]
+        .slice(0, 2 + (i % 2))
+        .map((k) => pic(`so-story-${i}-${k}`, 540, 960)),
+    }));
   let seen = state<number[]>([]);
   let viewing = state(-1);
   let seg = state(0);
@@ -202,7 +332,10 @@
     viewing = i;
     seg = 0;
     paused = false;
-    focusSoon((e.currentTarget as HTMLElement).closest(".so-phone"), ".so-viewer");
+    focusSoon(
+      (e.currentTarget as HTMLElement).closest(".so-phone"),
+      ".so-viewer",
+    );
   };
   const closeStory = () => {
     if (viewing >= 0 && !seen.includes(viewing)) seen = [...seen, viewing];
@@ -249,8 +382,15 @@
       paused = !paused;
     } else if (e.key === "Escape") closeStory();
   };
-  const barKey = (i: number) => `${viewing}-${i}-${i === seg ? "on" : i < seg ? "done" : "todo"}`;
-  const bars = () => (viewing < 0 ? [] : storyUsers[viewing].segs.map((_, i) => ({ k: barKey(i), state: i === seg ? "on" : i < seg ? "done" : "todo" })));
+  const barKey = (i: number) =>
+    `${viewing}-${i}-${i === seg ? "on" : i < seg ? "done" : "todo"}`;
+  const bars = () =>
+    viewing < 0
+      ? []
+      : storyUsers[viewing].segs.map((_, i) => ({
+          k: barKey(i),
+          state: i === seg ? "on" : i < seg ? "done" : "todo",
+        }));
 
   // ---------- email ----------
   let to = state<string[]>(["maya@example.com"]);
@@ -266,7 +406,8 @@
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
       addTo();
-    } else if (e.key === "Backspace" && !draft && to.length) to = to.slice(0, -1);
+    } else if (e.key === "Backspace" && !draft && to.length)
+      to = to.slice(0, -1);
   };
   const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
   const allValid = derived(() => to.length > 0 && to.every(validEmail));
@@ -282,34 +423,118 @@
 <section class="section">
   <div class="wrap">
     @if (variant === "post") {
-      <article class="card mx-auto grid grid-cols-1 max-w-[560px] gap-3 p-0">
+      <article class="card mx-auto grid max-w-[560px] grid-cols-1 gap-3 p-0">
         <header class="flex items-center gap-3 px-4 pt-4">
-          <span [class]="disc(0, 'size-10 text-sm')">{{ initials(author.name) }}<img [src]="avatar(author.seed)" alt="" class="absolute inset-0 size-full object-cover" /></span>
-          <span class="min-w-0 flex-1 text-sm leading-tight"><profile-peek [name]="author.name" [handle]="author.handle" [role]="author.role" [followers]="author.followers" [seed]="author.seed" /><span class="text-muted block">{{ author.handle }} · 3h</span></span>
-          <button type="button" class="text-muted hover:text-fg grid grid-cols-1 size-9 place-items-center rounded-full" aria-label="More options"><icon name="lucide:ellipsis" class="size-5" /></button>
+          <span [class]="disc(0, 'size-10 text-sm')"
+            >{{ initials(author.name)
+            }}<img
+              [src]="avatar(author.seed)"
+              alt=""
+              class="absolute inset-0 size-full object-cover"
+          /></span>
+          <span class="min-w-0 flex-1 text-sm leading-tight"
+            ><profile-peek
+              [name]="author.name"
+              [handle]="author.handle"
+              [role]="author.role"
+              [followers]="author.followers"
+              [seed]="author.seed"
+            /><span class="text-muted block"
+              >{{ author.handle }} · 3h</span
+            ></span
+          >
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-9 grid-cols-1 place-items-center rounded-full"
+            aria-label="More options"
+          >
+            <icon name="lucide:ellipsis" class="size-5" />
+          </button>
         </header>
         <div class="px-4">
           <p [class]="'text-step-0 ' + (more ? '' : 'line-clamp-3')">
-            Up before the gulls for the Saturday market. The boats come in around seven and by eight the best of the catch is gone. Grab a coffee from the stall by the crane, walk the length of the pier and then double back: the light on the water at that hour is the whole reason to come. Bring cash, wear shoes you don't mind getting wet, and say hi to the woman selling smoked mackerel. She has opinions about everything.
+            Up before the gulls for the Saturday market. The boats come in
+            around seven and by eight the best of the catch is gone. Grab a
+            coffee from the stall by the crane, walk the length of the pier and
+            then double back: the light on the water at that hour is the whole
+            reason to come. Bring cash, wear shoes you don't mind getting wet,
+            and say hi to the woman selling smoked mackerel. She has opinions
+            about everything.
           </p>
-          <button type="button" class="text-muted hover:text-fg mt-1 text-sm font-medium" [aria-expanded]="more ? 'true' : 'false'" (click)="more = !more">{{ more ? "Show less" : "Show more" }}</button>
+          <button
+            type="button"
+            class="text-muted hover:text-fg mt-1 text-sm font-medium"
+            [aria-expanded]="more ? 'true' : 'false'"
+            (click)="more = !more"
+          >
+            {{ more ? "Show less" : "Show more" }}
+          </button>
         </div>
         <div class="grid grid-cols-[2fr_1fr] grid-rows-2 gap-0.5">
           @for (s of shots; track s.src) {
-            <button type="button" [class]="'bg-surface-2 overflow-hidden ' + ($first ? 'row-span-2' : '')" [aria-label]="'Open photo: ' + s.alt" (click)="openLb($index, $event)">
-              <img [src]="s.thumb" [alt]="s.alt" loading="lazy" class="size-full object-cover transition-transform duration-300 hover:scale-[1.03]" />
+            <button
+              type="button"
+              [class]="
+                'bg-surface-2 overflow-hidden ' + ($first ? 'row-span-2' : '')
+              "
+              [aria-label]="'Open photo: ' + s.alt"
+              (click)="openLb($index, $event)"
+            >
+              <img
+                [src]="s.thumb"
+                [alt]="s.alt"
+                loading="lazy"
+                class="size-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+              />
             </button>
           }
         </div>
         <div class="flex items-center gap-1 px-2">
           <like-button [count]="1284" [(liked)]="liked" />
-          <button type="button" class="hover:bg-surface-2 ml-2 flex h-10 items-center gap-1 rounded-full px-2" [aria-expanded]="replies ? 'true' : 'false'" (click)="replies = !replies"><icon name="lucide:message-circle" class="size-5" /><span class="num text-sm">86</span></button>
-          <button type="button" [class]="'flex h-10 items-center gap-1 rounded-full px-2 hover:bg-surface-2 ' + (reposted ? 'text-success' : '')" [aria-pressed]="reposted ? 'true' : 'false'" aria-label="Repost" (click)="reposted = !reposted">
-            <span [class]="reposted ? 'so-spin grid' : 'grid'"><icon name="lucide:repeat-2" class="size-5" /></span><span class="num text-sm">{{ 214 + (reposted ? 1 : 0) }}</span>
+          <button
+            type="button"
+            class="hover:bg-surface-2 ml-2 flex h-10 items-center gap-1 rounded-full px-2"
+            [aria-expanded]="replies ? 'true' : 'false'"
+            (click)="replies = !replies"
+          >
+            <icon name="lucide:message-circle" class="size-5" /><span
+              class="num text-sm"
+              >86</span
+            >
           </button>
-          <button type="button" class="hover:bg-surface-2 grid grid-cols-1 size-10 place-items-center rounded-full" aria-label="Copy link" (click)="share()"><icon name="lucide:share" class="size-5" /></button>
+          <button
+            type="button"
+            [class]="
+              'hover:bg-surface-2 flex h-10 items-center gap-1 rounded-full px-2 ' +
+              (reposted ? 'text-success' : '')
+            "
+            [aria-pressed]="reposted ? 'true' : 'false'"
+            aria-label="Repost"
+            (click)="reposted = !reposted"
+          >
+            <span [class]="reposted ? 'so-spin grid' : 'grid'"
+              ><icon name="lucide:repeat-2" class="size-5" /></span
+            ><span class="num text-sm">{{ 214 + (reposted ? 1 : 0) }}</span>
+          </button>
+          <button
+            type="button"
+            class="hover:bg-surface-2 grid size-10 grid-cols-1 place-items-center rounded-full"
+            aria-label="Copy link"
+            (click)="share()"
+          >
+            <icon name="lucide:share" class="size-5" />
+          </button>
           <span class="flex-1"></span>
-          <button type="button" [class]="'grid size-10 place-items-center rounded-full hover:bg-surface-2 ' + (saved ? 'text-accent' : '')" [aria-pressed]="saved ? 'true' : 'false'" aria-label="Save" (click)="saved = !saved">
+          <button
+            type="button"
+            [class]="
+              'hover:bg-surface-2 grid size-10 place-items-center rounded-full ' +
+              (saved ? 'text-accent' : '')
+            "
+            [aria-pressed]="saved ? 'true' : 'false'"
+            aria-label="Save"
+            (click)="saved = !saved"
+          >
             @if (saved) {
               <icon name="lucide:bookmark" class="so-pop size-5 fill-current" />
             } @else {
@@ -322,17 +547,54 @@
           @for (c of comments; track c.p.seed) {
             <li class="grid grid-cols-1 gap-2">
               <div class="flex gap-3">
-                <span [class]="disc($index + 1, 'size-8 text-xs')">{{ initials(c.p.name) }}<img [src]="avatar(c.p.seed, 80)" alt="" class="absolute inset-0 size-full object-cover" /></span>
+                <span [class]="disc($index + 1, 'size-8 text-xs')"
+                  >{{ initials(c.p.name)
+                  }}<img
+                    [src]="avatar(c.p.seed, 80)"
+                    alt=""
+                    class="absolute inset-0 size-full object-cover"
+                /></span>
                 <div class="min-w-0 flex-1 text-sm">
-                  <p><b>{{ c.p.name }}</b> <span class="text-muted">· {{ c.ago }}</span></p>
+                  <p>
+                    <b>{{ c.p.name }}</b>
+                    <span class="text-muted">· {{ c.ago }}</span>
+                  </p>
                   <p>{{ c.text }}</p>
                   @if (c.replies) {
-                    <button type="button" class="text-muted hover:text-fg mt-1 flex items-center gap-2 text-xs font-medium" [aria-expanded]="replies ? 'true' : 'false'" (click)="replies = !replies"><span class="bg-border h-px w-6"></span>{{ replies ? "Hide replies" : "View " + c.replies + " replies" }}</button>
+                    <button
+                      type="button"
+                      class="text-muted hover:text-fg mt-1 flex items-center gap-2 text-xs font-medium"
+                      [aria-expanded]="replies ? 'true' : 'false'"
+                      (click)="replies = !replies"
+                    >
+                      <span class="bg-border h-px w-6"></span
+                      >{{
+                        replies
+                          ? "Hide replies"
+                          : "View " + c.replies + " replies"
+                      }}
+                    </button>
                   }
                 </div>
-                <button type="button" [class]="'grid size-8 shrink-0 place-items-center ' + (commentLikes[$index] ? 'text-danger' : 'text-muted')" [aria-pressed]="commentLikes[$index] ? 'true' : 'false'" aria-label="Like comment" (click)="commentLikes = commentLikes.map((v, j) => (j === $index ? !v : v))">
+                <button
+                  type="button"
+                  [class]="
+                    'grid size-8 shrink-0 place-items-center ' +
+                    (commentLikes[$index] ? 'text-danger' : 'text-muted')
+                  "
+                  [aria-pressed]="commentLikes[$index] ? 'true' : 'false'"
+                  aria-label="Like comment"
+                  (click)="
+                    commentLikes = commentLikes.map((v, j) =>
+                      j === $index ? !v : v,
+                    )
+                  "
+                >
                   @if (commentLikes[$index]) {
-                    <icon name="lucide:heart" class="so-pop size-4 fill-current" />
+                    <icon
+                      name="lucide:heart"
+                      class="so-pop size-4 fill-current"
+                    />
                   } @else {
                     <icon name="lucide:heart" class="size-4" />
                   }
@@ -341,9 +603,20 @@
               @if (c.replies && replies) {
                 <ul class="grid grid-cols-1 gap-3 pl-11">
                   @for (r of replyList; track $index) {
-                    <li class="so-in flex gap-2 text-sm" [style.animation-delay]="$index * 50 + 'ms'">
-                      <span [class]="disc($index + 2, 'size-6 text-[10px]')">{{ initials(r.p.name) }}<img [src]="avatar(r.p.seed, 60)" alt="" class="absolute inset-0 size-full object-cover" /></span>
-                      <p><b>{{ r.p.name }}</b> {{ r.text }}</p>
+                    <li
+                      class="so-in flex gap-2 text-sm"
+                      [style.animation-delay]="$index * 50 + 'ms'"
+                    >
+                      <span [class]="disc($index + 2, 'size-6 text-[10px]')"
+                        >{{ initials(r.p.name)
+                        }}<img
+                          [src]="avatar(r.p.seed, 60)"
+                          alt=""
+                          class="absolute inset-0 size-full object-cover"
+                      /></span>
+                      <p>
+                        <b>{{ r.p.name }}</b> {{ r.text }}
+                      </p>
                     </li>
                   }
                 </ul>
@@ -352,15 +625,46 @@
           }
         </ul>
       </article>
-      <dialog class="so-lb m-auto max-h-[92dvh] w-[min(960px,94vw)] overflow-visible bg-transparent p-0 text-white backdrop:bg-black/85" aria-label="Photo viewer" (click)="lbBackdrop($event)" (keydown)="lbKey($event)">
+      <dialog
+        class="so-lb m-auto max-h-[92dvh] w-[min(960px,94vw)] overflow-visible bg-transparent p-0 text-white backdrop:bg-black/85"
+        aria-label="Photo viewer"
+        (click)="lbBackdrop($event)"
+        (keydown)="lbKey($event)"
+      >
         <figure class="grid grid-cols-1 gap-3">
           @for (s of [shots[lb]]; track s.src) {
-            <img [src]="s.src" [alt]="s.alt" class="so-fade max-h-[80dvh] w-full rounded-theme bg-black object-contain" />
-            <figcaption class="flex items-center justify-between gap-3 text-sm"><span>{{ s.alt }} · {{ lb + 1 }}/{{ shots.length }}</span>
+            <img
+              [src]="s.src"
+              [alt]="s.alt"
+              class="so-fade rounded-theme max-h-[80dvh] w-full bg-black object-contain"
+            />
+            <figcaption class="flex items-center justify-between gap-3 text-sm">
+              <span>{{ s.alt }} · {{ lb + 1 }}/{{ shots.length }}</span>
               <span class="flex gap-2">
-                <button type="button" class="grid grid-cols-1 size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25" aria-label="Previous photo" (click)="lb = (lb + shots.length - 1) % shots.length"><icon name="lucide:chevron-left" class="size-5" /></button>
-                <button type="button" class="grid grid-cols-1 size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25" aria-label="Next photo" (click)="lb = (lb + 1) % shots.length"><icon name="lucide:chevron-right" class="size-5" /></button>
-                <button type="button" class="grid grid-cols-1 size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25" aria-label="Close" (click)="closeLb($event)"><icon name="lucide:x" class="size-5" /></button>
+                <button
+                  type="button"
+                  class="grid size-10 grid-cols-1 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                  aria-label="Previous photo"
+                  (click)="lb = (lb + shots.length - 1) % shots.length"
+                >
+                  <icon name="lucide:chevron-left" class="size-5" />
+                </button>
+                <button
+                  type="button"
+                  class="grid size-10 grid-cols-1 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                  aria-label="Next photo"
+                  (click)="lb = (lb + 1) % shots.length"
+                >
+                  <icon name="lucide:chevron-right" class="size-5" />
+                </button>
+                <button
+                  type="button"
+                  class="grid size-10 grid-cols-1 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                  aria-label="Close"
+                  (click)="closeLb($event)"
+                >
+                  <icon name="lucide:x" class="size-5" />
+                </button>
               </span>
             </figcaption>
           }
@@ -369,16 +673,37 @@
     } @else if (variant === "follow") {
       <div class="grid grid-cols-[1.3fr_1fr] gap-6 @max-3xl:grid-cols-1">
         <div class="card overflow-visible p-0">
-          <img [src]="pic('so-channel-banner', 1200, 300)" alt="" class="bg-surface-2 aspect-[4/1] w-full rounded-t-theme object-cover" />
+          <img
+            [src]="pic('so-channel-banner', 1200, 300)"
+            alt=""
+            class="bg-surface-2 rounded-t-theme aspect-[4/1] w-full object-cover"
+          />
           <div class="flex flex-wrap items-center gap-4 p-5">
-            <span [class]="disc(2, 'size-16 text-lg')">TS<img [src]="avatar('channel')" alt="" class="absolute inset-0 size-full object-cover" /></span>
+            <span [class]="disc(2, 'size-16 text-lg')"
+              >TS<img
+                [src]="avatar('channel')"
+                alt=""
+                class="absolute inset-0 size-full object-cover"
+            /></span>
             <div class="min-w-[11rem] flex-1">
               <h2 class="t-h3">Tidepool Studio</h2>
-              <p class="text-muted text-sm">@tidepool · <span class="num">{{ (subs + (subbed ? 1 : 0)).toLocaleString("en-US") }}</span> subscribers · 312 videos</p>
+              <p class="text-muted text-sm">
+                @tidepool ·
+                <span class="num">{{
+                  (subs + (subbed ? 1 : 0)).toLocaleString("en-US")
+                }}</span>
+                subscribers · 312 videos
+              </p>
             </div>
             @if (subbed) {
               <span class="so-bell relative flex" (focusout)="bellBlur($event)">
-                <button type="button" class="btn btn-ghost rounded-full" aria-haspopup="menu" [aria-expanded]="bellOpen ? 'true' : 'false'" (click)="toggleBell($event)">
+                <button
+                  type="button"
+                  class="btn btn-ghost rounded-full"
+                  aria-haspopup="menu"
+                  [aria-expanded]="bellOpen ? 'true' : 'false'"
+                  (click)="toggleBell($event)"
+                >
                   @if (bell === "all") {
                     <icon name="lucide:bell-ring" class="so-ring size-4" />
                   } @else if (bell === "none") {
@@ -389,29 +714,74 @@
                   Subscribed <icon name="lucide:chevron-down" class="size-4" />
                 </button>
                 @if (bellOpen) {
-                  <div class="so-menu card absolute top-full right-0 z-30 mt-2 grid grid-cols-1 w-64 gap-0.5 p-1.5 shadow-xl" role="menu" aria-label="Notifications" (keydown)="menuKey($event)">
+                  <div
+                    class="so-menu card absolute top-full right-0 z-30 mt-2 grid w-64 grid-cols-1 gap-0.5 p-1.5 shadow-xl"
+                    role="menu"
+                    aria-label="Notifications"
+                    (keydown)="menuKey($event)"
+                  >
                     @for (b of bells; track b.id) {
-                      <button type="button" role="menuitemradio" [aria-checked]="bell === b.id ? 'true' : 'false'" class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-start gap-3 rounded-[calc(var(--radius)-4px)] px-3 py-2 text-left outline-none" (click)="pickBell(b.id, $event)">
-                        <span class="grid grid-cols-1 size-4 pt-0.5">
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        [aria-checked]="bell === b.id ? 'true' : 'false'"
+                        class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-start gap-3 rounded-[calc(var(--radius)-4px)] px-3 py-2 text-left outline-none"
+                        (click)="pickBell(b.id, $event)"
+                      >
+                        <span class="grid size-4 grid-cols-1 pt-0.5">
                           @if (bell === b.id) {
-                            <icon name="lucide:check" class="text-accent size-4" />
+                            <icon
+                              name="lucide:check"
+                              class="text-accent size-4"
+                            />
                           }
                         </span>
-                        <span class="grid grid-cols-1"><b class="text-sm font-medium">{{ b.label }}</b><span class="text-muted text-xs">{{ b.note }}</span></span>
+                        <span class="grid grid-cols-1"
+                          ><b class="text-sm font-medium">{{ b.label }}</b
+                          ><span class="text-muted text-xs">{{
+                            b.note
+                          }}</span></span
+                        >
                       </button>
                     }
                     <hr class="border-border my-1" />
-                    <button type="button" role="menuitem" class="hover:bg-danger-soft text-danger focus-visible:bg-danger-soft flex items-center gap-3 rounded-[calc(var(--radius)-4px)] px-3 py-2 text-left text-sm outline-none" (click)="subbed = false; bellOpen = false"><icon name="lucide:user-minus" class="size-4" />Unsubscribe</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      class="hover:bg-danger-soft text-danger focus-visible:bg-danger-soft flex items-center gap-3 rounded-[calc(var(--radius)-4px)] px-3 py-2 text-left text-sm outline-none"
+                      (click)="subbed = false; bellOpen = false"
+                    >
+                      <icon
+                        name="lucide:user-minus"
+                        class="size-4"
+                      />Unsubscribe
+                    </button>
                   </div>
                 }
               </span>
             } @else {
-              <button type="button" class="btn bg-fg text-bg so-pop-btn rounded-full px-5" (click)="subscribe()">Subscribe</button>
+              <button
+                type="button"
+                class="btn bg-fg text-bg so-pop-btn rounded-full px-5"
+                (click)="subscribe()"
+              >
+                Subscribe
+              </button>
             }
           </div>
-          <p class="text-muted border-border border-t px-5 py-3 text-sm" role="status">
+          <p
+            class="text-muted border-border border-t px-5 py-3 text-sm"
+            role="status"
+          >
             @if (subbed) {
-              Notifications: <b class="text-fg">{{ bell === "all" ? "All" : bell === "none" ? "None" : "Personalised" }}</b>
+              Notifications:
+              <b class="text-fg">{{
+                bell === "all"
+                  ? "All"
+                  : bell === "none"
+                    ? "None"
+                    : "Personalised"
+              }}</b>
             } @else {
               Subscribe to get new uploads in your feed.
             }
@@ -421,60 +791,193 @@
           <h3 class="mb-2 font-semibold">Who to follow</h3>
           @for (p of people.slice(1, 5); track p.seed) {
             <div class="flex items-center gap-3 py-2">
-              <span [class]="disc($index, 'size-10 text-sm')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 80)" alt="" class="absolute inset-0 size-full object-cover" /></span>
-              <span class="grid grid-cols-1 min-w-0 flex-1 text-sm leading-tight"><b class="truncate">{{ p.name }}</b><span class="text-muted truncate">{{ compact(p.followers + (followMap[p.seed] ? 1 : 0)) }} followers</span></span>
-              <follow-button [name]="p.name" [confirm]="true" [small]="true" [following]="!!followMap[p.seed]" (toggle)="setFollow(p.seed, $event)" />
+              <span [class]="disc($index, 'size-10 text-sm')"
+                >{{ initials(p.name)
+                }}<img
+                  [src]="avatar(p.seed, 80)"
+                  alt=""
+                  class="absolute inset-0 size-full object-cover"
+              /></span>
+              <span
+                class="grid min-w-0 flex-1 grid-cols-1 text-sm leading-tight"
+                ><b class="truncate">{{ p.name }}</b
+                ><span class="text-muted truncate"
+                  >{{
+                    compact(p.followers + (followMap[p.seed] ? 1 : 0))
+                  }}
+                  followers</span
+                ></span
+              >
+              <follow-button
+                [name]="p.name"
+                [confirm]="true"
+                [small]="true"
+                [following]="!!followMap[p.seed]"
+                (toggle)="setFollow(p.seed, $event)"
+              />
             </div>
           }
           <div class="border-border mt-2 flex items-center gap-3 border-t pt-3">
-            <p class="text-muted flex-1 text-xs">Following asks before you unfollow.</p>
-            <follow-button name="Tidepool Studio" [confirm]="true" [(following)]="creatorFollow" />
+            <p class="text-muted flex-1 text-xs">
+              Following asks before you unfollow.
+            </p>
+            <follow-button
+              name="Tidepool Studio"
+              [confirm]="true"
+              [(following)]="creatorFollow"
+            />
           </div>
         </div>
       </div>
     } @else if (variant === "explore") {
-      <div class="grid grid-cols-[minmax(0,420px)_1fr] items-start justify-center gap-8 @max-3xl:grid-cols-1">
-        <div class="so-phone border-border bg-surface relative mx-auto w-full max-w-[420px] overflow-hidden rounded-[24px] border shadow-lg">
+      <div
+        class="grid grid-cols-[minmax(0,420px)_1fr] items-start justify-center gap-8 @max-3xl:grid-cols-1"
+      >
+        <div
+          class="so-phone border-border bg-surface relative mx-auto w-full max-w-[420px] overflow-hidden rounded-[24px] border shadow-lg"
+        >
           <div class="grid grid-cols-1 gap-3 p-4">
             <div class="flex items-center gap-4">
-              <span [class]="disc(1, 'size-20 text-xl ring-accent ring-2 ring-offset-2 ring-offset-[var(--surface)]')">{{ initials(me.name) }}<img [src]="avatar(me.seed)" [alt]="me.name" class="absolute inset-0 size-full object-cover" /></span>
+              <span
+                [class]="
+                  disc(
+                    1,
+                    'ring-accent size-20 text-xl ring-2 ring-offset-2 ring-offset-[var(--surface)]'
+                  )
+                "
+                >{{ initials(me.name)
+                }}<img
+                  [src]="avatar(me.seed)"
+                  [alt]="me.name"
+                  class="absolute inset-0 size-full object-cover"
+              /></span>
               <dl class="grid flex-1 grid-cols-3 text-center text-sm">
-                <div><dd class="num font-semibold">248</dd><dt class="text-muted text-xs">Posts</dt></div>
-                <button type="button" class="hover:bg-surface-2 rounded-theme py-1" (click)="openSheet('Followers', $event)"><b class="num block">{{ compact(me.followers) }}</b><span class="text-muted text-xs">Followers</span></button>
-                <button type="button" class="hover:bg-surface-2 rounded-theme py-1" (click)="openSheet('Following', $event)"><b class="num block">{{ followingList.length * 61 }}</b><span class="text-muted text-xs">Following</span></button>
+                <div>
+                  <dd class="num font-semibold">248</dd>
+                  <dt class="text-muted text-xs">Posts</dt>
+                </div>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded-theme py-1"
+                  (click)="openSheet('Followers', $event)"
+                >
+                  <b class="num block">{{ compact(me.followers) }}</b
+                  ><span class="text-muted text-xs">Followers</span>
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded-theme py-1"
+                  (click)="openSheet('Following', $event)"
+                >
+                  <b class="num block">{{ followingList.length * 61 }}</b
+                  ><span class="text-muted text-xs">Following</span>
+                </button>
               </dl>
             </div>
             <div class="text-sm">
               <p class="font-semibold">{{ me.name }}</p>
               <p class="text-muted">{{ me.role }}</p>
-              <p class="mt-1">Shooting harbours and markets. Prints with <profile-peek [name]="people[0].name" [handle]="people[0].handle" [role]="people[0].role" [followers]="people[0].followers" [seed]="people[0].seed" />.</p>
+              <p class="mt-1">
+                Shooting harbours and markets. Prints with
+                <profile-peek
+                  [name]="people[0].name"
+                  [handle]="people[0].handle"
+                  [role]="people[0].role"
+                  [followers]="people[0].followers"
+                  [seed]="people[0].seed"
+                />.
+              </p>
             </div>
-            <div class="flex gap-2"><button type="button" class="btn btn-primary flex-1 py-1.5">Follow</button><button type="button" class="btn btn-ghost flex-1 py-1.5">Message</button></div>
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-primary flex-1 py-1.5">
+                Follow</button
+              ><button type="button" class="btn btn-ghost flex-1 py-1.5">
+                Message
+              </button>
+            </div>
           </div>
-          <div class="so-sugg border-border grid grid-cols-1 gap-2 border-t py-3">
+          <div
+            class="so-sugg border-border grid grid-cols-1 gap-2 border-t py-3"
+          >
             <div class="flex items-center justify-between px-4">
               <b class="text-sm">Suggested for you</b>
               <span class="flex gap-1">
-                <button type="button" class="hover:bg-surface-2 grid grid-cols-1 size-7 place-items-center rounded-full" aria-label="Scroll suggestions left" (click)="scrollRow(-1, $event)"><icon name="lucide:chevron-left" class="size-4" /></button>
-                <button type="button" class="hover:bg-surface-2 grid grid-cols-1 size-7 place-items-center rounded-full" aria-label="Scroll suggestions right" (click)="scrollRow(1, $event)"><icon name="lucide:chevron-right" class="size-4" /></button>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 grid size-7 grid-cols-1 place-items-center rounded-full"
+                  aria-label="Scroll suggestions left"
+                  (click)="scrollRow(-1, $event)"
+                >
+                  <icon name="lucide:chevron-left" class="size-4" />
+                </button>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 grid size-7 grid-cols-1 place-items-center rounded-full"
+                  aria-label="Scroll suggestions right"
+                  (click)="scrollRow(1, $event)"
+                >
+                  <icon name="lucide:chevron-right" class="size-4" />
+                </button>
               </span>
             </div>
-            <ul class="so-row flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-1">
+            <ul
+              class="so-row flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1"
+            >
               @for (p of suggested; track p.seed) {
-                <li class="so-in border-border relative grid grid-cols-1 w-36 shrink-0 snap-start justify-items-center gap-2 rounded-theme border p-3 text-center">
-                  <button type="button" class="text-muted hover:text-fg absolute top-1 right-1 grid grid-cols-1 size-6 place-items-center" [aria-label]="'Dismiss ' + p.name" (click)="hidden = [...hidden, p.seed]"><icon name="lucide:x" class="size-3.5" /></button>
-                  <span [class]="disc($index, 'size-14 text-sm')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 120)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" /></span>
-                  <span class="grid grid-cols-1 w-full text-xs"><b class="truncate text-sm">{{ p.name }}</b><span class="text-muted truncate">Followed by {{ people[$index].name.split(" ")[0] }}</span></span>
+                <li
+                  class="so-in border-border rounded-theme relative grid w-36 shrink-0 snap-start grid-cols-1 justify-items-center gap-2 border p-3 text-center"
+                >
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg absolute top-1 right-1 grid size-6 grid-cols-1 place-items-center"
+                    [aria-label]="'Dismiss ' + p.name"
+                    (click)="hidden = [...hidden, p.seed]"
+                  >
+                    <icon name="lucide:x" class="size-3.5" />
+                  </button>
+                  <span [class]="disc($index, 'size-14 text-sm')"
+                    >{{ initials(p.name)
+                    }}<img
+                      [src]="avatar(p.seed, 120)"
+                      alt=""
+                      loading="lazy"
+                      class="absolute inset-0 size-full object-cover"
+                  /></span>
+                  <span class="grid w-full grid-cols-1 text-xs"
+                    ><b class="truncate text-sm">{{ p.name }}</b
+                    ><span class="text-muted truncate"
+                      >Followed by {{ people[$index].name.split(" ")[0] }}</span
+                    ></span
+                  >
                   <follow-button [name]="p.name" [small]="true" />
                 </li>
               } @empty {
-                <li class="text-muted py-4 text-sm">No more suggestions. <button type="button" class="text-accent underline" (click)="hidden = []">Show again</button></li>
+                <li class="text-muted py-4 text-sm">
+                  No more suggestions.
+                  <button
+                    type="button"
+                    class="text-accent underline"
+                    (click)="hidden = []"
+                  >
+                    Show again
+                  </button>
+                </li>
               }
             </ul>
           </div>
-          <div class="border-border flex border-t" role="tablist" aria-label="Profile content">
+          <div
+            class="border-border flex border-t"
+            role="tablist"
+            aria-label="Profile content"
+          >
             @for (t of ["Posts", "Reels", "Tagged"]; track t) {
-              <button type="button" role="tab" [aria-selected]="gridTab === t ? 'true' : 'false'" [class]="tabCls(gridTab === t)" (click)="gridTab = t">
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="gridTab === t ? 'true' : 'false'"
+                [class]="tabCls(gridTab === t)"
+                (click)="gridTab = t"
+              >
                 @if (t === "Posts") {
                   <icon name="lucide:grid-3x3" class="mx-auto size-5" />
                 } @else if (t === "Reels") {
@@ -487,36 +990,103 @@
             }
           </div>
           @for (t of [gridTab]; track t) {
-            <ul class="so-fade grid grid-cols-3 gap-0.5" role="tabpanel" [aria-label]="t">
+            <ul
+              class="so-fade grid grid-cols-3 gap-0.5"
+              role="tabpanel"
+              [aria-label]="t"
+            >
               @for (g of gridItems; track g.src) {
                 <li class="bg-surface-2 relative">
-                  <img [src]="g.src" alt="" loading="lazy" [class]="'w-full object-cover ' + (t === 'Reels' ? 'aspect-[9/16]' : 'aspect-square')" />
+                  <img
+                    [src]="g.src"
+                    alt=""
+                    loading="lazy"
+                    [class]="
+                      'w-full object-cover ' +
+                      (t === 'Reels' ? 'aspect-[9/16]' : 'aspect-square')
+                    "
+                  />
                   @if (t === "Reels") {
-                    <span class="absolute bottom-1 left-1.5 flex items-center gap-1 text-xs font-semibold text-white drop-shadow"><icon name="lucide:play" class="size-3 fill-current" />{{ g.views }}</span>
+                    <span
+                      class="absolute bottom-1 left-1.5 flex items-center gap-1 text-xs font-semibold text-white drop-shadow"
+                      ><icon name="lucide:play" class="size-3 fill-current" />{{
+                        g.views
+                      }}</span
+                    >
                   }
                 </li>
               }
             </ul>
           }
           @if (sheet) {
-            <div class="so-scrim absolute inset-0 z-20 bg-black/40" aria-hidden="true" (click)="sheet = ''"></div>
-            <div class="so-sheet bg-surface absolute inset-x-0 bottom-0 z-30 grid grid-cols-1 max-h-[85%] grid-rows-[auto_auto_auto_1fr] rounded-t-[20px] shadow-2xl" role="dialog" aria-modal="true" [aria-label]="sheet" (keydown)="sheetEsc($event)">
-              <span class="bg-border mx-auto mt-2 h-1 w-10 rounded-full" aria-hidden="true"></span>
+            <div
+              class="so-scrim absolute inset-0 z-20 bg-black/40"
+              aria-hidden="true"
+              (click)="sheet = ''"
+            ></div>
+            <div
+              class="so-sheet bg-surface absolute inset-x-0 bottom-0 z-30 grid max-h-[85%] grid-cols-1 grid-rows-[auto_auto_auto_1fr] rounded-t-[20px] shadow-2xl"
+              role="dialog"
+              aria-modal="true"
+              [aria-label]="sheet"
+              (keydown)="sheetEsc($event)"
+            >
+              <span
+                class="bg-border mx-auto mt-2 h-1 w-10 rounded-full"
+                aria-hidden="true"
+              ></span>
               <div class="flex" role="tablist">
                 @for (t of ["Followers", "Following"]; track t) {
-                  <button type="button" role="tab" [aria-selected]="sheet === t ? 'true' : 'false'" [class]="tabCls(sheet === t)" (click)="sheet = t === 'Following' ? 'Following' : 'Followers'">{{ t }}</button>
+                  <button
+                    type="button"
+                    role="tab"
+                    [aria-selected]="sheet === t ? 'true' : 'false'"
+                    [class]="tabCls(sheet === t)"
+                    (click)="
+                      sheet = t === 'Following' ? 'Following' : 'Followers'
+                    "
+                  >
+                    {{ t }}
+                  </button>
                 }
               </div>
-              <label class="px-4 py-2"><span class="sr-only">Search</span><input class="input w-full" placeholder="Search" [value]="sheetQ" (input)="sheetQ = $event.target.value" /></label>
+              <label class="px-4 py-2"
+                ><span class="sr-only">Search</span
+                ><input
+                  class="input w-full"
+                  placeholder="Search"
+                  [value]="sheetQ"
+                  (input)="sheetQ = $event.target.value"
+              /></label>
               <ul class="overflow-y-auto px-4 pb-4">
                 @for (p of sheetList; track p.seed) {
                   <li class="flex items-center gap-3 py-2">
-                    <span [class]="disc($index, 'size-10 text-sm')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 80)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" /></span>
-                    <span class="grid grid-cols-1 min-w-0 flex-1 text-sm leading-tight"><b class="truncate">{{ p.handle.slice(1) }}</b><span class="text-muted truncate">{{ p.name }}</span></span>
-                    <follow-button [name]="p.name" [small]="true" [confirm]="true" [following]="sheet === 'Following'" />
+                    <span [class]="disc($index, 'size-10 text-sm')"
+                      >{{ initials(p.name)
+                      }}<img
+                        [src]="avatar(p.seed, 80)"
+                        alt=""
+                        loading="lazy"
+                        class="absolute inset-0 size-full object-cover"
+                    /></span>
+                    <span
+                      class="grid min-w-0 flex-1 grid-cols-1 text-sm leading-tight"
+                      ><b class="truncate">{{ p.handle.slice(1) }}</b
+                      ><span class="text-muted truncate">{{
+                        p.name
+                      }}</span></span
+                    >
+                    <follow-button
+                      [name]="p.name"
+                      [small]="true"
+                      [confirm]="true"
+                      [following]="sheet === 'Following'"
+                    />
                   </li>
                 } @empty {
-                  <li class="text-muted py-6 text-center text-sm">No matches.</li>
+                  <li class="text-muted py-6 text-center text-sm">
+                    No matches.
+                  </li>
                 }
               </ul>
             </div>
@@ -525,75 +1095,291 @@
         <div class="section-head m-0 text-left @max-3xl:hidden">
           <p class="eyebrow">Profile exploration</p>
           <h2 class="t-h2">Peek, list, browse, discover</h2>
-          <p class="muted">Hover or tap the linked name for a profile card. Followers and Following open a searchable sheet. Grid tabs swap content; suggestions scroll sideways and can be dismissed.</p>
+          <p class="muted">
+            Hover or tap the linked name for a profile card. Followers and
+            Following open a searchable sheet. Grid tabs swap content;
+            suggestions scroll sideways and can be dismissed.
+          </p>
         </div>
       </div>
     } @else if (variant === "menus") {
       <div class="grid grid-cols-2 items-start gap-8 @max-3xl:grid-cols-1">
-        <div class="so-drill border-border bg-surface mx-auto w-full max-w-[420px] overflow-hidden rounded-[20px] border shadow-lg">
-          <div class="so-view overflow-hidden transition-[height] duration-300 ease-out" [style.height]="viewH ? viewH + 'px' : 'auto'">
-            <div class="so-track flex items-start transition-transform duration-300 ease-out" [style.transform]="'translateX(' + depth * -100 + '%)'">
+        <div
+          class="so-drill border-border bg-surface mx-auto w-full max-w-[420px] overflow-hidden rounded-[20px] border shadow-lg"
+        >
+          <div
+            class="so-view overflow-hidden transition-[height] duration-300 ease-out"
+            [style.height]="viewH ? viewH + 'px' : 'auto'"
+          >
+            <div
+              class="so-track flex items-start transition-transform duration-300 ease-out"
+              [style.transform]="'translateX(' + depth * -100 + '%)'"
+            >
               @for (id of stack; track $index) {
-                <div [class]="'so-panel w-full shrink-0 ' + ($index === depth ? 'is-on' : '')" [inert]="$index !== depth" [aria-hidden]="$index !== depth ? 'true' : 'false'">
+                <div
+                  [class]="
+                    'so-panel w-full shrink-0 ' +
+                    ($index === depth ? 'is-on' : '')
+                  "
+                  [inert]="$index !== depth"
+                  [aria-hidden]="$index !== depth ? 'true' : 'false'"
+                >
                   @if (id) {
-                    <header class="border-border flex items-center gap-2 border-b px-2 py-2">
+                    <header
+                      class="border-border flex items-center gap-2 border-b px-2 py-2"
+                    >
                       @if ($index > 0) {
-                        <button type="button" class="hover:bg-surface-2 grid grid-cols-1 size-9 place-items-center rounded-full" [aria-label]="'Back to ' + panelTitle[stack[$index - 1]]" (click)="back($event)"><icon name="lucide:chevron-left" class="size-5" /></button>
+                        <button
+                          type="button"
+                          class="hover:bg-surface-2 grid size-9 grid-cols-1 place-items-center rounded-full"
+                          [aria-label]="
+                            'Back to ' + panelTitle[stack[$index - 1]]
+                          "
+                          (click)="back($event)"
+                        >
+                          <icon name="lucide:chevron-left" class="size-5" />
+                        </button>
                       } @else {
                         <span class="w-2"></span>
                       }
-                      <h3 class="flex-1 font-semibold outline-none" tabindex="-1">{{ panelTitle[id] }}</h3>
+                      <h3
+                        class="flex-1 font-semibold outline-none"
+                        tabindex="-1"
+                      >
+                        {{ panelTitle[id] }}
+                      </h3>
                       <span class="w-9"></span>
                     </header>
                   }
                   @if (id === "root") {
                     <ul class="py-1">
-                      <li><button type="button" [class]="rowCls" (click)="go('account', $event)"><icon name="lucide:user" class="size-5" /><span class="flex-1">Account</span><icon name="lucide:chevron-right" class="text-muted size-4" /></button></li>
-                      <li><button type="button" [class]="rowCls" (click)="go('privacy', $event)"><icon name="lucide:lock" class="size-5" /><span class="flex-1">Privacy</span><span class="text-muted">{{ priv ? "Private" : "Public" }}</span><icon name="lucide:chevron-right" class="text-muted size-4" /></button></li>
-                      <li><button type="button" [class]="rowCls" (click)="go('notifs', $event)"><icon name="lucide:bell" class="size-5" /><span class="flex-1">Notifications</span><icon name="lucide:chevron-right" class="text-muted size-4" /></button></li>
-                      <li><button type="button" [class]="rowCls" (click)="go('language', $event)"><icon name="lucide:languages" class="size-5" /><span class="flex-1">Language</span><span class="text-muted">{{ lang }}</span><icon name="lucide:chevron-right" class="text-muted size-4" /></button></li>
-                      <li><a href="#" [class]="rowCls"><icon name="lucide:circle-help" class="size-5" /><span class="flex-1">Help</span><icon name="lucide:external-link" class="text-muted size-4" /></a></li>
-                      <li><button type="button" [class]="rowCls + ' text-danger'"><icon name="lucide:log-out" class="size-5" /><span class="flex-1">Log out</span></button></li>
+                      <li>
+                        <button
+                          type="button"
+                          [class]="rowCls"
+                          (click)="go('account', $event)"
+                        >
+                          <icon name="lucide:user" class="size-5" /><span
+                            class="flex-1"
+                            >Account</span
+                          ><icon
+                            name="lucide:chevron-right"
+                            class="text-muted size-4"
+                          />
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          [class]="rowCls"
+                          (click)="go('privacy', $event)"
+                        >
+                          <icon name="lucide:lock" class="size-5" /><span
+                            class="flex-1"
+                            >Privacy</span
+                          ><span class="text-muted">{{
+                            priv ? "Private" : "Public"
+                          }}</span
+                          ><icon
+                            name="lucide:chevron-right"
+                            class="text-muted size-4"
+                          />
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          [class]="rowCls"
+                          (click)="go('notifs', $event)"
+                        >
+                          <icon name="lucide:bell" class="size-5" /><span
+                            class="flex-1"
+                            >Notifications</span
+                          ><icon
+                            name="lucide:chevron-right"
+                            class="text-muted size-4"
+                          />
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          [class]="rowCls"
+                          (click)="go('language', $event)"
+                        >
+                          <icon name="lucide:languages" class="size-5" /><span
+                            class="flex-1"
+                            >Language</span
+                          ><span class="text-muted">{{ lang }}</span
+                          ><icon
+                            name="lucide:chevron-right"
+                            class="text-muted size-4"
+                          />
+                        </button>
+                      </li>
+                      <li>
+                        <a href="#" [class]="rowCls"
+                          ><icon
+                            name="lucide:circle-help"
+                            class="size-5" /><span class="flex-1">Help</span
+                          ><icon
+                            name="lucide:external-link"
+                            class="text-muted size-4"
+                        /></a>
+                      </li>
+                      <li>
+                        <button type="button" [class]="rowCls + ' text-danger'">
+                          <icon name="lucide:log-out" class="size-5" /><span
+                            class="flex-1"
+                            >Log out</span
+                          >
+                        </button>
+                      </li>
                     </ul>
                   } @else if (id === "account") {
                     <dl class="divide-border divide-y text-sm">
-                      <div class="flex justify-between px-4 py-3"><dt>Username</dt><dd class="text-muted">{{ me.handle }}</dd></div>
-                      <div class="flex justify-between px-4 py-3"><dt>Email</dt><dd class="text-muted">sam@example.com</dd></div>
-                      <div class="flex justify-between px-4 py-3"><dt>Phone</dt><dd class="text-muted">+1 ••• ••• 0142</dd></div>
-                      <div class="flex justify-between px-4 py-3"><dt>Joined</dt><dd class="text-muted">May 2021</dd></div>
+                      <div class="flex justify-between px-4 py-3">
+                        <dt>Username</dt>
+                        <dd class="text-muted">{{ me.handle }}</dd>
+                      </div>
+                      <div class="flex justify-between px-4 py-3">
+                        <dt>Email</dt>
+                        <dd class="text-muted">sam@example.com</dd>
+                      </div>
+                      <div class="flex justify-between px-4 py-3">
+                        <dt>Phone</dt>
+                        <dd class="text-muted">+1 ••• ••• 0142</dd>
+                      </div>
+                      <div class="flex justify-between px-4 py-3">
+                        <dt>Joined</dt>
+                        <dd class="text-muted">May 2021</dd>
+                      </div>
                     </dl>
                   } @else if (id === "privacy") {
                     <ul class="py-1">
-                      <li><button type="button" role="switch" [aria-checked]="priv ? 'true' : 'false'" [class]="rowCls" (click)="priv = !priv"><span class="grid grid-cols-1 flex-1"><span>Private account</span><span class="text-muted text-xs">Only approved followers see your posts</span></span><span [class]="sw(priv)"><span [class]="knob(priv)"></span></span></button></li>
-                      <li><button type="button" role="switch" [aria-checked]="activity ? 'true' : 'false'" [class]="rowCls" (click)="activity = !activity"><span class="flex-1">Show activity status</span><span [class]="sw(activity)"><span [class]="knob(activity)"></span></span></button></li>
-                      <li><button type="button" [class]="rowCls" (click)="go('blocked', $event)"><span class="flex-1">Blocked accounts</span><span class="text-muted num">{{ blocked.length }}</span><icon name="lucide:chevron-right" class="text-muted size-4" /></button></li>
+                      <li>
+                        <button
+                          type="button"
+                          role="switch"
+                          [aria-checked]="priv ? 'true' : 'false'"
+                          [class]="rowCls"
+                          (click)="priv = !priv"
+                        >
+                          <span class="grid flex-1 grid-cols-1"
+                            ><span>Private account</span
+                            ><span class="text-muted text-xs"
+                              >Only approved followers see your posts</span
+                            ></span
+                          ><span [class]="sw(priv)"
+                            ><span [class]="knob(priv)"></span
+                          ></span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          role="switch"
+                          [aria-checked]="activity ? 'true' : 'false'"
+                          [class]="rowCls"
+                          (click)="activity = !activity"
+                        >
+                          <span class="flex-1">Show activity status</span
+                          ><span [class]="sw(activity)"
+                            ><span [class]="knob(activity)"></span
+                          ></span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          [class]="rowCls"
+                          (click)="go('blocked', $event)"
+                        >
+                          <span class="flex-1">Blocked accounts</span
+                          ><span class="text-muted num">{{
+                            blocked.length
+                          }}</span
+                          ><icon
+                            name="lucide:chevron-right"
+                            class="text-muted size-4"
+                          />
+                        </button>
+                      </li>
                     </ul>
                   } @else if (id === "blocked") {
                     <ul class="py-1">
                       @for (p of blocked; track p.seed) {
                         <li class="flex items-center gap-3 px-4 py-2">
-                          <span [class]="disc($index, 'size-9 text-xs')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 80)" alt="" class="absolute inset-0 size-full object-cover" /></span>
+                          <span [class]="disc($index, 'size-9 text-xs')"
+                            >{{ initials(p.name)
+                            }}<img
+                              [src]="avatar(p.seed, 80)"
+                              alt=""
+                              class="absolute inset-0 size-full object-cover"
+                          /></span>
                           <span class="flex-1 text-sm">{{ p.name }}</span>
-                          <button type="button" class="btn btn-ghost py-1 text-xs" (click)="blocked = blocked.filter((b) => b.seed !== p.seed)">Unblock</button>
+                          <button
+                            type="button"
+                            class="btn btn-ghost py-1 text-xs"
+                            (click)="
+                              blocked = blocked.filter((b) => b.seed !== p.seed)
+                            "
+                          >
+                            Unblock
+                          </button>
                         </li>
                       } @empty {
-                        <li class="text-muted px-4 py-6 text-center text-sm">You haven't blocked anyone.</li>
+                        <li class="text-muted px-4 py-6 text-center text-sm">
+                          You haven't blocked anyone.
+                        </li>
                       }
                     </ul>
                   } @else if (id === "notifs") {
                     <ul class="py-1">
-                      @for (n of ["Likes and comments", "New followers", "Product news"]; track n) {
-                        <li><button type="button" role="switch" [aria-checked]="notifs[$index] ? 'true' : 'false'" [class]="rowCls" (click)="flipNotif($index)"><span class="flex-1">{{ n }}</span><span [class]="sw(notifs[$index])"><span [class]="knob(notifs[$index])"></span></span></button></li>
+                      @for (
+                        n of [
+                          "Likes and comments",
+                          "New followers",
+                          "Product news",
+                        ];
+                        track n
+                      ) {
+                        <li>
+                          <button
+                            type="button"
+                            role="switch"
+                            [aria-checked]="notifs[$index] ? 'true' : 'false'"
+                            [class]="rowCls"
+                            (click)="flipNotif($index)"
+                          >
+                            <span class="flex-1">{{ n }}</span
+                            ><span [class]="sw(notifs[$index])"
+                              ><span [class]="knob(notifs[$index])"></span
+                            ></span>
+                          </button>
+                        </li>
                       }
                     </ul>
                   } @else if (id === "language") {
                     <ul class="py-1" role="radiogroup" aria-label="Language">
                       @for (l of langs; track l) {
-                        <li><button type="button" role="radio" [aria-checked]="lang === l ? 'true' : 'false'" [class]="rowCls" (click)="lang = l"><span class="flex-1">{{ l }}</span>
-                          @if (lang === l) {
-                            <icon name="lucide:check" class="text-accent size-4" />
-                          }
-                        </button></li>
+                        <li>
+                          <button
+                            type="button"
+                            role="radio"
+                            [aria-checked]="lang === l ? 'true' : 'false'"
+                            [class]="rowCls"
+                            (click)="lang = l"
+                          >
+                            <span class="flex-1">{{ l }}</span>
+                            @if (lang === l) {
+                              <icon
+                                name="lucide:check"
+                                class="text-accent size-4"
+                              />
+                            }
+                          </button>
+                        </li>
                       }
                     </ul>
                   }
@@ -602,43 +1388,154 @@
             </div>
           </div>
         </div>
-        <div class="so-phone border-border bg-surface relative mx-auto h-[520px] w-full max-w-[420px] overflow-hidden rounded-[20px] border shadow-lg">
-          <img [src]="pic('so-share-bg', 800, 1000)" alt="" class="absolute inset-0 size-full object-cover" />
-          <div class="absolute inset-x-0 bottom-0 grid grid-cols-1 gap-2 bg-linear-to-t from-black/70 to-transparent p-5 pt-16 text-white">
+        <div
+          class="so-phone border-border bg-surface relative mx-auto h-[520px] w-full max-w-[420px] overflow-hidden rounded-[20px] border shadow-lg"
+        >
+          <img
+            [src]="pic('so-share-bg', 800, 1000)"
+            alt=""
+            class="absolute inset-0 size-full object-cover"
+          />
+          <div
+            class="absolute inset-x-0 bottom-0 grid grid-cols-1 gap-2 bg-linear-to-t from-black/70 to-transparent p-5 pt-16 text-white"
+          >
             <p class="font-semibold">Fog over the ferry terminal</p>
-            <button type="button" class="btn btn-primary justify-self-start" (click)="openShare($event)"><icon name="lucide:send" class="size-4" />Share</button>
-            <p class="h-5 text-sm" role="status">{{ sentTo ? "Sent to " + sentTo : "" }}</p>
+            <button
+              type="button"
+              class="btn btn-primary justify-self-start"
+              (click)="openShare($event)"
+            >
+              <icon name="lucide:send" class="size-4" />Share
+            </button>
+            <p class="h-5 text-sm" role="status">
+              {{ sentTo ? "Sent to " + sentTo : "" }}
+            </p>
           </div>
           @if (shareOpen) {
-            <div class="so-scrim absolute inset-0 z-20 bg-black/40" aria-hidden="true" (click)="shareOpen = false"></div>
-            <div class="so-sheet bg-surface absolute inset-x-0 bottom-0 z-30 grid grid-cols-1 gap-3 rounded-t-[20px] pb-4 shadow-2xl" role="dialog" aria-modal="true" aria-label="Share" (keydown)="shareEsc($event)">
+            <div
+              class="so-scrim absolute inset-0 z-20 bg-black/40"
+              aria-hidden="true"
+              (click)="shareOpen = false"
+            ></div>
+            <div
+              class="so-sheet bg-surface absolute inset-x-0 bottom-0 z-30 grid grid-cols-1 gap-3 rounded-t-[20px] pb-4 shadow-2xl"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Share"
+              (keydown)="shareEsc($event)"
+            >
               <div class="flex items-center justify-between px-4 pt-3">
                 <span class="w-8"></span><b>Share</b>
-                <button type="button" class="hover:bg-surface-2 grid grid-cols-1 size-8 place-items-center rounded-full" aria-label="Close" (click)="shareOpen = false"><icon name="lucide:x" class="size-4" /></button>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 grid size-8 grid-cols-1 place-items-center rounded-full"
+                  aria-label="Close"
+                  (click)="shareOpen = false"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
               </div>
-              <ul class="flex gap-3 overflow-x-auto px-4 pb-1" aria-label="Send to">
+              <ul
+                class="flex gap-3 overflow-x-auto px-4 pb-1"
+                aria-label="Send to"
+              >
                 @for (p of people.slice(1, 8); track p.seed) {
                   <li class="shrink-0">
-                    <button type="button" class="grid grid-cols-1 w-16 justify-items-center gap-1 text-xs" [aria-pressed]="picked.includes(p.seed) ? 'true' : 'false'" (click)="pick(p.seed)">
+                    <button
+                      type="button"
+                      class="grid w-16 grid-cols-1 justify-items-center gap-1 text-xs"
+                      [aria-pressed]="
+                        picked.includes(p.seed) ? 'true' : 'false'
+                      "
+                      (click)="pick(p.seed)"
+                    >
                       <span class="relative">
-                        <span [class]="disc($index, 'size-14 text-sm')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 120)" alt="" class="absolute inset-0 size-full object-cover" /></span>
+                        <span [class]="disc($index, 'size-14 text-sm')"
+                          >{{ initials(p.name)
+                          }}<img
+                            [src]="avatar(p.seed, 120)"
+                            alt=""
+                            class="absolute inset-0 size-full object-cover"
+                        /></span>
                         @if (picked.includes(p.seed)) {
-                          <span class="so-pop bg-accent text-on-accent absolute -right-0.5 -bottom-0.5 grid grid-cols-1 size-5 place-items-center rounded-full ring-2 ring-[var(--surface)]"><icon name="lucide:check" class="size-3" /></span>
+                          <span
+                            class="so-pop bg-accent text-on-accent absolute -right-0.5 -bottom-0.5 grid size-5 grid-cols-1 place-items-center rounded-full ring-2 ring-[var(--surface)]"
+                            ><icon name="lucide:check" class="size-3"
+                          /></span>
                         }
                       </span>
-                      <span class="w-full truncate">{{ p.name.split(" ")[0] }}</span>
+                      <span class="w-full truncate">{{
+                        p.name.split(" ")[0]
+                      }}</span>
                     </button>
                   </li>
                 }
               </ul>
               @if (picked.length) {
-                <div class="so-in flex gap-2 px-4"><input class="input" placeholder="Write a message…" aria-label="Message" /><button type="button" class="btn btn-primary" (click)="sendShare()">Send{{ picked.length > 1 ? " separately" : "" }}</button></div>
+                <div class="so-in flex gap-2 px-4">
+                  <input
+                    class="input"
+                    placeholder="Write a message…"
+                    aria-label="Message"
+                  /><button
+                    type="button"
+                    class="btn btn-primary"
+                    (click)="sendShare()"
+                  >
+                    Send{{ picked.length > 1 ? " separately" : "" }}
+                  </button>
+                </div>
               } @else {
-                <ul class="border-border flex justify-around border-t px-2 pt-3">
-                  <li><button type="button" class="grid grid-cols-1 justify-items-center gap-1 text-xs" (click)="sentTo = 'clipboard'; shareOpen = false"><span class="bg-surface-2 grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:link" class="size-5" /></span>Copy link</button></li>
-                  <li><button type="button" class="grid grid-cols-1 justify-items-center gap-1 text-xs"><span class="bg-surface-2 grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:mail" class="size-5" /></span>Email</button></li>
-                  <li><button type="button" class="grid grid-cols-1 justify-items-center gap-1 text-xs"><span class="bg-surface-2 grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:message-square" class="size-5" /></span>Message</button></li>
-                  <li><button type="button" class="grid grid-cols-1 justify-items-center gap-1 text-xs"><span class="bg-surface-2 grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:circle-plus" class="size-5" /></span>Add to story</button></li>
+                <ul
+                  class="border-border flex justify-around border-t px-2 pt-3"
+                >
+                  <li>
+                    <button
+                      type="button"
+                      class="grid grid-cols-1 justify-items-center gap-1 text-xs"
+                      (click)="sentTo = 'clipboard'; shareOpen = false"
+                    >
+                      <span
+                        class="bg-surface-2 grid size-12 grid-cols-1 place-items-center rounded-full"
+                        ><icon name="lucide:link" class="size-5" /></span
+                      >Copy link
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      class="grid grid-cols-1 justify-items-center gap-1 text-xs"
+                    >
+                      <span
+                        class="bg-surface-2 grid size-12 grid-cols-1 place-items-center rounded-full"
+                        ><icon name="lucide:mail" class="size-5" /></span
+                      >Email
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      class="grid grid-cols-1 justify-items-center gap-1 text-xs"
+                    >
+                      <span
+                        class="bg-surface-2 grid size-12 grid-cols-1 place-items-center rounded-full"
+                        ><icon
+                          name="lucide:message-square"
+                          class="size-5" /></span
+                      >Message
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      class="grid grid-cols-1 justify-items-center gap-1 text-xs"
+                    >
+                      <span
+                        class="bg-surface-2 grid size-12 grid-cols-1 place-items-center rounded-full"
+                        ><icon name="lucide:circle-plus" class="size-5" /></span
+                      >Add to story
+                    </button>
+                  </li>
                 </ul>
               }
             </div>
@@ -646,20 +1543,70 @@
         </div>
       </div>
     } @else if (variant === "stories") {
-      <div class="so-phone border-border bg-surface relative mx-auto h-[640px] w-full max-w-[400px] overflow-hidden rounded-[24px] border shadow-lg">
-        <div class="border-border flex items-center justify-between border-b px-4 py-3"><b class="text-step-1">Loop</b><span class="text-muted flex gap-3"><icon name="lucide:heart" class="size-5" /><icon name="lucide:send" class="size-5" /></span></div>
+      <div
+        class="so-phone border-border bg-surface relative mx-auto h-[640px] w-full max-w-[400px] overflow-hidden rounded-[24px] border shadow-lg"
+      >
+        <div
+          class="border-border flex items-center justify-between border-b px-4 py-3"
+        >
+          <b class="text-step-1">Loop</b
+          ><span class="text-muted flex gap-3"
+            ><icon name="lucide:heart" class="size-5" /><icon
+              name="lucide:send"
+              class="size-5"
+          /></span>
+        </div>
         <ul class="flex gap-3 overflow-x-auto px-4 py-3" aria-label="Stories">
           <li class="shrink-0">
-            <button type="button" class="grid grid-cols-1 w-16 justify-items-center gap-1 text-xs">
-              <span class="relative"><span [class]="disc(0, 'size-16 text-sm')">{{ initials(me.name) }}<img [src]="avatar(me.seed, 120)" alt="" class="absolute inset-0 size-full object-cover" /></span><span class="bg-accent text-on-accent absolute -right-0.5 -bottom-0.5 grid grid-cols-1 size-5 place-items-center rounded-full ring-2 ring-[var(--surface)]"><icon name="lucide:plus" class="size-3" /></span></span>
+            <button
+              type="button"
+              class="grid w-16 grid-cols-1 justify-items-center gap-1 text-xs"
+            >
+              <span class="relative"
+                ><span [class]="disc(0, 'size-16 text-sm')"
+                  >{{ initials(me.name)
+                  }}<img
+                    [src]="avatar(me.seed, 120)"
+                    alt=""
+                    class="absolute inset-0 size-full object-cover" /></span
+                ><span
+                  class="bg-accent text-on-accent absolute -right-0.5 -bottom-0.5 grid size-5 grid-cols-1 place-items-center rounded-full ring-2 ring-[var(--surface)]"
+                  ><icon name="lucide:plus" class="size-3" /></span
+              ></span>
               Your story
             </button>
           </li>
           @for (u of storyUsers; track u.seed) {
             <li class="shrink-0">
-              <button type="button" class="grid grid-cols-1 w-16 justify-items-center gap-1 text-xs" [aria-label]="'Open story by ' + u.name + (seen.includes($index) ? ' (seen)' : '')" (click)="openStory($index, $event)">
-                <span [class]="'rounded-full p-[2.5px] ' + (seen.includes($index) ? 'bg-border' : 'so-ring-grad')">
-                  <span [class]="disc($index, 'size-[58px] text-sm ring-2 ring-[var(--surface)]')">{{ initials(u.name) }}<img [src]="avatar(u.seed, 120)" alt="" class="absolute inset-0 size-full object-cover" /></span>
+              <button
+                type="button"
+                class="grid w-16 grid-cols-1 justify-items-center gap-1 text-xs"
+                [aria-label]="
+                  'Open story by ' +
+                  u.name +
+                  (seen.includes($index) ? ' (seen)' : '')
+                "
+                (click)="openStory($index, $event)"
+              >
+                <span
+                  [class]="
+                    'rounded-full p-[2.5px] ' +
+                    (seen.includes($index) ? 'bg-border' : 'so-ring-grad')
+                  "
+                >
+                  <span
+                    [class]="
+                      disc(
+                        $index,
+                        'size-[58px] text-sm ring-2 ring-[var(--surface)]'
+                      )
+                    "
+                    >{{ initials(u.name)
+                    }}<img
+                      [src]="avatar(u.seed, 120)"
+                      alt=""
+                      class="absolute inset-0 size-full object-cover"
+                  /></span>
                 </span>
                 <span class="w-full truncate">{{ u.name.split(" ")[0] }}</span>
               </button>
@@ -668,20 +1615,54 @@
         </ul>
         <div class="grid grid-cols-1 gap-3 px-4">
           @for (k of [0, 1]; track k) {
-            <div class="bg-surface-2 aspect-[4/3] overflow-hidden rounded-theme"><img [src]="pic('so-feed-' + k, 600, 450)" alt="" loading="lazy" class="size-full object-cover" /></div>
+            <div
+              class="bg-surface-2 rounded-theme aspect-[4/3] overflow-hidden"
+            >
+              <img
+                [src]="pic('so-feed-' + k, 600, 450)"
+                alt=""
+                loading="lazy"
+                class="size-full object-cover"
+              />
+            </div>
           }
         </div>
         @if (viewing >= 0) {
-          <div class="so-viewer absolute inset-0 z-30 bg-black text-white outline-none select-none" role="dialog" aria-modal="true" [aria-label]="'Story by ' + storyUsers[viewing].name" tabindex="0" (pointerdown)="sDown($event)" (pointerup)="sUp($event)" (pointercancel)="paused = false" (keydown)="sKey($event)">
+          <div
+            class="so-viewer absolute inset-0 z-30 bg-black text-white outline-none select-none"
+            role="dialog"
+            aria-modal="true"
+            [aria-label]="'Story by ' + storyUsers[viewing].name"
+            tabindex="0"
+            (pointerdown)="sDown($event)"
+            (pointerup)="sUp($event)"
+            (pointercancel)="paused = false"
+            (keydown)="sKey($event)"
+          >
             @for (src of [storyUsers[viewing].segs[seg]]; track src) {
-              <img [src]="src" alt="" class="so-fade absolute inset-0 size-full object-cover" draggable="false" />
+              <img
+                [src]="src"
+                alt=""
+                class="so-fade absolute inset-0 size-full object-cover"
+                draggable="false"
+              />
             }
-            <div class="absolute inset-x-0 top-0 grid grid-cols-1 gap-3 bg-linear-to-b from-black/60 to-transparent p-3 pb-10">
+            <div
+              class="absolute inset-x-0 top-0 grid grid-cols-1 gap-3 bg-linear-to-b from-black/60 to-transparent p-3 pb-10"
+            >
               <div class="flex gap-1">
                 @for (b of bars(); track b.k) {
-                  <span class="h-0.5 flex-1 overflow-hidden rounded-full bg-white/35">
+                  <span
+                    class="h-0.5 flex-1 overflow-hidden rounded-full bg-white/35"
+                  >
                     @if (b.state === "on") {
-                      <span [class]="'so-bar block h-full bg-white ' + (paused ? 'is-paused' : '')" (animationend)="nextSeg()"></span>
+                      <span
+                        [class]="
+                          'so-bar block h-full bg-white ' +
+                          (paused ? 'is-paused' : '')
+                        "
+                        (animationend)="nextSeg()"
+                      ></span>
                     } @else if (b.state === "done") {
                       <span class="block h-full bg-white"></span>
                     }
@@ -689,54 +1670,160 @@
                 }
               </div>
               <div class="flex items-center gap-2 text-sm">
-                <span [class]="disc(viewing, 'size-8 text-xs')">{{ initials(storyUsers[viewing].name) }}<img [src]="avatar(storyUsers[viewing].seed, 80)" alt="" class="absolute inset-0 size-full object-cover" /></span>
-                <b>{{ storyUsers[viewing].name.split(" ")[0] }}</b><span class="opacity-70">{{ seg + 2 }}h</span>
+                <span [class]="disc(viewing, 'size-8 text-xs')"
+                  >{{ initials(storyUsers[viewing].name)
+                  }}<img
+                    [src]="avatar(storyUsers[viewing].seed, 80)"
+                    alt=""
+                    class="absolute inset-0 size-full object-cover"
+                /></span>
+                <b>{{ storyUsers[viewing].name.split(" ")[0] }}</b><span
+                  class="opacity-70"
+                  >{{ seg + 2 }}h</span
+                >
                 <span class="flex-1"></span>
                 @if (paused) {
                   <icon name="lucide:pause" class="size-4" />
                 }
-                <button type="button" class="grid grid-cols-1 size-8 place-items-center" aria-label="Close story" (click)="closeStory()"><icon name="lucide:x" class="size-5" /></button>
+                <button
+                  type="button"
+                  class="grid size-8 grid-cols-1 place-items-center"
+                  aria-label="Close story"
+                  (click)="closeStory()"
+                >
+                  <icon name="lucide:x" class="size-5" />
+                </button>
               </div>
             </div>
             <div class="absolute inset-x-0 bottom-0 flex gap-2 p-3">
-              <input class="min-w-0 flex-1 rounded-full border border-white/50 bg-transparent px-4 py-2 text-sm text-white placeholder:text-white/70" placeholder="Send message" aria-label="Reply to story" />
-              <button type="button" class="grid grid-cols-1 size-10 place-items-center" aria-label="Like story"><icon name="lucide:heart" class="size-6" /></button>
+              <input
+                class="min-w-0 flex-1 rounded-full border border-white/50 bg-transparent px-4 py-2 text-sm text-white placeholder:text-white/70"
+                placeholder="Send message"
+                aria-label="Reply to story"
+              />
+              <button
+                type="button"
+                class="grid size-10 grid-cols-1 place-items-center"
+                aria-label="Like story"
+              >
+                <icon name="lucide:heart" class="size-6" />
+              </button>
             </div>
-            <p class="sr-only" aria-live="polite">Story {{ seg + 1 }} of {{ storyUsers[viewing].segs.length }}{{ paused ? ", paused" : "" }}</p>
+            <p class="sr-only" aria-live="polite">
+              Story {{ seg + 1 }} of {{ storyUsers[viewing].segs.length
+              }}{{ paused ? ", paused" : "" }}
+            </p>
           </div>
         }
       </div>
-      <p class="text-muted mx-auto mt-3 max-w-[400px] text-center text-sm">Tap the right side for next, left for back, hold to pause. Arrow keys and Space work too. Auto-advance is off with reduced motion.</p>
+      <p class="text-muted mx-auto mt-3 max-w-[400px] text-center text-sm">
+        Tap the right side for next, left for back, hold to pause. Arrow keys
+        and Space work too. Auto-advance is off with reduced motion.
+      </p>
     } @else {
       <div class="grid grid-cols-[1.2fr_1fr] gap-6 @max-3xl:grid-cols-1">
         <div class="card grid grid-cols-1 content-start gap-4 p-5">
-          <div class="flex items-center justify-between"><h3 class="font-semibold">Share via email</h3><icon name="lucide:mail" class="text-muted size-5" /></div>
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold">Share via email</h3>
+            <icon name="lucide:mail" class="text-muted size-5" />
+          </div>
           @if (emailSent) {
-            <div class="so-in grid grid-cols-1 justify-items-center gap-2 py-8 text-center">
-              <span class="bg-success-soft text-success grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:send" class="size-5" /></span>
-              <p class="font-medium">Sent to {{ to.length }} {{ to.length === 1 ? "person" : "people" }}</p>
-              <button type="button" class="btn btn-ghost" (click)="emailSent = false">Share again</button>
+            <div
+              class="so-in grid grid-cols-1 justify-items-center gap-2 py-8 text-center"
+            >
+              <span
+                class="bg-success-soft text-success grid size-12 grid-cols-1 place-items-center rounded-full"
+                ><icon name="lucide:send" class="size-5"
+              /></span>
+              <p class="font-medium">
+                Sent to {{ to.length }}
+                {{ to.length === 1 ? "person" : "people" }}
+              </p>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="emailSent = false"
+              >
+                Share again
+              </button>
             </div>
           } @else {
-            <label class="grid grid-cols-1 gap-1 text-sm font-medium">To
+            <label class="grid grid-cols-1 gap-1 text-sm font-medium"
+              >To
               <span class="input flex flex-wrap items-center gap-1.5 py-1.5">
                 @for (t of to; track t) {
-                  <span [class]="'so-in flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-normal ' + (validEmail(t) ? 'bg-accent-soft' : 'bg-danger-soft text-danger')">{{ t }}<button type="button" class="opacity-70 hover:opacity-100" [aria-label]="'Remove ' + t" (click)="to = to.filter((x) => x !== t)"><icon name="lucide:x" class="size-3" /></button></span>
+                  <span
+                    [class]="
+                      'so-in flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-normal ' +
+                      (validEmail(t)
+                        ? 'bg-accent-soft'
+                        : 'bg-danger-soft text-danger')
+                    "
+                    >{{ t
+                    }}<button
+                      type="button"
+                      class="opacity-70 hover:opacity-100"
+                      [aria-label]="'Remove ' + t"
+                      (click)="to = to.filter((x) => x !== t)"
+                    >
+                      <icon name="lucide:x" class="size-3" /></button
+                  ></span>
                 }
-                <input class="min-w-24 flex-1 bg-transparent font-normal outline-none" placeholder="Add email" [value]="draft" (input)="onDraft($event)" (keydown)="toKey($event)" (blur)="addTo()" />
+                <input
+                  class="min-w-24 flex-1 bg-transparent font-normal outline-none"
+                  placeholder="Add email"
+                  [value]="draft"
+                  (input)="onDraft($event)"
+                  (keydown)="toKey($event)"
+                  (blur)="addTo()"
+                />
               </span>
             </label>
             <div class="flex flex-wrap gap-1.5">
               @for (p of people.slice(2, 5); track p.seed) {
-                <button type="button" class="border-border hover:border-fg rounded-full border px-2.5 py-0.5 text-xs" (click)="to = to.includes(p.name.split(' ')[0].toLowerCase() + '@example.com') ? to : [...to, p.name.split(' ')[0].toLowerCase() + '@example.com']">+ {{ p.name }}</button>
+                <button
+                  type="button"
+                  class="border-border hover:border-fg rounded-full border px-2.5 py-0.5 text-xs"
+                  (click)="
+                    to = to.includes(
+                      p.name.split(' ')[0].toLowerCase() + '@example.com'
+                    )
+                      ? to
+                      : [
+                          ...to,
+                          p.name.split(' ')[0].toLowerCase() + '@example.com',
+                        ]
+                  "
+                >
+                  + {{ p.name }}
+                </button>
               }
             </div>
-            <label class="grid grid-cols-1 gap-1 text-sm font-medium">Message<textarea class="input min-h-16 font-normal">Thought you'd like this one.</textarea></label>
-            <div class="border-border flex gap-3 rounded-theme border p-2">
-              <img [src]="shots[0].thumb" alt="" class="bg-surface-2 h-14 w-20 rounded-[calc(var(--radius)/1.5)] object-cover" />
-              <span class="grid grid-cols-1 text-sm"><b>Saturday at the harbour</b><span class="text-muted text-xs">loop.example · {{ author.name }}</span></span>
+            <label class="grid grid-cols-1 gap-1 text-sm font-medium"
+              >Message<textarea class="input min-h-16 font-normal">
+Thought you'd like this one.</textarea>
+            </label>
+            <div class="border-border rounded-theme flex gap-3 border p-2">
+              <img
+                [src]="shots[0].thumb"
+                alt=""
+                class="bg-surface-2 h-14 w-20 rounded-[calc(var(--radius)/1.5)] object-cover"
+              />
+              <span class="grid grid-cols-1 text-sm"
+                ><b>Saturday at the harbour</b
+                ><span class="text-muted text-xs"
+                  >loop.example · {{ author.name }}</span
+                ></span
+              >
             </div>
-            <button type="button" class="btn btn-primary justify-self-end" [disabled]="!allValid" (click)="emailSent = true"><icon name="lucide:send" class="size-4" />Send</button>
+            <button
+              type="button"
+              class="btn btn-primary justify-self-end"
+              [disabled]="!allValid"
+              (click)="emailSent = true"
+            >
+              <icon name="lucide:send" class="size-4" />Send
+            </button>
           }
         </div>
         <div class="grid grid-cols-1 content-start gap-6">
@@ -745,15 +1832,46 @@
               <div class="flex items-start gap-3">
                 <span class="flex -space-x-2">
                   @for (p of people.slice(1, 4); track p.seed) {
-                    <span [class]="disc($index, 'size-8 text-[10px] ring-2 ring-[var(--surface)]')">{{ initials(p.name) }}<img [src]="avatar(p.seed, 60)" alt="" class="absolute inset-0 size-full object-cover" /></span>
+                    <span
+                      [class]="
+                        disc(
+                          $index,
+                          'size-8 text-[10px] ring-2 ring-[var(--surface)]'
+                        )
+                      "
+                      >{{ initials(p.name)
+                      }}<img
+                        [src]="avatar(p.seed, 60)"
+                        alt=""
+                        class="absolute inset-0 size-full object-cover"
+                    /></span>
                   }
                 </span>
-                <p class="flex-1 text-sm"><b>{{ people[1].name.split(" ")[0] }}</b>, <b>{{ people[2].name.split(" ")[0] }}</b> and 1 other liked your post <span class="text-muted">· 20m</span></p>
-                <button type="button" class="text-muted hover:text-fg" aria-label="Dismiss notification" (click)="digestOpen = false"><icon name="lucide:x" class="size-4" /></button>
+                <p class="flex-1 text-sm">
+                  <b>{{ people[1].name.split(" ")[0] }}</b
+                  >, <b>{{ people[2].name.split(" ")[0] }}</b> and 1 other liked
+                  your post <span class="text-muted">· 20m</span>
+                </p>
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg"
+                  aria-label="Dismiss notification"
+                  (click)="digestOpen = false"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
               </div>
               <div class="flex items-center gap-2">
                 <a href="#" class="btn btn-ghost py-1 text-xs">View post</a>
-                <button type="button" [class]="'btn py-1 text-xs ' + (muted ? 'btn-ghost text-muted' : 'btn-ghost')" [aria-pressed]="muted ? 'true' : 'false'" (click)="muted = !muted">
+                <button
+                  type="button"
+                  [class]="
+                    'btn py-1 text-xs ' +
+                    (muted ? 'btn-ghost text-muted' : 'btn-ghost')
+                  "
+                  [aria-pressed]="muted ? 'true' : 'false'"
+                  (click)="muted = !muted"
+                >
                   @if (muted) {
                     <icon name="lucide:bell-off" class="size-3.5" /> Muted
                   } @else {
@@ -763,20 +1881,78 @@
               </div>
             </div>
           } @else {
-            <p class="text-muted card text-sm" role="status">Notification dismissed. <button type="button" class="text-accent underline" (click)="digestOpen = true">Undo</button></p>
+            <p class="text-muted card text-sm" role="status">
+              Notification dismissed.
+              <button
+                type="button"
+                class="text-accent underline"
+                (click)="digestOpen = true"
+              >
+                Undo
+              </button>
+            </p>
           }
-          <form class="card grid grid-cols-1 gap-3" (submit)="$event.preventDefault(); nlDone = validEmail(nlEmail)">
-            <div class="flex items-center gap-2"><icon name="lucide:newspaper" class="text-accent size-5" /><b>The Weekly Loop</b></div>
+          <form
+            class="card grid grid-cols-1 gap-3"
+            (submit)="$event.preventDefault(); nlDone = validEmail(nlEmail)"
+          >
+            <div class="flex items-center gap-2">
+              <icon name="lucide:newspaper" class="text-accent size-5" /><b
+                >The Weekly Loop</b
+              >
+            </div>
             @if (nlDone) {
-              <p class="so-in text-success flex items-center gap-2 text-sm" role="status"><icon name="lucide:circle-check" class="size-4" />Check {{ nlEmail }} to confirm. {{ nlFreq }} issues start next Monday.</p>
+              <p
+                class="so-in text-success flex items-center gap-2 text-sm"
+                role="status"
+              >
+                <icon name="lucide:circle-check" class="size-4" />Check
+                {{ nlEmail }} to confirm. {{ nlFreq }} issues start next Monday.
+              </p>
             } @else {
-              <p class="text-muted text-sm">The best of Loop, picked by editors. <span class="num">{{ nlCount.toLocaleString("en-US") }}</span> readers.</p>
-              <div class="bg-surface-2 grid grid-cols-2 gap-0.5 rounded-theme p-0.5" role="radiogroup" aria-label="Frequency">
+              <p class="text-muted text-sm">
+                The best of Loop, picked by editors.
+                <span class="num">{{ nlCount.toLocaleString("en-US") }}</span>
+                readers.
+              </p>
+              <div
+                class="bg-surface-2 rounded-theme grid grid-cols-2 gap-0.5 p-0.5"
+                role="radiogroup"
+                aria-label="Frequency"
+              >
                 @for (fq of ["Daily", "Weekly"]; track fq) {
-                  <button type="button" role="radio" [aria-checked]="nlFreq === fq ? 'true' : 'false'" [class]="'rounded-[calc(var(--radius)-2px)] py-1 text-sm ' + (nlFreq === fq ? 'bg-surface font-medium shadow-sm' : 'text-muted')" (click)="nlFreq = fq">{{ fq }}</button>
+                  <button
+                    type="button"
+                    role="radio"
+                    [aria-checked]="nlFreq === fq ? 'true' : 'false'"
+                    [class]="
+                      'rounded-[calc(var(--radius)-2px)] py-1 text-sm ' +
+                      (nlFreq === fq
+                        ? 'bg-surface font-medium shadow-sm'
+                        : 'text-muted')
+                    "
+                    (click)="nlFreq = fq"
+                  >
+                    {{ fq }}
+                  </button>
                 }
               </div>
-              <div class="flex gap-2"><input class="input" type="email" placeholder="you@example.com" aria-label="Email address" [value]="nlEmail" (input)="onNl($event)" /><button type="submit" class="btn btn-primary" [disabled]="!validEmail(nlEmail)">Subscribe</button></div>
+              <div class="flex gap-2">
+                <input
+                  class="input"
+                  type="email"
+                  placeholder="you@example.com"
+                  aria-label="Email address"
+                  [value]="nlEmail"
+                  (input)="onNl($event)"
+                /><button
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="!validEmail(nlEmail)"
+                >
+                  Subscribe
+                </button>
+              </div>
             }
           </form>
         </div>
@@ -786,48 +1962,156 @@
 </section>
 
 <style scoped>
-  .so-pop { animation: so-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
-  @keyframes so-pop { 0% { transform: scale(0.2); } 60% { transform: scale(1.2); } }
-  .so-spin { animation: so-spin 0.5s ease-out; }
-  @keyframes so-spin { from { transform: rotate(-180deg); } }
-  .so-ring { animation: so-ring 0.6s ease-in-out; transform-origin: 50% 10%; }
-  @keyframes so-ring { 20%, 60% { transform: rotate(14deg); } 40%, 80% { transform: rotate(-14deg); } }
-  .so-in { animation: so-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-  @keyframes so-in { from { opacity: 0; transform: translateY(-6px); } }
-  .so-fade { animation: so-fade 0.25s ease-out; }
-  @keyframes so-fade { from { opacity: 0; } }
-  .so-menu { animation: so-in 0.15s ease-out; }
+  .so-pop {
+    animation: so-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+  @keyframes so-pop {
+    0% {
+      transform: scale(0.2);
+    }
+    60% {
+      transform: scale(1.2);
+    }
+  }
+  .so-spin {
+    animation: so-spin 0.5s ease-out;
+  }
+  @keyframes so-spin {
+    from {
+      transform: rotate(-180deg);
+    }
+  }
+  .so-ring {
+    animation: so-ring 0.6s ease-in-out;
+    transform-origin: 50% 10%;
+  }
+  @keyframes so-ring {
+    20%,
+    60% {
+      transform: rotate(14deg);
+    }
+    40%,
+    80% {
+      transform: rotate(-14deg);
+    }
+  }
+  .so-in {
+    animation: so-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes so-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  .so-fade {
+    animation: so-fade 0.25s ease-out;
+  }
+  @keyframes so-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .so-menu {
+    animation: so-in 0.15s ease-out;
+  }
 
   /* Sheets slide up over a fading scrim. */
-  .so-sheet { animation: so-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  @keyframes so-up { from { transform: translateY(100%); } }
-  .so-scrim { animation: so-fade 0.25s ease-out; }
+  .so-sheet {
+    animation: so-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes so-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  .so-scrim {
+    animation: so-fade 0.25s ease-out;
+  }
 
-  .so-lb[open] { animation: so-zoom 0.25s ease-out; }
-  .so-lb[open]::backdrop { animation: so-fade 0.25s ease-out; }
-  @keyframes so-zoom { from { opacity: 0; transform: scale(0.96); } }
+  .so-lb[open] {
+    animation: so-zoom 0.25s ease-out;
+  }
+  .so-lb[open]::backdrop {
+    animation: so-fade 0.25s ease-out;
+  }
+  @keyframes so-zoom {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
 
-  .so-ring-grad { background: conic-gradient(from 200deg, var(--accent), var(--accent-3), var(--danger), var(--accent)); }
+  .so-ring-grad {
+    background: conic-gradient(
+      from 200deg,
+      var(--accent),
+      var(--accent-3),
+      var(--danger),
+      var(--accent)
+    );
+  }
 
   /* Story progress: scaleX from 0 to 1 over 5s. Rest state is full, so with animations off the bar reads as shown. */
-  .so-bar { transform-origin: 0 50%; animation: so-bar 5s linear both; }
-  .so-bar.is-paused { animation-play-state: paused; }
-  @keyframes so-bar { from { transform: scaleX(0); } }
+  .so-bar {
+    transform-origin: 0 50%;
+    animation: so-bar 5s linear both;
+  }
+  .so-bar.is-paused {
+    animation-play-state: paused;
+  }
+  @keyframes so-bar {
+    from {
+      transform: scaleX(0);
+    }
+  }
 
-  .so-panel:not(.is-on) { visibility: hidden; transition: visibility 0s 0.3s; }
-  .so-panel.is-on { visibility: visible; }
-  .so-row { scrollbar-width: none; }
+  .so-panel:not(.is-on) {
+    visibility: hidden;
+    transition: visibility 0s 0.3s;
+  }
+  .so-panel.is-on {
+    visibility: visible;
+  }
+  .so-row {
+    scrollbar-width: none;
+  }
 
   /* Reduced motion: no slides or zooms. The global `.theme *` rule removes transitions, so these
      re-enable short opacity cross-fades with higher specificity. */
   @media (prefers-reduced-motion: reduce) {
-    .so-view { height: auto !important; }
-    .so-track { display: grid !important; transform: none !important; }
-    .so-track > .so-panel { grid-area: 1 / 1; opacity: 0; transition: opacity 0.2s, visibility 0s 0.2s !important; }
-    .so-track > .so-panel.is-on { opacity: 1; transition: opacity 0.2s 0.05s !important; }
-    .so-track > .so-panel:not(.is-on) { height: 0; overflow: hidden; }
-    .so-sheet, .so-sheet.so-sheet { animation: so-fade 0.2s ease-out !important; }
-    .so-scrim.so-scrim, .so-fade.so-fade { animation: so-fade 0.2s ease-out !important; }
-    .so-lb.so-lb[open] { animation: so-fade 0.2s ease-out !important; }
+    .so-view {
+      height: auto !important;
+    }
+    .so-track {
+      display: grid !important;
+      transform: none !important;
+    }
+    .so-track > .so-panel {
+      grid-area: 1 / 1;
+      opacity: 0;
+      transition:
+        opacity 0.2s,
+        visibility 0s 0.2s !important;
+    }
+    .so-track > .so-panel.is-on {
+      opacity: 1;
+      transition: opacity 0.2s 0.05s !important;
+    }
+    .so-track > .so-panel:not(.is-on) {
+      height: 0;
+      overflow: hidden;
+    }
+    .so-sheet,
+    .so-sheet.so-sheet {
+      animation: so-fade 0.2s ease-out !important;
+    }
+    .so-scrim.so-scrim,
+    .so-fade.so-fade {
+      animation: so-fade 0.2s ease-out !important;
+    }
+    .so-lb.so-lb[open] {
+      animation: so-fade 0.2s ease-out !important;
+    }
   }
 </style>

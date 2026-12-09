@@ -1,0 +1,1808 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  const { variant = "live" } = defProps<{ variant?: string }>();
+  // Sports and fitness for a fabricated league ("Coastline League"). Crests are initials on token tints, never real marks.
+  // Status tokens: live = danger, win = success, draw = neutral, loss = danger. No odds anywhere.
+
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+    "bg-surface-2",
+  ];
+  const clubs = [
+    { id: "HCF", name: "Harbor City" },
+    { id: "NFR", name: "Northfield Rovers" },
+    { id: "MBA", name: "Millbrook Athletic" },
+    { id: "EGU", name: "Eastgate United" },
+    { id: "LSW", name: "Lakeside Wanderers" },
+    { id: "WBT", name: "Westbridge Town" },
+    { id: "SPA", name: "Southport Albion" },
+    { id: "RVR", name: "Riverside Rangers" },
+    { id: "ORC", name: "Oakridge City" },
+    { id: "KMR", name: "Kingsmoor" },
+  ];
+  const ci = (id: string) => clubs.findIndex((c) => c.id === id);
+  const cname = (id: string) => clubs[ci(id)].name;
+  const crest = (id: string, size = "size-8 text-[10px]") =>
+    "grid shrink-0 place-items-center rounded-[35%_35%_50%_50%] border border-fg/10 font-bold tracking-tight " +
+    size +
+    " " +
+    tints[ci(id) % tints.length];
+  const formCls = (r: string) =>
+    "grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold " +
+    (r === "W"
+      ? "bg-success text-bg"
+      : r === "L"
+        ? "bg-danger text-bg"
+        : "bg-border text-fg");
+  const formWord = (r: string) =>
+    r === "W" ? "Win" : r === "L" ? "Loss" : "Draw";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const tabCls = (on: boolean) =>
+    "border-b-2 px-1 py-3 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "border-transparent text-muted hover:text-fg");
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+  const track = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform " +
+    (on ? "translate-x-4" : "translate-x-0");
+  const mmss = (s: number) =>
+    String(Math.floor(s / 60)).padStart(2, "0") +
+    ":" +
+    String(s % 60).padStart(2, "0");
+
+  // ---------- live ----------
+  type Ev = {
+    min: number;
+    type: "goal" | "card" | "sub" | "chance" | "info";
+    team: number;
+    text: string;
+  };
+  const squads = fake(7201, (f) =>
+    [0, 1].map(() => Array.from({ length: 11 }, () => f.person.lastName())),
+  );
+  const shirt = [1, 2, 5, 4, 3, 8, 6, 10, 7, 9, 11];
+  const startFeed: Ev[] = [
+    {
+      min: 58,
+      type: "sub",
+      team: 1,
+      text: "On: " + squads[1][9] + " · Off: " + squads[1][10],
+    },
+    { min: 45, type: "info", team: -1, text: "Half-time" },
+    {
+      min: 44,
+      type: "card",
+      team: 0,
+      text: squads[0][5] + " booked for a late tackle",
+    },
+    {
+      min: 38,
+      type: "goal",
+      team: 1,
+      text: squads[1][9] + " heads in from a corner",
+    },
+    {
+      min: 12,
+      type: "goal",
+      team: 0,
+      text: squads[0][9] + " finishes low, assist " + squads[0][7],
+    },
+  ];
+  // ponytail: scripted events on a sped-up clock (15 match seconds per real second); a real feed would push these.
+  const script: Ev[] = [
+    {
+      min: 66,
+      type: "card",
+      team: 1,
+      text: squads[1][3] + " booked for dissent",
+    },
+    {
+      min: 69,
+      type: "chance",
+      team: 0,
+      text: squads[0][8] + " curls one just wide",
+    },
+    {
+      min: 72,
+      type: "goal",
+      team: 1,
+      text: squads[1][10] + " breaks clear and scores",
+    },
+    {
+      min: 77,
+      type: "sub",
+      team: 0,
+      text: "On: " + squads[0][10] + " · Off: " + squads[0][6],
+    },
+    {
+      min: 81,
+      type: "goal",
+      team: 0,
+      text: squads[0][10] + " volleys in at the far post",
+    },
+    {
+      min: 88,
+      type: "chance",
+      team: 1,
+      text: squads[1][7] + " forces a save at the near post",
+    },
+    { min: 90, type: "info", team: -1, text: "4 minutes added" },
+  ];
+  const kick = 63 * 60 + 20;
+  let secs = state(kick);
+  let running = state(true);
+  let fired = state(0);
+  let feed = state<Ev[]>(startFeed);
+  let flash = state(-1);
+  let liveTab = state("Timeline");
+  const ended = derived(() => secs >= 94 * 60);
+  const score = derived(() =>
+    [0, 1].map(
+      (t) => feed.filter((e) => e.type === "goal" && e.team === t).length,
+    ),
+  );
+  const scorers = (t: number) =>
+    feed
+      .filter((e) => e.type === "goal" && e.team === t)
+      .map((e) => e.text.split(" ")[0] + " " + e.min + "'")
+      .reverse()
+      .join(", ");
+  const minute = derived(() =>
+    ended
+      ? "FT"
+      : secs >= 90 * 60
+        ? "90+" + (Math.floor(secs / 60) - 89) + "'"
+        : Math.floor(secs / 60) + "'",
+  );
+  const tick = () => {
+    secs = secs + 15;
+    const next = script[fired];
+    if (next && secs >= next.min * 60) {
+      feed = [next, ...feed];
+      fired = fired + 1;
+      if (next.type === "goal") {
+        flash = next.team;
+        setTimeout(() => (flash = -1), 1600);
+      }
+    }
+    if (secs >= 94 * 60) {
+      feed = [{ min: 94, type: "info", team: -1, text: "Full time" }, ...feed];
+      running = false;
+    }
+  };
+  effect(() => {
+    if (!browser || variant !== "live" || !running) return;
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  });
+  const toggleRun = () => {
+    if (ended) {
+      secs = kick;
+      fired = 0;
+      feed = startFeed;
+    }
+    running = !running || ended;
+  };
+  const liveStats = derived(() => {
+    const g = score;
+    return [
+      { k: "Possession %", h: 54 - (fired % 3), a: 46 + (fired % 3) },
+      {
+        k: "Shots",
+        h: 9 + g[0] * 2 + (fired > 1 ? 1 : 0),
+        a: 7 + g[1] * 2 + (fired > 5 ? 1 : 0),
+      },
+      { k: "On target", h: 3 + g[0], a: 2 + g[1] + (fired > 5 ? 1 : 0) },
+      {
+        k: "Corners",
+        h: 5 + Math.floor(fired / 3),
+        a: 3 + Math.floor(fired / 4),
+      },
+      { k: "Fouls", h: 8 + (fired > 3 ? 1 : 0), a: 11 + (fired > 0 ? 1 : 0) },
+    ];
+  });
+  const share = (h: number, a: number) =>
+    Math.round((h / (h + a || 1)) * 100) + "%";
+
+  // ---------- fixtures ----------
+  type M = {
+    day: string;
+    t: string;
+    h: string;
+    a: string;
+    hs?: number;
+    as?: number;
+    st: "FT" | "LIVE" | "";
+    min?: string;
+    tv?: boolean;
+  };
+  const matches: M[] = [
+    {
+      day: "Sat 14 Dec",
+      t: "15:00",
+      h: "HCF",
+      a: "NFR",
+      hs: 2,
+      as: 1,
+      st: "FT",
+    },
+    {
+      day: "Sat 14 Dec",
+      t: "15:00",
+      h: "MBA",
+      a: "SPA",
+      hs: 0,
+      as: 0,
+      st: "FT",
+    },
+    {
+      day: "Sat 14 Dec",
+      t: "17:30",
+      h: "LSW",
+      a: "KMR",
+      hs: 3,
+      as: 2,
+      st: "FT",
+    },
+    {
+      day: "Sun 15 Dec",
+      t: "14:00",
+      h: "WBT",
+      a: "RVR",
+      hs: 1,
+      as: 2,
+      st: "FT",
+    },
+    {
+      day: "Sun 15 Dec",
+      t: "16:30",
+      h: "ORC",
+      a: "EGU",
+      hs: 1,
+      as: 1,
+      st: "FT",
+    },
+    {
+      day: "Tue 17 Dec",
+      t: "19:45",
+      h: "EGU",
+      a: "HCF",
+      hs: 0,
+      as: 1,
+      st: "LIVE",
+      min: "67'",
+    },
+    {
+      day: "Tue 17 Dec",
+      t: "19:45",
+      h: "SPA",
+      a: "LSW",
+      hs: 2,
+      as: 2,
+      st: "LIVE",
+      min: "64'",
+    },
+    { day: "Sat 21 Dec", t: "12:30", h: "HCF", a: "MBA", st: "", tv: true },
+    { day: "Sat 21 Dec", t: "15:00", h: "KMR", a: "WBT", st: "" },
+    { day: "Sat 21 Dec", t: "15:00", h: "RVR", a: "ORC", st: "" },
+    { day: "Sun 22 Dec", t: "16:30", h: "NFR", a: "SPA", st: "", tv: true },
+    { day: "Thu 26 Dec", t: "15:00", h: "LSW", a: "HCF", st: "" },
+  ];
+  let fxView = state("All");
+  let mine = state(false);
+  const fxGroups = derived(() => {
+    const list = matches.filter(
+      (m) =>
+        (fxView === "All" ||
+          (fxView === "Results" ? m.st !== "" : m.st === "")) &&
+        (!mine || m.h === "HCF" || m.a === "HCF"),
+    );
+    return [...new Set(list.map((m) => m.day))].map((day) => ({
+      day,
+      list: list.filter((m) => m.day === day),
+    }));
+  });
+  const myResult = (m: M) => {
+    if (m.st !== "FT" || m.hs === undefined || m.as === undefined) return "";
+    const us = m.h === "HCF" ? m.hs : m.as;
+    const them = m.h === "HCF" ? m.as : m.hs;
+    return us > them ? "W" : us < them ? "L" : "D";
+  };
+
+  // ---------- table ----------
+  const teams = fake(7301, (f) =>
+    clubs.map((c) => {
+      const side = () => {
+        const w = f.number.int({ min: 1, max: 7 });
+        const d = f.number.int({ min: 0, max: 9 - w });
+        const l = 9 - w - d;
+        return {
+          w,
+          d,
+          l,
+          gf: w * 2 + d + f.number.int({ min: 0, max: 5 }),
+          ga: l * 2 + d + f.number.int({ min: 0, max: 5 }),
+        };
+      };
+      return {
+        ...c,
+        home: side(),
+        away: side(),
+        form: Array.from({ length: 5 }, () =>
+          f.helpers.arrayElement(["W", "D", "L"]),
+        ),
+      };
+    }),
+  );
+  let view = state<"all" | "home" | "away">("all");
+  const standings = derived(() =>
+    teams
+      .map((t) => {
+        const s =
+          view === "all"
+            ? {
+                w: t.home.w + t.away.w,
+                d: t.home.d + t.away.d,
+                l: t.home.l + t.away.l,
+                gf: t.home.gf + t.away.gf,
+                ga: t.home.ga + t.away.ga,
+              }
+            : t[view];
+        return {
+          id: t.id,
+          name: t.name,
+          form: t.form,
+          ...s,
+          p: s.w + s.d + s.l,
+          gd: s.gf - s.ga,
+          pts: s.w * 3 + s.d,
+        };
+      })
+      .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf),
+  );
+  const zone = (i: number) =>
+    i < 2
+      ? "bg-accent"
+      : i >= clubs.length - 2
+        ? "bg-danger"
+        : "bg-transparent";
+
+  // ---------- player ----------
+  const playerName = fake(7501, (f) => f.person.fullName({ sex: "male" }));
+  const seasons: Record<
+    string,
+    {
+      apps: number;
+      starts: number;
+      mins: number;
+      goals: number;
+      assists: number;
+      xg: number;
+      shots: number;
+      pass: number;
+      months: number[];
+    }
+  > = {
+    "2025/26": {
+      apps: 17,
+      starts: 15,
+      mins: 1388,
+      goals: 9,
+      assists: 4,
+      xg: 7.6,
+      shots: 41,
+      pass: 78,
+      months: [2, 1, 3, 2, 1],
+    },
+    "2024/25": {
+      apps: 36,
+      starts: 31,
+      mins: 2802,
+      goals: 14,
+      assists: 7,
+      xg: 15.2,
+      shots: 88,
+      pass: 75,
+      months: [1, 2, 1, 3, 1],
+    },
+    Career: {
+      apps: 164,
+      starts: 139,
+      mins: 12460,
+      goals: 61,
+      assists: 29,
+      xg: 58.9,
+      shots: 402,
+      pass: 76,
+      months: [11, 13, 12, 14, 11],
+    },
+  };
+  let season = state("2025/26");
+  const st = derived(() => seasons[season]);
+  const per90 = (n: number) => ((n / st.mins) * 90).toFixed(2);
+  const monthMax = derived(() => Math.max(...st.months));
+  const recent = [
+    { vs: "NFR", home: true, res: "W", score: "2–1", g: 1, a: 1, rating: 8.1 },
+    { vs: "RVR", home: false, res: "D", score: "1–1", g: 0, a: 1, rating: 7.2 },
+    { vs: "LSW", home: true, res: "W", score: "3–0", g: 2, a: 0, rating: 8.7 },
+    { vs: "KMR", home: false, res: "L", score: "0–2", g: 0, a: 0, rating: 6.1 },
+  ];
+
+  // ---------- workout ----------
+  const exercises = [
+    {
+      name: "Back squat",
+      unit: "kg",
+      sets: [
+        { reps: 5, kg: 80 },
+        { reps: 5, kg: 80 },
+        { reps: 5, kg: 82.5 },
+      ],
+    },
+    {
+      name: "Romanian deadlift",
+      unit: "kg",
+      sets: [
+        { reps: 8, kg: 60 },
+        { reps: 8, kg: 60 },
+        { reps: 8, kg: 60 },
+      ],
+    },
+    {
+      name: "Walking lunge",
+      unit: "kg",
+      sets: [
+        { reps: 12, kg: 16 },
+        { reps: 12, kg: 16 },
+      ],
+    },
+    {
+      name: "Plank",
+      unit: "s",
+      sets: [
+        { reps: 45, kg: 0 },
+        { reps: 45, kg: 0 },
+      ],
+    },
+  ];
+  const allSets = exercises.reduce((n, e) => n + e.sets.length, 0);
+  let done = state<string[]>(["0-0", "0-1"]);
+  let rest = state(0);
+  let resting = state(false);
+  const toggleSet = (k: string) => {
+    if (done.includes(k)) {
+      done = done.filter((x) => x !== k);
+      return;
+    }
+    done = [...done, k];
+    rest = 90;
+    resting = done.length < allSets;
+  };
+  const nudge = (s: number) => {
+    rest = Math.max(0, rest + s);
+    if (rest === 0) resting = false;
+  };
+  const skipRest = () => {
+    rest = 0;
+    resting = false;
+  };
+  effect(() => {
+    if (!browser || variant !== "workout" || !resting) return;
+    const id = setInterval(() => {
+      rest = rest - 1;
+      if (rest <= 0) resting = false;
+    }, 1000);
+    return () => clearInterval(id);
+  });
+  const volume = derived(() =>
+    done.reduce((t, k) => {
+      const [e, s] = k.split("-").map(Number);
+      const set = exercises[e].sets[s];
+      return t + set.reps * set.kg;
+    }, 0),
+  );
+  const rings = derived(() => [
+    {
+      k: "Move",
+      v: 420 + done.length * 35,
+      goal: 650,
+      unit: "kcal",
+      cls: "stroke-accent",
+      r: 52,
+    },
+    {
+      k: "Exercise",
+      v: 14 + done.length * 4,
+      goal: 45,
+      unit: "min",
+      cls: "stroke-success",
+      r: 40,
+    },
+    { k: "Stand", v: 9, goal: 12, unit: "h", cls: "stroke-warning", r: 28 },
+  ]);
+  const dash = (v: number, goal: number) =>
+    Math.min(100, Math.round((v / goal) * 100)) + " 100";
+  const setCls = (on: boolean) =>
+    "rounded-theme grid grid-cols-[2rem_1fr_auto] items-center gap-3 px-3 py-2 transition-colors " +
+    (on ? "bg-success-soft" : "hover:bg-surface-2");
+
+  // ---------- roster ----------
+  const posNames: Record<string, string> = {
+    GK: "Goalkeeper",
+    DEF: "Defender",
+    MID: "Midfielder",
+    FWD: "Forward",
+  };
+  const posOf = (i: number) =>
+    i < 2 ? "GK" : i < 8 ? "DEF" : i < 14 ? "MID" : "FWD";
+  const nums = [1, 13, 2, 3, 4, 5, 15, 22, 6, 8, 10, 14, 16, 18, 7, 9, 11, 19];
+  const squad = fakeList(7401, 18, (f, i) => ({
+    n: nums[i],
+    name: f.person.fullName({ sex: "male" }),
+    pos: posOf(i),
+    age: f.number.int({ min: 18, max: 34 }),
+    apps: f.number.int({ min: 0, max: 19 }),
+    status:
+      i === 4 ? "injured" : i === 11 ? "suspended" : i === 15 ? "doubt" : "",
+    note:
+      i === 4
+        ? "Hamstring · back in ~2 weeks"
+        : i === 11
+          ? "1-match ban"
+          : i === 15
+            ? "Knock · late fitness test"
+            : "",
+  }));
+  let pos = state("All");
+  let availOnly = state(false);
+  const shownSquad = derived(() =>
+    squad.filter(
+      (p) =>
+        (pos === "All" || p.pos === pos) && (!availOnly || p.status === ""),
+    ),
+  );
+  const posCount = (p: string) =>
+    p === "All" ? squad.length : squad.filter((x) => x.pos === p).length;
+  const flagCls = (s: string) =>
+    "rounded-[4px] inline-flex items-center gap-1 px-1.5 py-0.5 text-step-xs font-medium " +
+    (s === "injured"
+      ? "bg-danger-soft text-danger"
+      : s === "suspended"
+        ? "bg-warning-soft text-warning"
+        : "bg-surface-2 text-muted");
+
+  // ---------- preview ----------
+  let pvTab = state("Form");
+  const pvForm = [
+    {
+      id: "HCF",
+      games: [
+        { vs: "EGU", s: "1–0", r: "W" },
+        { vs: "NFR", s: "2–1", r: "W" },
+        { vs: "RVR", s: "1–1", r: "D" },
+        { vs: "LSW", s: "3–0", r: "W" },
+        { vs: "KMR", s: "0–2", r: "L" },
+      ],
+    },
+    {
+      id: "MBA",
+      games: [
+        { vs: "SPA", s: "0–0", r: "D" },
+        { vs: "WBT", s: "2–0", r: "W" },
+        { vs: "ORC", s: "1–3", r: "L" },
+        { vs: "RVR", s: "2–2", r: "D" },
+        { vs: "NFR", s: "1–0", r: "W" },
+      ],
+    },
+  ];
+  const compare = [
+    { k: "League position", h: "2nd", a: "6th", hv: 9, av: 5 },
+    { k: "Goals per game", h: "1.9", a: "1.3", hv: 1.9, av: 1.3 },
+    { k: "Conceded per game", h: "0.8", a: "1.2", hv: 0.8, av: 1.2 },
+    { k: "Clean sheets", h: "7", a: "4", hv: 7, av: 4 },
+  ];
+  const h2h = { h: 4, d: 3, a: 2 };
+  const meetings = [
+    { date: "Apr 2025", home: "MBA", away: "HCF", s: "1–2" },
+    { date: "Nov 2024", home: "HCF", away: "MBA", s: "0–0" },
+    { date: "Mar 2024", home: "MBA", away: "HCF", s: "2–1" },
+    { date: "Oct 2023", home: "HCF", away: "MBA", s: "3–1" },
+    { date: "Feb 2023", home: "HCF", away: "MBA", s: "1–1" },
+  ];
+  const place = (shape: number[], away: boolean) =>
+    shape.flatMap((n, r) =>
+      Array.from({ length: n }, (_, k) => ({
+        x: (300 * (k + 1)) / (n + 1),
+        y: away ? 30 + r * 50 : 390 - r * 50,
+      })),
+    );
+  const homeXI = place([1, 4, 3, 3], false).map((p, i) => ({
+    ...p,
+    n: shirt[i],
+  }));
+  const awayXI = place([1, 4, 4, 2], true).map((p, i) => ({
+    ...p,
+    n: shirt[i],
+  }));
+  const missing = [
+    { team: "HCF", name: squad[4].name, why: "Hamstring" },
+    { team: "MBA", name: squads[1][4], why: "Suspended" },
+  ];
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "live") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="bg-surface border-border grid gap-5 border-b px-6 py-5 @max-md:px-4"
+      >
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-muted"
+            >Coastline League · Matchday 19 · Harbor Stadium</span
+          >
+          <span class="flex-1"></span>
+          @if (ended) {
+            <span class="bg-surface-2 rounded-[4px] px-2 py-0.5 font-semibold"
+              >Full time</span
+            >
+          } @else {
+            <span
+              class="bg-danger inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 font-semibold text-white"
+              ><i class="size-1.5 animate-pulse rounded-full bg-white"></i
+              >LIVE</span
+            >
+          }
+        </div>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <div
+            class="flex items-center justify-end gap-3 text-right @max-md:flex-col-reverse @max-md:gap-1.5"
+          >
+            <span class="font-semibold">{{ cname("HCF") }}</span>
+            <span [class]="crest('HCF', 'size-12 text-xs')">HCF</span>
+          </div>
+          <div class="grid justify-items-center gap-1" aria-live="polite">
+            <p
+              class="num flex items-center gap-3 text-5xl font-bold tracking-tight @max-md:text-4xl"
+            >
+              <span
+                [class]="
+                  'rounded-theme px-2 transition-colors ' +
+                  (flash === 0 ? 'bg-success text-bg' : '')
+                "
+                >{{ score[0] }}</span
+              >
+              <span class="text-muted">–</span>
+              <span
+                [class]="
+                  'rounded-theme px-2 transition-colors ' +
+                  (flash === 1 ? 'bg-success text-bg' : '')
+                "
+                >{{ score[1] }}</span
+              >
+            </p>
+            <p
+              [class]="
+                'num text-sm font-semibold ' +
+                (ended ? 'text-muted' : 'text-danger')
+              "
+            >
+              {{ minute }}
+            </p>
+          </div>
+          <div class="flex items-center gap-3 @max-md:flex-col @max-md:gap-1.5">
+            <span [class]="crest('NFR', 'size-12 text-xs')">NFR</span>
+            <span class="font-semibold">{{ cname("NFR") }}</span>
+          </div>
+        </div>
+        <div class="text-muted grid grid-cols-2 gap-6 text-xs">
+          <p class="text-right">{{ scorers(0) }}</p>
+          <p>{{ scorers(1) }}</p>
+        </div>
+      </header>
+      <div
+        class="border-border flex items-center gap-5 border-b px-6 whitespace-nowrap @max-md:gap-3 @max-md:px-4"
+        role="tablist"
+        aria-label="Match centre"
+      >
+        @for (t of ["Timeline", "Stats", "Line-ups"]; track t) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="t === liveTab ? 'true' : 'false'"
+            [class]="tabCls(t === liveTab)"
+            (click)="liveTab = t"
+          >
+            {{ t }}
+          </button>
+        }
+        <span class="flex-1"></span>
+        <button
+          type="button"
+          class="btn btn-ghost h-8 px-2.5 text-xs"
+          [aria-pressed]="running ? 'false' : 'true'"
+          (click)="toggleRun()"
+        >
+          @if (ended) {
+            <icon name="lucide:rotate-ccw" class="size-3.5" /><span
+              class="@max-md:sr-only"
+              >Replay</span
+            >
+          } @else if (running) {
+            <icon name="lucide:pause" class="size-3.5" /><span
+              class="@max-md:sr-only"
+              >Pause</span
+            >
+          } @else {
+            <icon name="lucide:play" class="size-3.5" /><span
+              class="@max-md:sr-only"
+              >Resume</span
+            >
+          }
+        </button>
+      </div>
+      <div class="mx-auto grid max-w-2xl gap-1 p-6 @max-md:p-4">
+        @if (liveTab === "Timeline") {
+          <ol class="grid gap-1" aria-label="Match events, newest first">
+            @for (e of feed; track e.min + e.type + e.text) {
+              @if (e.team === -1) {
+                <li class="text-muted my-1 flex items-center gap-3 text-xs">
+                  <i class="bg-border h-px flex-1"></i>{{ e.text }} ·
+                  {{ e.min }}'<i class="bg-border h-px flex-1"></i>
+                </li>
+              } @else {
+                <li
+                  [class]="
+                    'rounded-theme grid grid-cols-[1fr_3rem_1fr] items-center gap-2 py-2 ' +
+                    (e.type === 'goal' ? 'bg-surface' : '')
+                  "
+                >
+                  <span class="flex items-center justify-end gap-2 text-right">
+                    @if (e.team === 0) {
+                      <span
+                        [class]="
+                          e.type === 'goal' ? 'font-semibold' : 'text-muted'
+                        "
+                        >{{ e.text }}</span
+                      >
+                    }
+                  </span>
+                  <span class="grid justify-items-center gap-0.5">
+                    @if (e.type === "goal") {
+                      <icon name="lucide:goal" class="size-4" />
+                    } @else if (e.type === "card") {
+                      <i
+                        class="bg-warning h-4 w-3 rounded-[2px]"
+                        aria-label="Yellow card"
+                      ></i>
+                    } @else if (e.type === "sub") {
+                      <icon name="lucide:repeat" class="text-muted size-4" />
+                    } @else {
+                      <icon name="lucide:crosshair" class="text-muted size-4" />
+                    }
+                    <span class="num text-muted text-step-xs"
+                      >{{ e.min }}'</span
+                    >
+                  </span>
+                  <span>
+                    @if (e.team === 1) {
+                      <span
+                        [class]="
+                          e.type === 'goal' ? 'font-semibold' : 'text-muted'
+                        "
+                        >{{ e.text }}</span
+                      >
+                    }
+                  </span>
+                </li>
+              }
+            }
+          </ol>
+        } @else if (liveTab === "Stats") {
+          <dl class="grid gap-4">
+            @for (s of liveStats; track s.k) {
+              <div class="grid gap-1.5">
+                <div class="flex items-baseline justify-between">
+                  <dd class="num font-semibold">{{ s.h }}</dd>
+                  <dt class="text-muted text-xs">{{ s.k }}</dt>
+                  <dd class="num font-semibold">{{ s.a }}</dd>
+                </div>
+                <div class="flex h-1.5 gap-1">
+                  <i
+                    class="bg-fg rounded-full transition-all"
+                    [style.width]="share(s.h, s.a)"
+                  ></i>
+                  <i class="bg-accent flex-1 rounded-full"></i>
+                </div>
+              </div>
+            }
+          </dl>
+        } @else {
+          <div class="grid grid-cols-2 gap-6">
+            @for (team of [0, 1]; track team) {
+              <div>
+                <p class="mb-2 font-semibold">
+                  {{ team === 0 ? cname("HCF") : cname("NFR") }}
+                  <span class="text-muted font-normal"
+                    >· {{ team === 0 ? "4-3-3" : "4-4-2" }}</span
+                  >
+                </p>
+                <ol class="grid gap-1">
+                  @for (n of squads[team]; track n) {
+                    <li class="flex items-center gap-2">
+                      <span class="num text-muted w-5 text-right text-xs">{{
+                        shirt[$index]
+                      }}</span
+                      >{{ n }}
+                    </li>
+                  }
+                </ol>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "fixtures") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <h2 class="text-lg font-semibold">Fixtures and results</h2>
+        <span class="flex-1"></span>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="group"
+          aria-label="Show"
+        >
+          @for (v of ["All", "Results", "Fixtures"]; track v) {
+            <button
+              type="button"
+              [class]="seg(v === fxView)"
+              [aria-pressed]="v === fxView ? 'true' : 'false'"
+              (click)="fxView = v"
+            >
+              {{ v }}
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          role="switch"
+          class="inline-flex items-center gap-2"
+          [aria-checked]="mine ? 'true' : 'false'"
+          (click)="mine = !mine"
+        >
+          <span [class]="track(mine)"><i [class]="knob(mine)"></i></span>
+          <span [class]="crest('HCF', 'size-5 text-[8px]')">HCF</span>My team
+          only
+        </button>
+      </header>
+      <div class="grid gap-5 p-4">
+        @for (g of fxGroups; track g.day) {
+          <div class="grid gap-1">
+            <p class="text-muted text-xs font-medium tracking-wide uppercase">
+              {{ g.day }}
+            </p>
+            @for (m of g.list; track m.h + m.a) {
+              <div
+                class="rounded-theme border-border bg-surface grid grid-cols-[1fr_5.5rem_1fr_1.5rem] items-center gap-3 border px-3 py-2.5 @max-md:grid-cols-[1fr_4.5rem_1fr_1.25rem] @max-md:gap-2"
+              >
+                <span
+                  class="flex min-w-0 items-center justify-end gap-2 text-right"
+                >
+                  <span class="truncate font-medium @max-md:hidden">{{
+                    cname(m.h)
+                  }}</span>
+                  <span class="hidden font-medium @max-md:inline">{{
+                    m.h
+                  }}</span>
+                  <span [class]="crest(m.h, 'size-7 text-[9px]')">{{
+                    m.h
+                  }}</span>
+                </span>
+                <span class="grid justify-items-center">
+                  @if (m.st === "FT") {
+                    <span class="num text-base font-bold"
+                      >{{ m.hs }} – {{ m.as }}</span
+                    >
+                    <span class="text-muted text-step-xs">FT</span>
+                  } @else if (m.st === "LIVE") {
+                    <span class="num text-base font-bold"
+                      >{{ m.hs }} – {{ m.as }}</span
+                    >
+                    <span
+                      class="text-danger text-step-xs inline-flex items-center gap-1 font-semibold"
+                      ><i
+                        class="bg-danger size-1.5 animate-pulse rounded-full"
+                      ></i
+                      >{{ m.min }}</span
+                    >
+                  } @else {
+                    <span
+                      class="num rounded-theme bg-surface-2 px-2 py-0.5 font-semibold"
+                      >{{ m.t }}</span
+                    >
+                    @if (m.tv) {
+                      <span
+                        class="text-muted text-step-xs inline-flex items-center gap-1"
+                        ><icon name="lucide:tv" class="size-3" />On TV</span
+                      >
+                    }
+                  }
+                </span>
+                <span class="flex min-w-0 items-center gap-2">
+                  <span [class]="crest(m.a, 'size-7 text-[9px]')">{{
+                    m.a
+                  }}</span>
+                  <span class="truncate font-medium @max-md:hidden">{{
+                    cname(m.a)
+                  }}</span>
+                  <span class="hidden font-medium @max-md:inline">{{
+                    m.a
+                  }}</span>
+                </span>
+                <span>
+                  @if (mine && myResult(m)) {
+                    <span
+                      [class]="formCls(myResult(m))"
+                      [title]="formWord(myResult(m))"
+                      >{{ myResult(m) }}</span
+                    >
+                  }
+                </span>
+              </div>
+            }
+          </div>
+        } @empty {
+          <p class="text-muted p-6 text-center">
+            Nothing to show for this filter.
+          </p>
+        }
+      </div>
+    </div>
+  } @else if (variant === "table") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <div>
+          <h2 class="text-lg font-semibold">Coastline League</h2>
+          <p class="text-muted text-xs">2025/26 · after matchday 18</p>
+        </div>
+        <span class="flex-1"></span>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="group"
+          aria-label="Table view"
+        >
+          @for (v of ["all", "home", "away"]; track v) {
+            <button
+              type="button"
+              [class]="seg(v === view)"
+              [aria-pressed]="v === view ? 'true' : 'false'"
+              (click)="
+                view = v === 'home' ? 'home' : v === 'away' ? 'away' : 'all'
+              "
+            >
+              {{ v === "all" ? "All" : v === "home" ? "Home" : "Away" }}
+            </button>
+          }
+        </div>
+      </header>
+      <div class="overflow-x-auto">
+        <table class="w-full">
+          <thead>
+            <tr class="text-muted text-left text-xs">
+              <th class="w-1 p-0"></th>
+              <th class="px-3 py-2 font-normal @max-md:px-2">#</th>
+              <th class="px-2 py-2 font-normal">Club</th>
+              <th class="px-2 py-2 text-center font-normal">P</th>
+              <th class="px-2 py-2 text-center font-normal @max-md:hidden">
+                W
+              </th>
+              <th class="px-2 py-2 text-center font-normal @max-md:hidden">
+                D
+              </th>
+              <th class="px-2 py-2 text-center font-normal @max-md:hidden">
+                L
+              </th>
+              <th class="px-2 py-2 text-center font-normal">GD</th>
+              <th class="text-fg px-2 py-2 text-center font-semibold">Pts</th>
+              <th class="px-3 py-2 font-normal @max-md:hidden">Form</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of standings; track t.id) {
+              <tr
+                [class]="
+                  'border-border border-t ' +
+                  (t.id === 'HCF' ? 'bg-accent-soft' : '')
+                "
+              >
+                <td class="w-1 p-0">
+                  <i [class]="'block h-10 w-1 ' + zone($index)"></i>
+                </td>
+                <td class="num px-3 py-2 font-medium @max-md:px-2">
+                  {{ $index + 1 }}
+                </td>
+                <td class="px-2 py-2">
+                  <span class="flex items-center gap-2">
+                    <span [class]="crest(t.id, 'size-6 text-[8px]')">{{
+                      t.id
+                    }}</span>
+                    <span
+                      class="block font-medium whitespace-nowrap @max-md:max-w-28 @max-md:truncate"
+                      >{{ t.name }}</span
+                    >
+                  </span>
+                </td>
+                <td class="num px-2 py-2 text-center">{{ t.p }}</td>
+                <td class="num px-2 py-2 text-center @max-md:hidden">
+                  {{ t.w }}
+                </td>
+                <td class="num px-2 py-2 text-center @max-md:hidden">
+                  {{ t.d }}
+                </td>
+                <td class="num px-2 py-2 text-center @max-md:hidden">
+                  {{ t.l }}
+                </td>
+                <td class="num px-2 py-2 text-center">
+                  {{ t.gd > 0 ? "+" + t.gd : t.gd }}
+                </td>
+                <td class="num px-2 py-2 text-center font-bold">{{ t.pts }}</td>
+                <td class="px-3 py-2 @max-md:hidden">
+                  <span
+                    class="flex gap-1"
+                    [aria-label]="'Last five: ' + t.form.join(' ')"
+                  >
+                    @for (r of t.form; track $index) {
+                      <span [class]="formCls(r)" [title]="formWord(r)">{{
+                        r
+                      }}</span>
+                    }
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <footer
+        class="border-border text-muted flex flex-wrap gap-x-5 gap-y-2 border-t p-4 text-xs"
+      >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-accent h-3 w-1"></i>Promotion</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><i class="bg-danger h-3 w-1"></i>Relegation</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><span
+            class="bg-success text-bg grid size-4 place-items-center rounded-full text-[9px] font-bold"
+            >W</span
+          >Win</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><span
+            class="bg-border grid size-4 place-items-center rounded-full text-[9px] font-bold"
+            >D</span
+          >Draw</span
+        >
+        <span class="inline-flex items-center gap-1.5"
+          ><span
+            class="bg-danger text-bg grid size-4 place-items-center rounded-full text-[9px] font-bold"
+            >L</span
+          >Loss</span
+        >
+        <span class="flex-1"></span>
+        <span>Tie-break: points, goal difference, goals scored</span>
+      </footer>
+    </div>
+  } @else if (variant === "player") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[18rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border bg-surface grid content-start gap-5 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <div class="relative">
+          <span
+            class="bg-accent-soft grid size-24 place-items-center rounded-full text-3xl font-bold"
+            >{{ initials(playerName) }}</span
+          >
+          <span
+            class="num text-fg/10 absolute top-0 right-0 text-7xl leading-none font-black"
+            >9</span
+          >
+        </div>
+        <div>
+          <h2 class="text-xl font-semibold tracking-tight">{{ playerName }}</h2>
+          <p class="text-muted flex items-center gap-1.5">
+            <span [class]="crest('HCF', 'size-5 text-[8px]')">HCF</span>Harbor
+            City · Forward
+          </p>
+        </div>
+        <dl class="grid grid-cols-3 gap-3 text-xs">
+          <div>
+            <dt class="text-muted">Age</dt>
+            <dd class="num font-semibold">26</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Height</dt>
+            <dd class="num font-semibold">1.84 m</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Foot</dt>
+            <dd class="font-semibold">Left</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Shirt</dt>
+            <dd class="num font-semibold">9</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Contract</dt>
+            <dd class="num font-semibold">2028</dd>
+          </div>
+          <div>
+            <dt class="text-muted">Caps</dt>
+            <dd class="num font-semibold">12</dd>
+          </div>
+        </dl>
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-primary flex-1">
+            <icon name="lucide:star" class="size-4" />Follow
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            aria-label="Compare player"
+          >
+            <icon name="lucide:git-compare" class="size-4" />
+          </button>
+        </div>
+      </aside>
+      <div class="grid content-start gap-5 p-6 @max-md:p-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="font-semibold">Stats</h3>
+          <span class="flex-1"></span>
+          <div
+            class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+            role="group"
+            aria-label="Season"
+          >
+            @for (s of ["2025/26", "2024/25", "Career"]; track s) {
+              <button
+                type="button"
+                [class]="seg(s === season)"
+                [aria-pressed]="s === season ? 'true' : 'false'"
+                (click)="season = s"
+              >
+                {{ s }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+          <div class="rounded-theme border-border border p-3">
+            <p class="text-muted text-xs">Goals</p>
+            <p class="num text-2xl font-bold">{{ st.goals }}</p>
+            <p class="text-muted num text-xs">{{ per90(st.goals) }} per 90</p>
+          </div>
+          <div class="rounded-theme border-border border p-3">
+            <p class="text-muted text-xs">Assists</p>
+            <p class="num text-2xl font-bold">{{ st.assists }}</p>
+            <p class="text-muted num text-xs">{{ per90(st.assists) }} per 90</p>
+          </div>
+          <div class="rounded-theme border-border border p-3">
+            <p class="text-muted text-xs">Appearances</p>
+            <p class="num text-2xl font-bold">{{ st.apps }}</p>
+            <p class="text-muted num text-xs">{{ st.starts }} starts</p>
+          </div>
+          <div class="rounded-theme border-border border p-3">
+            <p class="text-muted text-xs">Minutes</p>
+            <p class="num text-2xl font-bold">
+              {{ st.mins.toLocaleString("en-US") }}
+            </p>
+            <p class="text-muted num text-xs">
+              {{ Math.round(st.mins / st.apps) }} per app
+            </p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-5 @max-3xl:grid-cols-1">
+          <div class="rounded-theme border-border grid gap-3 border p-4">
+            <p class="font-medium">Finishing</p>
+            <div class="grid gap-1">
+              <div class="flex justify-between text-xs">
+                <span
+                  >Goals <b class="num">{{ st.goals }}</b></span
+                ><span class="text-muted"
+                  >xG <b class="num text-fg">{{ st.xg }}</b></span
+                >
+              </div>
+              <div
+                class="bg-surface-2 relative h-2 overflow-hidden rounded-full"
+              >
+                <i
+                  class="bg-fg absolute inset-y-0 left-0 rounded-full"
+                  [style.width]="
+                    Math.min(
+                      100,
+                      (st.goals / Math.max(st.goals, st.xg)) * 100
+                    ) + '%'
+                  "
+                ></i>
+                <i
+                  class="bg-accent absolute inset-y-0 w-0.5"
+                  [style.left]="
+                    Math.min(99, (st.xg / Math.max(st.goals, st.xg)) * 100) +
+                    '%'
+                  "
+                ></i>
+              </div>
+              <p class="text-muted text-xs">
+                {{
+                  st.goals >= st.xg ? "Scoring above" : "Scoring below"
+                }}
+                expected by {{ Math.abs(st.goals - st.xg).toFixed(1) }}
+              </p>
+            </div>
+            <dl class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <dt class="text-muted">Shots</dt>
+                <dd class="num font-semibold">
+                  {{ st.shots }} · {{ per90(st.shots) }}/90
+                </dd>
+              </div>
+              <div>
+                <dt class="text-muted">Pass accuracy</dt>
+                <dd class="num font-semibold">{{ st.pass }}%</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="rounded-theme border-border grid gap-3 border p-4">
+            <p class="font-medium">
+              {{ season === "Career" ? "Goals by season" : "Goals by month" }}
+            </p>
+            <div
+              class="flex h-24 items-end gap-2"
+              role="img"
+              [aria-label]="'Goals: ' + st.months.join(', ')"
+            >
+              @for (g of st.months; track $index) {
+                <div class="grid flex-1 justify-items-center gap-1">
+                  <span class="num text-step-xs">{{ g }}</span>
+                  <i
+                    class="bg-accent w-full rounded-t-[4px] transition-all"
+                    [style.height]="(g / monthMax) * 64 + 'px'"
+                  ></i>
+                  <span class="text-muted text-step-xs">{{
+                    season === "Career"
+                      ? ["21/22", "22/23", "23/24", "24/25", "25/26"][$index]
+                      : ["Aug", "Sep", "Oct", "Nov", "Dec"][$index]
+                  }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+        <div class="grid gap-1">
+          <p class="font-medium">Recent matches</p>
+          @for (m of recent; track m.vs) {
+            <div
+              class="border-border grid grid-cols-[1.25rem_1fr_auto_auto] items-center gap-3 border-t py-2"
+            >
+              <span [class]="formCls(m.res)" [title]="formWord(m.res)">{{
+                m.res
+              }}</span>
+              <span class="flex min-w-0 items-center gap-2"
+                ><span class="text-muted text-xs">{{
+                  m.home ? "vs" : "at"
+                }}</span
+                ><span class="truncate">{{ cname(m.vs) }}</span
+                ><span class="num text-muted text-xs">{{ m.score }}</span></span
+              >
+              <span class="text-muted inline-flex gap-2 text-xs">
+                @if (m.g) {
+                  <span class="inline-flex items-center gap-0.5"
+                    ><icon name="lucide:goal" class="size-3" />{{ m.g }}</span
+                  >
+                }
+                @if (m.a) {
+                  <span>A {{ m.a }}</span>
+                }
+              </span>
+              <span
+                [class]="
+                  'num rounded-[4px] px-1.5 py-0.5 text-xs font-semibold ' +
+                  (m.rating >= 8
+                    ? 'bg-success-soft'
+                    : m.rating < 6.5
+                      ? 'bg-danger-soft'
+                      : 'bg-surface-2')
+                "
+                >{{ m.rating.toFixed(1) }}</span
+              >
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "workout") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-4 p-5 @max-md:p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex-1">
+            <p class="text-muted text-xs">Tue · Lower body A</p>
+            <h2 class="text-lg font-semibold">Strength session</h2>
+          </div>
+          <span class="rounded-theme bg-surface-2 num px-2.5 py-1 text-xs"
+            >{{ done.length }}/{{ allSets }} sets</span
+          >
+          <span class="rounded-theme bg-surface-2 num px-2.5 py-1 text-xs"
+            >{{ volume.toLocaleString("en-US") }} kg volume</span
+          >
+        </div>
+        @for (e of exercises; track e.name; let ei = $index) {
+          <div class="rounded-theme border-border grid gap-1 border p-2">
+            <p class="px-3 pt-1 pb-1 font-medium">{{ e.name }}</p>
+            @for (s of e.sets; track $index) {
+              <div [class]="setCls(done.includes(ei + '-' + $index))">
+                <span class="num text-muted text-xs">Set {{ $index + 1 }}</span>
+                <span class="num">{{
+                  e.unit === "s"
+                    ? s.reps + " s hold"
+                    : s.reps + " × " + s.kg + " kg"
+                }}</span>
+                <button
+                  type="button"
+                  [class]="
+                    'grid size-8 place-items-center rounded-full border transition-colors ' +
+                    (done.includes(ei + '-' + $index)
+                      ? 'bg-success border-success text-bg'
+                      : 'border-border hover:border-fg')
+                  "
+                  [aria-pressed]="
+                    done.includes(ei + '-' + $index) ? 'true' : 'false'
+                  "
+                  [aria-label]="e.name + ' set ' + ($index + 1) + ' done'"
+                  (click)="toggleSet(ei + '-' + $index)"
+                >
+                  <icon name="lucide:check" class="size-4" />
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-5 border-l p-5 @max-3xl:order-first @max-3xl:border-b @max-3xl:border-l-0"
+      >
+        <div class="flex items-center gap-5">
+          <svg
+            viewBox="0 0 120 120"
+            class="size-32 shrink-0 -rotate-90"
+            role="img"
+            [aria-label]="
+              rings
+                .map((r) => r.k + ' ' + r.v + ' of ' + r.goal + ' ' + r.unit)
+                .join(', ')
+            "
+          >
+            @for (r of rings; track r.k) {
+              <circle
+                cx="60"
+                cy="60"
+                [r]="r.r"
+                fill="none"
+                stroke-width="10"
+                class="stroke-border"
+              />
+              <circle
+                cx="60"
+                cy="60"
+                [r]="r.r"
+                fill="none"
+                stroke-width="10"
+                stroke-linecap="round"
+                pathLength="100"
+                [stroke-dasharray]="dash(r.v, r.goal)"
+                [class]="r.cls + ' transition-all duration-500'"
+              />
+            }
+          </svg>
+          <dl class="grid gap-2 text-xs">
+            @for (r of rings; track r.k) {
+              <div>
+                <dt class="text-muted inline-flex items-center gap-1.5">
+                  <i
+                    [class]="
+                      'size-2 rounded-full ' +
+                      (r.k === 'Move'
+                        ? 'bg-accent'
+                        : r.k === 'Exercise'
+                          ? 'bg-success'
+                          : 'bg-warning')
+                    "
+                  ></i
+                  >{{ r.k }}
+                </dt>
+                <dd class="num font-semibold">
+                  {{ r.v
+                  }}<span class="text-muted font-normal"
+                    >/{{ r.goal }} {{ r.unit }}</span
+                  >
+                </dd>
+              </div>
+            }
+          </dl>
+        </div>
+        <div
+          class="rounded-theme border-border bg-bg grid gap-3 border p-4"
+          aria-live="polite"
+        >
+          <p class="text-muted text-xs">Rest timer</p>
+          @if (resting) {
+            <p class="num text-4xl font-bold tracking-tight">
+              {{ mmss(rest) }}
+            </p>
+            <div class="bg-surface-2 h-1.5 overflow-hidden rounded-full">
+              <i
+                class="bg-accent block h-full transition-all"
+                [style.width]="Math.min(100, (rest / 90) * 100) + '%'"
+              ></i>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" class="btn btn-ghost" (click)="nudge(-15)">
+                −15 s
+              </button>
+              <button type="button" class="btn btn-ghost" (click)="nudge(15)">
+                +15 s
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="skipRest()"
+              >
+                Skip
+              </button>
+            </div>
+          } @else if (done.length === allSets) {
+            <p class="text-lg font-semibold">Session complete</p>
+            <button type="button" class="btn btn-primary">
+              Finish and save
+            </button>
+          } @else {
+            <p class="text-muted">Tick a set to start a 90 s rest.</p>
+          }
+        </div>
+        <p class="text-muted text-xs">
+          Last time: squat 3 × 5 at 77.5 kg. Today adds 2.5 kg on the top set.
+        </p>
+      </aside>
+    </div>
+  } @else if (variant === "roster") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header class="border-border grid gap-3 border-b p-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <span [class]="crest('HCF', 'size-10 text-xs')">HCF</span>
+          <div class="flex-1">
+            <h2 class="text-lg font-semibold">Harbor City squad</h2>
+            <p class="text-muted text-xs">
+              2025/26 · {{ squad.filter((p) => p.status === "").length }} of
+              {{ squad.length }} available
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            class="inline-flex items-center gap-2"
+            [aria-checked]="availOnly ? 'true' : 'false'"
+            (click)="availOnly = !availOnly"
+          >
+            <span [class]="track(availOnly)"
+              ><i [class]="knob(availOnly)"></i></span
+            >Available only
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Position">
+          @for (p of ["All", "GK", "DEF", "MID", "FWD"]; track p) {
+            <button
+              type="button"
+              [class]="chipCls(p === pos)"
+              [aria-pressed]="p === pos ? 'true' : 'false'"
+              (click)="pos = p"
+            >
+              {{ p === "All" ? "All" : posNames[p] + "s" }}
+              <span class="opacity-60">{{ posCount(p) }}</span>
+            </button>
+          }
+        </div>
+      </header>
+      <ul
+        class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3 p-4"
+      >
+        @for (p of shownSquad; track p.n) {
+          <li
+            [class]="
+              'rounded-theme border-border bg-surface relative grid gap-3 overflow-hidden border p-4 ' +
+              (p.status === 'injured' || p.status === 'suspended'
+                ? 'opacity-80'
+                : '')
+            "
+          >
+            <span
+              class="num text-fg/10 absolute top-1 right-3 text-5xl font-black"
+              aria-hidden="true"
+              >{{ p.n }}</span
+            >
+            <div class="flex items-center gap-3">
+              <span
+                class="bg-surface-2 grid size-11 shrink-0 place-items-center rounded-full font-semibold"
+                >{{ initials(p.name) }}</span
+              >
+              <div class="min-w-0 pr-10">
+                <p class="truncate font-medium">
+                  <span class="num text-muted mr-1">{{ p.n }}</span
+                  >{{ p.name }}
+                </p>
+                <p class="text-muted text-xs">
+                  {{ posNames[p.pos] }} · {{ p.age }} yrs
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-muted text-xs"
+                ><b class="num text-fg">{{ p.apps }}</b> apps</span
+              >
+              @if (p.status) {
+                <span [class]="flagCls(p.status)">
+                  @if (p.status === "injured") {
+                    <icon name="lucide:cross" class="size-3" />
+                  } @else if (p.status === "suspended") {
+                    <icon name="lucide:ban" class="size-3" />
+                  } @else {
+                    <icon name="lucide:circle-help" class="size-3" />
+                  }
+                  {{ p.note }}
+                </span>
+              }
+            </div>
+          </li>
+        } @empty {
+          <li class="text-muted col-span-full p-6 text-center">
+            No available players in this position.
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "preview") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="bg-surface border-border grid gap-4 border-b p-6 @max-md:p-4"
+      >
+        <p class="text-muted text-center text-xs">
+          Coastline League · Matchday 20 · Harbor Stadium
+        </p>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <div class="grid justify-items-center gap-2 text-center">
+            <span [class]="crest('HCF', 'size-14 text-sm')">HCF</span
+            ><span class="font-semibold">{{ cname("HCF") }}</span
+            ><span class="text-muted text-xs">2nd · 39 pts</span>
+          </div>
+          <div class="grid justify-items-center gap-1">
+            <p class="num text-2xl font-bold">12:30</p>
+            <p class="text-muted text-xs">Sat 21 Dec</p>
+            <button type="button" class="btn btn-ghost mt-1 h-8 px-2.5 text-xs">
+              <icon name="lucide:bell" class="size-3.5" />Remind me
+            </button>
+          </div>
+          <div class="grid justify-items-center gap-2 text-center">
+            <span [class]="crest('MBA', 'size-14 text-sm')">MBA</span
+            ><span class="font-semibold">{{ cname("MBA") }}</span
+            ><span class="text-muted text-xs">6th · 28 pts</span>
+          </div>
+        </div>
+      </header>
+      <div
+        class="border-border flex justify-center gap-6 border-b px-4"
+        role="tablist"
+        aria-label="Preview"
+      >
+        @for (t of ["Form", "Head-to-head", "Line-ups"]; track t) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="t === pvTab ? 'true' : 'false'"
+            [class]="tabCls(t === pvTab)"
+            (click)="pvTab = t"
+          >
+            {{ t }}
+          </button>
+        }
+      </div>
+      <div class="mx-auto grid max-w-3xl gap-6 p-6 @max-md:p-4">
+        @if (pvTab === "Form") {
+          <div class="grid grid-cols-2 gap-6 @max-md:grid-cols-1">
+            @for (t of pvForm; track t.id) {
+              <div class="grid gap-1">
+                <p class="mb-1 flex items-center gap-2 font-semibold">
+                  <span [class]="crest(t.id, 'size-5 text-[8px]')">{{
+                    t.id
+                  }}</span
+                  >{{ cname(t.id) }} · last 5
+                </p>
+                @for (g of t.games; track g.vs) {
+                  <div
+                    class="border-border flex items-center gap-3 border-t py-1.5"
+                  >
+                    <span [class]="formCls(g.r)" [title]="formWord(g.r)">{{
+                      g.r
+                    }}</span>
+                    <span class="flex-1">{{ cname(g.vs) }}</span>
+                    <span class="num text-muted">{{ g.s }}</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <dl class="grid gap-4">
+            @for (c of compare; track c.k) {
+              <div class="grid gap-1.5">
+                <div class="flex items-baseline justify-between">
+                  <dd class="num font-semibold">{{ c.h }}</dd>
+                  <dt class="text-muted text-xs">{{ c.k }}</dt>
+                  <dd class="num font-semibold">{{ c.a }}</dd>
+                </div>
+                <div class="flex h-1.5 gap-1">
+                  <i
+                    class="bg-fg rounded-full"
+                    [style.width]="share(c.hv, c.av)"
+                  ></i
+                  ><i class="bg-accent flex-1 rounded-full"></i>
+                </div>
+              </div>
+            }
+          </dl>
+        } @else if (pvTab === "Head-to-head") {
+          <div class="grid gap-2">
+            <div class="flex justify-between text-xs">
+              <span
+                ><b class="num text-base">{{ h2h.h }}</b> Harbor City wins</span
+              ><span
+                ><b class="num text-base">{{ h2h.d }}</b> draws</span
+              ><span
+                ><b class="num text-base">{{ h2h.a }}</b> Millbrook wins</span
+              >
+            </div>
+            <div
+              class="flex h-2 gap-1"
+              role="img"
+              aria-label="Last 9 meetings: 4 Harbor City wins, 3 draws, 2 Millbrook wins"
+            >
+              <i class="bg-fg rounded-full" [style.flex]="h2h.h"></i
+              ><i class="bg-border rounded-full" [style.flex]="h2h.d"></i
+              ><i class="bg-accent rounded-full" [style.flex]="h2h.a"></i>
+            </div>
+          </div>
+          <ul class="grid">
+            @for (m of meetings; track m.date) {
+              <li
+                class="border-border grid grid-cols-[5rem_1fr_auto_1fr] items-center gap-3 border-t py-2.5 @max-md:grid-cols-[4rem_1fr_auto_1fr] @max-md:gap-2"
+              >
+                <span class="text-muted text-xs">{{ m.date }}</span>
+                <span class="text-right font-medium">{{ m.home }}</span>
+                <span
+                  class="num rounded-theme bg-surface-2 px-2 py-0.5 font-semibold"
+                  >{{ m.s }}</span
+                >
+                <span class="font-medium">{{ m.away }}</span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div
+            class="grid grid-cols-[18rem_1fr] items-start gap-6 @max-3xl:grid-cols-1 @max-3xl:justify-items-center"
+          >
+            <svg
+              viewBox="0 0 300 420"
+              class="rounded-theme bg-success-soft w-full max-w-72"
+              role="img"
+              aria-label="Expected line-ups: Harbor City 4-3-3, Millbrook Athletic 4-4-2"
+            >
+              <g fill="none" stroke-width="2" class="stroke-fg/20">
+                <rect x="8" y="8" width="284" height="404" rx="4" />
+                <path d="M8 210 H292" />
+                <circle cx="150" cy="210" r="36" />
+                <rect x="80" y="8" width="140" height="54" />
+                <rect x="80" y="358" width="140" height="54" />
+              </g>
+              @for (p of awayXI; track p.n) {
+                <g [transform]="'translate(' + p.x + ' ' + p.y + ')'">
+                  <circle
+                    r="13"
+                    class="fill-accent stroke-bg"
+                    stroke-width="2"
+                  />
+                  <text
+                    y="4"
+                    text-anchor="middle"
+                    class="fill-on-accent text-[11px] font-semibold"
+                  >
+                    {{ p.n }}
+                  </text>
+                </g>
+              }
+              @for (p of homeXI; track p.n) {
+                <g [transform]="'translate(' + p.x + ' ' + p.y + ')'">
+                  <circle r="13" class="fill-fg stroke-bg" stroke-width="2" />
+                  <text
+                    y="4"
+                    text-anchor="middle"
+                    class="fill-bg text-[11px] font-semibold"
+                  >
+                    {{ p.n }}
+                  </text>
+                </g>
+              }
+            </svg>
+            <div class="grid w-full gap-4">
+              <div class="flex gap-4 text-xs">
+                <span class="inline-flex items-center gap-1.5"
+                  ><i class="bg-fg size-3 rounded-full"></i>Harbor City ·
+                  4-3-3</span
+                >
+                <span class="inline-flex items-center gap-1.5"
+                  ><i class="bg-accent size-3 rounded-full"></i>Millbrook ·
+                  4-4-2</span
+                >
+              </div>
+              <div>
+                <p class="mb-1 font-medium">Missing</p>
+                @for (m of missing; track m.name) {
+                  <p
+                    class="border-border flex items-center gap-2 border-t py-1.5"
+                  >
+                    <span [class]="crest(m.team, 'size-5 text-[8px]')">{{
+                      m.team
+                    }}</span
+                    ><span class="flex-1">{{ m.name }}</span
+                    ><span class="text-muted text-xs">{{ m.why }}</span>
+                  </p>
+                }
+              </div>
+              <p class="text-muted text-xs">
+                Expected line-ups. Confirmed one hour before kick-off.
+              </p>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>

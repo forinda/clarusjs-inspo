@@ -5,11 +5,23 @@
   import { matchTrigger, type BlockTag } from "~/lib/editor/rules.ts";
   import { plainText, toHtml, toMarkdown } from "~/lib/editor/serialize.ts";
   import { fake, initials } from "~/lib/fake.ts";
-  import { filesFrom, release, tickUploads, toAttachment, uploading, type Attachment } from "~/lib/editor/attachments.ts";
+  import {
+    filesFrom,
+    release,
+    tickUploads,
+    toAttachment,
+    uploading,
+    type Attachment,
+  } from "~/lib/editor/attachments.ts";
   import { browser } from "clarusjs/runtime";
   const { variant = 0 } = defProps<{ variant?: number }>();
 
-  const p = fake(410, (f) => ({ a: f.person.firstName(), b: `${f.person.firstName()} ${f.person.lastName()}`, me: `${f.person.firstName()} ${f.person.lastName()}`, co: f.company.name() }));
+  const p = fake(410, (f) => ({
+    a: f.person.firstName(),
+    b: `${f.person.firstName()} ${f.person.lastName()}`,
+    me: `${f.person.firstName()} ${f.person.lastName()}`,
+    co: f.company.name(),
+  }));
   const seeds = [
     `<h1>Q3 launch plan</h1><p>We ship the <strong>new onboarding</strong> on <em>September 14</em>. ${p.a} owns the rollout.</p><ul><li>Finish the empty states</li><li>Record the walkthrough video</li></ul><blockquote>Keep the scope small: cut anything that is not on this page.</blockquote><p>Type <code>/</code> for blocks, or start a line with <code>## </code>, <code>- </code> or <code>&gt; </code>. Wrap words in <code>**</code>, <code>_</code> or backticks.</p>`,
     `<p>Looks good! One nit on the <code>retry()</code> helper: can we cap it at <strong>3</strong> attempts?</p>`,
@@ -19,7 +31,17 @@
   type Act = ReturnType<Editor["active"]>;
   let ed: Editor | null = null;
   let wrap: HTMLElement | null = null;
-  let act = state<Act>({ strong: false, em: false, code: false, s: false, link: null, block: "P", collapsed: true, undo: false, redo: false });
+  let act = state<Act>({
+    strong: false,
+    em: false,
+    code: false,
+    s: false,
+    link: null,
+    block: "P",
+    collapsed: true,
+    undo: false,
+    redo: false,
+  });
   let bubble = state<{ x: number; y: number } | null>(null);
   let slash = state<{ q: string; x: number; y: number } | null>(null);
   let slashOff = ""; // text-before at which Esc closed the menu
@@ -35,17 +57,54 @@
   let posted = state<{ id: number; html: string }[]>([]);
   let sent = state(false);
 
-  const blocks: { id: BlockTag; label: string; hint: string; icon: string }[] = [
-    { id: "P", label: "Text", hint: "Plain paragraph", icon: "pilcrow" },
-    { id: "H1", label: "Heading 1", hint: "#  then space", icon: "heading-1" },
-    { id: "H2", label: "Heading 2", hint: "## then space", icon: "heading-2" },
-    { id: "H3", label: "Heading 3", hint: "### then space", icon: "heading-3" },
-    { id: "UL", label: "Bulleted list", hint: "-  then space", icon: "list" },
-    { id: "OL", label: "Numbered list", hint: "1. then space", icon: "list-ordered" },
-    { id: "BLOCKQUOTE", label: "Quote", hint: ">  then space", icon: "text-quote" },
-    { id: "PRE", label: "Code block", hint: "``` (three backticks)", icon: "square-code" },
-  ];
-  type Tool = { id: string; label: string; icon: string; keys?: string; sep?: boolean };
+  const blocks: { id: BlockTag; label: string; hint: string; icon: string }[] =
+    [
+      { id: "P", label: "Text", hint: "Plain paragraph", icon: "pilcrow" },
+      {
+        id: "H1",
+        label: "Heading 1",
+        hint: "#  then space",
+        icon: "heading-1",
+      },
+      {
+        id: "H2",
+        label: "Heading 2",
+        hint: "## then space",
+        icon: "heading-2",
+      },
+      {
+        id: "H3",
+        label: "Heading 3",
+        hint: "### then space",
+        icon: "heading-3",
+      },
+      { id: "UL", label: "Bulleted list", hint: "-  then space", icon: "list" },
+      {
+        id: "OL",
+        label: "Numbered list",
+        hint: "1. then space",
+        icon: "list-ordered",
+      },
+      {
+        id: "BLOCKQUOTE",
+        label: "Quote",
+        hint: ">  then space",
+        icon: "text-quote",
+      },
+      {
+        id: "PRE",
+        label: "Code block",
+        hint: "``` (three backticks)",
+        icon: "square-code",
+      },
+    ];
+  type Tool = {
+    id: string;
+    label: string;
+    icon: string;
+    keys?: string;
+    sep?: boolean;
+  };
   const marks: Tool[] = [
     { id: "STRONG", label: "Bold", icon: "bold", keys: "⌘B" },
     { id: "EM", label: "Italic", icon: "italic", keys: "⌘I" },
@@ -54,36 +113,65 @@
     { id: "link", label: "Link", icon: "link", keys: "⌘K" },
   ];
   const sep = (id: string): Tool => ({ id, label: "", icon: "", sep: true });
-  const blockTools = (ids: BlockTag[]) => blocks.filter((b) => ids.includes(b.id)).map((b) => ({ id: b.id, label: b.label, icon: b.icon }));
+  const blockTools = (ids: BlockTag[]) =>
+    blocks
+      .filter((b) => ids.includes(b.id))
+      .map((b) => ({ id: b.id, label: b.label, icon: b.icon }));
   // Order = priority: the toolbar hides items from the end into "More" as it narrows.
   const toolItems: Tool[] = [
     ...marks,
     sep("s1"),
-    ...blockTools(variant === 1 ? ["UL", "BLOCKQUOTE", "PRE"] : ["H1", "H2", "UL", "OL", "BLOCKQUOTE", "PRE"]),
+    ...blockTools(
+      variant === 1
+        ? ["UL", "BLOCKQUOTE", "PRE"]
+        : ["H1", "H2", "UL", "OL", "BLOCKQUOTE", "PRE"],
+    ),
     sep("s2"),
     { id: "attach", label: "Attach files", icon: "paperclip" },
     { id: "undo", label: "Undo", icon: "undo-2", keys: "⌘Z" },
     { id: "redo", label: "Redo", icon: "redo-2", keys: "⇧⌘Z" },
   ];
-  const bubbleItems: Tool[] = [...marks, sep("b1"), ...blockTools(["H2", "BLOCKQUOTE"])];
+  const bubbleItems: Tool[] = [
+    ...marks,
+    sep("b1"),
+    ...blockTools(["H2", "BLOCKQUOTE"]),
+  ];
   const pressed = derived(() =>
-    [act.strong && "STRONG", act.em && "EM", act.s && "S", act.code && "CODE", act.link !== null && "link", act.block].filter((x): x is string => !!x),
+    [
+      act.strong && "STRONG",
+      act.em && "EM",
+      act.s && "S",
+      act.code && "CODE",
+      act.link !== null && "link",
+      act.block,
+    ].filter((x): x is string => !!x),
   );
-  const disabledIds = derived(() => [!act.undo && "undo", !act.redo && "redo", act.collapsed && act.link === null && "link"].filter((x): x is string => !!x));
+  const disabledIds = derived(() =>
+    [
+      !act.undo && "undo",
+      !act.redo && "redo",
+      act.collapsed && act.link === null && "link",
+    ].filter((x): x is string => !!x),
+  );
   function onTool(id: string) {
     if (!ed) return;
     if (id === "undo") return ed.undo();
     if (id === "redo") return ed.redo();
     if (id === "link") return startLink();
-    if (id === "attach") return void wrap?.querySelector<HTMLInputElement>("[data-rich-file]")?.click();
-    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE") return ed.toggleMark(id);
+    if (id === "attach")
+      return void wrap
+        ?.querySelector<HTMLInputElement>("[data-rich-file]")
+        ?.click();
+    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE")
+      return ed.toggleMark(id);
     run(id as BlockTag);
   }
 
   // ── attachments (picker, drop, paste) ──
   let atts = state<Attachment[]>([]);
   let over = state(false);
-  const addFiles = (files: File[]) => files.length && (atts = [...atts, ...files.map((f) => toAttachment(f))]);
+  const addFiles = (files: File[]) =>
+    files.length && (atts = [...atts, ...files.map((f) => toAttachment(f))]);
   const removeId = (id: number) => {
     atts.filter((a) => a.id === id).forEach(release);
     atts = atts.filter((a) => a.id !== id);
@@ -110,7 +198,9 @@
   });
   const items = derived(() => {
     const q = (slash?.q ?? "").toLowerCase();
-    return blocks.filter((b) => (b.label + " " + b.id).toLowerCase().includes(q));
+    return blocks.filter((b) =>
+      (b.label + " " + b.id).toLowerCase().includes(q),
+    );
   });
 
   function sync() {
@@ -121,7 +211,13 @@
     if (!linking) {
       if (r && !r.collapsed) {
         const rr = r.getBoundingClientRect();
-        bubble = { x: Math.max(110, Math.min(box.width - 110, rr.left + rr.width / 2 - box.left)), y: Math.max(4, rr.top - box.top) };
+        bubble = {
+          x: Math.max(
+            110,
+            Math.min(box.width - 110, rr.left + rr.width / 2 - box.left),
+          ),
+          y: Math.max(4, rr.top - box.top),
+        };
       } else bubble = null;
     }
     const tb = ed.textBefore();
@@ -132,7 +228,11 @@
     }
     const c = ed.caretRect()!;
     if (slash?.q !== q) hi = 0;
-    slash = { q, x: Math.max(0, Math.min(box.width - 240, c.left - box.left)), y: c.bottom - box.top + 6 };
+    slash = {
+      q,
+      x: Math.max(0, Math.min(box.width - 240, c.left - box.left)),
+      y: c.bottom - box.top + 6,
+    };
   }
   function changed() {
     if (!ed) return;
@@ -162,7 +262,8 @@
       return true;
     }
     if (!n) return false;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp")
+      hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
     else if (e.key === "Enter" || e.key === "Tab") pick(items[hi]);
     else return false;
     return true;
@@ -174,7 +275,10 @@
     if (!bubble && wrap) {
       const c = ed.caretRect()!;
       const box = wrap.getBoundingClientRect();
-      bubble = { x: Math.max(110, Math.min(box.width - 110, c.left - box.left)), y: c.top - box.top };
+      bubble = {
+        x: Math.max(110, Math.min(box.width - 110, c.left - box.left)),
+        y: c.top - box.top,
+      };
     }
     linking = true;
   }
@@ -182,17 +286,24 @@
     linking = false;
     if (!ed) return;
     if (save) ed.setLink(href.trim(), linkBm);
-    else ed.focus(), ed.restore(linkBm);
+    else (ed.focus(), ed.restore(linkBm));
   };
   const linkKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter") e.preventDefault(), endLink(true);
-    else if (e.key === "Escape") e.preventDefault(), endLink(false);
+    if (e.key === "Enter") (e.preventDefault(), endLink(true));
+    else if (e.key === "Escape") (e.preventDefault(), endLink(false));
   };
 
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
     slashOff = "";
-    ed = createEditor(el, { html: seeds[variant] ?? seeds[0], onChange: changed, onSelect: sync, onKey, onLink: startLink, onFiles: addFiles });
+    ed = createEditor(el, {
+      html: seeds[variant] ?? seeds[0],
+      onChange: changed,
+      onSelect: sync,
+      onKey,
+      onLink: startLink,
+      onFiles: addFiles,
+    });
     changed();
     return () => ed?.destroy();
   };
@@ -203,60 +314,146 @@
     ed.focus();
   };
   // Toolbar/bubble buttons must not steal the editor selection; inputs still take focus.
-  const keepSel = (e: MouseEvent) => (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault();
-  const selectSoon = (el: HTMLInputElement) => void requestAnimationFrame(() => el.select());
+  const keepSel = (e: MouseEvent) =>
+    (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault();
+  const selectSoon = (el: HTMLInputElement) =>
+    void requestAnimationFrame(() => el.select());
   const setHtml = (el: HTMLElement, h: string) => void (el.innerHTML = h);
-  const bb = "grid size-7 place-items-center rounded-[calc(var(--radius)*0.5)] hover:bg-bg/15 aria-pressed:bg-bg/25";
+  const bb =
+    "grid size-7 place-items-center rounded-[calc(var(--radius)*0.5)] hover:bg-bg/15 aria-pressed:bg-bg/25";
 </script>
 
-<div class="prim-demo grid grid-cols-1 w-full max-w-[680px] min-w-0 gap-3 text-step-0">
+<div
+  class="prim-demo text-step-0 grid w-full max-w-[680px] min-w-0 grid-cols-1 gap-3"
+>
   @if (variant === 1) {
     @for (c of posted; track c.id) {
       <div class="flex gap-3">
-        <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(p.me) }}</span>
-        <div class="card min-w-0 flex-1 py-2.5"><p class="text-muted mb-1 text-xs"><b class="text-fg">{{ p.me }}</b> · just now</p><div class="ed-prose text-sm" [use]="(el) => setHtml(el, c.html)"></div></div>
+        <span
+          class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+          >{{ initials(p.me) }}</span
+        >
+        <div class="card min-w-0 flex-1 py-2.5">
+          <p class="text-muted mb-1 text-xs">
+            <b class="text-fg">{{ p.me }}</b> · just now
+          </p>
+          <div
+            class="ed-prose text-sm"
+            [use]="(el) => setHtml(el, c.html)"
+          ></div>
+        </div>
       </div>
     }
   }
   @if (variant === 2) {
     <div class="card grid gap-0 p-0 text-sm">
-      <div class="border-border flex items-center gap-3 border-b px-4 py-2"><span class="text-muted w-14">To</span><span class="bg-accent-soft rounded-full px-2 py-0.5 text-xs font-medium">{{ p.b }}</span></div>
-      <label class="flex items-center gap-3 px-4 py-2"><span class="text-muted w-14">Subject</span><input class="min-w-0 flex-1 bg-transparent outline-none" value="Recap and next steps" /></label>
+      <div class="border-border flex items-center gap-3 border-b px-4 py-2">
+        <span class="text-muted w-14">To</span
+        ><span
+          class="bg-accent-soft rounded-full px-2 py-0.5 text-xs font-medium"
+          >{{ p.b }}</span
+        >
+      </div>
+      <label class="flex items-center gap-3 px-4 py-2"
+        ><span class="text-muted w-14">Subject</span
+        ><input
+          class="min-w-0 flex-1 bg-transparent outline-none"
+          value="Recap and next steps"
+      /></label>
     </div>
   }
   <div class="flex gap-3">
     @if (variant === 1) {
-      <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(p.me) }}</span>
+      <span
+        class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+        >{{ initials(p.me) }}</span
+      >
     }
-    <div data-ed-wrap [class]="'card relative min-w-0 flex-1 p-0 ' + (variant === 1 ? 'flex flex-col-reverse ' : '') + (over ? 'ring-accent/40 ring-2' : '')" (dragover)="onDragOver($event)" (dragleave)="over = false" (drop)="onDrop($event)">
-      <div [class]="'border-border flex min-w-0 items-center gap-0.5 p-1 ' + (variant === 1 ? 'border-t' : 'border-b')">
-        <editor-toolbar [items]="toolItems" [pressed]="pressed" [disabled]="disabledIds" (run)="onTool($event)" />
-        <input type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="picked($event)" data-rich-file />
+    <div
+      data-ed-wrap
+      [class]="
+        'card relative min-w-0 flex-1 p-0 ' +
+        (variant === 1 ? 'flex flex-col-reverse ' : '') +
+        (over ? 'ring-accent/40 ring-2' : '')
+      "
+      (dragover)="onDragOver($event)"
+      (dragleave)="over = false"
+      (drop)="onDrop($event)"
+    >
+      <div
+        [class]="
+          'border-border flex min-w-0 items-center gap-0.5 p-1 ' +
+          (variant === 1 ? 'border-t' : 'border-b')
+        "
+      >
+        <editor-toolbar
+          [items]="toolItems"
+          [pressed]="pressed"
+          [disabled]="disabledIds"
+          (run)="onTool($event)"
+        />
+        <input
+          type="file"
+          multiple
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+          (change)="picked($event)"
+          data-rich-file
+        />
       </div>
       <div
-        [class]="'ed-prose relative ' + (variant === 1 ? 'min-h-20 px-3 py-2.5 text-sm' : 'min-h-56 px-5 py-4')"
+        [class]="
+          'ed-prose relative ' +
+          (variant === 1
+            ? 'min-h-20 px-3 py-2.5 text-sm'
+            : 'min-h-56 px-5 py-4')
+        "
         aria-label="Editor"
         data-placeholder="Write something, or type / for blocks"
         [data-empty]="empty ? 'true' : 'false'"
         [use]="mount"
       ></div>
       @if (atts.length) {
-        <div class="px-3 pb-3"><editor-chips [atts]="atts" (remove)="removeId($event)" /></div>
+        <div class="px-3 pb-3">
+          <editor-chips [atts]="atts" (remove)="removeId($event)" />
+        </div>
       }
 
       @if (bubble) {
         <div
-          class="bg-fg text-bg animate-fade-up absolute z-20 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-[calc(100%+8px)] items-center gap-0.5 rounded-theme p-1 text-sm shadow-lg [animation-duration:120ms]"
+          class="bg-fg text-bg animate-fade-up rounded-theme absolute z-20 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-[calc(100%+8px)] items-center gap-0.5 p-1 text-sm shadow-lg [animation-duration:120ms]"
           [style]="'left:' + bubble.x + 'px;top:' + bubble.y + 'px'"
           data-bubble
           (mousedown)="keepSel($event)"
         >
           @if (linking) {
             <icon name="lucide:link" class="mx-1 size-4 opacity-70" />
-            <input class="w-52 min-w-0 bg-transparent px-1 py-1 outline-none placeholder:text-bg/50" aria-label="Link URL" placeholder="Paste a link, empty removes" [value]="href" (input)="href = $event.target.value" (keydown)="linkKey($event)" [use]="selectSoon" />
-            <button type="button" [class]="bb" aria-label="Apply link" (click)="endLink(true)"><icon name="lucide:check" class="size-4" /></button>
+            <input
+              class="placeholder:text-bg/50 w-52 min-w-0 bg-transparent px-1 py-1 outline-none"
+              aria-label="Link URL"
+              placeholder="Paste a link, empty removes"
+              [value]="href"
+              (input)="href = $event.target.value"
+              (keydown)="linkKey($event)"
+              [use]="selectSoon"
+            />
+            <button
+              type="button"
+              [class]="bb"
+              aria-label="Apply link"
+              (click)="endLink(true)"
+            >
+              <icon name="lucide:check" class="size-4" />
+            </button>
           } @else {
-            <editor-toolbar label="Selection formatting" tone="bubble" [items]="bubbleItems" [pressed]="pressed" (run)="onTool($event)" />
+            <editor-toolbar
+              label="Selection formatting"
+              tone="bubble"
+              [items]="bubbleItems"
+              [pressed]="pressed"
+              (run)="onTool($event)"
+            />
           }
         </div>
       }
@@ -269,17 +466,34 @@
           aria-label="Insert block"
           (mousedown)="$event.preventDefault()"
         >
-          <li class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase" role="presentation">Turn into</li>
+          <li
+            class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
+            role="presentation"
+          >
+            Turn into
+          </li>
           @for (b of items; track b.id) {
             <li
               role="option"
               [aria-selected]="$index === hi ? 'true' : 'false'"
-              [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' + ($index === hi ? 'bg-surface-2' : '')"
+              [class]="
+                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
+                ($index === hi ? 'bg-surface-2' : '')
+              "
               (mousemove)="hi = $index"
               (click)="pick(b)"
             >
-              <span class="border-border bg-bg text-muted grid size-7 shrink-0 place-items-center rounded-md border"><editor-icon [name]="b.icon" /></span>
-              <span class="min-w-0"><span class="block">{{ b.label }}</span><span class="text-muted block truncate font-mono text-[11px]">{{ b.hint }}</span></span>
+              <span
+                class="border-border bg-bg text-muted grid size-7 shrink-0 place-items-center rounded-md border"
+                ><editor-icon [name]="b.icon"
+              /></span>
+              <span class="min-w-0"
+                ><span class="block">{{ b.label }}</span
+                ><span
+                  class="text-muted block truncate font-mono text-[11px]"
+                  >{{ b.hint }}</span
+                ></span
+              >
             </li>
           }
         </ul>
@@ -290,17 +504,55 @@
   <div class="flex flex-wrap items-center gap-2 text-xs">
     <span class="text-muted num">{{ words }} words</span>
     <span class="flex-1"></span>
-    <div class="bg-surface-2 border-border flex gap-0.5 rounded-theme border p-0.5" role="group" aria-label="Output">
-      <button type="button" class="aria-pressed:bg-surface rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 aria-pressed:shadow-sm" [aria-pressed]="out === 'html'" (click)="out = out === 'html' ? '' : 'html'">HTML</button>
-      <button type="button" class="aria-pressed:bg-surface rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 aria-pressed:shadow-sm" [aria-pressed]="out === 'md'" (click)="out = out === 'md' ? '' : 'md'">Markdown</button>
+    <div
+      class="bg-surface-2 border-border rounded-theme flex gap-0.5 border p-0.5"
+      role="group"
+      aria-label="Output"
+    >
+      <button
+        type="button"
+        class="aria-pressed:bg-surface rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 aria-pressed:shadow-sm"
+        [aria-pressed]="out === 'html'"
+        (click)="out = out === 'html' ? '' : 'html'"
+      >
+        HTML
+      </button>
+      <button
+        type="button"
+        class="aria-pressed:bg-surface rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 aria-pressed:shadow-sm"
+        [aria-pressed]="out === 'md'"
+        (click)="out = out === 'md' ? '' : 'md'"
+      >
+        Markdown
+      </button>
     </div>
     @if (variant === 1) {
-      <button type="button" class="btn btn-primary text-sm" [disabled]="empty" (click)="post()">Comment</button>
+      <button
+        type="button"
+        class="btn btn-primary text-sm"
+        [disabled]="empty"
+        (click)="post()"
+      >
+        Comment
+      </button>
     } @else if (variant === 2) {
-      <button type="button" class="btn btn-primary text-sm" [disabled]="empty" (click)="sent = true"><icon name="lucide:send-horizontal" class="size-4" />{{ sent ? "Sent" : "Send" }}</button>
+      <button
+        type="button"
+        class="btn btn-primary text-sm"
+        [disabled]="empty"
+        (click)="sent = true"
+      >
+        <icon name="lucide:send-horizontal" class="size-4" />{{
+          sent ? "Sent" : "Send"
+        }}
+      </button>
     }
   </div>
   @if (out) {
-    <pre data-ed-out class="bg-surface-2 rounded-theme max-h-64 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap" [aria-label]="out === 'html' ? 'HTML output' : 'Markdown output'">{{ out === "html" ? html : md }}</pre>
+    <pre
+      data-ed-out
+      class="bg-surface-2 rounded-theme max-h-64 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap"
+      [aria-label]="out === 'html' ? 'HTML output' : 'Markdown output'"
+      >{{ out === "html" ? html : md }}</pre>
   }
 </div>

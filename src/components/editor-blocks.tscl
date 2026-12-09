@@ -22,7 +22,12 @@
     { id: "H2", label: "Heading 2", hint: "##", icon: "heading-2" },
     { id: "H3", label: "Heading 3", hint: "###", icon: "heading-3" },
     { id: "TODO", label: "To-do list", hint: "[]", icon: "square-check" },
-    { id: "TOGGLE", label: "Toggle", hint: "Collapsible", icon: "chevron-right" },
+    {
+      id: "TOGGLE",
+      label: "Toggle",
+      hint: "Collapsible",
+      icon: "chevron-right",
+    },
     { id: "CALLOUT", label: "Callout", hint: "!", icon: "lightbulb" },
     { id: "BLOCKQUOTE", label: "Quote", hint: ">", icon: "text-quote" },
     { id: "UL", label: "Bulleted list", hint: "-", icon: "list" },
@@ -55,7 +60,9 @@
 
   const items = derived(() => {
     const q = (slash?.q ?? "").toLowerCase();
-    return kinds.filter((k) => (k.label + " " + k.id).toLowerCase().includes(q));
+    return kinds.filter((k) =>
+      (k.label + " " + k.id).toLowerCase().includes(q),
+    );
   });
   const turnKinds = kinds.filter((k) => k.id !== "HR" && k.id !== "IMAGE");
   const bubbleItems = [
@@ -71,18 +78,29 @@
 
   const rel = (r: DOMRect) => {
     const box = wrap!.getBoundingClientRect();
-    return { x: r.left - box.left, y: r.top - box.top, b: r.bottom - box.top, w: box.width };
+    return {
+      x: r.left - box.left,
+      y: r.top - box.top,
+      b: r.bottom - box.top,
+      w: box.width,
+    };
   };
   const blockAtY = (y: number) => {
     const kids = [...ed!.root.children] as HTMLElement[];
-    return kids.find((k) => k.getBoundingClientRect().bottom >= y) ?? kids[kids.length - 1];
+    return (
+      kids.find((k) => k.getBoundingClientRect().bottom >= y) ??
+      kids[kids.length - 1]
+    );
   };
   const showHandle = (el: HTMLElement | null) => {
     if (!el || !wrap || turnOpen) return;
     handleEl = el;
     const r = rel(el.getBoundingClientRect());
     const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
-    handle = { y: r.y + Math.min(lh, r.b - r.y) / 2, leaf: el.matches("p,h1,h2,h3,blockquote,pre,ul,ol") };
+    handle = {
+      y: r.y + Math.min(lh, r.b - r.y) / 2,
+      leaf: el.matches("p,h1,h2,h3,blockquote,pre,ul,ol"),
+    };
   };
   const onMove = (e: MouseEvent) => {
     if (!ed || dragEl) return;
@@ -94,13 +112,25 @@
   function sync() {
     if (!ed || !wrap) return;
     const a = ed.active();
-    act = [a.strong && "STRONG", a.em && "EM", a.s && "S", a.code && "CODE", a.block].filter((x): x is string => !!x);
+    act = [
+      a.strong && "STRONG",
+      a.em && "EM",
+      a.s && "S",
+      a.code && "CODE",
+      a.block,
+    ].filter((x): x is string => !!x);
     const r = ed.range();
     // Touch has no hover: the handle follows the caret's block.
     if (r) showHandle(ed.topOf(r.startContainer));
     if (r && !r.collapsed) {
       const p = rel(r.getBoundingClientRect());
-      bubble = { x: Math.max(130, Math.min(p.w - 130, p.x + r.getBoundingClientRect().width / 2)), y: Math.max(4, p.y) };
+      bubble = {
+        x: Math.max(
+          130,
+          Math.min(p.w - 130, p.x + r.getBoundingClientRect().width / 2),
+        ),
+        y: Math.max(4, p.y),
+      };
     } else bubble = null;
     const tb = ed.textBefore();
     const q = tb === null || tb === slashOff ? null : matchTrigger(tb, "/");
@@ -135,25 +165,35 @@
   };
   const onKey = (e: KeyboardEvent) => {
     if (!slash) return false;
-    if (e.key === "Escape") return (slashOff = ed?.textBefore() ?? ""), (slash = null), true;
+    if (e.key === "Escape")
+      return ((slashOff = ed?.textBefore() ?? ""), (slash = null), true);
     const n = items.length;
     if (!n) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-      requestAnimationFrame(() => wrap?.querySelector('[aria-label="Insert block"] [aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+      requestAnimationFrame(() =>
+        wrap
+          ?.querySelector('[aria-label="Insert block"] [aria-selected="true"]')
+          ?.scrollIntoView({ block: "nearest" }),
+      );
     } else if (e.key === "Enter" || e.key === "Tab") pick(items[hi]);
     else return false;
     return true;
   };
   const onTool = (id: string) => {
     if (!ed) return;
-    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE") ed.toggleMark(id);
+    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE")
+      ed.toggleMark(id);
     else ed.setBlock(id as BlockTag);
   };
 
   // Put the caret in a block (end, or start) so block commands act on it.
   const caretIn = (el: HTMLElement, end = true) => {
-    const leaf = el.matches("ul,ol") ? (end ? el.lastElementChild : el.firstElementChild) : el;
+    const leaf = el.matches("ul,ol")
+      ? end
+        ? el.lastElementChild
+        : el.firstElementChild
+      : el;
     if (!leaf || !ed) return false;
     ed.focus();
     const r = document.createRange();
@@ -188,12 +228,15 @@
   const move = (dir: -1 | 1) => {
     const el = handleEl;
     turnOpen = false;
-    const to = (dir < 0 ? el?.previousElementSibling : el?.nextElementSibling) as HTMLElement | null;
+    const to = (
+      dir < 0 ? el?.previousElementSibling : el?.nextElementSibling
+    ) as HTMLElement | null;
     if (!ed || !el || !to) return;
     ed.moveBlock(el, to, dir > 0);
     showHandle(el);
   };
-  const turnKey = (e: KeyboardEvent) => (e.key === "Escape" ? (e.preventDefault(), closeTurn("esc")) : roveMenu(e));
+  const turnKey = (e: KeyboardEvent) =>
+    e.key === "Escape" ? (e.preventDefault(), closeTurn("esc")) : roveMenu(e);
 
   // ── drag to move ──
   const dragStart = (e: DragEvent) => {
@@ -224,18 +267,26 @@
 
   // Click on a to-do box or toggle arrow (the ::before in the gutter of the block).
   const onDown = (e: MouseEvent) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>("p[data-todo],p[data-toggle]");
+    const el = (e.target as HTMLElement).closest<HTMLElement>(
+      "p[data-todo],p[data-toggle]",
+    );
     if (!el || !ed || e.clientX - el.getBoundingClientRect().left > 26) return;
     e.preventDefault();
     ed.record();
-    if (el.dataset.todo !== undefined) el.dataset.todo = el.dataset.todo === "true" ? "false" : "true";
+    if (el.dataset.todo !== undefined)
+      el.dataset.todo = el.dataset.todo === "true" ? "false" : "true";
     else el.dataset.toggle = el.dataset.toggle === "open" ? "closed" : "open";
     md = toMarkdown(ed.root);
   };
 
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
-    ed = createEditor(el, { html: seeds[variant] ?? seeds[0], onChange: changed, onSelect: sync, onKey });
+    ed = createEditor(el, {
+      html: seeds[variant] ?? seeds[0],
+      onChange: changed,
+      onSelect: sync,
+      onKey,
+    });
     changed();
     return () => ed?.destroy();
   };
@@ -257,46 +308,162 @@
   const nextCover = () => (cover = `notion-cover-${++coverN}`);
   const coverUrl = (seed: string) => pic(seed, 1200, 300);
   const keep = (e: MouseEvent) => e.preventDefault();
-  const item = "hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left text-sm outline-none";
+  const item =
+    "hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left text-sm outline-none";
 </script>
 
-<div class="prim-demo w-full max-w-[720px] min-w-0 text-step-0">
+<div class="prim-demo text-step-0 w-full max-w-[720px] min-w-0">
   <div class="card overflow-hidden p-0">
     @if (cover) {
       <div class="group relative h-32 sm:h-40">
-        <img [src]="coverUrl(cover)" alt="" class="bg-surface-2 size-full object-cover" />
-        <div class="absolute right-2 bottom-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-          <button type="button" class="bg-surface/90 rounded-md px-2 py-1 text-xs shadow" (click)="nextCover()">Change cover</button>
-          <button type="button" class="bg-surface/90 rounded-md px-2 py-1 text-xs shadow" (click)="cover = null">Remove</button>
+        <img
+          [src]="coverUrl(cover)"
+          alt=""
+          class="bg-surface-2 size-full object-cover"
+        />
+        <div
+          class="absolute right-2 bottom-2 flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+        >
+          <button
+            type="button"
+            class="bg-surface/90 rounded-md px-2 py-1 text-xs shadow"
+            (click)="nextCover()"
+          >
+            Change cover
+          </button>
+          <button
+            type="button"
+            class="bg-surface/90 rounded-md px-2 py-1 text-xs shadow"
+            (click)="cover = null"
+          >
+            Remove
+          </button>
         </div>
       </div>
     }
     <div class="px-4 pt-4 sm:px-14">
       <div [class]="cover ? '-mt-12' : ''">
-        <editor-emoji [value]="icon" label="Change page icon" size="lg" (pick)="icon = $event" />
+        <editor-emoji
+          [value]="icon"
+          label="Change page icon"
+          size="lg"
+          (pick)="icon = $event"
+        />
       </div>
       @if (!cover) {
-        <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 mt-1 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs" (click)="nextCover()"><icon name="lucide:image-plus" class="size-3.5" />Add cover</button>
+        <button
+          type="button"
+          class="text-muted hover:text-fg hover:bg-surface-2 mt-1 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs"
+          (click)="nextCover()"
+        >
+          <icon name="lucide:image-plus" class="size-3.5" />Add cover
+        </button>
       }
-      <textarea rows="1" class="font-heading mt-2 w-full resize-none bg-transparent text-step-4 font-bold outline-none placeholder:text-muted" placeholder="Untitled" aria-label="Page title" [value]="title" (input)="onTitle($event)" (keydown)="titleKey($event)" [use]="fitTitle"></textarea>
+      <textarea
+        rows="1"
+        class="font-heading text-step-4 placeholder:text-muted mt-2 w-full resize-none bg-transparent font-bold outline-none"
+        placeholder="Untitled"
+        aria-label="Page title"
+        [value]="title"
+        (input)="onTitle($event)"
+        (keydown)="titleKey($event)"
+        [use]="fitTitle"
+      ></textarea>
     </div>
 
-    <div data-ed-wrap class="relative pt-2 pb-8 pl-12 pr-4 sm:pr-14 sm:pl-14" (mousemove)="onMove($event)" (dragover)="dragOver($event)" (drop)="dropIt($event)" (mousedown)="onDown($event)">
-      <div class="ed-prose relative min-h-48" aria-label="Page content" [use]="mount"></div>
+    <div
+      data-ed-wrap
+      class="relative pt-2 pr-4 pb-8 pl-12 sm:pr-14 sm:pl-14"
+      (mousemove)="onMove($event)"
+      (dragover)="dragOver($event)"
+      (drop)="dropIt($event)"
+      (mousedown)="onDown($event)"
+    >
+      <div
+        class="ed-prose relative min-h-48"
+        aria-label="Page content"
+        [use]="mount"
+      ></div>
 
       @if (handle) {
-        <div class="absolute left-0 z-10 flex -translate-y-1/2 items-center sm:left-2" [style]="'top:' + handle.y + 'px'">
-          <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 grid size-6 place-items-center rounded" aria-label="Add a block below" title="Add a block below" (mousedown)="keep($event)" (click)="plus()" data-plus><icon name="lucide:plus" class="size-4" /></button>
+        <div
+          class="absolute left-0 z-10 flex -translate-y-1/2 items-center sm:left-2"
+          [style]="'top:' + handle.y + 'px'"
+        >
+          <button
+            type="button"
+            class="text-muted hover:text-fg hover:bg-surface-2 grid size-6 place-items-center rounded"
+            aria-label="Add a block below"
+            title="Add a block below"
+            (mousedown)="keep($event)"
+            (click)="plus()"
+            data-plus
+          >
+            <icon name="lucide:plus" class="size-4" />
+          </button>
           <div class="relative">
-            <button type="button" draggable="true" class="text-muted hover:text-fg hover:bg-surface-2 grid h-6 w-5 cursor-grab place-items-center rounded active:cursor-grabbing" aria-label="Block actions (drag to move)" title="Drag to move, click for options" aria-haspopup="menu" [aria-expanded]="turnOpen" (click)="openTurn($event)" (dragstart)="dragStart($event)" (dragend)="dragEnd()" data-grip><icon name="lucide:grip-vertical" class="size-4" /></button>
+            <button
+              type="button"
+              draggable="true"
+              class="text-muted hover:text-fg hover:bg-surface-2 grid h-6 w-5 cursor-grab place-items-center rounded active:cursor-grabbing"
+              aria-label="Block actions (drag to move)"
+              title="Drag to move, click for options"
+              aria-haspopup="menu"
+              [aria-expanded]="turnOpen"
+              (click)="openTurn($event)"
+              (dragstart)="dragStart($event)"
+              (dragend)="dragEnd()"
+              data-grip
+            >
+              <icon name="lucide:grip-vertical" class="size-4" />
+            </button>
             @if (turnOpen) {
-              <div role="menu" aria-label="Block actions" class="rounded-theme border-border bg-surface animate-fade-up absolute top-full left-0 z-30 mt-1 grid max-h-80 w-56 gap-0.5 overflow-y-auto border p-1 shadow-xl [animation-duration:120ms]" [use]="[focusIn, dismissable(closeTurn)]" (keydown)="turnKey($event)">
-                <button type="button" role="menuitem" [class]="item" (click)="move(-1)"><icon name="lucide:arrow-up" class="text-muted size-4" />Move up<kbd class="text-muted ml-auto text-[11px]">⌥⇧↑</kbd></button>
-                <button type="button" role="menuitem" [class]="item" (click)="move(1)"><icon name="lucide:arrow-down" class="text-muted size-4" />Move down<kbd class="text-muted ml-auto text-[11px]">⌥⇧↓</kbd></button>
+              <div
+                role="menu"
+                aria-label="Block actions"
+                class="rounded-theme border-border bg-surface animate-fade-up absolute top-full left-0 z-30 mt-1 grid max-h-80 w-56 gap-0.5 overflow-y-auto border p-1 shadow-xl [animation-duration:120ms]"
+                [use]="[focusIn, dismissable(closeTurn)]"
+                (keydown)="turnKey($event)"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  [class]="item"
+                  (click)="move(-1)"
+                >
+                  <icon name="lucide:arrow-up" class="text-muted size-4" />Move
+                  up<kbd class="text-muted ml-auto text-[11px]">⌥⇧↑</kbd>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  [class]="item"
+                  (click)="move(1)"
+                >
+                  <icon
+                    name="lucide:arrow-down"
+                    class="text-muted size-4"
+                  />Move down<kbd class="text-muted ml-auto text-[11px]"
+                    >⌥⇧↓</kbd
+                  >
+                </button>
                 @if (handle.leaf) {
-                  <p class="text-muted px-2 pt-1.5 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">Turn into</p>
+                  <p
+                    class="text-muted px-2 pt-1.5 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
+                  >
+                    Turn into
+                  </p>
                   @for (k of turnKinds; track k.id) {
-                    <button type="button" role="menuitem" [class]="item" (click)="turnInto(k.id)"><span class="text-muted"><editor-icon [name]="k.icon" /></span>{{ k.label }}</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      [class]="item"
+                      (click)="turnInto(k.id)"
+                    >
+                      <span class="text-muted"
+                        ><editor-icon [name]="k.icon" /></span
+                      >{{ k.label }}
+                    </button>
                   }
                 }
               </div>
@@ -305,22 +472,65 @@
         </div>
       }
       @if (drop !== null) {
-        <div class="bg-accent pointer-events-none absolute right-4 left-12 z-10 h-0.5 rounded-full sm:right-14 sm:left-14" [style]="'top:' + drop + 'px'" aria-hidden="true"></div>
+        <div
+          class="bg-accent pointer-events-none absolute right-4 left-12 z-10 h-0.5 rounded-full sm:right-14 sm:left-14"
+          [style]="'top:' + drop + 'px'"
+          aria-hidden="true"
+        ></div>
       }
 
       @if (bubble) {
-        <div class="bg-fg text-bg animate-fade-up absolute z-20 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-[calc(100%+8px)] rounded-theme p-1 shadow-lg [animation-duration:120ms]" [style]="'left:' + bubble.x + 'px;top:' + bubble.y + 'px'" (mousedown)="keep($event)" data-bubble>
-          <editor-toolbar label="Selection formatting" tone="bubble" [items]="bubbleItems" [pressed]="act" (run)="onTool($event)" />
+        <div
+          class="bg-fg text-bg animate-fade-up rounded-theme absolute z-20 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-[calc(100%+8px)] p-1 shadow-lg [animation-duration:120ms]"
+          [style]="'left:' + bubble.x + 'px;top:' + bubble.y + 'px'"
+          (mousedown)="keep($event)"
+          data-bubble
+        >
+          <editor-toolbar
+            label="Selection formatting"
+            tone="bubble"
+            [items]="bubbleItems"
+            [pressed]="act"
+            (run)="onTool($event)"
+          />
         </div>
       }
 
       @if (slash && items.length) {
-        <ul class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl [animation-duration:120ms]" [style]="'left:' + slash.x + 'px;top:' + slash.y + 'px'" role="listbox" aria-label="Insert block" (mousedown)="keep($event)">
-          <li class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase" role="presentation">Basic blocks</li>
+        <ul
+          class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl [animation-duration:120ms]"
+          [style]="'left:' + slash.x + 'px;top:' + slash.y + 'px'"
+          role="listbox"
+          aria-label="Insert block"
+          (mousedown)="keep($event)"
+        >
+          <li
+            class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
+            role="presentation"
+          >
+            Basic blocks
+          </li>
           @for (k of items; track k.id) {
-            <li role="option" [aria-selected]="$index === hi ? 'true' : 'false'" [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' + ($index === hi ? 'bg-surface-2' : '')" (mousemove)="hi = $index" (click)="pick(k)">
-              <span class="border-border bg-bg text-muted grid size-8 shrink-0 place-items-center rounded-md border"><editor-icon [name]="k.icon" /></span>
-              <span class="min-w-0 flex-1"><span class="block">{{ k.label }}</span><span class="text-muted block truncate text-xs">{{ k.hint }}</span></span>
+            <li
+              role="option"
+              [aria-selected]="$index === hi ? 'true' : 'false'"
+              [class]="
+                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
+                ($index === hi ? 'bg-surface-2' : '')
+              "
+              (mousemove)="hi = $index"
+              (click)="pick(k)"
+            >
+              <span
+                class="border-border bg-bg text-muted grid size-8 shrink-0 place-items-center rounded-md border"
+                ><editor-icon [name]="k.icon"
+              /></span>
+              <span class="min-w-0 flex-1"
+                ><span class="block">{{ k.label }}</span
+                ><span class="text-muted block truncate text-xs">{{
+                  k.hint
+                }}</span></span
+              >
             </li>
           }
         </ul>
@@ -328,11 +538,24 @@
     </div>
   </div>
   <div class="mt-2 flex items-center gap-2 text-xs">
-    <span class="text-muted">Hover a block for <b>+</b> and <b>⋮⋮</b> · drag to reorder · <kbd>⌥⇧↑↓</kbd> moves the block</span>
+    <span class="text-muted"
+      >Hover a block for <b>+</b> and <b>⋮⋮</b> · drag to reorder ·
+      <kbd>⌥⇧↑↓</kbd> moves the block</span
+    >
     <span class="flex-1"></span>
-    <button type="button" class="bg-surface-2 border-border rounded-theme border px-2.5 py-1 aria-pressed:bg-accent-soft" [aria-pressed]="showMd" (click)="showMd = !showMd">Markdown</button>
+    <button
+      type="button"
+      class="bg-surface-2 border-border rounded-theme aria-pressed:bg-accent-soft border px-2.5 py-1"
+      [aria-pressed]="showMd"
+      (click)="showMd = !showMd"
+    >
+      Markdown
+    </button>
   </div>
   @if (showMd) {
-    <pre data-ed-out class="bg-surface-2 rounded-theme mt-2 max-h-64 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap">{{ md }}</pre>
+    <pre
+      data-ed-out
+      class="bg-surface-2 rounded-theme mt-2 max-h-64 overflow-auto p-3 font-mono text-xs whitespace-pre-wrap"
+      >{{ md }}</pre>
   }
 </div>

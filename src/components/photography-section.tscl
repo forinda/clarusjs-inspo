@@ -1,0 +1,1200 @@
+<script lang="ts">
+  import { fakeList, initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "explore" } = defProps<{ variant?: string }>();
+  // Photography app patterns for a fabricated community ("Aperture Row"). Distinct from portfolio/* (masonry,
+  // lightbox, before/after): these are the photographer's and the buyer's screens, not a studio's showcase.
+
+  const people = fakeList(
+    7301,
+    10,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+  ];
+  const disc = (i: number, size: string) =>
+    "grid shrink-0 place-items-center rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border bg-surface text-muted hover:text-fg");
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+
+  // ---------- explore: justified rows ----------
+  const cats = ["All", "Street", "Landscape", "Portrait"];
+  let cat = state("All");
+  const shotsAll = [
+    { w: 3, h: 2, c: "Street", t: "Tram stop, late" },
+    { w: 2, h: 3, c: "Portrait", t: "Window light" },
+    { w: 16, h: 9, c: "Landscape", t: "Fjord at dusk" },
+    { w: 4, h: 5, c: "Portrait", t: "The baker" },
+    { w: 3, h: 2, c: "Landscape", t: "Salt flats" },
+    { w: 1, h: 1, c: "Street", t: "Crosswalk geometry" },
+    { w: 3, h: 2, c: "Street", t: "Market umbrellas" },
+    { w: 2, h: 3, c: "Landscape", t: "Pines in fog" },
+    { w: 3, h: 2, c: "Portrait", t: "Two brothers" },
+    { w: 16, h: 9, c: "Street", t: "Night ferry" },
+    { w: 4, h: 5, c: "Landscape", t: "Dune ridge" },
+  ].map((s, i) => ({
+    ...s,
+    i,
+    by: people[i % people.length],
+    src: pic(`ph-ex-${i}`, s.w * 160, s.h * 160),
+    big: pic(`ph-ex-${i}`, s.w * 400, s.h * 400),
+  }));
+  const shown = derived(() =>
+    cat === "All" ? shotsAll : shotsAll.filter((s) => s.c === cat),
+  );
+  // Each tile grows in proportion to its aspect ratio, so every row shares one height (the Flickr trick).
+  const tileStyle = (w: number, h: number) =>
+    `flex-grow:${(w / h) * 100};flex-basis:${(w / h) * 190}px`;
+  let lb = state(0);
+  let liked = state<number[]>([]);
+  const cur = derived(() => shown[Math.min(lb, shown.length - 1)]);
+  const openLb = (i: number, e: MouseEvent) => {
+    lb = i;
+    (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector("dialog")
+      ?.showModal();
+  };
+  const closeLb = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("dialog")?.close();
+  const lbBackdrop = (e: MouseEvent) => {
+    if (e.target === e.currentTarget)
+      (e.currentTarget as HTMLDialogElement).close();
+  };
+  const step = (d: number) => (lb = (lb + d + shown.length) % shown.length);
+  const lbKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") step(1);
+    if (e.key === "ArrowLeft") step(-1);
+  };
+  const toggleLike = (i: number) =>
+    (liked = liked.includes(i) ? liked.filter((x) => x !== i) : [...liked, i]);
+
+  // ---------- profile: booking ----------
+  const pro = people[2];
+  const packages = [
+    {
+      id: "mini",
+      name: "Mini session",
+      len: "45 min",
+      photos: "15 edited photos",
+      price: 180,
+    },
+    {
+      id: "half",
+      name: "Half day",
+      len: "4 hours",
+      photos: "60 edited photos",
+      price: 520,
+    },
+    {
+      id: "full",
+      name: "Full day",
+      len: "8 hours",
+      photos: "150 edited photos + film roll",
+      price: 940,
+    },
+  ];
+  let pkg = state("half");
+  const pickedPkg = derived(() => packages.find((p) => p.id === pkg)!);
+  const dates = [
+    { d: "Mon", n: 14, free: true },
+    { d: "Tue", n: 15, free: false },
+    { d: "Wed", n: 16, free: true },
+    { d: "Thu", n: 17, free: true },
+    { d: "Fri", n: 18, free: false },
+    { d: "Sat", n: 19, free: true },
+    { d: "Sun", n: 20, free: true },
+  ];
+  let date = state(16);
+  const pkgCls = (id: string) =>
+    "rounded-theme flex w-full items-start gap-3 border p-3 text-left transition-colors " +
+    (id === pkg
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+  const dateCls = (n: number, free: boolean) =>
+    "rounded-theme grid min-w-0 justify-items-center gap-0.5 border py-2 text-xs transition-colors " +
+    (!free
+      ? "border-transparent text-muted line-through cursor-not-allowed"
+      : n === date
+        ? "border-fg bg-fg text-bg"
+        : "border-border bg-surface hover:border-fg/40");
+
+  // ---------- exif ----------
+  const frames = [
+    {
+      title: "Harbour, blue hour",
+      cam: "Norrland FX-9",
+      lens: "23 mm f/1.4",
+      f: "f/2.8",
+      s: "1/60 s",
+      iso: "800",
+      mm: "23 mm",
+      loc: "Kestrel Bay",
+      date: "3 Nov 2026",
+      w: 3,
+      h: 2,
+      hist: [
+        2, 4, 7, 12, 18, 22, 19, 15, 12, 10, 9, 8, 9, 11, 14, 12, 8, 5, 3, 2,
+      ],
+    },
+    {
+      title: "Rooftop gardener",
+      cam: "Norrland FX-9",
+      lens: "56 mm f/1.2",
+      f: "f/1.8",
+      s: "1/500 s",
+      iso: "160",
+      mm: "56 mm",
+      loc: "Old Mill quarter",
+      date: "28 Oct 2026",
+      w: 4,
+      h: 5,
+      hist: [
+        1, 2, 3, 5, 7, 9, 12, 15, 18, 20, 21, 19, 16, 13, 10, 8, 6, 4, 3, 2,
+      ],
+    },
+    {
+      title: "Quarry lake",
+      cam: "Vesta M2",
+      lens: "16–55 mm f/2.8",
+      f: "f/8",
+      s: "1/250 s",
+      iso: "100",
+      mm: "18 mm",
+      loc: "Granite Hills",
+      date: "12 Oct 2026",
+      w: 16,
+      h: 9,
+      hist: [
+        3, 5, 6, 6, 7, 8, 10, 13, 16, 18, 17, 15, 14, 15, 17, 19, 16, 11, 7, 4,
+      ],
+    },
+  ];
+  let frame = state(0);
+  const fr = derived(() => frames[frame]);
+  const histPath = derived(() => {
+    const max = Math.max(...fr.hist);
+    return (
+      "M0 40 " +
+      fr.hist
+        .map(
+          (v, i) =>
+            `L${(i / (fr.hist.length - 1)) * 200} ${40 - (v / max) * 38}`,
+        )
+        .join(" ") +
+      " L200 40 Z"
+    );
+  });
+  let copied = state(false);
+  const copySettings = () => {
+    navigator.clipboard
+      ?.writeText(`${fr.f} · ${fr.s} · ISO ${fr.iso} · ${fr.mm}`)
+      .catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  };
+
+  // ---------- proofing ----------
+  const LIMIT = 8;
+  const proofs = Array.from({ length: 12 }, (_, i) => ({
+    i,
+    name: `IMG_${4210 + i * 3}`,
+    src: pic(`ph-proof-${i}`, 480, 360),
+  }));
+  let picks = state<number[]>([1, 3, 4, 8, 10]);
+  let onlyPicks = state(false);
+  let compare = state<number[]>([]);
+  const proofShown = derived(() =>
+    onlyPicks ? proofs.filter((p) => picks.includes(p.i)) : proofs,
+  );
+  const full = derived(() => picks.length >= LIMIT);
+  const togglePick = (i: number) => {
+    if (picks.includes(i)) picks = picks.filter((x) => x !== i);
+    else if (picks.length < LIMIT) picks = [...picks, i];
+  };
+  const toggleCompare = (i: number) =>
+    (compare = compare.includes(i)
+      ? compare.filter((x) => x !== i)
+      : [...compare, i].slice(-2));
+  const keepOne = (keep: number, drop: number) => {
+    picks = [...picks.filter((x) => x !== drop && x !== keep), keep].slice(
+      0,
+      LIMIT,
+    );
+    compare = [];
+  };
+
+  // ---------- licence ----------
+  const uses = [
+    {
+      id: "print",
+      label: "Fine art print",
+      icon: "print",
+      note: "Giclée on archival paper, signed on the back. Ships in 5 days.",
+    },
+    {
+      id: "editorial",
+      label: "Editorial licence",
+      icon: "news",
+      note: "News, blogs and books. Not for advertising. Credit required.",
+    },
+    {
+      id: "commercial",
+      label: "Commercial licence",
+      icon: "brief",
+      note: "Ads, packaging and products. 5 years, worldwide, 500k impressions.",
+    },
+  ];
+  const sizes: Record<string, { id: string; label: string; price: number }[]> =
+    {
+      print: [
+        { id: "s", label: "20 × 30 cm", price: 45 },
+        { id: "m", label: "40 × 60 cm", price: 95 },
+        { id: "l", label: "60 × 90 cm", price: 160 },
+      ],
+      editorial: [
+        { id: "s", label: "Web · 1600 px", price: 30 },
+        { id: "m", label: "Print · 3000 px", price: 70 },
+        { id: "l", label: "Full · 6000 px", price: 120 },
+      ],
+      commercial: [
+        { id: "s", label: "Web · 1600 px", price: 150 },
+        { id: "m", label: "Print · 3000 px", price: 290 },
+        { id: "l", label: "Full · 6000 px", price: 480 },
+      ],
+    };
+  let use = state("print");
+  let size = state("m");
+  let frameOn = state(false);
+  const useObj = derived(() => uses.find((u) => u.id === use)!);
+  const sizeObj = derived(() => sizes[use].find((s) => s.id === size)!);
+  const licTotal = derived(
+    () => sizeObj.price + (use === "print" && frameOn ? 60 : 0),
+  );
+  const useCls = (id: string) =>
+    "rounded-theme grid w-full gap-0.5 border p-3 text-left transition-colors " +
+    (id === use
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+  const sizeCls = (id: string) =>
+    "rounded-theme grid flex-1 justify-items-center gap-0.5 border px-2 py-2 text-xs transition-colors " +
+    (id === size
+      ? "border-fg bg-fg text-bg"
+      : "border-border bg-surface hover:border-fg/40");
+
+  // ---------- editor ----------
+  const sliders = [
+    { id: "exp", label: "Exposure" },
+    { id: "con", label: "Contrast" },
+    { id: "sat", label: "Saturation" },
+    { id: "warm", label: "Warmth" },
+    { id: "vig", label: "Vignette" },
+  ];
+  const zero = { exp: 0, con: 0, sat: 0, warm: 0, vig: 0 };
+  type Adj = typeof zero;
+  let adj = state<Adj>({ exp: 12, con: 18, sat: -10, warm: 24, vig: 30 });
+  let holding = state(false);
+  const looks: { id: string; v: Adj }[] = [
+    { id: "Natural", v: zero },
+    { id: "Faded", v: { exp: 10, con: -35, sat: -25, warm: 15, vig: 0 } },
+    { id: "Punch", v: { exp: 5, con: 40, sat: 35, warm: 0, vig: 40 } },
+    { id: "Mono", v: { exp: 0, con: 30, sat: -100, warm: 0, vig: 50 } },
+  ];
+  const val = (id: string) => adj[id as keyof Adj];
+  const setAdj = (id: string, e: Event) =>
+    (adj = { ...adj, [id]: (e.target as HTMLInputElement).valueAsNumber });
+  const resetAdj = (id: string) => (adj = { ...adj, [id]: 0 });
+  // ponytail: CSS filters approximate the adjustments; a real editor would use canvas/WebGL curves.
+  const filterCss = derived(() =>
+    holding
+      ? "none"
+      : `brightness(${1 + adj.exp / 200}) contrast(${1 + adj.con / 150}) saturate(${1 + adj.sat / 100}) sepia(${Math.max(0, adj.warm) / 250}) hue-rotate(${Math.min(0, adj.warm) / 5}deg)`,
+  );
+  const vigStyle = derived(() => `opacity:${holding ? 0 : adj.vig / 100}`);
+  const holdKey = (e: KeyboardEvent, on: boolean) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      holding = on;
+    }
+  };
+  const signed = (n: number) => (n > 0 ? "+" + n : String(n));
+
+  // ---------- collections ----------
+  const sorts = ["Recent", "Most photos", "A–Z"];
+  let sort = state("Recent");
+  let colls = state(
+    [
+      { name: "Northern coast", n: 48, upd: 1, seed: "coast" },
+      { name: "Faces of the market", n: 112, upd: 4, seed: "faces" },
+      { name: "Concrete", n: 31, upd: 2, seed: "concrete" },
+      { name: "Wedding: Ada & Tom", n: 264, upd: 9, seed: "wedding" },
+      { name: "Analog rolls", n: 76, upd: 14, seed: "analog" },
+      { name: "Shortlist for prints", n: 12, upd: 3, seed: "short" },
+    ].map((c) => ({
+      ...c,
+      covers: [0, 1, 2].map((k) => pic(`ph-col-${c.seed}-${k}`, 400, 300)),
+    })),
+  );
+  const sortedColls = derived(() =>
+    [...colls].sort((a, b) =>
+      sort === "Recent"
+        ? a.upd - b.upd
+        : sort === "A–Z"
+          ? a.name.localeCompare(b.name)
+          : b.n - a.n,
+    ),
+  );
+  let newName = state("");
+  const setName = (e: Event) =>
+    (newName = (e.target as HTMLInputElement).value);
+  const addColl = (e: Event) => {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name) return;
+    colls = [{ name, n: 0, upd: 0, seed: "new", covers: [] }, ...colls];
+    newName = "";
+    sort = "Recent";
+  };
+  const ago = (d: number) =>
+    d === 0 ? "just now" : d === 1 ? "yesterday" : d + " days ago";
+  const tabCls = (on: boolean) =>
+    "border-b-2 px-1 pb-2 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "text-muted hover:text-fg border-transparent");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "explore") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 overflow-hidden border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <h2 class="t-h3 font-semibold">Explore</h2>
+        <span class="text-muted text-xs"
+          >{{ shown.length }} photos this week</span
+        >
+        <span class="flex-1"></span>
+        <div
+          class="flex gap-1.5 overflow-x-auto"
+          role="group"
+          aria-label="Category"
+        >
+          @for (c of cats; track c) {
+            <button
+              type="button"
+              [class]="chipCls(c === cat)"
+              [aria-pressed]="c === cat"
+              (click)="cat = c"
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+      </header>
+      <div class="flex flex-wrap gap-1.5">
+        @for (s of shown; track s.i) {
+          <button
+            type="button"
+            class="group bg-surface-2 relative overflow-hidden rounded-[calc(var(--radius)/2)]"
+            [style]="tileStyle(s.w, s.h)"
+            [aria-label]="'Open ' + s.t"
+            (click)="openLb($index, $event)"
+          >
+            <img
+              [src]="s.src"
+              alt=""
+              loading="lazy"
+              class="block h-40 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] @max-md:h-28"
+            />
+            <span
+              class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent p-2 text-left text-xs text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            >
+              <span
+                class="grid size-6 place-items-center rounded-full bg-white/25 text-[10px] font-semibold"
+                >{{ initials(s.by) }}</span>{{ s.by }}
+            </span>
+          </button>
+        }
+        <i class="grow-[999]" aria-hidden="true"></i>
+      </div>
+      <dialog
+        class="m-auto max-h-[92dvh] w-[min(1000px,94vw)] overflow-visible bg-transparent p-0 text-white backdrop:bg-black/85"
+        aria-label="Photo viewer"
+        (click)="lbBackdrop($event)"
+        (keydown)="lbKey($event)"
+      >
+        @for (s of [cur]; track s.i) {
+          <figure class="grid grid-cols-1 gap-3">
+            <img
+              [src]="s.big"
+              [alt]="s.t"
+              class="rounded-theme max-h-[78dvh] w-full bg-black object-contain"
+            />
+            <figcaption class="flex flex-wrap items-center gap-3 text-sm">
+              <span
+                class="grid size-9 place-items-center rounded-full bg-white/20 text-xs font-semibold"
+                >{{ initials(s.by) }}</span
+              >
+              <span class="min-w-0 flex-1"
+                ><b class="block font-medium">{{ s.t }}</b
+                ><span class="text-xs opacity-70"
+                  >by {{ s.by }} · {{ s.c }} · {{ lb + 1 }}/{{
+                    shown.length
+                  }}</span
+                ></span
+              >
+              <button
+                type="button"
+                class="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/15 px-3 hover:bg-white/25"
+                [aria-pressed]="liked.includes(s.i)"
+                (click)="toggleLike(s.i)"
+              >
+                @if (liked.includes(s.i)) {
+                  <icon
+                    name="lucide:heart"
+                    class="text-danger size-4 fill-current"
+                  />
+                } @else {
+                  <icon name="lucide:heart" class="size-4" />
+                }
+                {{ liked.includes(s.i) ? "Liked" : "Like" }}
+              </button>
+              <button
+                type="button"
+                class="grid size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                aria-label="Previous photo"
+                (click)="step(-1)"
+              >
+                <icon name="lucide:chevron-left" class="size-5" />
+              </button>
+              <button
+                type="button"
+                class="grid size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                aria-label="Next photo"
+                (click)="step(1)"
+              >
+                <icon name="lucide:chevron-right" class="size-5" />
+              </button>
+              <button
+                type="button"
+                class="grid size-10 place-items-center rounded-full bg-white/15 hover:bg-white/25"
+                aria-label="Close"
+                (click)="closeLb($event)"
+              >
+                <icon name="lucide:x" class="size-5" />
+              </button>
+            </figcaption>
+          </figure>
+        }
+      </dialog>
+    </div>
+  } @else if (variant === "profile") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid gap-5 p-6 @max-md:p-4">
+        <div class="flex flex-wrap items-center gap-4">
+          <span [class]="disc(1, 'size-16 text-lg')">{{ initials(pro) }}</span>
+          <div class="min-w-0 flex-1">
+            <h2 class="t-h3 font-semibold">{{ pro }}</h2>
+            <p class="text-muted">
+              Portrait and family photographer · Kestrel Bay
+            </p>
+            <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span class="inline-flex items-center gap-1"
+                ><icon name="lucide:star" class="size-3.5" /><b>4.97</b> (212
+                reviews)</span
+              >
+              <span class="text-muted inline-flex items-center gap-1"
+                ><icon name="lucide:clock" class="size-3.5" />Replies in about 1
+                hour</span
+              >
+            </p>
+          </div>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:message-circle" class="size-4" />Message
+          </button>
+        </div>
+        <div
+          class="grid h-80 grid-cols-[2fr_1fr] grid-rows-2 gap-2 @max-md:h-56"
+        >
+          <img
+            [src]="pic('ph-pro-0', 900, 700)"
+            alt="Family on a beach at sunset"
+            class="bg-surface-2 rounded-theme row-span-2 size-full object-cover"
+          />
+          <img
+            [src]="pic('ph-pro-1', 500, 400)"
+            alt="Child laughing"
+            class="bg-surface-2 rounded-theme size-full object-cover"
+          />
+          <div class="relative">
+            <img
+              [src]="pic('ph-pro-2', 500, 400)"
+              alt="Couple in a park"
+              class="bg-surface-2 rounded-theme size-full object-cover"
+            />
+            <span
+              class="rounded-theme absolute right-2 bottom-2 bg-black/60 px-2 py-1 text-xs text-white"
+              >+ 86 photos</span
+            >
+          </div>
+        </div>
+        <div class="grid gap-2">
+          <h3 class="font-semibold">How a session goes</h3>
+          <p class="text-muted">
+            We meet somewhere you love, I keep it relaxed and mostly unposed.
+            Edited photos arrive in a private gallery within 10 days, where you
+            pick favourites for prints.
+          </p>
+        </div>
+        <blockquote class="border-border border-l-2 pl-4">
+          <p>
+            "She had our toddler giggling in two minutes. Best photos we own."
+          </p>
+          <footer class="text-muted mt-1 text-xs">
+            {{ people[5] }} · family session, October
+          </footer>
+        </blockquote>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <p class="font-semibold">Choose a package</p>
+        <div class="grid gap-2" role="radiogroup" aria-label="Package">
+          @for (p of packages; track p.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="p.id === pkg"
+              [class]="pkgCls(p.id)"
+              (click)="pkg = p.id"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{{ p.name }}</span>
+                <span class="text-muted block text-xs"
+                  >{{ p.len }} · {{ p.photos }}</span
+                >
+              </span>
+              <span class="num font-semibold">{{ money(p.price) }}</span>
+            </button>
+          }
+        </div>
+        <div class="grid gap-2">
+          <p class="font-semibold">December</p>
+          <div
+            class="grid grid-cols-7 gap-1"
+            role="radiogroup"
+            aria-label="Date"
+          >
+            @for (d of dates; track d.n) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="d.n === date"
+                [disabled]="!d.free"
+                [class]="dateCls(d.n, d.free)"
+                (click)="date = d.n"
+              >
+                <span class="opacity-70">{{ d.d }}</span><b
+                  class="num text-sm"
+                  >{{ d.n }}</b
+                >
+              </button>
+            }
+          </div>
+        </div>
+        <div class="border-border grid gap-3 border-t pt-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-muted">{{ pickedPkg.name }}</span
+            ><b class="num text-lg">{{ money(pickedPkg.price) }}</b>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary w-full"
+            [disabled]="date === 0"
+          >
+            {{ date === 0 ? "Pick a date" : "Request Dec " + date }}
+          </button>
+          <p class="text-muted text-center text-xs">
+            No charge until {{ pro.split(" ")[0] }} confirms.
+          </p>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "exif") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-3 bg-black/90 p-4">
+        @for (f of [fr]; track f.title) {
+          <img
+            [src]="pic('ph-exif-' + frame, f.w * 300, f.h * 300)"
+            [alt]="f.title"
+            class="mx-auto max-h-[460px] w-auto max-w-full object-contain"
+          />
+        }
+        <div
+          class="flex justify-center gap-2"
+          role="group"
+          aria-label="Photos in this set"
+        >
+          @for (f of frames; track f.title) {
+            <button
+              type="button"
+              [class]="
+                'size-14 overflow-hidden rounded-[calc(var(--radius)/2)] border-2 transition-opacity ' +
+                ($index === frame
+                  ? 'border-white'
+                  : 'border-transparent opacity-50 hover:opacity-90')
+              "
+              [aria-pressed]="$index === frame"
+              [aria-label]="f.title"
+              (click)="frame = $index"
+            >
+              <img
+                [src]="pic('ph-exif-' + $index, 120, 120)"
+                alt=""
+                class="size-full bg-white/10 object-cover"
+              />
+            </button>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div>
+          <h2 class="font-semibold">{{ fr.title }}</h2>
+          <p class="text-muted mt-1 flex items-center gap-2 text-xs">
+            <span [class]="disc(3, 'size-6 text-[10px]')">{{
+              initials(people[4])
+            }}</span
+            >{{ people[4] }}
+          </p>
+        </div>
+        <dl class="grid grid-cols-4 gap-2 text-center">
+          @for (
+            x of [
+              ["Aperture", fr.f],
+              ["Shutter", fr.s],
+              ["ISO", fr.iso],
+              ["Focal", fr.mm],
+            ];
+            track x[0]
+          ) {
+            <div
+              class="rounded-theme bg-surface border-border border px-1 py-2"
+            >
+              <dd class="num font-semibold">{{ x[1] }}</dd>
+              <dt class="text-muted text-step-xs">{{ x[0] }}</dt>
+            </div>
+          }
+        </dl>
+        <div>
+          <p class="text-muted mb-1 text-xs">Histogram</p>
+          <svg
+            viewBox="0 0 200 40"
+            class="bg-surface-2 h-14 w-full rounded-[calc(var(--radius)/2)]"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Luminance histogram"
+          >
+            <path [d]="histPath" class="fill-fg/40" />
+          </svg>
+        </div>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+          <dt class="text-muted inline-flex items-center gap-1.5">
+            <icon name="lucide:camera" class="size-3.5" />Camera
+          </dt>
+          <dd>{{ fr.cam }}</dd>
+          <dt class="text-muted inline-flex items-center gap-1.5">
+            <icon name="lucide:aperture" class="size-3.5" />Lens
+          </dt>
+          <dd>{{ fr.lens }}</dd>
+          <dt class="text-muted inline-flex items-center gap-1.5">
+            <icon name="lucide:map-pin" class="size-3.5" />Location
+          </dt>
+          <dd>{{ fr.loc }}</dd>
+          <dt class="text-muted inline-flex items-center gap-1.5">
+            <icon name="lucide:calendar" class="size-3.5" />Taken
+          </dt>
+          <dd>{{ fr.date }}</dd>
+        </dl>
+        <div class="flex flex-wrap gap-1.5">
+          @for (t of ["blue hour", "harbour", "long exposure"]; track t) {
+            <span class="chip">#{{ t }}</span>
+          }
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="btn btn-ghost" (click)="copySettings()">
+            <icon name="lucide:copy" class="size-4" />{{
+              copied ? "Copied" : "Copy settings"
+            }}
+          </button>
+          <button type="button" class="btn btn-primary">
+            <icon name="lucide:download" class="size-4" />Download
+          </button>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "proofing") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 overflow-hidden border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="font-semibold">Harbour wedding · proofs</h2>
+          <p class="text-muted text-xs">
+            Heart your favourites. Your package includes {{ LIMIT }} retouched
+            photos.
+          </p>
+        </div>
+        <span
+          [class]="
+            'rounded-theme num px-2.5 py-1 text-xs font-semibold ' +
+            (full ? 'bg-warning-soft' : 'bg-accent-soft')
+          "
+          aria-live="polite"
+          >{{ picks.length }} / {{ LIMIT }} picked</span
+        >
+        <label class="inline-flex cursor-pointer items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            class="accent-[var(--accent)]"
+            [checked]="onlyPicks"
+            (change)="onlyPicks = !onlyPicks"
+          />Picked only
+        </label>
+      </header>
+      @if (full) {
+        <p class="rounded-theme bg-warning-soft px-3 py-2 text-xs">
+          Limit reached. Remove a pick to choose another, or add extra photos at
+          $15 each.
+        </p>
+      }
+      @if (compare.length === 2) {
+        <div
+          class="rounded-theme border-border bg-surface grid gap-3 border p-3"
+          role="region"
+          aria-label="Compare"
+        >
+          <div class="grid grid-cols-2 gap-3">
+            @for (c of compare; track c) {
+              <figure class="grid gap-2">
+                <img
+                  [src]="pic('ph-proof-' + c, 800, 600)"
+                  [alt]="proofs[c].name"
+                  class="bg-surface-2 rounded-theme aspect-[4/3] w-full object-cover"
+                />
+                <figcaption
+                  class="flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <span class="font-mono">{{ proofs[c].name }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost px-2.5 py-1 text-xs"
+                    (click)="keepOne(c, compare[1 - $index])"
+                  >
+                    Keep this one
+                  </button>
+                </figcaption>
+              </figure>
+            }
+          </div>
+          <button
+            type="button"
+            class="text-muted justify-self-start text-xs underline"
+            (click)="compare = []"
+          >
+            Close compare
+          </button>
+        </div>
+      } @else {
+        <p class="text-muted text-xs">
+          <icon name="lucide:columns-2" class="inline size-3.5" /> Tick compare
+          on two photos to see them side by side ({{ compare.length }}/2).
+        </p>
+      }
+      <ul
+        class="grid grid-cols-4 gap-2 @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+      >
+        @for (p of proofShown; track p.i) {
+          <li
+            [class]="
+              'rounded-theme relative overflow-hidden border-2 ' +
+              (picks.includes(p.i) ? 'border-accent' : 'border-transparent')
+            "
+          >
+            <img
+              [src]="p.src"
+              [alt]="p.name"
+              loading="lazy"
+              class="bg-surface-2 aspect-[4/3] w-full object-cover"
+            />
+            <div
+              class="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/70 to-transparent p-1.5 text-white"
+            >
+              <span class="flex-1 truncate font-mono text-[10px]">{{
+                p.name
+              }}</span>
+              <button
+                type="button"
+                [class]="
+                  'grid size-8 place-items-center rounded-full ' +
+                  (compare.includes(p.i)
+                    ? 'bg-white text-black'
+                    : 'bg-black/40 hover:bg-black/60')
+                "
+                [aria-pressed]="compare.includes(p.i)"
+                [aria-label]="'Compare ' + p.name"
+                (click)="toggleCompare(p.i)"
+              >
+                <icon name="lucide:columns-2" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="grid size-8 place-items-center rounded-full bg-black/40 hover:bg-black/60 disabled:opacity-40"
+                [disabled]="full && !picks.includes(p.i)"
+                [aria-pressed]="picks.includes(p.i)"
+                [aria-label]="'Pick ' + p.name"
+                (click)="togglePick(p.i)"
+              >
+                @if (picks.includes(p.i)) {
+                  <icon
+                    name="lucide:heart"
+                    class="text-danger size-4 fill-current"
+                  />
+                } @else {
+                  <icon name="lucide:heart" class="size-4" />
+                }
+              </button>
+            </div>
+          </li>
+        } @empty {
+          <li class="text-muted col-span-full p-8 text-center">
+            No picks yet. Heart a photo to add it.
+          </li>
+        }
+      </ul>
+      <footer
+        class="border-border flex flex-wrap items-center gap-3 border-t pt-4"
+      >
+        <span class="text-muted flex-1 text-xs"
+          >Saved automatically · gallery closes 31 Dec</span
+        >
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="picks.length === 0"
+        >
+          Send {{ picks.length }} picks to {{ people[2].split(" ")[0] }}
+        </button>
+      </footer>
+    </div>
+  } @else if (variant === "licence") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1.2fr_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <figure class="bg-surface-2 grid place-items-center p-8 @max-md:p-4">
+        <img
+          [src]="pic('ph-lic', 900, 1125)"
+          alt="Pines in fog"
+          [class]="
+            'bg-surface max-h-[520px] w-auto max-w-full object-cover shadow-xl transition-all ' +
+            (use === 'print' && frameOn
+              ? 'border-fg border-[14px] bg-white p-5'
+              : '')
+          "
+        />
+      </figure>
+      <div class="grid content-start gap-4 p-6 @max-md:p-4">
+        <div>
+          <p class="text-muted text-xs">{{ people[6] }} · Edition of 25</p>
+          <h2 class="t-h3 font-semibold">Pines in fog</h2>
+        </div>
+        <div class="grid gap-2" role="radiogroup" aria-label="Use">
+          @for (u of uses; track u.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="u.id === use"
+              [class]="useCls(u.id)"
+              (click)="use = u.id"
+            >
+              <span class="flex items-center gap-2 font-medium">
+                @if (u.icon === "print") {
+                  <icon name="lucide:frame" class="size-4" />
+                } @else if (u.icon === "news") {
+                  <icon name="lucide:newspaper" class="size-4" />
+                } @else {
+                  <icon name="lucide:briefcase" class="size-4" />
+                }
+                {{ u.label }}
+                <span class="num text-muted ml-auto text-xs font-normal"
+                  >from {{ money(sizes[u.id][0].price) }}</span
+                >
+              </span>
+              @if (u.id === use) {
+                <span class="text-muted text-xs">{{ u.note }}</span>
+              }
+            </button>
+          }
+        </div>
+        <div class="grid gap-2">
+          <p class="text-xs font-medium">
+            {{ use === "print" ? "Size" : "Resolution" }}
+          </p>
+          <div
+            class="flex gap-1.5"
+            role="radiogroup"
+            [aria-label]="use === 'print' ? 'Size' : 'Resolution'"
+          >
+            @for (s of sizes[use]; track s.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="s.id === size"
+                [class]="sizeCls(s.id)"
+                (click)="size = s.id"
+              >
+                <span>{{ s.label }}</span><b class="num">{{
+                  money(s.price)
+                }}</b>
+              </button>
+            }
+          </div>
+        </div>
+        @if (use === "print") {
+          <label class="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              class="accent-[var(--accent)]"
+              [checked]="frameOn"
+              (change)="frameOn = !frameOn"
+            />Oak frame with mount <span class="text-muted">+$60</span>
+          </label>
+        }
+        <div class="border-border grid gap-3 border-t pt-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-muted"
+              >{{ useObj.label }} · {{ sizeObj.label }}</span
+            ><b class="num text-xl">{{ money(licTotal) }}</b>
+          </div>
+          <button type="button" class="btn btn-primary w-full">
+            <icon name="lucide:shopping-bag" class="size-4" />Add to cart
+          </button>
+          <p class="text-muted text-xs">
+            {{
+              use === "print"
+                ? "Free shipping over $100 · 30-day returns"
+                : "Licence certificate emailed with the file · VAT added at checkout"
+            }}
+          </p>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "editor") {
+    <div
+      class="rounded-theme bg-fg text-bg grid grid-cols-[1fr_18rem] overflow-hidden text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-center gap-3 p-5 @max-md:p-3">
+        <div
+          class="relative mx-auto w-full max-w-[720px] overflow-hidden rounded-[calc(var(--radius)/2)]"
+        >
+          <img
+            [src]="pic('ph-edit', 1200, 800)"
+            alt="Street scene being edited"
+            class="bg-bg/10 block aspect-[3/2] w-full object-cover"
+            [style.filter]="filterCss"
+          />
+          <i
+            class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,black_100%)]"
+            [style]="vigStyle"
+            aria-hidden="true"
+          ></i>
+          @if (holding) {
+            <span
+              class="absolute top-3 left-3 rounded bg-black/70 px-2 py-1 text-xs text-white"
+              >Original</span
+            >
+          }
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            class="bg-bg/10 hover:bg-bg/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs select-none"
+            [aria-pressed]="holding"
+            (pointerdown)="holding = true"
+            (pointerup)="holding = false"
+            (pointerleave)="holding = false"
+            (keydown)="holdKey($event, true)"
+            (keyup)="holdKey($event, false)"
+          >
+            <icon name="lucide:split" class="size-3.5" />Hold to compare
+          </button>
+          <span class="text-xs opacity-60">IMG_8812.raw · 6000 × 4000</span>
+        </div>
+      </div>
+      <aside
+        class="border-bg/10 grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div class="flex items-center justify-between">
+          <p class="font-semibold">Adjust</p>
+          <button
+            type="button"
+            class="text-xs opacity-70 hover:opacity-100"
+            (click)="adj = zero"
+          >
+            Reset all
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Looks">
+          @for (l of looks; track l.id) {
+            <button
+              type="button"
+              class="bg-bg/10 hover:bg-bg/20 rounded-full px-2.5 py-1 text-xs"
+              (click)="adj = l.v"
+            >
+              {{ l.id }}
+            </button>
+          }
+        </div>
+        @for (s of sliders; track s.id) {
+          <div class="grid gap-1">
+            <div class="flex items-center gap-2 text-xs">
+              <label [for]="'ph-adj-' + s.id" class="flex-1">{{
+                s.label
+              }}</label>
+              <span class="num w-9 text-right opacity-70">{{
+                signed(val(s.id))
+              }}</span>
+              <button
+                type="button"
+                [class]="
+                  'grid size-5 place-items-center rounded opacity-70 hover:opacity-100 ' +
+                  (val(s.id) === 0 ? 'invisible' : '')
+                "
+                [aria-label]="'Reset ' + s.label"
+                (click)="resetAdj(s.id)"
+              >
+                <icon name="lucide:rotate-ccw" class="size-3" />
+              </button>
+            </div>
+            <input
+              [id]="'ph-adj-' + s.id"
+              type="range"
+              [min]="s.id === 'vig' ? 0 : -100"
+              max="100"
+              [value]="val(s.id)"
+              class="w-full accent-[var(--accent)]"
+              (input)="setAdj(s.id, $event)"
+            />
+          </div>
+        }
+        <div class="grid grid-cols-2 gap-2 pt-2">
+          <button type="button" class="btn border-bg/20 bg-bg/10">
+            Copy edits
+          </button>
+          <button type="button" class="btn btn-primary">Export</button>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "collections") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-5 overflow-hidden border p-5 text-sm @max-md:p-3"
+    >
+      <header class="flex flex-wrap items-end gap-4">
+        <div class="min-w-0 flex-1">
+          <h2 class="t-h3 font-semibold">Collections</h2>
+          <div class="mt-2 flex gap-4" role="tablist" aria-label="Sort">
+            @for (s of sorts; track s) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="s === sort"
+                [class]="tabCls(s === sort)"
+                (click)="sort = s"
+              >
+                {{ s }}
+              </button>
+            }
+          </div>
+        </div>
+        <form class="flex gap-2" (submit)="addColl($event)">
+          <input
+            class="input w-44"
+            placeholder="New collection"
+            aria-label="New collection name"
+            [value]="newName"
+            (input)="setName($event)"
+          />
+          <button type="submit" class="btn btn-primary">
+            <icon name="lucide:plus" class="size-4" />Create
+          </button>
+        </form>
+      </header>
+      <ul
+        class="grid grid-cols-3 gap-x-5 gap-y-6 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (c of sortedColls; track c.name) {
+          <li>
+            <a
+              href="#"
+              class="group grid gap-3"
+              (click)="$event.preventDefault()"
+            >
+              <span class="relative mx-2 mt-3 block aspect-[4/3]">
+                @if (c.covers.length) {
+                  <img
+                    [src]="c.covers[2]"
+                    alt=""
+                    class="bg-surface-2 rounded-theme absolute inset-0 size-full -translate-y-3 scale-[0.88] object-cover opacity-50"
+                  />
+                  <img
+                    [src]="c.covers[1]"
+                    alt=""
+                    class="bg-surface-2 rounded-theme absolute inset-0 size-full -translate-y-1.5 scale-[0.94] object-cover opacity-75"
+                  />
+                  <img
+                    [src]="c.covers[0]"
+                    [alt]="c.name"
+                    class="bg-surface-2 rounded-theme absolute inset-0 size-full object-cover shadow-md transition-transform group-hover:-translate-y-1"
+                  />
+                } @else {
+                  <span
+                    class="rounded-theme border-border text-muted absolute inset-0 grid place-items-center border-2 border-dashed"
+                    ><icon name="lucide:image-plus" class="size-6"
+                  /></span>
+                }
+              </span>
+              <span class="flex items-baseline justify-between gap-2">
+                <b class="truncate font-medium group-hover:underline">{{
+                  c.name
+                }}</b>
+                <span class="num text-muted shrink-0 text-xs"
+                  >{{ c.n }} photos</span
+                >
+              </span>
+              <span class="text-muted -mt-2 text-xs"
+                >Updated {{ ago(c.upd) }}</span
+              >
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</section>

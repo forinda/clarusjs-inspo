@@ -9,9 +9,18 @@ export function fake<T>(seed: number, make: (f: typeof faker) => T): T {
 }
 
 /** `count` items from `make`, seeded. */
-export const fakeList = <T>(seed: number, count: number, make: (f: typeof faker, i: number) => T): T[] =>
+export const fakeList = <T>(
+  seed: number,
+  count: number,
+  make: (f: typeof faker, i: number) => T,
+): T[] =>
   fake(seed, (f) => Array.from({ length: count }, (_, i) => make(f, i)));
 
 /** "Ada Lovelace" -> "AL" for initials avatars (photos stay out, per project convention). */
 export const initials = (name: string) =>
-  name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();

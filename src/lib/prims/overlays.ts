@@ -5,7 +5,8 @@ export const overlays: Prim[] = [
     id: "dialog",
     name: "Dialog",
     group: "overlays",
-    summary: "A modal window that blocks the page until the user finishes or cancels a focused task.",
+    summary:
+      "A modal window that blocks the page until the user finishes or cancels a focused task.",
     uses: [
       "Editing a profile without leaving the page",
       "Inviting teammates by email from a settings screen",
@@ -28,7 +29,8 @@ export const overlays: Prim[] = [
     id: "alert-dialog",
     name: "AlertDialog",
     group: "overlays",
-    summary: "A modal that interrupts to confirm a destructive or irreversible action.",
+    summary:
+      "A modal that interrupts to confirm a destructive or irreversible action.",
     uses: [
       "Deleting a project or workspace",
       "Discarding unsaved changes when leaving an editor",
@@ -49,7 +51,8 @@ export const overlays: Prim[] = [
     id: "drawer",
     name: "Drawer",
     group: "overlays",
-    summary: "A panel that slides in from an edge for detail or secondary tasks while keeping context.",
+    summary:
+      "A panel that slides in from an edge for detail or secondary tasks while keeping context.",
     uses: [
       "Order or ticket details opened from a table row",
       "Filters on a mobile product list (bottom sheet)",
@@ -70,7 +73,8 @@ export const overlays: Prim[] = [
     id: "popover",
     name: "Popover",
     group: "overlays",
-    summary: "A non-modal floating panel anchored to a trigger, holding interactive content.",
+    summary:
+      "A non-modal floating panel anchored to a trigger, holding interactive content.",
     uses: [
       "Share settings next to a Share button",
       "A notifications inbox under a bell icon",
@@ -92,7 +96,8 @@ export const overlays: Prim[] = [
     id: "positioning",
     name: "Positioning",
     group: "overlays",
-    summary: "How floating layers place themselves: side, alignment, offset, and flipping away from edges.",
+    summary:
+      "How floating layers place themselves: side, alignment, offset, and flipping away from edges.",
     uses: [
       "Choosing where a tooltip or popover appears relative to its anchor",
       "Keeping a menu inside the viewport near the screen edge",
@@ -109,7 +114,8 @@ export const overlays: Prim[] = [
     id: "preview-card",
     name: "PreviewCard",
     group: "overlays",
-    summary: "A hover or focus card that previews what a link points to before you follow it.",
+    summary:
+      "A hover or focus card that previews what a link points to before you follow it.",
     uses: [
       "Previewing an external URL in docs or chat",
       "Showing a teammate's profile from an @mention",
@@ -129,7 +135,8 @@ export const overlays: Prim[] = [
     id: "tooltip",
     name: "Tooltip",
     group: "overlays",
-    summary: "A short text label shown on hover or focus, after a delay, describing a control.",
+    summary:
+      "A short text label shown on hover or focus, after a delay, describing a control.",
     uses: [
       "Naming icon-only toolbar buttons and their shortcuts",
       "Explaining why a button is disabled",
@@ -149,7 +156,8 @@ export const overlays: Prim[] = [
     id: "toast",
     name: "Toast",
     group: "overlays",
-    summary: "A brief, non-blocking message in a corner stack that dismisses itself.",
+    summary:
+      "A brief, non-blocking message in a corner stack that dismisses itself.",
     uses: [
       "Confirming an archive with an Undo action",
       "Reporting a background export finished, with Download",
@@ -169,7 +177,8 @@ export const overlays: Prim[] = [
     id: "menu",
     name: "Menu",
     group: "overlays",
-    summary: "A list of commands under a button, with groups, shortcuts, submenus and checkable items.",
+    summary:
+      "A list of commands under a button, with groups, shortcuts, submenus and checkable items.",
     uses: [
       "An app's Edit menu with shortcuts",
       "Row actions behind a ⋯ button in a table",
@@ -194,7 +203,8 @@ export const overlays: Prim[] = [
     id: "context-menu",
     name: "ContextMenu",
     group: "overlays",
-    summary: "A menu opened by right-click (or Shift+F10) at the pointer, with actions for the thing under it.",
+    summary:
+      "A menu opened by right-click (or Shift+F10) at the pointer, with actions for the thing under it.",
     uses: [
       "Actions for a file in a file browser",
       "Arranging shapes on a design canvas",
@@ -216,7 +226,8 @@ export const overlays: Prim[] = [
     id: "dismissal",
     name: "Dismissal",
     group: "overlays",
-    summary: "The shared rules for closing layers: Esc, outside click, and focus leaving; nested layers close one at a time.",
+    summary:
+      "The shared rules for closing layers: Esc, outside click, and focus leaving; nested layers close one at a time.",
     uses: [
       "Making every popover, menu and dialog close the same way",
       "A popover opened from inside a dialog: Esc closes only the popover",
@@ -234,18 +245,27 @@ export const overlays: Prim[] = [
 ];
 
 // ── Small DOM helpers shared by the prim-overlays-* demos ──────────────────
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export const focusables = (root: Element) =>
-  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest("[inert]"));
+  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => !el.closest("[inert]"),
+  );
 
 /** [use] on a layer: focus its [data-autofocus] element, else the first focusable. */
 export const focusIn = (el: HTMLElement) =>
-  requestAnimationFrame(() => (el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(el)[0])?.focus());
+  requestAnimationFrame(() =>
+    (
+      el.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(el)[0]
+    )?.focus(),
+  );
 
 /** (keydown) on a modal: keep Tab inside the nearest [aria-modal=true]. */
 export function trapTab(e: KeyboardEvent) {
   if (e.key !== "Tab") return;
-  const box = (e.target as HTMLElement).closest<HTMLElement>('[aria-modal="true"]');
+  const box = (e.target as HTMLElement).closest<HTMLElement>(
+    '[aria-modal="true"]',
+  );
   if (!box) return;
   const f = focusables(box);
   const i = f.indexOf(document.activeElement as HTMLElement);
@@ -262,8 +282,12 @@ export function trapTab(e: KeyboardEvent) {
 export function roveMenu(e: KeyboardEvent): boolean {
   const menu = (e.target as HTMLElement).closest<HTMLElement>("[role=menu]");
   if (!menu) return false;
-  const items = [...menu.querySelectorAll<HTMLElement>("[role^=menuitem]")].filter(
-    (el) => el.closest("[role=menu]") === menu && el.getAttribute("aria-disabled") !== "true",
+  const items = [
+    ...menu.querySelectorAll<HTMLElement>("[role^=menuitem]"),
+  ].filter(
+    (el) =>
+      el.closest("[role=menu]") === menu &&
+      el.getAttribute("aria-disabled") !== "true",
   );
   const n = items.length;
   const i = items.indexOf(document.activeElement as HTMLElement);
@@ -275,7 +299,9 @@ export function roveMenu(e: KeyboardEvent): boolean {
   else if (e.key.length === 1 && /\S/.test(e.key) && !e.metaKey && !e.ctrlKey) {
     const k = e.key.toLowerCase();
     const order = [...items.slice(i + 1), ...items.slice(0, i + 1)];
-    to = items.indexOf(order.find((el) => el.textContent!.trim().toLowerCase().startsWith(k))!);
+    to = items.indexOf(
+      order.find((el) => el.textContent!.trim().toLowerCase().startsWith(k))!,
+    );
   }
   if (to < 0) return false;
   e.preventDefault();
@@ -288,14 +314,18 @@ export function roveMenu(e: KeyboardEvent): boolean {
  * (the parent wraps the trigger too, so clicking the trigger toggles instead of close-then-reopen).
  * `self`: only the layer counts as inside (context menus, whose parent is the whole area).
  */
-export const dismissable = (close: (why: string) => void, self = false) => (el: HTMLElement) => {
-  const scope = self ? el : el.parentElement!;
-  const down = (e: Event) => !scope.contains(e.target as Node) && close("outside click");
-  const focus = (e: Event) => !scope.contains(e.target as Node) && close("focus left");
-  document.addEventListener("pointerdown", down, true);
-  document.addEventListener("focusin", focus);
-  return () => {
-    document.removeEventListener("pointerdown", down, true);
-    document.removeEventListener("focusin", focus);
+export const dismissable =
+  (close: (why: string) => void, self = false) =>
+  (el: HTMLElement) => {
+    const scope = self ? el : el.parentElement!;
+    const down = (e: Event) =>
+      !scope.contains(e.target as Node) && close("outside click");
+    const focus = (e: Event) =>
+      !scope.contains(e.target as Node) && close("focus left");
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("focusin", focus);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("focusin", focus);
+    };
   };
-};

@@ -7,5 +7,7 @@ export const GET: RequestHandler = ({ url }) => {
   const text = spec(url.searchParams.get("d") ?? "", url.origin);
   return text == null
     ? new Response("Bad or missing ?d= design code\n", { status: 400 })
-    : new Response(text, { headers: { "Content-Type": "text/markdown; charset=utf-8" } });
+    : new Response(text, {
+        headers: { "Content-Type": "text/markdown; charset=utf-8" },
+      });
 };

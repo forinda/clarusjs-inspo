@@ -8,16 +8,28 @@
   const tone = (n: number) => (n >= 0 ? GAIN : LOSS);
 
   const fmt = (n: number, d = 2) =>
-    Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+    });
   const whole = (n: number) => (n < 0 ? "−" : "") + "$" + fmt(n).split(".")[0];
   const cents = (n: number) => "." + fmt(n).split(".")[1];
   const signed = (n: number) => (n >= 0 ? "+" : "−") + "$" + fmt(n);
   const spct = (n: number) => (n >= 0 ? "+" : "−") + fmt(n) + "%";
   const arrow = (n: number) => (n >= 0 ? "▲" : "▼");
   const abs = (n: number) => Math.abs(n);
-  const tints = ["bg-accent-soft", "bg-accent-2/25", "bg-accent-3/25", "bg-accent-4/25", "bg-surface-2"];
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+    "bg-surface-2",
+  ];
   const mono = (i: number, size = "size-9") =>
-    "grid shrink-0 place-items-center rounded-full text-step-xs font-semibold " + size + " " + tints[i % tints.length];
+    "grid shrink-0 place-items-center rounded-full text-step-xs font-semibold " +
+    size +
+    " " +
+    tints[i % tints.length];
 
   // Deterministic wobbly series for charts (no randomness, so server and client agree).
   const walk = (n: number, drift: number, vol: number, seed: number) => {
@@ -36,15 +48,27 @@
     return 4 + (h - 8) * (1 - (v - mn) / (mx - mn || 1));
   };
   const line = (pts: number[], w: number, h: number) =>
-    pts.map((p, i) => (i ? "L" : "M") + ((i * w) / (pts.length - 1)).toFixed(1) + " " + yOf(pts, p, h).toFixed(1)).join(" ");
-  const area = (pts: number[], w: number, h: number) => line(pts, w, h) + " L " + w + " " + h + " L 0 " + h + " Z";
+    pts
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          ((i * w) / (pts.length - 1)).toFixed(1) +
+          " " +
+          yOf(pts, p, h).toFixed(1),
+      )
+      .join(" ");
+  const area = (pts: number[], w: number, h: number) =>
+    line(pts, w, h) + " L " + w + " " + h + " L 0 " + h + " Z";
   const ret = (pts: number[]) => (pts[pts.length - 1] / pts[0] - 1) * 100;
 
   const seg = (on: boolean) =>
     "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
-    (on ? "bg-surface text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
   const chipCls = (on: boolean) =>
-    "rounded-full px-3 py-1 text-xs font-medium transition-colors " + (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
 
   // portfolio
   const periods = [
@@ -57,10 +81,18 @@
   let pi = state(0);
   const total = 48216.42;
   const per = derived(() => periods[pi]);
-  const perChange = derived(() => total - (total * per.pts[0]) / per.pts[per.pts.length - 1]);
+  const perChange = derived(
+    () => total - (total * per.pts[0]) / per.pts[per.pts.length - 1],
+  );
   const holdings = [
     { tk: "NWND", name: "Northwind Traders", sh: 24, px: 214.62, d: 1.5 },
-    { tk: "WRLD", name: "Global Equity Index ETF", sh: 61.4, px: 118.05, d: 0.42 },
+    {
+      tk: "WRLD",
+      name: "Global Equity Index ETF",
+      sh: 61.4,
+      px: 118.05,
+      d: 0.42,
+    },
     { tk: "GLBX", name: "Globex", sh: 40, px: 96.3, d: -2.11 },
     { tk: "INIT", name: "Initech", sh: 75, px: 41.88, d: 0.87 },
     { tk: "BOND", name: "Aggregate Bond ETF", sh: 52, px: 72.9, d: -0.12 },
@@ -69,7 +101,8 @@
   const cash = total - invested;
 
   // holding
-  const rangeBar = (lo: number, hi: number, v: number) => ((v - lo) / (hi - lo)) * 100 + "%";
+  const rangeBar = (lo: number, hi: number, v: number) =>
+    ((v - lo) / (hi - lo)) * 100 + "%";
   const stats = [
     { k: "Market cap", v: "$82.4B", hint: "Large company" },
     { k: "P/E ratio", v: "24.1", hint: "Lower than its sector average" },
@@ -91,15 +124,23 @@
   const owned = 24;
   const px = 214.62;
   const n = derived(() => Number(qty) || 0);
-  const usePx = derived(() => (orderType === "Limit" ? Number(limit) || px : px));
+  const usePx = derived(() =>
+    orderType === "Limit" ? Number(limit) || px : px,
+  );
   const estShares = derived(() => (byShares ? n : n / usePx));
   const estCost = derived(() => (byShares ? n * usePx : n));
-  const tooMuch = derived(() => (side === "Buy" ? estCost > buyingPower : estShares > owned));
-  const onQty = (e: Event) => (qty = (e.target as HTMLInputElement).value.replace(/[^0-9.]/g, ""));
-  const onLimit = (e: Event) => (limit = (e.target as HTMLInputElement).value.replace(/[^0-9.]/g, ""));
+  const tooMuch = derived(() =>
+    side === "Buy" ? estCost > buyingPower : estShares > owned,
+  );
+  const onQty = (e: Event) =>
+    (qty = (e.target as HTMLInputElement).value.replace(/[^0-9.]/g, ""));
+  const onLimit = (e: Event) =>
+    (limit = (e.target as HTMLInputElement).value.replace(/[^0-9.]/g, ""));
   const quick = (f: number) => {
     const maxCost = side === "Buy" ? buyingPower : owned * px;
-    qty = byShares ? ((maxCost * f) / usePx).toFixed(2) : (maxCost * f).toFixed(2);
+    qty = byShares
+      ? ((maxCost * f) / usePx).toFixed(2)
+      : (maxCost * f).toFixed(2);
   };
   const flipUnit = () => {
     byShares = !byShares;
@@ -112,36 +153,119 @@
 
   // watchlist
   const watch = [
-    { tk: "NWND", name: "Northwind Traders", px: 214.62, d: 1.5, seed: 1.1, kind: "Stock" },
-    { tk: "HOOL", name: "Hooli", px: 402.15, d: 2.84, seed: 2.3, kind: "Stock" },
-    { tk: "GLBX", name: "Globex", px: 96.3, d: -2.11, seed: 0.8, kind: "Stock" },
-    { tk: "STRK", name: "Stark Industries", px: 1188.4, d: -0.63, seed: 1.9, kind: "Stock" },
-    { tk: "WRLD", name: "Global Equity Index ETF", px: 118.05, d: 0.42, seed: 0.5, kind: "ETF" },
-    { tk: "UMBR", name: "Umbrella Health", px: 58.72, d: -4.36, seed: 2.7, kind: "Stock" },
-    { tk: "CORE", name: "Corecoin", px: 95640.0, d: 1.12, seed: 1.4, kind: "Crypto" },
+    {
+      tk: "NWND",
+      name: "Northwind Traders",
+      px: 214.62,
+      d: 1.5,
+      seed: 1.1,
+      kind: "Stock",
+    },
+    {
+      tk: "HOOL",
+      name: "Hooli",
+      px: 402.15,
+      d: 2.84,
+      seed: 2.3,
+      kind: "Stock",
+    },
+    {
+      tk: "GLBX",
+      name: "Globex",
+      px: 96.3,
+      d: -2.11,
+      seed: 0.8,
+      kind: "Stock",
+    },
+    {
+      tk: "STRK",
+      name: "Stark Industries",
+      px: 1188.4,
+      d: -0.63,
+      seed: 1.9,
+      kind: "Stock",
+    },
+    {
+      tk: "WRLD",
+      name: "Global Equity Index ETF",
+      px: 118.05,
+      d: 0.42,
+      seed: 0.5,
+      kind: "ETF",
+    },
+    {
+      tk: "UMBR",
+      name: "Umbrella Health",
+      px: 58.72,
+      d: -4.36,
+      seed: 2.7,
+      kind: "Stock",
+    },
+    {
+      tk: "CORE",
+      name: "Corecoin",
+      px: 95640.0,
+      d: 1.12,
+      seed: 1.4,
+      kind: "Crypto",
+    },
   ];
   const spark = (seed: number, d: number) => walk(24, d / 10, 0.9, seed);
   let wf = state("All");
   let starred = state<string[]>(watch.map((w) => w.tk));
   const shownWatch = derived(() =>
-    watch.filter((w) => (wf === "All" ? true : wf === "Gainers" ? w.d >= 0 : w.d < 0)),
+    watch.filter((w) =>
+      wf === "All" ? true : wf === "Gainers" ? w.d >= 0 : w.d < 0,
+    ),
   );
-  const toggleStar = (tk: string) => (starred = starred.includes(tk) ? starred.filter((s) => s !== tk) : [...starred, tk]);
+  const toggleStar = (tk: string) =>
+    (starred = starred.includes(tk)
+      ? starred.filter((s) => s !== tk)
+      : [...starred, tk]);
 
   // allocation
   const classes = [
-    { name: "US stocks", cur: 42, target: 40, dot: "bg-accent", fill: "text-accent" },
-    { name: "International stocks", cur: 16, target: 20, dot: "bg-accent-2", fill: "text-accent-2" },
-    { name: "Bonds", cur: 21, target: 25, dot: "bg-accent-3", fill: "text-accent-3" },
-    { name: "Real estate", cur: 9, target: 8, dot: "bg-accent-4", fill: "text-accent-4" },
+    {
+      name: "US stocks",
+      cur: 42,
+      target: 40,
+      dot: "bg-accent",
+      fill: "text-accent",
+    },
+    {
+      name: "International stocks",
+      cur: 16,
+      target: 20,
+      dot: "bg-accent-2",
+      fill: "text-accent-2",
+    },
+    {
+      name: "Bonds",
+      cur: 21,
+      target: 25,
+      dot: "bg-accent-3",
+      fill: "text-accent-3",
+    },
+    {
+      name: "Real estate",
+      cur: 9,
+      target: 8,
+      dot: "bg-accent-4",
+      fill: "text-accent-4",
+    },
     { name: "Cash", cur: 12, target: 7, dot: "bg-muted", fill: "text-muted" },
   ];
   let balanced = state(false);
-  const now = (c: { cur: number; target: number }) => (balanced ? c.target : c.cur);
-  const offsetOf = (i: number) => 25 - classes.slice(0, i).reduce((s, c) => s + now(c), 0);
+  const now = (c: { cur: number; target: number }) =>
+    balanced ? c.target : c.cur;
+  const offsetOf = (i: number) =>
+    25 - classes.slice(0, i).reduce((s, c) => s + now(c), 0);
   const drift = (c: { cur: number; target: number }) => now(c) - c.target;
-  const maxDrift = derived(() => Math.max(...classes.map((c) => Math.abs(drift(c)))));
-  const tradeFor = (c: { cur: number; target: number }) => ((c.target - c.cur) / 100) * total;
+  const maxDrift = derived(() =>
+    Math.max(...classes.map((c) => Math.abs(drift(c)))),
+  );
+  const tradeFor = (c: { cur: number; target: number }) =>
+    ((c.target - c.cur) / 100) * total;
 
   // markets
   const indices = [
@@ -179,34 +303,92 @@
   ];
   const cryptoTotal = tokens.reduce((s, t) => s + t.usd, 0);
   const activity = [
-    { what: "Received", detail: "0.0100 CORE from 0x9f3a…71c2", usd: 956.4, when: "Today, 09:14", icon: "in" },
-    { what: "Swapped", detail: "200 DOLR → 0.0689 LUMN", usd: 0, when: "Yesterday", icon: "swap" },
-    { what: "Sent", detail: "0.1000 SLCE to Leo's wallet", usd: -19.9, when: "Dec 6", icon: "out" },
-    { what: "Bought", detail: "0.2500 LUMN with card •• 4821", usd: 794.2, when: "Dec 2", icon: "in" },
+    {
+      what: "Received",
+      detail: "0.0100 CORE from 0x9f3a…71c2",
+      usd: 956.4,
+      when: "Today, 09:14",
+      icon: "in",
+    },
+    {
+      what: "Swapped",
+      detail: "200 DOLR → 0.0689 LUMN",
+      usd: 0,
+      when: "Yesterday",
+      icon: "swap",
+    },
+    {
+      what: "Sent",
+      detail: "0.1000 SLCE to Leo's wallet",
+      usd: -19.9,
+      when: "Dec 6",
+      icon: "out",
+    },
+    {
+      what: "Bought",
+      detail: "0.2500 LUMN with card •• 4821",
+      usd: 794.2,
+      when: "Dec 2",
+      icon: "in",
+    },
   ];
   let ctab = state("Tokens");
 
   // goals
   const goals = [
-    { name: "Home deposit", target: 90000, now: 25200, monthly: 900, years: 5, mono: "HD" },
-    { name: "Retirement", target: 900000, now: 148000, monthly: 1500, years: 25, mono: "RT" },
-    { name: "Emergency fund", target: 15000, now: 15000, monthly: 0, years: 1, mono: "EF" },
+    {
+      name: "Home deposit",
+      target: 90000,
+      now: 25200,
+      monthly: 900,
+      years: 5,
+      mono: "HD",
+    },
+    {
+      name: "Retirement",
+      target: 900000,
+      now: 148000,
+      monthly: 1500,
+      years: 25,
+      mono: "RT",
+    },
+    {
+      name: "Emergency fund",
+      target: 15000,
+      now: 15000,
+      monthly: 0,
+      years: 1,
+      mono: "EF",
+    },
   ];
   let gi = state(0);
   let monthly = state(900);
   const goal = derived(() => goals[gi]);
-  const fv = (r: number, y: number) => goal.now * (1 + r) ** y + (r ? monthly * 12 * (((1 + r) ** y - 1) / r) : monthly * 12 * y);
-  const yrs = derived(() => Array.from({ length: goal.years * 4 + 1 }, (_, i) => i / 4));
-  const vmax = derived(() => Math.max(fv(0.08, goal.years), goal.target) * 1.08);
+  const fv = (r: number, y: number) =>
+    goal.now * (1 + r) ** y +
+    (r ? monthly * 12 * (((1 + r) ** y - 1) / r) : monthly * 12 * y);
+  const yrs = derived(() =>
+    Array.from({ length: goal.years * 4 + 1 }, (_, i) => i / 4),
+  );
+  const vmax = derived(
+    () => Math.max(fv(0.08, goal.years), goal.target) * 1.08,
+  );
   const gx = (y: number) => ((y / goal.years) * 400).toFixed(1);
   const vmin = derived(() => goal.now * 0.9);
-  const gy = (v: number) => (170 - ((v - vmin) / (vmax - vmin)) * 160).toFixed(1);
-  const pathAt = (r: number) => yrs.map((y, i) => (i ? "L" : "M") + gx(y) + " " + gy(fv(r, y))).join(" ");
+  const gy = (v: number) =>
+    (170 - ((v - vmin) / (vmax - vmin)) * 160).toFixed(1);
+  const pathAt = (r: number) =>
+    yrs.map((y, i) => (i ? "L" : "M") + gx(y) + " " + gy(fv(r, y))).join(" ");
   const band = derived(
     () =>
-      yrs.map((y, i) => (i ? "L" : "M") + gx(y) + " " + gy(fv(0.08, y))).join(" ") +
+      yrs
+        .map((y, i) => (i ? "L" : "M") + gx(y) + " " + gy(fv(0.08, y)))
+        .join(" ") +
       " " +
-      [...yrs].reverse().map((y) => "L" + gx(y) + " " + gy(fv(0.02, y))).join(" ") +
+      [...yrs]
+        .reverse()
+        .map((y) => "L" + gx(y) + " " + gy(fv(0.02, y)))
+        .join(" ") +
       " Z",
   );
   const median = derived(() => fv(0.05, goal.years));
@@ -215,45 +397,120 @@
     gi = i;
     monthly = goals[i].monthly;
   };
-  const onMonthly = (e: Event) => (monthly = Number((e.target as HTMLInputElement).value));
-  const k = (v: number) => (v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : "$" + Math.round(v / 1000) + "k");
+  const onMonthly = (e: Event) =>
+    (monthly = Number((e.target as HTMLInputElement).value));
+  const k = (v: number) =>
+    v >= 1e6
+      ? "$" + (v / 1e6).toFixed(2) + "M"
+      : "$" + Math.round(v / 1000) + "k";
 
-  const frame = "rounded-theme border-border bg-bg overflow-hidden border text-step-0";
-  const head = "border-border flex flex-wrap items-center gap-3 border-b px-6 py-4 @max-md:px-4";
+  const frame =
+    "rounded-theme border-border bg-bg overflow-hidden border text-step-0";
+  const head =
+    "border-border flex flex-wrap items-center gap-3 border-b px-6 py-4 @max-md:px-4";
 </script>
 
 <section class="section bg-surface-2">
   <div class="wrap">
     <div [class]="frame">
       @if (variant === "portfolio") {
-        <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @max-3xl:grid-cols-1">
+        <div
+          class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+        >
           <div class="p-6 @max-md:p-4">
             <p class="text-muted text-sm">Investing</p>
-            <p class="num mt-1 text-step-6 leading-none font-semibold tracking-tight @max-md:text-4xl">{{ whole(total) }}<span class="text-muted text-[0.5em] align-[0.6em]">{{ cents(total) }}</span></p>
-            <p class="num mt-2 text-sm"><span [style]="tone(perChange)">{{ arrow(perChange) }} {{ signed(perChange) }} ({{ spct(ret(per.pts)) }})</span> <span class="text-muted">{{ per.label }}</span></p>
-            <svg viewBox="0 0 400 160" preserveAspectRatio="none" class="mt-5 h-52 w-full" [style]="tone(perChange)" aria-hidden="true">
-              <line x1="0" x2="400" [y1]="yOf(per.pts, per.pts[0], 160)" [y2]="yOf(per.pts, per.pts[0], 160)" class="stroke-border" stroke-dasharray="3 4" vector-effect="non-scaling-stroke" />
-              <path [d]="area(per.pts, 400, 160)" class="fill-current opacity-10" />
-              <path [d]="line(per.pts, 400, 160)" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <p
+              class="num text-step-6 mt-1 leading-none font-semibold tracking-tight @max-md:text-4xl"
+            >
+              {{ whole(total)
+              }}<span class="text-muted align-[0.6em] text-[0.5em]">{{
+                cents(total)
+              }}</span>
+            </p>
+            <p class="num mt-2 text-sm">
+              <span [style]="tone(perChange)"
+                >{{ arrow(perChange) }} {{ signed(perChange) }} ({{
+                  spct(ret(per.pts))
+                }})</span
+              >
+              <span class="text-muted">{{ per.label }}</span>
+            </p>
+            <svg
+              viewBox="0 0 400 160"
+              preserveAspectRatio="none"
+              class="mt-5 h-52 w-full"
+              [style]="tone(perChange)"
+              aria-hidden="true"
+            >
+              <line
+                x1="0"
+                x2="400"
+                [y1]="yOf(per.pts, per.pts[0], 160)"
+                [y2]="yOf(per.pts, per.pts[0], 160)"
+                class="stroke-border"
+                stroke-dasharray="3 4"
+                vector-effect="non-scaling-stroke"
+              />
+              <path
+                [d]="area(per.pts, 400, 160)"
+                class="fill-current opacity-10"
+              />
+              <path
+                [d]="line(per.pts, 400, 160)"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
+              />
             </svg>
-            <div class="mt-3 flex gap-1" role="tablist" aria-label="Chart period">
+            <div
+              class="mt-3 flex gap-1"
+              role="tablist"
+              aria-label="Chart period"
+            >
               @for (p of periods; track p.id) {
-                <button type="button" role="tab" [class]="chipCls($index === pi)" [aria-selected]="$index === pi ? 'true' : 'false'" (click)="pi = $index">{{ p.id }}</button>
+                <button
+                  type="button"
+                  role="tab"
+                  [class]="chipCls($index === pi)"
+                  [aria-selected]="$index === pi ? 'true' : 'false'"
+                  (click)="pi = $index"
+                >
+                  {{ p.id }}
+                </button>
               }
             </div>
           </div>
-          <div class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4">
-            <div class="flex items-center justify-between"><h3 class="font-semibold">Holdings</h3><span class="text-muted text-xs">Today</span></div>
+          <div
+            class="border-border bg-surface border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+          >
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold">Holdings</h3>
+              <span class="text-muted text-xs">Today</span>
+            </div>
             <ul class="divide-border mt-2 divide-y">
               @for (h of holdings; track h.tk) {
                 <li class="flex items-center gap-3 py-3">
                   <span [class]="mono($index)">{{ h.tk.slice(0, 2) }}</span>
-                  <span class="min-w-0 flex-1"><b class="block text-sm font-medium">{{ h.tk }}</b><span class="text-muted block truncate text-xs">{{ h.sh }} shares · {{ h.name }}</span></span>
-                  <span class="num text-right text-sm"><b class="block font-medium">${{ fmt(h.sh * h.px) }}</b><span class="text-xs" [style]="tone(h.d)">{{ spct(h.d) }}</span></span>
+                  <span class="min-w-0 flex-1"
+                    ><b class="block text-sm font-medium">{{ h.tk }}</b
+                    ><span class="text-muted block truncate text-xs"
+                      >{{ h.sh }} shares · {{ h.name }}</span
+                    ></span
+                  >
+                  <span class="num text-right text-sm"
+                    ><b class="block font-medium">${{ fmt(h.sh * h.px) }}</b
+                    ><span class="text-xs" [style]="tone(h.d)">{{
+                      spct(h.d)
+                    }}</span></span
+                  >
                 </li>
               }
               <li class="flex items-center gap-3 py-3">
-                <span [class]="mono(4)"><icon name="lucide:wallet" class="size-4" /></span>
+                <span [class]="mono(4)"
+                  ><icon name="lucide:wallet" class="size-4"
+                /></span>
                 <span class="flex-1 text-sm font-medium">Cash</span>
                 <span class="num text-sm font-medium">${{ fmt(cash) }}</span>
               </li>
@@ -263,27 +520,77 @@
       } @else if (variant === "holding") {
         <div [class]="head">
           <span [class]="mono(0, 'size-10')">NW</span>
-          <div><h3 class="text-lg leading-tight font-semibold">Northwind Traders</h3><p class="text-muted text-xs">NWND · Exchange · USD</p></div>
+          <div>
+            <h3 class="text-lg leading-tight font-semibold">
+              Northwind Traders
+            </h3>
+            <p class="text-muted text-xs">NWND · Exchange · USD</p>
+          </div>
           <span class="flex-1"></span>
-          <button type="button" class="btn btn-ghost size-9 p-0" aria-label="Add to watchlist"><icon name="lucide:star" class="size-4" /></button>
+          <button
+            type="button"
+            class="btn btn-ghost size-9 p-0"
+            aria-label="Add to watchlist"
+          >
+            <icon name="lucide:star" class="size-4" />
+          </button>
           <button type="button" class="btn btn-ghost text-sm">Sell</button>
           <button type="button" class="btn btn-primary text-sm">Buy</button>
         </div>
-        <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @max-3xl:grid-cols-1">
+        <div
+          class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+        >
           <div class="p-6 @max-md:p-4">
-            <p class="num text-4xl font-semibold tracking-tight">${{ fmt(px) }}</p>
-            <p class="num mt-1 text-sm"><span [style]="tone(ret(per.pts))">{{ arrow(ret(per.pts)) }} {{ spct(ret(per.pts)) }}</span> <span class="text-muted">{{ per.label }} · Market open</span></p>
-            <svg viewBox="0 0 400 140" preserveAspectRatio="none" class="mt-4 h-44 w-full" [style]="tone(ret(per.pts))" aria-hidden="true">
-              <path [d]="area(per.pts, 400, 140)" class="fill-current opacity-10" />
-              <path [d]="line(per.pts, 400, 140)" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <p class="num text-4xl font-semibold tracking-tight">
+              ${{ fmt(px) }}
+            </p>
+            <p class="num mt-1 text-sm">
+              <span [style]="tone(ret(per.pts))"
+                >{{ arrow(ret(per.pts)) }} {{ spct(ret(per.pts)) }}</span
+              >
+              <span class="text-muted">{{ per.label }} · Market open</span>
+            </p>
+            <svg
+              viewBox="0 0 400 140"
+              preserveAspectRatio="none"
+              class="mt-4 h-44 w-full"
+              [style]="tone(ret(per.pts))"
+              aria-hidden="true"
+            >
+              <path
+                [d]="area(per.pts, 400, 140)"
+                class="fill-current opacity-10"
+              />
+              <path
+                [d]="line(per.pts, 400, 140)"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                vector-effect="non-scaling-stroke"
+              />
             </svg>
-            <div class="mt-3 flex gap-1" role="tablist" aria-label="Chart period">
+            <div
+              class="mt-3 flex gap-1"
+              role="tablist"
+              aria-label="Chart period"
+            >
               @for (p of periods; track p.id) {
-                <button type="button" role="tab" [class]="chipCls($index === pi)" [aria-selected]="$index === pi ? 'true' : 'false'" (click)="pi = $index">{{ p.id }}</button>
+                <button
+                  type="button"
+                  role="tab"
+                  [class]="chipCls($index === pi)"
+                  [aria-selected]="$index === pi ? 'true' : 'false'"
+                  (click)="pi = $index"
+                >
+                  {{ p.id }}
+                </button>
               }
             </div>
             <h4 class="mt-8 font-semibold">Key stats</h4>
-            <dl class="mt-3 grid grid-cols-3 gap-x-6 gap-y-4 @max-xl:grid-cols-2">
+            <dl
+              class="mt-3 grid grid-cols-3 gap-x-6 gap-y-4 @max-xl:grid-cols-2"
+            >
               @for (s of stats; track s.k) {
                 <div class="border-border border-t pt-2">
                   <dt class="text-muted text-xs">{{ s.k }}</dt>
@@ -293,37 +600,91 @@
               }
             </dl>
             <div class="mt-5">
-              <div class="text-muted flex justify-between text-xs"><span>52-week low $151.20</span><span>High $228.90</span></div>
+              <div class="text-muted flex justify-between text-xs">
+                <span>52-week low $151.20</span><span>High $228.90</span>
+              </div>
               <div class="bg-surface-2 relative mt-1.5 h-1.5 rounded-full">
-                <i class="bg-fg absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]" [style.left]="rangeBar(151.2, 228.9, px)"></i>
+                <i
+                  class="bg-fg absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
+                  [style.left]="rangeBar(151.2, 228.9, px)"
+                ></i>
               </div>
             </div>
           </div>
-          <div class="border-border bg-surface grid content-start gap-6 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4">
+          <div
+            class="border-border bg-surface grid content-start gap-6 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+          >
             <div>
               <h4 class="font-semibold">Your position</h4>
               <dl class="num mt-3 grid grid-cols-2 gap-3 text-sm">
-                <div><dt class="text-muted text-xs">Market value</dt><dd class="text-lg font-semibold">${{ fmt(position.sh * position.px) }}</dd></div>
-                <div><dt class="text-muted text-xs">Total return</dt><dd class="text-lg font-semibold" [style]="GAIN">{{ signed((position.px - position.avg) * position.sh) }}</dd></div>
-                <div><dt class="text-muted text-xs">Shares</dt><dd>{{ position.sh }}</dd></div>
-                <div><dt class="text-muted text-xs">Average cost</dt><dd>${{ fmt(position.avg) }}</dd></div>
-                <div><dt class="text-muted text-xs">Portfolio share</dt><dd>{{ ((position.sh * position.px) / total * 100).toFixed(1) }}%</dd></div>
-                <div><dt class="text-muted text-xs">Return</dt><dd [style]="GAIN">{{ spct((position.px / position.avg - 1) * 100) }}</dd></div>
+                <div>
+                  <dt class="text-muted text-xs">Market value</dt>
+                  <dd class="text-lg font-semibold">
+                    ${{ fmt(position.sh * position.px) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted text-xs">Total return</dt>
+                  <dd class="text-lg font-semibold" [style]="GAIN">
+                    {{ signed((position.px - position.avg) * position.sh) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted text-xs">Shares</dt>
+                  <dd>{{ position.sh }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted text-xs">Average cost</dt>
+                  <dd>${{ fmt(position.avg) }}</dd>
+                </div>
+                <div>
+                  <dt class="text-muted text-xs">Portfolio share</dt>
+                  <dd>
+                    {{
+                      (((position.sh * position.px) / total) * 100).toFixed(1)
+                    }}%
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-muted text-xs">Return</dt>
+                  <dd [style]="GAIN">
+                    {{ spct((position.px / position.avg - 1) * 100) }}
+                  </dd>
+                </div>
               </dl>
             </div>
             <div>
               <h4 class="font-semibold">About</h4>
               <details class="group mt-2 text-sm">
-                <summary class="text-muted cursor-pointer list-none leading-relaxed [&::-webkit-details-marker]:hidden">
-                  Northwind Traders runs wholesale food and freight logistics across 14 countries, supplying grocers and restaurants from 60 regional warehouses.
-                  <span class="text-fg font-medium group-open:hidden"> Read more</span>
+                <summary
+                  class="text-muted cursor-pointer list-none leading-relaxed [&::-webkit-details-marker]:hidden"
+                >
+                  Northwind Traders runs wholesale food and freight logistics
+                  across 14 countries, supplying grocers and restaurants from 60
+                  regional warehouses.
+                  <span class="text-fg font-medium group-open:hidden">
+                    Read more</span
+                  >
                 </summary>
-                <p class="text-muted mt-2 leading-relaxed">Founded in 1994 and headquartered in Seattle, it has grown through regional acquisitions and now earns about a third of revenue from its subscription delivery service.</p>
+                <p class="text-muted mt-2 leading-relaxed">
+                  Founded in 1994 and headquartered in Seattle, it has grown
+                  through regional acquisitions and now earns about a third of
+                  revenue from its subscription delivery service.
+                </p>
               </details>
               <dl class="divide-border mt-3 divide-y text-sm">
-                <div class="flex justify-between py-2"><dt class="text-muted">Sector</dt><dd>Consumer staples</dd></div>
-                <div class="flex justify-between py-2"><dt class="text-muted">Employees</dt><dd class="num">38,400</dd></div>
-                <div class="flex justify-between py-2"><dt class="text-muted">CEO</dt><dd>Ada Okafor</dd></div>
+                <div class="flex justify-between py-2">
+                  <dt class="text-muted">Sector</dt>
+                  <dd>Consumer staples</dd>
+                </div>
+                <div class="flex justify-between py-2">
+                  <dt class="text-muted">Employees</dt>
+                  <dd class="num">38,400</dd>
+                </div>
+                <div class="flex justify-between py-2">
+                  <dt class="text-muted">CEO</dt>
+                  <dd>Ada Okafor</dd>
+                </div>
               </dl>
             </div>
           </div>
@@ -333,73 +694,253 @@
           @if (tradeStep === 0) {
             <div class="flex items-center gap-3">
               <span [class]="mono(0)">NW</span>
-              <div class="flex-1"><b class="block text-sm font-semibold">NWND</b><span class="num text-muted text-xs">${{ fmt(px) }} · <span [style]="GAIN">+1.50%</span></span></div>
+              <div class="flex-1">
+                <b class="block text-sm font-semibold">NWND</b
+                ><span class="num text-muted text-xs"
+                  >${{ fmt(px) }} · <span [style]="GAIN">+1.50%</span></span
+                >
+              </div>
               <div class="bg-surface-2 rounded-theme flex p-0.5" role="tablist">
-                <button type="button" role="tab" [class]="seg(side === 'Buy')" [aria-selected]="side === 'Buy' ? 'true' : 'false'" (click)="side = 'Buy'">Buy</button>
-                <button type="button" role="tab" [class]="seg(side === 'Sell')" [aria-selected]="side === 'Sell' ? 'true' : 'false'" (click)="side = 'Sell'">Sell</button>
+                <button
+                  type="button"
+                  role="tab"
+                  [class]="seg(side === 'Buy')"
+                  [aria-selected]="side === 'Buy' ? 'true' : 'false'"
+                  (click)="side = 'Buy'"
+                >
+                  Buy
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  [class]="seg(side === 'Sell')"
+                  [aria-selected]="side === 'Sell' ? 'true' : 'false'"
+                  (click)="side = 'Sell'"
+                >
+                  Sell
+                </button>
               </div>
             </div>
             <div class="mt-5 grid gap-1.5">
-              <label class="text-muted text-xs" for="order-type">Order type</label>
+              <label class="text-muted text-xs" for="order-type"
+                >Order type</label
+              >
               <div class="grid grid-cols-2 gap-2" id="order-type">
-                <button type="button" [class]="'rounded-theme border p-2.5 text-left text-sm ' + (orderType === 'Market' ? 'border-fg bg-surface' : 'border-border')" [aria-pressed]="orderType === 'Market' ? 'true' : 'false'" (click)="orderType = 'Market'"><b class="block font-medium">Market</b><span class="text-muted text-xs">Fill now at best price</span></button>
-                <button type="button" [class]="'rounded-theme border p-2.5 text-left text-sm ' + (orderType === 'Limit' ? 'border-fg bg-surface' : 'border-border')" [aria-pressed]="orderType === 'Limit' ? 'true' : 'false'" (click)="orderType = 'Limit'"><b class="block font-medium">Limit</b><span class="text-muted text-xs">Only at your price or better</span></button>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme border p-2.5 text-left text-sm ' +
+                    (orderType === 'Market'
+                      ? 'border-fg bg-surface'
+                      : 'border-border')
+                  "
+                  [aria-pressed]="orderType === 'Market' ? 'true' : 'false'"
+                  (click)="orderType = 'Market'"
+                >
+                  <b class="block font-medium">Market</b
+                  ><span class="text-muted text-xs"
+                    >Fill now at best price</span
+                  >
+                </button>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme border p-2.5 text-left text-sm ' +
+                    (orderType === 'Limit'
+                      ? 'border-fg bg-surface'
+                      : 'border-border')
+                  "
+                  [aria-pressed]="orderType === 'Limit' ? 'true' : 'false'"
+                  (click)="orderType = 'Limit'"
+                >
+                  <b class="block font-medium">Limit</b
+                  ><span class="text-muted text-xs"
+                    >Only at your price or better</span
+                  >
+                </button>
               </div>
             </div>
             @if (orderType === "Limit") {
               <label class="animate-fade-up mt-4 grid gap-1.5">
                 <span class="text-muted text-xs">Limit price</span>
-                <span class="rounded-theme border-border bg-surface flex items-center border px-3"><span class="text-muted">$</span><input class="num min-w-0 flex-1 bg-transparent px-1 py-2 outline-none" inputmode="decimal" [value]="limit" (input)="onLimit($event)" /></span>
+                <span
+                  class="rounded-theme border-border bg-surface flex items-center border px-3"
+                  ><span class="text-muted">$</span
+                  ><input
+                    class="num min-w-0 flex-1 bg-transparent px-1 py-2 outline-none"
+                    inputmode="decimal"
+                    [value]="limit"
+                    (input)="onLimit($event)"
+                /></span>
               </label>
             }
             <div class="mt-4 grid min-w-0 gap-1.5">
               <div class="flex items-center justify-between">
-                <span class="text-muted text-xs">Amount in {{ byShares ? "shares" : "dollars" }}</span>
-                <button type="button" class="text-muted hover:text-fg flex items-center gap-1 text-xs" (click)="flipUnit()"><icon name="lucide:arrow-up-down" class="size-3.5" />Switch to {{ byShares ? "dollars" : "shares" }}</button>
+                <span class="text-muted text-xs"
+                  >Amount in {{ byShares ? "shares" : "dollars" }}</span
+                >
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg flex items-center gap-1 text-xs"
+                  (click)="flipUnit()"
+                >
+                  <icon name="lucide:arrow-up-down" class="size-3.5" />Switch to
+                  {{ byShares ? "dollars" : "shares" }}
+                </button>
               </div>
-              <span class="rounded-theme border-border bg-surface flex items-center border px-3">
+              <span
+                class="rounded-theme border-border bg-surface flex items-center border px-3"
+              >
                 @if (!byShares) {
                   <span class="text-muted text-2xl">$</span>
                 }
-                <input class="num w-full min-w-0 flex-1 bg-transparent px-1 py-2.5 text-2xl font-semibold outline-none" inputmode="decimal" aria-label="Amount" [value]="qty" (input)="onQty($event)" />
+                <input
+                  class="num w-full min-w-0 flex-1 bg-transparent px-1 py-2.5 text-2xl font-semibold outline-none"
+                  inputmode="decimal"
+                  aria-label="Amount"
+                  [value]="qty"
+                  (input)="onQty($event)"
+                />
                 @if (byShares) {
                   <span class="text-muted text-sm">shares</span>
                 }
               </span>
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" (click)="quick(0.25)">25%</button>
-                <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" (click)="quick(0.5)">50%</button>
-                <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" (click)="quick(1)">Max</button>
-                <span class="text-muted num ml-auto self-center text-xs">{{ side === "Buy" ? "$" + fmt(buyingPower) + " buying power" : owned + " shares owned" }}</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="quick(0.25)"
+                >
+                  25%
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="quick(0.5)"
+                >
+                  50%
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="quick(1)"
+                >
+                  Max
+                </button>
+                <span class="text-muted num ml-auto self-center text-xs">{{
+                  side === "Buy"
+                    ? "$" + fmt(buyingPower) + " buying power"
+                    : owned + " shares owned"
+                }}</span>
               </div>
             </div>
             <dl class="num border-border mt-5 grid gap-2 border-t pt-4 text-sm">
-              <div class="flex justify-between"><dt class="text-muted">{{ orderType === "Limit" ? "Limit price" : "Market price" }}</dt><dd>${{ fmt(usePx) }}</dd></div>
-              <div class="flex justify-between"><dt class="text-muted">Estimated shares</dt><dd>{{ fmt(estShares, 4) }}</dd></div>
-              <div class="flex justify-between text-base font-semibold"><dt>Estimated {{ side === "Buy" ? "cost" : "proceeds" }}</dt><dd>${{ fmt(estCost) }}</dd></div>
+              <div class="flex justify-between">
+                <dt class="text-muted">
+                  {{ orderType === "Limit" ? "Limit price" : "Market price" }}
+                </dt>
+                <dd>${{ fmt(usePx) }}</dd>
+              </div>
+              <div class="flex justify-between">
+                <dt class="text-muted">Estimated shares</dt>
+                <dd>{{ fmt(estShares, 4) }}</dd>
+              </div>
+              <div class="flex justify-between text-base font-semibold">
+                <dt>Estimated {{ side === "Buy" ? "cost" : "proceeds" }}</dt>
+                <dd>${{ fmt(estCost) }}</dd>
+              </div>
             </dl>
             @if (tooMuch) {
-              <p class="mt-2 text-sm" [style]="LOSS">{{ side === "Buy" ? "That's more than your buying power." : "You only own " + owned + " shares." }}</p>
+              <p class="mt-2 text-sm" [style]="LOSS">
+                {{
+                  side === "Buy"
+                    ? "That's more than your buying power."
+                    : "You only own " + owned + " shares."
+                }}
+              </p>
             }
-            <button type="button" class="btn btn-primary mt-4 w-full disabled:opacity-50" [disabled]="tooMuch || n <= 0" (click)="tradeStep = 1">Review order</button>
+            <button
+              type="button"
+              class="btn btn-primary mt-4 w-full disabled:opacity-50"
+              [disabled]="tooMuch || n <= 0"
+              (click)="tradeStep = 1"
+            >
+              Review order
+            </button>
           } @else if (tradeStep === 1) {
-            <button type="button" class="text-muted hover:text-fg flex items-center gap-1 text-sm" (click)="tradeStep = 0"><icon name="lucide:arrow-left" class="size-4" />Edit</button>
-            <h3 class="mt-3 text-lg font-semibold">{{ side }} {{ fmt(estShares, 4) }} NWND</h3>
+            <button
+              type="button"
+              class="text-muted hover:text-fg flex items-center gap-1 text-sm"
+              (click)="tradeStep = 0"
+            >
+              <icon name="lucide:arrow-left" class="size-4" />Edit
+            </button>
+            <h3 class="mt-3 text-lg font-semibold">
+              {{ side }} {{ fmt(estShares, 4) }} NWND
+            </h3>
             <dl class="num divide-border mt-4 divide-y text-sm">
-              <div class="flex justify-between py-2.5"><dt class="text-muted">Order</dt><dd>{{ orderType }} {{ side.toLowerCase() }}</dd></div>
-              <div class="flex justify-between py-2.5"><dt class="text-muted">Price</dt><dd>{{ orderType === "Limit" ? "$" + fmt(usePx) + " or better" : "≈ $" + fmt(px) }}</dd></div>
-              <div class="flex justify-between py-2.5"><dt class="text-muted">Time in force</dt><dd>{{ orderType === "Limit" ? "Good for day" : "Immediate" }}</dd></div>
-              <div class="flex justify-between py-2.5"><dt class="text-muted">Commission</dt><dd>$0.00</dd></div>
-              <div class="flex justify-between py-2.5 text-base font-semibold"><dt>Estimated total</dt><dd>${{ fmt(estCost) }}</dd></div>
+              <div class="flex justify-between py-2.5">
+                <dt class="text-muted">Order</dt>
+                <dd>{{ orderType }} {{ side.toLowerCase() }}</dd>
+              </div>
+              <div class="flex justify-between py-2.5">
+                <dt class="text-muted">Price</dt>
+                <dd>
+                  {{
+                    orderType === "Limit"
+                      ? "$" + fmt(usePx) + " or better"
+                      : "≈ $" + fmt(px)
+                  }}
+                </dd>
+              </div>
+              <div class="flex justify-between py-2.5">
+                <dt class="text-muted">Time in force</dt>
+                <dd>
+                  {{ orderType === "Limit" ? "Good for day" : "Immediate" }}
+                </dd>
+              </div>
+              <div class="flex justify-between py-2.5">
+                <dt class="text-muted">Commission</dt>
+                <dd>$0.00</dd>
+              </div>
+              <div class="flex justify-between py-2.5 text-base font-semibold">
+                <dt>Estimated total</dt>
+                <dd>${{ fmt(estCost) }}</dd>
+              </div>
             </dl>
-            <p class="text-muted mt-3 text-xs">Market orders fill at the next available price, which can differ from the price shown.</p>
-            <button type="button" class="btn btn-primary mt-4 w-full" (click)="tradeStep = 2">Place {{ side.toLowerCase() }} order</button>
+            <p class="text-muted mt-3 text-xs">
+              Market orders fill at the next available price, which can differ
+              from the price shown.
+            </p>
+            <button
+              type="button"
+              class="btn btn-primary mt-4 w-full"
+              (click)="tradeStep = 2"
+            >
+              Place {{ side.toLowerCase() }} order
+            </button>
           } @else {
-            <div class="animate-fade-up grid place-items-center gap-3 py-10 text-center">
-              <span class="bg-accent-soft grid size-14 place-items-center rounded-full"><icon name="lucide:check" class="size-7" /></span>
-              <p class="text-xl font-semibold">Order {{ orderType === "Limit" ? "placed" : "filled" }}</p>
-              <p class="num text-muted text-sm">{{ side === "Buy" ? "Bought" : "Sold" }} {{ fmt(estShares, 4) }} NWND for ${{ fmt(estCost) }}</p>
-              <button type="button" class="btn btn-ghost mt-2 text-sm" (click)="resetTrade()">New order</button>
+            <div
+              class="animate-fade-up grid place-items-center gap-3 py-10 text-center"
+            >
+              <span
+                class="bg-accent-soft grid size-14 place-items-center rounded-full"
+                ><icon name="lucide:check" class="size-7"
+              /></span>
+              <p class="text-xl font-semibold">
+                Order {{ orderType === "Limit" ? "placed" : "filled" }}
+              </p>
+              <p class="num text-muted text-sm">
+                {{ side === "Buy" ? "Bought" : "Sold" }}
+                {{ fmt(estShares, 4) }} NWND for ${{ fmt(estCost) }}
+              </p>
+              <button
+                type="button"
+                class="btn btn-ghost mt-2 text-sm"
+                (click)="resetTrade()"
+              >
+                New order
+              </button>
             </div>
           }
         </div>
@@ -408,22 +949,60 @@
           <h3 class="text-lg font-semibold">Watchlist</h3>
           <span class="flex-1"></span>
           @for (f of ["All", "Gainers", "Losers"]; track f) {
-            <button type="button" [class]="chipCls(wf === f)" [aria-pressed]="wf === f ? 'true' : 'false'" (click)="wf = f">{{ f }}</button>
+            <button
+              type="button"
+              [class]="chipCls(wf === f)"
+              [aria-pressed]="wf === f ? 'true' : 'false'"
+              (click)="wf = f"
+            >
+              {{ f }}
+            </button>
           }
         </div>
         <ul class="divide-border divide-y" aria-live="polite">
           @for (w of shownWatch; track w.tk) {
-            <li class="hover:bg-surface flex items-center gap-4 px-6 py-3 transition-colors @max-md:gap-3 @max-md:px-4">
-              <button type="button" class="text-muted hover:text-fg" [aria-pressed]="starred.includes(w.tk) ? 'true' : 'false'" [aria-label]="'Watch ' + w.tk" (click)="toggleStar(w.tk)">
-                <span [class]="starred.includes(w.tk) ? 'text-fg [&_*]:fill-current' : ''"><icon name="lucide:star" class="size-4" /></span>
+            <li
+              class="hover:bg-surface flex items-center gap-4 px-6 py-3 transition-colors @max-md:gap-3 @max-md:px-4"
+            >
+              <button
+                type="button"
+                class="text-muted hover:text-fg"
+                [aria-pressed]="starred.includes(w.tk) ? 'true' : 'false'"
+                [aria-label]="'Watch ' + w.tk"
+                (click)="toggleStar(w.tk)"
+              >
+                <span
+                  [class]="
+                    starred.includes(w.tk) ? 'text-fg [&_*]:fill-current' : ''
+                  "
+                  ><icon name="lucide:star" class="size-4"
+                /></span>
               </button>
-              <span class="min-w-0 flex-1"><b class="block text-sm font-semibold">{{ w.tk }}</b><span class="text-muted block truncate text-xs">{{ w.name }} · {{ w.kind }}</span></span>
-              <svg viewBox="0 0 96 32" class="h-8 w-24 @max-md:hidden" [style]="tone(w.d)" aria-hidden="true">
-                <path [d]="line(spark(w.seed, w.d), 96, 32)" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+              <span class="min-w-0 flex-1"
+                ><b class="block text-sm font-semibold">{{ w.tk }}</b
+                ><span class="text-muted block truncate text-xs"
+                  >{{ w.name }} · {{ w.kind }}</span
+                ></span
+              >
+              <svg
+                viewBox="0 0 96 32"
+                class="h-8 w-24 @max-md:hidden"
+                [style]="tone(w.d)"
+                aria-hidden="true"
+              >
+                <path
+                  [d]="line(spark(w.seed, w.d), 96, 32)"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linejoin="round"
+                />
               </svg>
               <span class="num w-28 text-right text-sm">
                 <b class="block font-medium">${{ fmt(w.px) }}</b>
-                <span class="text-xs font-medium" [style]="tone(w.d)">{{ spct(w.d) }}</span>
+                <span class="text-xs font-medium" [style]="tone(w.d)">{{
+                  spct(w.d)
+                }}</span>
               </span>
             </li>
           }
@@ -434,17 +1013,43 @@
           <span class="text-muted text-sm">Balanced · target 70/30</span>
           <span class="flex-1"></span>
           @if (balanced) {
-            <span class="animate-fade-up flex items-center gap-1.5 text-sm"><icon name="lucide:check" class="size-4" />On target</span>
-            <button type="button" class="btn btn-ghost text-sm" (click)="balanced = false">Undo</button>
+            <span class="animate-fade-up flex items-center gap-1.5 text-sm"
+              ><icon name="lucide:check" class="size-4" />On target</span
+            >
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              (click)="balanced = false"
+            >
+              Undo
+            </button>
           } @else {
-            <button type="button" class="btn btn-primary text-sm" (click)="balanced = true">Rebalance</button>
+            <button
+              type="button"
+              class="btn btn-primary text-sm"
+              (click)="balanced = true"
+            >
+              Rebalance
+            </button>
           }
         </div>
-        <div class="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-10 p-6 @max-3xl:grid-cols-1 @max-md:p-4">
+        <div
+          class="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-10 p-6 @max-3xl:grid-cols-1 @max-md:p-4"
+        >
           <div class="relative mx-auto size-52">
             <svg viewBox="0 0 42 42" class="size-full" aria-hidden="true">
               @for (c of classes; track c.name) {
-                <circle cx="21" cy="21" r="15.9155" fill="none" stroke="currentColor" stroke-width="5" [class]="c.fill + ' transition-all duration-700'" [stroke-dasharray]="now(c) + ' ' + (100 - now(c))" [stroke-dashoffset]="offsetOf($index)" />
+                <circle
+                  cx="21"
+                  cy="21"
+                  r="15.9155"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="5"
+                  [class]="c.fill + ' transition-all duration-700'"
+                  [stroke-dasharray]="now(c) + ' ' + (100 - now(c))"
+                  [stroke-dashoffset]="offsetOf($index)"
+                />
               }
             </svg>
             <div class="absolute inset-0 grid place-content-center text-center">
@@ -453,18 +1058,47 @@
             </div>
           </div>
           <div>
-            <div class="text-muted grid grid-cols-[minmax(0,1fr)_120px_64px] gap-3 pb-2 text-xs @max-md:grid-cols-[minmax(0,1fr)_64px]">
-              <span>Asset class</span><span class="@max-md:hidden">Current vs target</span><span class="text-right">Drift</span>
+            <div
+              class="text-muted grid grid-cols-[minmax(0,1fr)_120px_64px] gap-3 pb-2 text-xs @max-md:grid-cols-[minmax(0,1fr)_64px]"
+            >
+              <span>Asset class</span
+              ><span class="@max-md:hidden">Current vs target</span
+              ><span class="text-right">Drift</span>
             </div>
             <ul class="divide-border divide-y">
               @for (c of classes; track c.name) {
-                <li class="grid grid-cols-[minmax(0,1fr)_120px_64px] items-center gap-3 py-3 @max-md:grid-cols-[minmax(0,1fr)_64px]">
-                  <span class="flex items-center gap-2 text-sm"><i [class]="'size-2.5 shrink-0 rounded-full ' + c.dot"></i><b class="font-medium">{{ c.name }}</b><span class="num text-muted">{{ now(c) }}%</span></span>
-                  <span class="bg-surface-2 relative h-2 rounded-full @max-md:hidden">
-                    <i [class]="'absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ' + c.dot" [style.width]="now(c) * 2 + '%'"></i>
-                    <i class="bg-fg absolute -inset-y-1 w-0.5 rounded-full" [style.left]="c.target * 2 + '%'" [title]="'Target ' + c.target + '%'"></i>
+                <li
+                  class="grid grid-cols-[minmax(0,1fr)_120px_64px] items-center gap-3 py-3 @max-md:grid-cols-[minmax(0,1fr)_64px]"
+                >
+                  <span class="flex items-center gap-2 text-sm"
+                    ><i [class]="'size-2.5 shrink-0 rounded-full ' + c.dot"></i
+                    ><b class="font-medium">{{ c.name }}</b
+                    ><span class="num text-muted">{{ now(c) }}%</span></span
+                  >
+                  <span
+                    class="bg-surface-2 relative h-2 rounded-full @max-md:hidden"
+                  >
+                    <i
+                      [class]="
+                        'absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ' +
+                        c.dot
+                      "
+                      [style.width]="now(c) * 2 + '%'"
+                    ></i>
+                    <i
+                      class="bg-fg absolute -inset-y-1 w-0.5 rounded-full"
+                      [style.left]="c.target * 2 + '%'"
+                      [title]="'Target ' + c.target + '%'"
+                    ></i>
                   </span>
-                  <span [class]="'num text-right text-sm ' + (drift(c) === 0 ? 'text-muted' : 'font-medium')">{{ drift(c) > 0 ? "+" : drift(c) < 0 ? "−" : "" }}{{ abs(drift(c)) }}</span>
+                  <span
+                    [class]="
+                      'num text-right text-sm ' +
+                      (drift(c) === 0 ? 'text-muted' : 'font-medium')
+                    "
+                    >{{ drift(c) > 0 ? "+" : drift(c) < 0 ? "−" : ""
+                    }}{{ abs(drift(c)) }}</span
+                  >
                 </li>
               }
             </ul>
@@ -474,7 +1108,12 @@
                 <ul class="num text-muted mt-1 grid gap-0.5">
                   @for (c of classes; track c.name) {
                     @if (tradeFor(c) !== 0) {
-                      <li>{{ tradeFor(c) > 0 ? "Buy" : "Sell" }} ${{ fmt(abs(tradeFor(c)), 0) }} of {{ c.name }}</li>
+                      <li>
+                        {{ tradeFor(c) > 0 ? "Buy" : "Sell" }} ${{
+                          fmt(abs(tradeFor(c)), 0)
+                        }}
+                        of {{ c.name }}
+                      </li>
                     }
                   }
                 </ul>
@@ -485,17 +1124,41 @@
       } @else if (variant === "markets") {
         <div [class]="head">
           <h3 class="text-lg font-semibold">Markets</h3>
-          <span class="text-muted flex items-center gap-1.5 text-sm"><i class="bg-accent size-2 animate-pulse rounded-full"></i>Open · closes in 2h 14m</span>
+          <span class="text-muted flex items-center gap-1.5 text-sm"
+            ><i class="bg-accent size-2 animate-pulse rounded-full"></i>Open ·
+            closes in 2h 14m</span
+          >
         </div>
-        <div class="grid grid-cols-4 gap-3 p-6 pb-2 @max-3xl:grid-cols-2 @max-md:p-4">
+        <div
+          class="grid grid-cols-4 gap-3 p-6 pb-2 @max-3xl:grid-cols-2 @max-md:p-4"
+        >
           @for (x of indices; track x.name) {
             <div class="rounded-theme border-border bg-surface border p-3">
               <p class="text-muted truncate text-xs">{{ x.name }}</p>
-              <p class="num mt-0.5 font-semibold">{{ x.name === "10Y yield" ? x.v.toFixed(2) + "%" : fmt(x.v) }}</p>
-              <p class="num text-xs font-medium" [style]="tone(x.d)">{{ spct(x.d) }}</p>
-              <svg viewBox="0 0 120 36" preserveAspectRatio="none" class="mt-2 h-9 w-full" [style]="tone(x.d)" aria-hidden="true">
-                <path [d]="area(spark(x.seed, x.d * 3), 120, 36)" class="fill-current opacity-10" />
-                <path [d]="line(spark(x.seed, x.d * 3), 120, 36)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+              <p class="num mt-0.5 font-semibold">
+                {{ x.name === "10Y yield" ? x.v.toFixed(2) + "%" : fmt(x.v) }}
+              </p>
+              <p class="num text-xs font-medium" [style]="tone(x.d)">
+                {{ spct(x.d) }}
+              </p>
+              <svg
+                viewBox="0 0 120 36"
+                preserveAspectRatio="none"
+                class="mt-2 h-9 w-full"
+                [style]="tone(x.d)"
+                aria-hidden="true"
+              >
+                <path
+                  [d]="area(spark(x.seed, x.d * 3), 120, 36)"
+                  class="fill-current opacity-10"
+                />
+                <path
+                  [d]="line(spark(x.seed, x.d * 3), 120, 36)"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  vector-effect="non-scaling-stroke"
+                />
               </svg>
             </div>
           }
@@ -503,39 +1166,122 @@
         <div class="px-6 pt-4 pb-6 @max-md:px-4">
           <div class="flex items-center gap-1">
             <h4 class="mr-3 font-semibold">Top movers</h4>
-            <button type="button" [class]="chipCls(mtab === 'Gainers')" [aria-pressed]="mtab === 'Gainers' ? 'true' : 'false'" (click)="mtab = 'Gainers'">Gainers</button>
-            <button type="button" [class]="chipCls(mtab === 'Losers')" [aria-pressed]="mtab === 'Losers' ? 'true' : 'false'" (click)="mtab = 'Losers'">Losers</button>
+            <button
+              type="button"
+              [class]="chipCls(mtab === 'Gainers')"
+              [aria-pressed]="mtab === 'Gainers' ? 'true' : 'false'"
+              (click)="mtab = 'Gainers'"
+            >
+              Gainers
+            </button>
+            <button
+              type="button"
+              [class]="chipCls(mtab === 'Losers')"
+              [aria-pressed]="mtab === 'Losers' ? 'true' : 'false'"
+              (click)="mtab = 'Losers'"
+            >
+              Losers
+            </button>
           </div>
-          <div class="mt-3 grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+          <div
+            class="mt-3 grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+          >
             @for (m of movers[mtab]; track m.tk) {
-              <div class="animate-fade-up rounded-theme border-border flex items-center gap-3 border p-3 transition-transform hover:-translate-y-0.5" [style]="'animation-delay:' + $index * 50 + 'ms'">
+              <div
+                class="animate-fade-up rounded-theme border-border flex items-center gap-3 border p-3 transition-transform hover:-translate-y-0.5"
+                [style]="'animation-delay:' + $index * 50 + 'ms'"
+              >
                 <span [class]="mono($index)">{{ m.tk.slice(0, 2) }}</span>
-                <span class="min-w-0 flex-1"><b class="block text-sm font-semibold">{{ m.tk }}</b><span class="text-muted block truncate text-xs">{{ m.name }}</span></span>
-                <span class="num text-right text-sm"><b class="block font-medium">${{ fmt(m.px) }}</b><span class="text-xs font-medium" [style]="tone(m.d)">{{ spct(m.d) }}</span></span>
+                <span class="min-w-0 flex-1"
+                  ><b class="block text-sm font-semibold">{{ m.tk }}</b
+                  ><span class="text-muted block truncate text-xs">{{
+                    m.name
+                  }}</span></span
+                >
+                <span class="num text-right text-sm"
+                  ><b class="block font-medium">${{ fmt(m.px) }}</b
+                  ><span class="text-xs font-medium" [style]="tone(m.d)">{{
+                    spct(m.d)
+                  }}</span></span
+                >
               </div>
             }
           </div>
         </div>
       } @else if (variant === "crypto") {
-        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @max-3xl:grid-cols-1">
-          <div class="border-border border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4">
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @max-3xl:grid-cols-1"
+        >
+          <div
+            class="border-border border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+          >
             <p class="text-muted text-sm">Crypto balance</p>
-            <p class="num mt-1 text-4xl font-semibold tracking-tight">{{ whole(cryptoTotal) }}<span class="text-muted text-[0.5em] align-[0.6em]">{{ cents(cryptoTotal) }}</span></p>
-            <p class="num mt-1 text-sm"><span [style]="GAIN">▲ +$151.20 (+1.83%)</span> <span class="text-muted">24h</span></p>
+            <p class="num mt-1 text-4xl font-semibold tracking-tight">
+              {{ whole(cryptoTotal)
+              }}<span class="text-muted align-[0.6em] text-[0.5em]">{{
+                cents(cryptoTotal)
+              }}</span>
+            </p>
+            <p class="num mt-1 text-sm">
+              <span [style]="GAIN">▲ +$151.20 (+1.83%)</span>
+              <span class="text-muted">24h</span>
+            </p>
             <div class="mt-5 grid grid-cols-4 gap-2">
-              <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"><icon name="lucide:arrow-up-right" class="size-4" />Send</button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"><icon name="lucide:arrow-down-left" class="size-4" />Receive</button>
-              <button type="button" class="btn btn-primary flex-col gap-1 px-1 py-3 text-xs"><icon name="lucide:repeat" class="size-4" />Swap</button>
-              <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"><icon name="lucide:plus" class="size-4" />Buy</button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"
+              >
+                <icon name="lucide:arrow-up-right" class="size-4" />Send
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"
+              >
+                <icon name="lucide:arrow-down-left" class="size-4" />Receive
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary flex-col gap-1 px-1 py-3 text-xs"
+              >
+                <icon name="lucide:repeat" class="size-4" />Swap
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-col gap-1 px-1 py-3 text-xs"
+              >
+                <icon name="lucide:plus" class="size-4" />Buy
+              </button>
             </div>
-            <p class="rounded-theme bg-surface-2 text-muted mt-5 flex gap-2 p-3 text-xs">
-              <icon name="lucide:shield-alert" class="mt-0.5 size-4 shrink-0" />Nobody from Acme will ever ask for your recovery phrase. Crypto transfers can't be reversed.
+            <p
+              class="rounded-theme bg-surface-2 text-muted mt-5 flex gap-2 p-3 text-xs"
+            >
+              <icon
+                name="lucide:shield-alert"
+                class="mt-0.5 size-4 shrink-0"
+              />Nobody from Acme will ever ask for your recovery phrase. Crypto
+              transfers can't be reversed.
             </p>
           </div>
           <div>
-            <nav class="border-border flex gap-5 border-b px-6 pt-4 @max-md:px-4" role="tablist">
+            <nav
+              class="border-border flex gap-5 border-b px-6 pt-4 @max-md:px-4"
+              role="tablist"
+            >
               @for (t of ["Tokens", "Activity"]; track t) {
-                <button type="button" role="tab" [class]="'border-b-2 pb-2.5 text-sm transition-colors ' + (ctab === t ? 'border-accent font-medium' : 'text-muted hover:text-fg border-transparent')" [aria-selected]="ctab === t ? 'true' : 'false'" (click)="ctab = t">{{ t }}</button>
+                <button
+                  type="button"
+                  role="tab"
+                  [class]="
+                    'border-b-2 pb-2.5 text-sm transition-colors ' +
+                    (ctab === t
+                      ? 'border-accent font-medium'
+                      : 'text-muted hover:text-fg border-transparent')
+                  "
+                  [aria-selected]="ctab === t ? 'true' : 'false'"
+                  (click)="ctab = t"
+                >
+                  {{ t }}
+                </button>
               }
             </nav>
             @if (ctab === "Tokens") {
@@ -543,8 +1289,21 @@
                 @for (t of tokens; track t.tk) {
                   <li class="flex items-center gap-3 py-3">
                     <span [class]="mono($index)">{{ t.tk.slice(0, 3) }}</span>
-                    <span class="min-w-0 flex-1"><b class="block text-sm font-medium">{{ t.name }}</b><span class="num text-muted text-xs">{{ t.amt }} {{ t.tk }}</span></span>
-                    <span class="num text-right text-sm"><b class="block font-medium">${{ fmt(t.usd) }}</b><span class="text-xs" [style]="t.d === 0 ? '' : tone(t.d)" [class]="t.d === 0 ? 'text-muted' : ''">{{ t.d === 0 ? "0.00%" : spct(t.d) }}</span></span>
+                    <span class="min-w-0 flex-1"
+                      ><b class="block text-sm font-medium">{{ t.name }}</b
+                      ><span class="num text-muted text-xs"
+                        >{{ t.amt }} {{ t.tk }}</span
+                      ></span
+                    >
+                    <span class="num text-right text-sm"
+                      ><b class="block font-medium">${{ fmt(t.usd) }}</b
+                      ><span
+                        class="text-xs"
+                        [style]="t.d === 0 ? '' : tone(t.d)"
+                        [class]="t.d === 0 ? 'text-muted' : ''"
+                        >{{ t.d === 0 ? "0.00%" : spct(t.d) }}</span
+                      ></span
+                    >
                   </li>
                 }
               </ul>
@@ -552,7 +1311,9 @@
               <ul class="divide-border divide-y px-6 @max-md:px-4">
                 @for (a of activity; track a.detail) {
                   <li class="flex items-center gap-3 py-3">
-                    <span class="bg-surface-2 grid size-9 shrink-0 place-items-center rounded-full">
+                    <span
+                      class="bg-surface-2 grid size-9 shrink-0 place-items-center rounded-full"
+                    >
                       @if (a.icon === "in") {
                         <icon name="lucide:arrow-down-left" class="size-4" />
                       } @else if (a.icon === "out") {
@@ -561,8 +1322,25 @@
                         <icon name="lucide:repeat" class="size-4" />
                       }
                     </span>
-                    <span class="min-w-0 flex-1"><b class="block text-sm font-medium">{{ a.what }}</b><span class="num text-muted block truncate text-xs">{{ a.detail }}</span></span>
-                    <span class="num text-right text-sm"><b class="block font-medium" [style]="a.usd > 0 ? GAIN : ''">{{ a.usd === 0 ? "—" : (a.usd > 0 ? "+" : "−") + "$" + fmt(a.usd) }}</b><span class="text-muted text-xs">{{ a.when }}</span></span>
+                    <span class="min-w-0 flex-1"
+                      ><b class="block text-sm font-medium">{{ a.what }}</b
+                      ><span class="num text-muted block truncate text-xs">{{
+                        a.detail
+                      }}</span></span
+                    >
+                    <span class="num text-right text-sm"
+                      ><b
+                        class="block font-medium"
+                        [style]="a.usd > 0 ? GAIN : ''"
+                        >{{
+                          a.usd === 0
+                            ? "—"
+                            : (a.usd > 0 ? "+" : "−") + "$" + fmt(a.usd)
+                        }}</b
+                      ><span class="text-muted text-xs">{{
+                        a.when
+                      }}</span></span
+                    >
                   </li>
                 }
               </ul>
@@ -571,14 +1349,43 @@
         </div>
       } @else if (variant === "goals") {
         <div class="grid grid-cols-[260px_minmax(0,1fr)] @max-3xl:grid-cols-1">
-          <aside class="border-border bg-surface border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b">
-            <p class="text-muted px-2 pb-2 text-xs font-semibold tracking-wide uppercase">Goals</p>
+          <aside
+            class="border-border bg-surface border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+          >
+            <p
+              class="text-muted px-2 pb-2 text-xs font-semibold tracking-wide uppercase"
+            >
+              Goals
+            </p>
             <div class="grid gap-1 @max-3xl:grid-cols-3 @max-md:grid-cols-1">
               @for (g of goals; track g.name) {
-                <button type="button" [class]="'rounded-theme grid gap-2 p-3 text-left transition-colors ' + ($index === gi ? 'bg-bg shadow-sm' : 'hover:bg-bg/60')" [aria-pressed]="$index === gi ? 'true' : 'false'" (click)="pickGoal($index)">
-                  <span class="flex items-center gap-2"><span [class]="mono($index, 'size-7')">{{ g.mono }}</span><b class="flex-1 text-sm font-medium">{{ g.name }}</b><span class="num text-muted text-xs">{{ Math.round((g.now / g.target) * 100) }}%</span></span>
-                  <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"><i class="bg-accent block h-full rounded-full" [style.width]="Math.min(100, (g.now / g.target) * 100) + '%'"></i></span>
-                  <span class="num text-muted text-xs">{{ k(g.now) }} of {{ k(g.target) }}</span>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme grid gap-2 p-3 text-left transition-colors ' +
+                    ($index === gi ? 'bg-bg shadow-sm' : 'hover:bg-bg/60')
+                  "
+                  [aria-pressed]="$index === gi ? 'true' : 'false'"
+                  (click)="pickGoal($index)"
+                >
+                  <span class="flex items-center gap-2"
+                    ><span [class]="mono($index, 'size-7')">{{ g.mono }}</span
+                    ><b class="flex-1 text-sm font-medium">{{ g.name }}</b
+                    ><span class="num text-muted text-xs"
+                      >{{ Math.round((g.now / g.target) * 100) }}%</span
+                    ></span
+                  >
+                  <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                    ><i
+                      class="bg-accent block h-full rounded-full"
+                      [style.width]="
+                        Math.min(100, (g.now / g.target) * 100) + '%'
+                      "
+                    ></i
+                  ></span>
+                  <span class="num text-muted text-xs"
+                    >{{ k(g.now) }} of {{ k(g.target) }}</span
+                  >
                 </button>
               }
             </div>
@@ -587,23 +1394,75 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 class="text-lg font-semibold">{{ goal.name }}</h3>
-                <p class="text-muted text-sm">Target {{ k(goal.target) }} in {{ goal.years }} {{ goal.years === 1 ? "year" : "years" }}</p>
+                <p class="text-muted text-sm">
+                  Target {{ k(goal.target) }} in {{ goal.years }}
+                  {{ goal.years === 1 ? "year" : "years" }}
+                </p>
               </div>
-              <span class="chip" [style]="onTrack ? '' : LOSS">{{ goal.now >= goal.target ? "Reached" : onTrack ? "On track" : "Behind" }}</span>
+              <span class="chip" [style]="onTrack ? '' : LOSS">{{
+                goal.now >= goal.target
+                  ? "Reached"
+                  : onTrack
+                    ? "On track"
+                    : "Behind"
+              }}</span>
             </div>
-            <p class="mt-4 text-sm">Likely value at target date <b class="num text-2xl font-semibold"> {{ k(median) }}</b></p>
-            <p class="num text-muted text-xs">Range {{ k(fv(0.02, goal.years)) }} – {{ k(fv(0.08, goal.years)) }} (2%–8% yearly return)</p>
-            <svg viewBox="0 0 400 175" preserveAspectRatio="none" class="text-accent mt-4 h-52 w-full" aria-hidden="true">
+            <p class="mt-4 text-sm">
+              Likely value at target date
+              <b class="num text-2xl font-semibold"> {{ k(median) }}</b>
+            </p>
+            <p class="num text-muted text-xs">
+              Range {{ k(fv(0.02, goal.years)) }} –
+              {{ k(fv(0.08, goal.years)) }} (2%–8% yearly return)
+            </p>
+            <svg
+              viewBox="0 0 400 175"
+              preserveAspectRatio="none"
+              class="text-accent mt-4 h-52 w-full"
+              aria-hidden="true"
+            >
               <path [d]="band" class="fill-current opacity-15 transition-all" />
-              <line x1="0" x2="400" [y1]="gy(goal.target)" [y2]="gy(goal.target)" class="stroke-fg" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />
-              <path [d]="pathAt(0.05)" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
+              <line
+                x1="0"
+                x2="400"
+                [y1]="gy(goal.target)"
+                [y2]="gy(goal.target)"
+                class="stroke-fg"
+                stroke-width="1"
+                stroke-dasharray="4 4"
+                vector-effect="non-scaling-stroke"
+              />
+              <path
+                [d]="pathAt(0.05)"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
             </svg>
-            <div class="text-muted flex justify-between text-xs"><span>Today</span><span>Goal line {{ k(goal.target) }}</span><span>{{ 2026 + goal.years }}</span></div>
+            <div class="text-muted flex justify-between text-xs">
+              <span>Today</span><span>Goal line {{ k(goal.target) }}</span
+              ><span>{{ 2026 + goal.years }}</span>
+            </div>
             <label class="mt-6 grid gap-2">
-              <span class="flex justify-between text-sm"><span class="font-medium">Monthly contribution</span><b class="num">${{ monthly.toLocaleString("en-US") }}</b></span>
-              <input type="range" min="0" max="3000" step="50" class="accent-[var(--accent)]" [value]="monthly" (input)="onMonthly($event)" />
+              <span class="flex justify-between text-sm"
+                ><span class="font-medium">Monthly contribution</span
+                ><b class="num">${{ monthly.toLocaleString("en-US") }}</b></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="3000"
+                step="50"
+                class="accent-[var(--accent)]"
+                [value]="monthly"
+                (input)="onMonthly($event)"
+              />
             </label>
-            <p class="text-muted mt-2 text-xs">Projections assume returns and contributions stay steady. Markets don't; this is an estimate, not a promise.</p>
+            <p class="text-muted mt-2 text-xs">
+              Projections assume returns and contributions stay steady. Markets
+              don't; this is an estimate, not a promise.
+            </p>
           </div>
         </div>
       }

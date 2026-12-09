@@ -1,0 +1,2304 @@
+<script lang="ts">
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  const { variant = "pr" } = defProps<{ variant?: string }>();
+
+  // Every brand, repo, host and key here is invented. Keys are visibly fake (sk_test_ + Faker).
+  const copyText = (t: string) =>
+    navigator.clipboard?.writeText(t).catch(() => {});
+  let copied = state("");
+  const copy = (id: string, t: string) => {
+    copyText(t);
+    copied = id;
+    setTimeout(() => {
+      if (copied === id) copied = "";
+    }, 1400);
+  };
+  const chip = (s: string) =>
+    "rounded-full px-2 py-0.5 text-step-xs font-medium whitespace-nowrap " +
+    (s === "passed" || s === "success"
+      ? "bg-success-soft text-success"
+      : s === "failed"
+        ? "bg-danger-soft text-danger"
+        : s === "running" || s === "pending"
+          ? "bg-warning-soft text-warning"
+          : "bg-surface-2 text-muted");
+  const segCls = (on: boolean) =>
+    "rounded-theme px-2.5 py-1 text-xs transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const tabCls = (on: boolean) =>
+    "-mb-px border-b-2 px-3 py-2.5 text-sm whitespace-nowrap transition-colors " +
+    (on
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+
+  // ---------- pr: diff with unified/split, inline thread, checks ----------
+  type DLine = { t: " " | "+" | "-"; s: string; o: number; n: number };
+  const rawDiff: [DLine["t"], string][] = [
+    [" ", "  const payout = await db.payouts.find(id);"],
+    [" ", "  if (!payout) throw new NotFound(id);"],
+    ["-", "  const attempt = payout.attempts + 1;"],
+    ["-", "  await ledger.post(payout.amount, payout.account);"],
+    ["+", "  const key = idempotencyKey(payout.id, payout.attempts + 1);"],
+    ["+", "  const existing = await ledger.findByKey(key);"],
+    ["+", "  if (existing) return existing;"],
+    ["+", ""],
+    [
+      "+",
+      "  const entry = await ledger.post(payout.amount, payout.account, { key });",
+    ],
+    [" ", "  await db.payouts.update(id, {"],
+    ["-", "    attempts: attempt,"],
+    ["+", "    attempts: payout.attempts + 1,"],
+    ["+", "    lastEntry: entry.id,"],
+    [" ", '    status: "pending",'],
+    [" ", "  });"],
+    ["-", "  return payout;"],
+    ["+", "  return entry;"],
+    [" ", "}"],
+  ];
+  const diff: DLine[] = (() => {
+    let o = 12,
+      n = 12;
+    return rawDiff.map(([t, s]) => ({
+      t,
+      s,
+      o: t === "+" ? 0 : o++,
+      n: t === "-" ? 0 : n++,
+    }));
+  })();
+  // Split view: context sits on both sides; a run of removals pairs row by row with the run of additions after it.
+  const splitRows = (() => {
+    const rows: { l: DLine | null; r: DLine | null; key: string }[] = [];
+    for (let i = 0; i < diff.length;) {
+      if (diff[i].t === " ") {
+        rows.push({ l: diff[i], r: diff[i], key: "c" + i });
+        i++;
+        continue;
+      }
+      const del: DLine[] = [],
+        add: DLine[] = [];
+      while (i < diff.length && diff[i].t === "-") del.push(diff[i++]);
+      while (i < diff.length && diff[i].t === "+") add.push(diff[i++]);
+      for (let k = 0; k < Math.max(del.length, add.length); k++)
+        rows.push({
+          l: del[k] ?? null,
+          r: add[k] ?? null,
+          key: "p" + i + "-" + k,
+        });
+    }
+    return rows;
+  })();
+  const threadLine = 14; // new-side line the review thread hangs off
+  let diffMode = state("unified");
+  let prTab = state("files");
+  let viewed = state(false);
+  let review = state("");
+  let showThread = state(true);
+  const prPeople = fakeList(
+    4101,
+    4,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  let thread = state([
+    {
+      who: prPeople[1],
+      when: "2h ago",
+      text: "Should this also guard against a ledger entry from a previous key format? Older retries used the payout id alone.",
+    },
+    {
+      who: prPeople[0],
+      when: "1h ago",
+      text: "Old entries expire after 24h, so the new key is enough. Added a note to the migration doc.",
+    },
+  ]);
+  let replyText = state("");
+  const onReply = (e: Event) =>
+    (replyText = (e.target as HTMLInputElement).value);
+  const sendReply = () => {
+    if (!replyText.trim()) return;
+    thread = [
+      ...thread,
+      { who: prPeople[2], when: "now", text: replyText.trim() },
+    ];
+    replyText = "";
+  };
+  const replyKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") sendReply();
+  };
+  const checks = [
+    { name: "build / node 20", status: "passed", dur: "1m 12s" },
+    { name: "lint + typecheck", status: "passed", dur: "48s" },
+    { name: "test / unit", status: "passed", dur: "2m 31s" },
+    { name: "test / integration", status: "running", dur: "3m 02s" },
+    { name: "preview deploy", status: "failed", dur: "34s" },
+  ];
+  const lineCls = (t: string) =>
+    t === "+" ? "bg-success-soft" : t === "-" ? "bg-danger-soft" : "";
+  const sideCls = (l: DLine | null) =>
+    "whitespace-pre px-3 " + (l === null ? "bg-surface-2" : lineCls(l.t));
+  const reviewCls = (r: string) =>
+    "rounded-theme flex items-center gap-2 border px-3 py-2 text-sm font-medium transition-colors " +
+    (review === r
+      ? r === "approve"
+        ? "border-success bg-success-soft text-success"
+        : "border-danger bg-danger-soft text-danger"
+      : "border-border bg-surface hover:border-fg/30");
+
+  // ---------- ci: jobs accordion with step logs, re-run ----------
+  type Job = {
+    id: string;
+    name: string;
+    stage: string;
+    status: string;
+    dur: string;
+    log: string[];
+  };
+  const failLog = [
+    "$ pnpm test:e2e --shard=2/3",
+    "  ✓ checkout › pays with saved card (2.1s)",
+    "  ✓ checkout › applies coupon (1.4s)",
+    "  ✗ payouts › retries a failed payout once (5.0s)",
+    "      Error: expected 1 ledger entry, received 2",
+    "        at tests/payouts.spec.ts:48:19",
+    "  2 passed, 1 failed",
+    "Error: Process completed with exit code 1.",
+  ];
+  const passLog = [
+    "$ pnpm test:e2e --shard=2/3",
+    "  ✓ checkout › pays with saved card (2.0s)",
+    "  ✓ checkout › applies coupon (1.3s)",
+    "  ✓ payouts › retries a failed payout once (1.8s)",
+    "  3 passed",
+    "Job succeeded in 1m 58s",
+  ];
+  let jobs = state<Job[]>([
+    {
+      id: "install",
+      name: "Install dependencies",
+      stage: "Setup",
+      status: "passed",
+      dur: "41s",
+      log: [
+        "$ pnpm install --frozen-lockfile",
+        "Lockfile is up to date, resolution step is skipped",
+        "Packages: +1,284",
+        "Done in 38.6s",
+      ],
+    },
+    {
+      id: "build",
+      name: "Build",
+      stage: "Build",
+      status: "passed",
+      dur: "1m 06s",
+      log: [
+        "$ pnpm build",
+        "vite v6 building for production…",
+        "✓ 412 modules transformed.",
+        "dist/server.js  184.2 kB │ gzip: 52.8 kB",
+        "✓ built in 58.3s",
+      ],
+    },
+    {
+      id: "lint",
+      name: "Lint",
+      stage: "Test",
+      status: "passed",
+      dur: "37s",
+      log: ["$ pnpm lint", "Checked 318 files in 2.1s. No fixes applied."],
+    },
+    {
+      id: "unit",
+      name: "Unit tests",
+      stage: "Test",
+      status: "passed",
+      dur: "2m 14s",
+      log: [
+        "$ pnpm test --coverage",
+        "Test Files  64 passed (64)",
+        "     Tests  812 passed (812)",
+        "Coverage    87.4% lines",
+      ],
+    },
+    {
+      id: "e2e",
+      name: "E2E tests (2/3)",
+      stage: "Test",
+      status: "failed",
+      dur: "2m 47s",
+      log: failLog,
+    },
+    {
+      id: "deploy",
+      name: "Deploy to staging",
+      stage: "Deploy",
+      status: "skipped",
+      dur: "—",
+      log: ["Skipped: needs E2E tests to pass."],
+    },
+  ]);
+  let openJob = state("e2e");
+  const runStatus = derived(() =>
+    jobs.some((j) => j.status === "failed")
+      ? "failed"
+      : jobs.some((j) => j.status === "running")
+        ? "running"
+        : "passed",
+  );
+  const setJob = (id: string, patch: Partial<Job>) =>
+    (jobs = jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)));
+  const rerun = (id: string) => {
+    setJob(id, {
+      status: "running",
+      dur: "0s",
+      log: ["$ pnpm test:e2e --shard=2/3", "Re-running job…"],
+    });
+    openJob = id;
+    setTimeout(() => {
+      setJob(id, { status: "passed", dur: "1m 58s", log: passLog });
+      // Unblocks the deploy job, which then runs too.
+      setJob("deploy", {
+        status: "running",
+        dur: "0s",
+        log: ["$ forge deploy --env staging", "Uploading build (184 kB)…"],
+      });
+      setTimeout(
+        () =>
+          setJob("deploy", {
+            status: "passed",
+            dur: "52s",
+            log: [
+              "$ forge deploy --env staging",
+              "Uploading build (184 kB)… done",
+              "Health check /healthz 200 in 84ms",
+              "✓ Live at https://staging.payouts.forgeline.dev",
+            ],
+          }),
+        1600,
+      );
+    }, 2200);
+  };
+  const toggleJob = (id: string) => (openJob = openJob === id ? "" : id);
+  const logCls = (l: string) =>
+    l.startsWith("$")
+      ? "text-fg font-medium"
+      : /✗|Error|exit code/.test(l)
+        ? "text-danger"
+        : l.includes("✓")
+          ? "text-success"
+          : "text-muted";
+  const stages = ["Setup", "Build", "Test", "Deploy"];
+  const stageStatus = (s: string) => {
+    const js = jobs.filter((j) => j.stage === s);
+    return js.some((j) => j.status === "failed")
+      ? "failed"
+      : js.some((j) => j.status === "running")
+        ? "running"
+        : js.every((j) => j.status === "skipped")
+          ? "skipped"
+          : "passed";
+  };
+
+  // ---------- api: endpoint list, request builder, collapsible JSON ----------
+  const customers = fakeList(4201, 2, (f) => ({
+    id: "cus_" + f.string.alphanumeric(14),
+    object: "customer",
+    name: f.person.firstName() + " " + f.person.lastName(),
+    email: f.internet.email().toLowerCase(),
+    created: 1765000000 + f.number.int(900000),
+    metadata: {
+      plan: f.helpers.arrayElement(["starter", "team", "scale"]),
+      seats: f.number.int({ min: 2, max: 40 }),
+    },
+    tags: ["beta", "eu-west"],
+    balance: null,
+  }));
+  const invoice = fake(4202, (f) => ({
+    id: "in_" + f.string.alphanumeric(14),
+    object: "invoice",
+    customer: customers[0].id,
+    status: "open",
+    total: 12900,
+    currency: "usd",
+    lines: [
+      { description: "Team plan · 12 seats", amount: 12000 },
+      { description: "Usage overage", amount: 900 },
+    ],
+    sent: true,
+  }));
+  const endpoints = [
+    {
+      id: "list",
+      group: "Customers",
+      method: "GET",
+      path: "/v1/customers",
+      status: 200,
+      ms: 142,
+      body: { object: "list", data: customers, has_more: true },
+    },
+    {
+      id: "create",
+      group: "Customers",
+      method: "POST",
+      path: "/v1/customers",
+      status: 201,
+      ms: 218,
+      body: customers[1],
+    },
+    {
+      id: "get",
+      group: "Customers",
+      method: "GET",
+      path: "/v1/customers/:id",
+      status: 200,
+      ms: 96,
+      body: customers[0],
+    },
+    {
+      id: "del",
+      group: "Customers",
+      method: "DELETE",
+      path: "/v1/customers/:id",
+      status: 200,
+      ms: 121,
+      body: { id: customers[0].id, object: "customer", deleted: true },
+    },
+    {
+      id: "inv",
+      group: "Invoices",
+      method: "GET",
+      path: "/v1/invoices",
+      status: 200,
+      ms: 173,
+      body: { object: "list", data: [invoice], has_more: false },
+    },
+    {
+      id: "send",
+      group: "Invoices",
+      method: "POST",
+      path: "/v1/invoices/:id/send",
+      status: 200,
+      ms: 264,
+      body: invoice,
+    },
+  ];
+  const apiGroups = ["Customers", "Invoices"];
+  const byGroup: Record<string, typeof endpoints> = Object.fromEntries(
+    apiGroups.map((g) => [g, endpoints.filter((x) => x.group === g)]),
+  );
+  let ep = state("list");
+  const cur = derived(() => endpoints.find((x) => x.id === ep)!);
+  let reqTab = state("Params");
+  let sending = state(false);
+  let resp = state<(typeof endpoints)[number] | null>(endpoints[0]);
+  let collapsed = state<string[]>(["$.data.1"]);
+  const pickEp = (id: string) => {
+    ep = id;
+    resp = null;
+    collapsed = [];
+  };
+  const send = () => {
+    sending = true;
+    setTimeout(() => {
+      resp = cur;
+      sending = false;
+    }, 550);
+  };
+  type JLine = {
+    path: string;
+    depth: number;
+    key: string;
+    kind: "open" | "close" | "leaf" | "folded";
+    text: string;
+    comma: boolean;
+    count: number;
+    type: string;
+  };
+  // ponytail: flattens the whole JSON on every toggle; fine for demo payloads, virtualise for MB-sized responses.
+  const jsonLines = (v: unknown, folded: string[]) => {
+    const out: JLine[] = [];
+    const walk = (
+      val: unknown,
+      key: string,
+      path: string,
+      depth: number,
+      comma: boolean,
+    ) => {
+      if (val && typeof val === "object") {
+        const arr = Array.isArray(val);
+        const entries: [string, unknown][] = arr
+          ? (val as unknown[]).map((x, i) => [String(i), x])
+          : Object.entries(val);
+        const [o, c] = arr ? ["[", "]"] : ["{", "}"];
+        if (folded.includes(path)) {
+          out.push({
+            path,
+            depth,
+            key,
+            kind: "folded",
+            text: o + " … " + c,
+            comma,
+            count: entries.length,
+            type: arr ? "items" : "keys",
+          });
+          return;
+        }
+        out.push({
+          path,
+          depth,
+          key,
+          kind: "open",
+          text: o,
+          comma: false,
+          count: entries.length,
+          type: "",
+        });
+        entries.forEach(([k, x], i) =>
+          walk(
+            x,
+            arr ? "" : k,
+            path + "." + k,
+            depth + 1,
+            i < entries.length - 1,
+          ),
+        );
+        out.push({
+          path: path + "/",
+          depth,
+          key: "",
+          kind: "close",
+          text: c,
+          comma,
+          count: 0,
+          type: "",
+        });
+      } else
+        out.push({
+          path,
+          depth,
+          key,
+          kind: "leaf",
+          text: JSON.stringify(val),
+          comma,
+          count: 0,
+          type: val === null ? "null" : typeof val,
+        });
+    };
+    walk(v, "", "$", 0, false);
+    return out;
+  };
+  const lines = derived(() => (resp ? jsonLines(resp.body, collapsed) : []));
+  const toggleNode = (p: string) =>
+    (collapsed = collapsed.includes(p)
+      ? collapsed.filter((x) => x !== p)
+      : [...collapsed, p]);
+  const foldAll = () =>
+    (collapsed = resp
+      ? jsonLines(resp.body, [])
+          .filter((l) => l.kind === "open" && l.depth === 1)
+          .map((l) => l.path)
+      : []);
+  const leafCls = (t: string) =>
+    t === "string"
+      ? "text-success"
+      : t === "number"
+        ? "text-accent"
+        : "text-warning";
+  const methodCls = (m: string) =>
+    "inline-block w-14 shrink-0 rounded-[4px] py-0.5 text-center font-mono text-step-xs font-bold " +
+    (m === "GET"
+      ? "bg-success-soft text-success"
+      : m === "POST"
+        ? "bg-accent-soft text-accent"
+        : "bg-danger-soft text-danger");
+  const epCls = (id: string) =>
+    "rounded-theme flex w-full items-center gap-2 px-2 py-1.5 text-left transition-colors " +
+    (id === ep ? "bg-accent-soft" : "hover:bg-surface-2");
+  let params = state([
+    { k: "limit", v: "2", on: true },
+    { k: "starting_after", v: "", on: false },
+    { k: "expand[]", v: "metadata", on: true },
+  ]);
+  const toggleParam = (i: number) =>
+    (params = params.map((p, j) => (j === i ? { ...p, on: !p.on } : p)));
+  const query = derived(() => {
+    const q = params
+      .filter((p) => p.on && p.v)
+      .map((p) => p.k + "=" + p.v)
+      .join("&");
+    return cur.method === "GET" && q ? "?" + q : "";
+  });
+  const reqHeaders = [
+    { k: "Authorization", v: "Bearer sk_test_••••••••3f9a" },
+    { k: "Content-Type", v: "application/json" },
+    { k: "Forge-Version", v: "2026-11-01" },
+  ];
+  const reqBody =
+    '{\n  "name": "Tessa Okafor",\n  "email": "tessa@example.com",\n  "metadata": { "plan": "team" }\n}';
+  const sizeOf = (b: unknown) =>
+    (JSON.stringify(b).length / 1024).toFixed(1) + " KB";
+
+  // ---------- keys: create, reveal once, copy, revoke with confirm ----------
+  type Key = {
+    id: string;
+    name: string;
+    secret: string;
+    scope: string;
+    created: string;
+    used: string;
+    revoked: boolean;
+  };
+  const fakeKey = (seed: number) =>
+    fake(seed, (f) => "sk_test_" + f.string.alphanumeric(28));
+  let keys = state<Key[]>(
+    fakeList(4301, 4, (f, i) => ({
+      id: "k" + i,
+      name: [
+        "Production server",
+        "CI pipeline",
+        "Analytics export",
+        "Local dev (Ana)",
+      ][i],
+      secret: "sk_test_" + f.string.alphanumeric(28),
+      scope: ["Full access", "Read only", "Read only", "Full access"][i],
+      created: ["Mar 3, 2026", "Jun 18, 2026", "Sep 2, 2026", "Nov 27, 2026"][
+        i
+      ],
+      used: ["2 min ago", "1 hour ago", "12 days ago", "Never"][i],
+      revoked: false,
+    })),
+  );
+  let newName = state("");
+  let newScope = state("Read only");
+  let revealed = state<Key | null>(null);
+  let confirmRevoke = state("");
+  let keySeed = 4400;
+  const mask = (s: string) => "sk_test_••••" + s.slice(-4);
+  const onNewName = (e: Event) =>
+    (newName = (e.target as HTMLInputElement).value);
+  const onScope = (e: Event) =>
+    (newScope = (e.target as HTMLSelectElement).value);
+  const createKey = (e: Event) => {
+    e.preventDefault();
+    const k: Key = {
+      id: "k" + keySeed,
+      name: newName.trim() || "Untitled key",
+      secret: fakeKey(keySeed++),
+      scope: newScope,
+      created: "Just now",
+      used: "Never",
+      revoked: false,
+    };
+    keys = [k, ...keys];
+    revealed = k;
+    newName = "";
+  };
+  const revoke = (id: string) => {
+    keys = keys.map((k) => (k.id === id ? { ...k, revoked: true } : k));
+    confirmRevoke = "";
+  };
+  const activeKeys = derived(() => keys.filter((k) => !k.revoked).length);
+
+  // ---------- flags: per-env switches, rollout slider ----------
+  const envs = ["dev", "staging", "prod"];
+  const envLabel: Record<string, string> = {
+    dev: "Development",
+    staging: "Staging",
+    prod: "Production",
+  };
+  const envShort: Record<string, string> = {
+    dev: "Dev",
+    staging: "Stg",
+    prod: "Prod",
+  };
+  type Flag = {
+    key: string;
+    desc: string;
+    type: string;
+    on: Record<string, boolean>;
+    rollout: number;
+    owner: string;
+    rules: string[];
+  };
+  const owners = fakeList(
+    4501,
+    5,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  let flags = state<Flag[]>([
+    {
+      key: "new-checkout-flow",
+      desc: "Single-page checkout with saved methods",
+      type: "Release",
+      on: { dev: true, staging: true, prod: true },
+      rollout: 25,
+      owner: owners[0],
+      rules: ["Internal staff: always on", "Country in EU, US"],
+    },
+    {
+      key: "payout-idempotency",
+      desc: "Idempotency keys on payout retries",
+      type: "Release",
+      on: { dev: true, staging: true, prod: false },
+      rollout: 0,
+      owner: owners[1],
+      rules: ["Accounts on plan Scale"],
+    },
+    {
+      key: "usage-billing-beta",
+      desc: "Metered billing for API usage",
+      type: "Experiment",
+      on: { dev: true, staging: false, prod: true },
+      rollout: 10,
+      owner: owners[2],
+      rules: ["Opted in to beta program"],
+    },
+    {
+      key: "dark-mode-docs",
+      desc: "Dark theme on the docs site",
+      type: "Release",
+      on: { dev: true, staging: true, prod: true },
+      rollout: 100,
+      owner: owners[3],
+      rules: [],
+    },
+    {
+      key: "kill-legacy-webhooks",
+      desc: "Stops v1 webhook signatures",
+      type: "Kill switch",
+      on: { dev: false, staging: false, prod: false },
+      rollout: 0,
+      owner: owners[4],
+      rules: ["Endpoints created before 2025"],
+    },
+  ]);
+  let flagQ = state("");
+  let flagSel = state("new-checkout-flow");
+  const shownFlags = derived(() =>
+    flags.filter(
+      (f) =>
+        f.key.includes(flagQ.trim().toLowerCase()) ||
+        f.desc.toLowerCase().includes(flagQ.trim().toLowerCase()),
+    ),
+  );
+  const sel = derived(() => flags.find((f) => f.key === flagSel)!);
+  const onFlagQ = (e: Event) => (flagQ = (e.target as HTMLInputElement).value);
+  const toggleEnv = (key: string, env: string) =>
+    (flags = flags.map((f) =>
+      f.key === key ? { ...f, on: { ...f.on, [env]: !f.on[env] } } : f,
+    ));
+  const onRollout = (e: Event) => {
+    const v = Number((e.target as HTMLInputElement).value);
+    flags = flags.map((f) => (f.key === flagSel ? { ...f, rollout: v } : f));
+  };
+  const MAU = 18400;
+  const reach = (pct: number) =>
+    Math.round((MAU * pct) / 100).toLocaleString("en-US");
+  const switchCls = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-success" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "bg-bg absolute size-4 rounded-full shadow transition-all " +
+    (on ? "left-[18px]" : "left-0.5");
+  const flagRowCls = (k: string) =>
+    "border-border cursor-pointer border-t transition-colors " +
+    (k === flagSel ? "bg-accent-soft" : "hover:bg-surface-2");
+  const typeCls = (t: string) =>
+    "rounded-[4px] px-1.5 py-0.5 text-step-xs font-medium " +
+    (t === "Kill switch"
+      ? "bg-danger-soft text-danger"
+      : t === "Experiment"
+        ? "bg-warning-soft text-warning"
+        : "bg-surface-2 text-muted");
+
+  // ---------- terminal: simulated shell ----------
+  type TLine = {
+    id: number;
+    k: "in" | "out" | "ok" | "err" | "dim";
+    t: string;
+  };
+  let tid = 0;
+  const L = (k: TLine["k"], t: string): TLine => ({ id: tid++, k, t });
+  let term = state<TLine[]>([
+    L(
+      "dim",
+      "Forgeline CLI 3.8.1 · project payouts-api · type `help` to start",
+    ),
+    L("in", "status"),
+    L("ok", "● payouts-api  production  healthy  v2.14.0  3/3 instances"),
+  ]);
+  let cmd = state("");
+  let busy = state(false);
+  let hist = state<string[]>(["status"]);
+  let hIdx = -1;
+  const files = [
+    "README.md",
+    "forge.toml",
+    "package.json",
+    "src/",
+    "tests/",
+    "migrations/",
+  ];
+  const onCmd = (e: Event) => (cmd = (e.target as HTMLInputElement).value);
+  const stream = (out: TLine[], i = 0) => {
+    if (i >= out.length) {
+      busy = false;
+      return;
+    }
+    term = [...term, out[i]];
+    setTimeout(() => stream(out, i + 1), 320);
+  };
+  const runCmd = (raw: string) => {
+    const c = raw.trim();
+    term = [...term, L("in", c)];
+    if (c) hist = [...hist, c];
+    hIdx = -1;
+    const [name, ...args] = c.split(/\s+/);
+    if (!c) return;
+    if (name === "clear") term = [];
+    else if (name === "help")
+      term = [
+        ...term,
+        L("out", "Commands:"),
+        L("out", "  ls                 list project files"),
+        L("out", "  status             service health per environment"),
+        L("out", "  deploy [env]       build and deploy (default: staging)"),
+        L("out", "  whoami             current account"),
+        L("out", "  clear              clear the screen"),
+        L("dim", "↑/↓ walk history"),
+      ];
+    else if (name === "ls") term = [...term, L("out", files.join("   "))];
+    else if (name === "whoami")
+      term = [...term, L("out", "ana@quillstack.dev (Owner, team quillstack)")];
+    else if (name === "status")
+      term = [
+        ...term,
+        L("ok", "● production  healthy   v2.14.0  3/3 instances"),
+        L("ok", "● staging     healthy   v2.15.0-rc.2  1/1"),
+        L(
+          "err",
+          "● preview-482 failed    build error, see `forge logs preview-482`",
+        ),
+      ];
+    else if (name === "deploy") {
+      const env = args[0] || "staging";
+      busy = true;
+      stream([
+        L("dim", "→ Building payouts-api for " + env + "…"),
+        L("out", "  ✓ Installed 1,284 packages (cached)"),
+        L("out", "  ✓ Compiled 412 modules in 8.4s"),
+        L("out", "  ✓ Uploaded build (184 kB)"),
+        L("dim", "→ Rolling out to " + env + " (1/1 instances)…"),
+        L("out", "  ✓ Health check /healthz 200 in 84ms"),
+        L("ok", "✔ Deployed v2.15.0-rc.3 to " + env + " in 21s"),
+      ]);
+    } else
+      term = [
+        ...term,
+        L("err", "forge: command not found: " + name + " (try `help`)"),
+      ];
+  };
+  const termKey = (e: KeyboardEvent) => {
+    if (busy) return;
+    if (e.key === "Enter") {
+      runCmd(cmd);
+      cmd = "";
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!hist.length) return;
+      hIdx =
+        e.key === "ArrowUp"
+          ? hIdx < 0
+            ? hist.length - 1
+            : Math.max(0, hIdx - 1)
+          : hIdx < 0
+            ? -1
+            : hIdx + 1;
+      if (hIdx >= hist.length) hIdx = -1;
+      cmd = hIdx < 0 ? "" : hist[hIdx];
+    }
+  };
+  const termCls = (k: string) =>
+    "whitespace-pre-wrap break-all " +
+    (k === "ok"
+      ? "text-emerald-400"
+      : k === "err"
+        ? "text-red-400"
+        : k === "dim"
+          ? "text-neutral-500"
+          : "text-neutral-200");
+
+  // ---------- webhooks: deliveries with redeliver ----------
+  type Delivery = {
+    id: string;
+    event: string;
+    code: number;
+    when: string;
+    ms: number;
+    attempt: number;
+    body: string;
+  };
+  const events = [
+    "invoice.paid",
+    "payout.failed",
+    "customer.created",
+    "invoice.paid",
+    "payout.updated",
+    "charge.refunded",
+    "payout.failed",
+  ];
+  const codes = [200, 500, 200, 200, 200, 200, 408];
+  const whBody = (ev: string, id: string) =>
+    JSON.stringify(
+      {
+        id: "evt_" + id,
+        type: ev,
+        created: 1765412000,
+        data: {
+          object: {
+            id: ev.split(".")[0].slice(0, 3) + "_" + id.slice(0, 10),
+            amount: 12900,
+            currency: "usd",
+          },
+        },
+      },
+      null,
+      2,
+    );
+  let deliveries = state<Delivery[]>(
+    fakeList(4601, 7, (f, i) => {
+      const id = f.string.alphanumeric(16);
+      return {
+        id,
+        event: events[i],
+        code: codes[i],
+        when: [
+          "10:42:18",
+          "10:39:02",
+          "10:31:44",
+          "10:12:09",
+          "09:58:51",
+          "09:41:30",
+          "09:20:13",
+        ][i],
+        ms:
+          codes[i] === 200
+            ? f.number.int({ min: 80, max: 420 })
+            : codes[i] === 408
+              ? 10000
+              : 1204,
+        attempt: 1,
+        body: whBody(events[i], id),
+      };
+    }),
+  );
+  let delSel = state(deliveries[1].id);
+  let delFilter = state("All");
+  const shownDel = derived(() =>
+    deliveries.filter(
+      (d) =>
+        delFilter === "All" ||
+        (delFilter === "Failed" ? d.code !== 200 : d.code === 200),
+    ),
+  );
+  const dsel = derived(
+    () => deliveries.find((d) => d.id === delSel) ?? deliveries[0],
+  );
+  const redeliver = (d: Delivery) => {
+    const id =
+      d.id.slice(0, 10) +
+      "r" +
+      (d.attempt + 1) +
+      Date.now().toString(36).slice(-4);
+    const n: Delivery = {
+      ...d,
+      id,
+      code: 0,
+      when: "now",
+      ms: 0,
+      attempt: d.attempt + 1,
+    };
+    deliveries = [n, ...deliveries];
+    delSel = id;
+    setTimeout(
+      () =>
+        (deliveries = deliveries.map((x) =>
+          x.id === id ? { ...x, code: 200, ms: 164, when: "just now" } : x,
+        )),
+      900,
+    );
+  };
+  const codeCls = (c: number) =>
+    "rounded-[4px] px-1.5 py-0.5 font-mono text-step-xs font-semibold " +
+    (c === 0
+      ? "bg-warning-soft text-warning"
+      : c === 200
+        ? "bg-success-soft text-success"
+        : "bg-danger-soft text-danger");
+  const delCls = (id: string) =>
+    "border-border grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 border-t px-3 py-2.5 text-left transition-colors " +
+    (id === delSel ? "bg-accent-soft" : "hover:bg-surface-2");
+  const respBody = (c: number) =>
+    c === 200
+      ? '{ "received": true }'
+      : c === 0
+        ? "Waiting for response…"
+        : c === 408
+          ? "Timed out after 10s"
+          : '{ "error": "upstream ledger unavailable" }';
+
+  // ---------- quickstart: language tabs shared by every step ----------
+  const langs = ["Node", "Python", "Go", "curl"];
+  let lang = state("Node");
+  const snippets: Record<string, string[]> = {
+    Node: [
+      "npm install @forgeline/node",
+      'import Forgeline from "@forgeline/node";\n\nconst forge = new Forgeline(process.env.FORGE_KEY);',
+      'const customer = await forge.customers.create({\n  email: "tessa@example.com",\n  metadata: { plan: "team" },\n});\nconsole.log(customer.id);',
+    ],
+    Python: [
+      "pip install forgeline",
+      'import os, forgeline\n\nforge = forgeline.Client(os.environ["FORGE_KEY"])',
+      'customer = forge.customers.create(\n    email="tessa@example.com",\n    metadata={"plan": "team"},\n)\nprint(customer.id)',
+    ],
+    Go: [
+      "go get github.example/forgeline/forgeline-go",
+      'import forge "github.example/forgeline/forgeline-go"\n\nclient := forge.New(os.Getenv("FORGE_KEY"))',
+      'c, err := client.Customers.Create(ctx, &forge.CustomerParams{\n    Email:    "tessa@example.com",\n    Metadata: map[string]string{"plan": "team"},\n})\nfmt.Println(c.ID)',
+    ],
+    curl: [
+      "# curl ships with your OS; nothing to install",
+      "export FORGE_KEY=sk_test_••••••••3f9a",
+      'curl https://api.forgeline.dev/v1/customers \\\n  -u "$FORGE_KEY:" \\\n  -d email="tessa@example.com" \\\n  -d "metadata[plan]"=team',
+    ],
+  };
+  const qsSteps = [
+    {
+      title: "Install the SDK",
+      body: "Add the client library to your project.",
+    },
+    {
+      title: "Create a client",
+      body: "Use your test key. It only touches test data.",
+    },
+    {
+      title: "Make your first call",
+      body: "Create a customer and print its id.",
+    },
+  ];
+  const sampleResp =
+    '{\n  "id": "cus_Q7wLx2Rk9mTn4B",\n  "object": "customer",\n  "email": "tessa@example.com"\n}';
+  const langCls = (l: string) =>
+    "-mb-px border-b-2 px-3 py-2 text-sm transition-colors " +
+    (l === lang
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "pr") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header class="grid gap-2 p-4 pb-0">
+        <div class="text-muted flex items-center gap-1.5 text-xs">
+          <icon name="lucide:book-marked" class="size-3.5" />quillstack /
+          <span class="text-fg font-medium">payouts-api</span>
+        </div>
+        <h2 class="text-step-2 font-semibold tracking-tight">
+          Add idempotency keys to payout retries
+          <span class="text-muted font-normal">#482</span>
+        </h2>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            class="bg-success-soft text-success inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium"
+            ><icon name="lucide:git-pull-request" class="size-3.5" />Open</span
+          >
+          <span class="text-muted"
+            ><b class="text-fg">{{ prPeople[0] }}</b> wants to merge 4 commits
+            into</span
+          >
+          <code class="bg-accent-soft rounded px-1.5 py-0.5">main</code>
+          <span class="text-muted">from</span>
+          <code class="bg-accent-soft rounded px-1.5 py-0.5"
+            >feat/idempotent-payouts</code
+          >
+        </div>
+        <nav
+          class="border-border mt-2 flex overflow-x-auto border-b"
+          aria-label="Pull request"
+        >
+          <button
+            type="button"
+            [class]="tabCls(prTab === 'conv')"
+            [aria-pressed]="prTab === 'conv'"
+            (click)="prTab = 'conv'"
+          >
+            Conversation <span class="text-muted">6</span>
+          </button>
+          <button
+            type="button"
+            [class]="tabCls(prTab === 'files')"
+            [aria-pressed]="prTab === 'files'"
+            (click)="prTab = 'files'"
+          >
+            Files changed <span class="text-muted">1</span>
+          </button>
+          <button
+            type="button"
+            [class]="tabCls(prTab === 'checks')"
+            [aria-pressed]="prTab === 'checks'"
+            (click)="prTab = 'checks'"
+          >
+            Checks <span class="text-muted">5</span>
+          </button>
+        </nav>
+      </header>
+      <div class="grid grid-cols-[minmax(0,1fr)_17rem] @max-3xl:grid-cols-1">
+        <div class="min-w-0 p-4">
+          @if (prTab === "checks") {
+            <ul
+              class="rounded-theme border-border divide-border divide-y border"
+            >
+              @for (c of checks; track c.name) {
+                <li class="flex items-center gap-3 px-3 py-2.5">
+                  @if (c.status === "passed") {
+                    <icon
+                      name="lucide:circle-check"
+                      class="text-success size-4 shrink-0"
+                    />
+                  } @else if (c.status === "failed") {
+                    <icon
+                      name="lucide:circle-x"
+                      class="text-danger size-4 shrink-0"
+                    />
+                  } @else {
+                    <icon
+                      name="lucide:loader-circle"
+                      class="text-warning size-4 shrink-0 animate-spin"
+                    />
+                  }
+                  <span class="min-w-0 flex-1 truncate font-mono text-xs">{{
+                    c.name
+                  }}</span>
+                  <span class="text-muted num text-xs">{{ c.dur }}</span>
+                  <span [class]="chip(c.status)">{{ c.status }}</span>
+                </li>
+              }
+            </ul>
+          } @else if (prTab === "conv") {
+            <div class="grid gap-3">
+              <div class="rounded-theme border-border border p-3">
+                <p class="text-muted mb-1 text-xs">
+                  <b class="text-fg">{{ prPeople[0] }}</b> opened this 3 hours
+                  ago
+                </p>
+                <p>
+                  Retries now carry an idempotency key built from the payout id
+                  and attempt number, so a timeout followed by a retry can no
+                  longer post the same ledger entry twice.
+                </p>
+              </div>
+              <p class="text-muted flex items-center gap-2 text-xs">
+                <icon name="lucide:git-commit-horizontal" class="size-4" />4
+                commits · latest <code>a91f3c2</code> add migration note
+              </p>
+              <p class="text-muted flex items-center gap-2 text-xs">
+                <icon name="lucide:message-square" class="size-4" />{{
+                  thread.length
+                }}
+                review comments on <code>src/payouts/retry.ts</code>
+              </p>
+            </div>
+          } @else {
+            <div class="rounded-theme border-border overflow-hidden border">
+              <div
+                class="border-border bg-surface flex flex-wrap items-center gap-2 border-b px-3 py-2"
+              >
+                <icon name="lucide:file-code" class="text-muted size-4" />
+                <span class="min-w-0 flex-1 truncate font-mono text-xs"
+                  >src/payouts/retry.ts</span
+                >
+                <span class="text-success font-mono text-xs">+9</span
+                ><span class="text-danger font-mono text-xs">−4</span>
+                <div
+                  class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+                  role="group"
+                  aria-label="Diff view"
+                >
+                  <button
+                    type="button"
+                    [class]="segCls(diffMode === 'unified')"
+                    [aria-pressed]="diffMode === 'unified'"
+                    (click)="diffMode = 'unified'"
+                  >
+                    Unified
+                  </button>
+                  <button
+                    type="button"
+                    [class]="segCls(diffMode === 'split')"
+                    [aria-pressed]="diffMode === 'split'"
+                    (click)="diffMode = 'split'"
+                  >
+                    Split
+                  </button>
+                </div>
+                <label
+                  class="text-muted inline-flex items-center gap-1.5 text-xs"
+                  ><input
+                    type="checkbox"
+                    class="accent-[var(--accent)]"
+                    [checked]="viewed"
+                    (change)="viewed = !viewed"
+                  />Viewed</label
+                >
+              </div>
+              @if (!viewed) {
+                <div class="overflow-x-auto">
+                  <div
+                    class="bg-accent-soft text-muted px-3 py-1 font-mono text-xs whitespace-pre"
+                  >
+                    @@ -12,14 +12,19 @@ export async function
+                    retryPayout(id: string)
+                  </div>
+                  @if (diffMode === "unified") {
+                    <table
+                      class="w-full min-w-[36rem] border-collapse font-mono text-xs leading-6"
+                    >
+                      <tbody>
+                        @for (l of diff; track $index) {
+                          <tr [class]="lineCls(l.t)">
+                            <td
+                              class="text-muted w-10 pr-2 text-right select-none"
+                            >
+                              {{ l.o || "" }}
+                            </td>
+                            <td
+                              class="text-muted w-10 pr-2 text-right select-none"
+                            >
+                              {{ l.n || "" }}
+                            </td>
+                            <td class="w-4 text-center select-none">
+                              {{ l.t }}
+                            </td>
+                            <td class="pr-4 whitespace-pre">{{ l.s }}</td>
+                          </tr>
+                          @if (l.n === threadLine && l.t === "+") {
+                            <tr>
+                              <td
+                                colspan="4"
+                                class="bg-surface border-border border-y p-0 font-sans"
+                              >
+                                <button
+                                  type="button"
+                                  class="text-muted hover:text-fg flex w-full items-center gap-1.5 px-3 py-1.5 text-xs"
+                                  [aria-expanded]="showThread"
+                                  (click)="showThread = !showThread"
+                                >
+                                  <icon
+                                    name="lucide:message-square"
+                                    class="size-3.5"
+                                  />{{ thread.length }} comments on line
+                                  {{ threadLine }} ·
+                                  {{ showThread ? "Hide" : "Show" }}
+                                </button>
+                                @if (showThread) {
+                                  <div
+                                    class="grid max-w-2xl gap-3 px-3 pb-3 text-sm"
+                                  >
+                                    @for (c of thread; track $index) {
+                                      <div class="flex gap-2.5">
+                                        <span
+                                          class="bg-surface-2 text-step-xs grid size-7 shrink-0 place-items-center rounded-full font-semibold"
+                                          >{{ initials(c.who) }}</span
+                                        >
+                                        <div class="min-w-0">
+                                          <p class="text-xs">
+                                            <b>{{ c.who }}</b>
+                                            <span class="text-muted">{{
+                                              c.when
+                                            }}</span>
+                                          </p>
+                                          <p class="whitespace-normal">
+                                            {{ c.text }}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    }
+                                    <div class="flex gap-2">
+                                      <input
+                                        class="input min-w-0 flex-1"
+                                        placeholder="Reply…"
+                                        aria-label="Reply to thread"
+                                        [value]="replyText"
+                                        (input)="onReply($event)"
+                                        (keydown)="replyKey($event)"
+                                      />
+                                      <button
+                                        type="button"
+                                        class="btn btn-ghost"
+                                        (click)="sendReply()"
+                                      >
+                                        Reply
+                                      </button>
+                                    </div>
+                                  </div>
+                                }
+                              </td>
+                            </tr>
+                          }
+                        }
+                      </tbody>
+                    </table>
+                  } @else {
+                    <table
+                      class="w-full min-w-[48rem] table-fixed border-collapse font-mono text-xs leading-6"
+                    >
+                      <colgroup>
+                        <col class="w-10" />
+                        <col />
+                        <col class="w-10" />
+                        <col />
+                      </colgroup>
+                      <tbody>
+                        @for (r of splitRows; track r.key) {
+                          <tr>
+                            <td
+                              [class]="
+                                'text-muted pr-2 text-right select-none ' +
+                                (r.l ? lineCls(r.l.t) : 'bg-surface-2')
+                              "
+                            >
+                              {{ r.l ? r.l.o : "" }}
+                            </td>
+                            <td
+                              [class]="sideCls(r.l) + ' border-border border-r'"
+                            >
+                              {{
+                                r.l ? (r.l.t === " " ? "" : "- ") + r.l.s : ""
+                              }}
+                            </td>
+                            <td
+                              [class]="
+                                'text-muted pr-2 text-right select-none ' +
+                                (r.r ? lineCls(r.r.t) : 'bg-surface-2')
+                              "
+                            >
+                              {{ r.r ? r.r.n : "" }}
+                            </td>
+                            <td [class]="sideCls(r.r)">
+                              {{
+                                r.r ? (r.r.t === " " ? "" : "+ ") + r.r.s : ""
+                              }}
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
+                </div>
+              } @else {
+                <p class="text-muted px-3 py-3 text-xs">
+                  Marked as viewed. Untick to expand.
+                </p>
+              }
+            </div>
+          }
+        </div>
+        <aside
+          class="border-border grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <div class="grid gap-2">
+            <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+              Reviewers
+            </p>
+            @for (p of prPeople.slice(1, 3); track p) {
+              <p class="flex items-center gap-2">
+                <span
+                  class="bg-surface-2 text-step-xs grid size-6 place-items-center rounded-full font-semibold"
+                  >{{ initials(p) }}</span
+                ><span class="flex-1">{{ p }}</span>
+                @if ($index === 0) {
+                  <icon
+                    name="lucide:message-square"
+                    class="text-muted size-4"
+                  />
+                } @else {
+                  <icon name="lucide:circle-dashed" class="text-muted size-4" />
+                }
+              </p>
+            }
+          </div>
+          <div class="grid gap-1.5">
+            <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+              Checks
+            </p>
+            <p class="text-xs">
+              <span class="text-danger font-medium">1 failing</span> ·
+              <span class="text-warning">1 running</span> · 3 passed
+            </p>
+            <div class="flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+              <i class="bg-success flex-[3]"></i
+              ><i class="bg-warning flex-1"></i><i class="bg-danger flex-1"></i>
+            </div>
+          </div>
+          <div class="rounded-theme border-border grid gap-2 border p-3">
+            <p class="font-medium">Your review</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                [class]="reviewCls('approve')"
+                [aria-pressed]="review === 'approve'"
+                (click)="review = 'approve'"
+              >
+                <icon name="lucide:check" class="size-4" />Approve
+              </button>
+              <button
+                type="button"
+                [class]="reviewCls('changes')"
+                [aria-pressed]="review === 'changes'"
+                (click)="review = 'changes'"
+              >
+                <icon name="lucide:file-diff" class="size-4" />Changes
+              </button>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary w-full"
+              [disabled]="true"
+            >
+              <icon name="lucide:git-merge" class="size-4" />Merge blocked
+            </button>
+            <p class="text-muted text-xs">
+              {{
+                review === "approve"
+                  ? "Approved. Still waiting on 1 failing check."
+                  : review === "changes"
+                    ? "Changes requested. The author is notified."
+                    : "1 approval and passing checks required."
+              }}
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  } @else if (variant === "ci") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <span [class]="chip(runStatus) + ' inline-flex items-center gap-1'">
+          @if (runStatus === "passed") {
+            <icon name="lucide:circle-check" class="size-3.5" />
+          } @else if (runStatus === "failed") {
+            <icon name="lucide:circle-x" class="size-3.5" />
+          } @else {
+            <icon name="lucide:loader-circle" class="size-3.5 animate-spin" />
+          }
+          {{ runStatus }}
+        </span>
+        <div class="min-w-0 flex-1">
+          <h2 class="truncate font-semibold">
+            fix: cap payout retry budget
+            <span class="text-muted font-normal">#1287</span>
+          </h2>
+          <p class="text-muted text-xs">
+            payouts-api · <code>main</code> · <code>a91f3c2</code> · triggered
+            by push 6 min ago
+          </p>
+        </div>
+        <span class="text-muted num text-xs"
+          ><icon name="lucide:timer" class="mr-1 inline size-3.5" />7m 28s</span
+        >
+      </header>
+      <ol
+        class="border-border flex items-center gap-2 overflow-x-auto border-b px-4 py-3"
+        aria-label="Stages"
+      >
+        @for (s of stages; track s) {
+          <li class="flex shrink-0 items-center gap-2">
+            <span [class]="chip(stageStatus(s))">{{ s }}</span>
+            @if (!$last) {
+              <icon name="lucide:chevron-right" class="text-muted size-4" />
+            }
+          </li>
+        }
+      </ol>
+      <ul class="divide-border divide-y">
+        @for (j of jobs; track j.id) {
+          <li>
+            <div class="flex items-center gap-3 px-4 py-2.5">
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 items-center gap-3 text-left"
+                [aria-expanded]="openJob === j.id"
+                (click)="toggleJob(j.id)"
+              >
+                @if (openJob === j.id) {
+                  <icon
+                    name="lucide:chevron-down"
+                    class="text-muted size-4 shrink-0"
+                  />
+                } @else {
+                  <icon
+                    name="lucide:chevron-right"
+                    class="text-muted size-4 shrink-0"
+                  />
+                }
+                @if (j.status === "passed") {
+                  <icon
+                    name="lucide:circle-check"
+                    class="text-success size-4 shrink-0"
+                  />
+                } @else if (j.status === "failed") {
+                  <icon
+                    name="lucide:circle-x"
+                    class="text-danger size-4 shrink-0"
+                  />
+                } @else if (j.status === "running") {
+                  <icon
+                    name="lucide:loader-circle"
+                    class="text-warning size-4 shrink-0 animate-spin"
+                  />
+                } @else {
+                  <icon
+                    name="lucide:circle-slash"
+                    class="text-muted size-4 shrink-0"
+                  />
+                }
+                <span class="min-w-0 flex-1 truncate font-medium">{{
+                  j.name
+                }}</span>
+                <span class="text-muted text-xs @max-md:hidden">{{
+                  j.stage
+                }}</span>
+                <span class="text-muted num w-14 text-right text-xs">{{
+                  j.dur
+                }}</span>
+              </button>
+              @if (j.status === "failed") {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="rerun(j.id)"
+                >
+                  <icon name="lucide:rotate-cw" class="size-3.5" />Re-run
+                </button>
+              }
+            </div>
+            @if (openJob === j.id) {
+              <pre
+                class="bg-surface border-border mx-4 mb-3 max-h-64 overflow-auto rounded border p-3 font-mono text-xs leading-5"
+              >
+@for (l of j.log; track $index) {<span class="text-muted mr-3 inline-block w-5 text-right select-none">{{ $index + 1 }}</span><span [class]="logCls(l)">{{ l }}</span>
+}</pre>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "api") {
+    <div
+      class="rounded-theme border-border bg-bg grid min-h-[560px] grid-cols-[15rem_minmax(0,1fr)] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <nav
+        class="border-border bg-surface grid content-start gap-3 border-r p-3 @max-3xl:border-r-0 @max-3xl:border-b"
+        aria-label="Endpoints"
+      >
+        <p class="flex items-center gap-2 px-2 font-semibold">
+          <icon name="lucide:braces" class="size-4" />Forgeline API
+        </p>
+        @for (g of apiGroups; track g) {
+          <div class="grid gap-0.5">
+            <p
+              class="text-muted px-2 text-xs font-semibold tracking-wide uppercase"
+            >
+              {{ g }}
+            </p>
+            @for (e of byGroup[g]; track e.id) {
+              <button
+                type="button"
+                [class]="epCls(e.id)"
+                [aria-current]="e.id === ep"
+                (click)="pickEp(e.id)"
+              >
+                <span [class]="methodCls(e.method)">{{ e.method }}</span>
+                <span class="min-w-0 truncate font-mono text-xs">{{
+                  e.path
+                }}</span>
+              </button>
+            }
+          </div>
+        }
+      </nav>
+      <div class="grid min-w-0 content-start gap-4 p-4">
+        <div
+          class="rounded-theme border-border flex items-center gap-2 border p-1.5"
+        >
+          <span [class]="methodCls(cur.method)">{{ cur.method }}</span>
+          <code class="min-w-0 flex-1 truncate text-xs"
+            >https://api.forgeline.dev{{ cur.path }}{{ query }}</code
+          >
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1.5"
+            [disabled]="sending"
+            (click)="send()"
+          >
+            @if (sending) {
+              <icon name="lucide:loader-circle" class="size-4 animate-spin" />
+            } @else {
+              <icon name="lucide:send" class="size-4" />
+            }
+            Send
+          </button>
+        </div>
+        <div>
+          <div class="border-border flex border-b" role="tablist">
+            @for (t of ["Params", "Headers", "Body"]; track t) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="reqTab === t"
+                [class]="tabCls(reqTab === t)"
+                (click)="reqTab = t"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+          @if (reqTab === "Params") {
+            <div class="grid gap-1 pt-2">
+              @for (p of params; track p.k) {
+                <label
+                  class="grid grid-cols-[auto_10rem_1fr] items-center gap-2 font-mono text-xs @max-md:grid-cols-[auto_1fr_1fr]"
+                >
+                  <input
+                    type="checkbox"
+                    class="accent-[var(--accent)]"
+                    [checked]="p.on"
+                    (change)="toggleParam($index)"
+                  />
+                  <span class="truncate">{{ p.k }}</span>
+                  <span
+                    class="rounded-theme border-border bg-surface truncate border px-2 py-1"
+                    >{{ p.v || "—" }}</span
+                  >
+                </label>
+              }
+            </div>
+          } @else if (reqTab === "Headers") {
+            <dl
+              class="grid grid-cols-[10rem_1fr] gap-x-2 gap-y-1 pt-2 font-mono text-xs @max-md:grid-cols-1"
+            >
+              @for (h of reqHeaders; track h.k) {
+                <dt class="text-muted">{{ h.k }}</dt>
+                <dd class="truncate">{{ h.v }}</dd>
+              }
+            </dl>
+          } @else {
+            <pre
+              class="bg-surface mt-2 overflow-x-auto rounded p-3 font-mono text-xs"
+              >{{
+                cur.method === "POST"
+                  ? reqBody
+                  : "// " + cur.method + " requests send no body"
+              }}</pre>
+          }
+        </div>
+        <div class="rounded-theme border-border overflow-hidden border">
+          <div
+            class="border-border bg-surface flex flex-wrap items-center gap-3 border-b px-3 py-2 text-xs"
+          >
+            <span class="font-medium">Response</span>
+            @if (resp) {
+              <span [class]="chip('passed') + ' font-mono'"
+                >{{ resp.status }}
+                {{ resp.status === 201 ? "Created" : "OK" }}</span
+              >
+              <span class="text-muted num">{{ resp.ms }} ms</span>
+              <span class="text-muted num">{{ sizeOf(resp.body) }}</span>
+              <span class="flex-1"></span>
+              <button
+                type="button"
+                class="text-muted hover:text-fg"
+                (click)="foldAll()"
+              >
+                Collapse all
+              </button>
+              <button
+                type="button"
+                class="text-muted hover:text-fg"
+                (click)="collapsed = []"
+              >
+                Expand all
+              </button>
+            }
+          </div>
+          @if (sending) {
+            <p class="text-muted flex items-center gap-2 p-4 text-xs">
+              <icon
+                name="lucide:loader-circle"
+                class="size-4 animate-spin"
+              />Sending request…
+            </p>
+          } @else if (!resp) {
+            <p class="text-muted p-4 text-xs">
+              Press Send to see the response.
+            </p>
+          } @else {
+            <div
+              class="max-h-80 overflow-auto py-2 font-mono text-xs leading-5"
+            >
+              @for (l of lines; track l.path) {
+                <div
+                  class="flex items-center pr-3 whitespace-pre"
+                  [style]="'padding-left:' + (l.depth * 16 + 8) + 'px'"
+                >
+                  @if (l.kind === "open" || l.kind === "folded") {
+                    <button
+                      type="button"
+                      class="text-muted hover:text-fg -ml-4 grid size-4 place-items-center"
+                      [aria-expanded]="l.kind === 'open'"
+                      [aria-label]="
+                        (l.kind === 'open' ? 'Collapse ' : 'Expand ') +
+                        (l.key || l.path)
+                      "
+                      (click)="toggleNode(l.path)"
+                    >
+                      @if (l.kind === "open") {
+                        <icon name="lucide:chevron-down" class="size-3" />
+                      } @else {
+                        <icon name="lucide:chevron-right" class="size-3" />
+                      }
+                    </button>
+                  }
+                  @if (l.key) {
+                    <span class="text-fg">"{{ l.key }}"</span
+                    ><span class="text-muted">: </span>
+                  }
+                  @if (l.kind === "leaf") {
+                    <span [class]="leafCls(l.type)">{{ l.text }}</span>
+                  } @else if (l.kind === "folded") {
+                    <button
+                      type="button"
+                      class="bg-surface-2 text-muted hover:text-fg rounded px-1"
+                      (click)="toggleNode(l.path)"
+                    >
+                      {{ l.text }}
+                      <span class="text-step-xs"
+                        >{{ l.count }} {{ l.type }}</span
+                      >
+                    </button>
+                  } @else {
+                    <span class="text-muted">{{ l.text }}</span>
+                  }
+                  @if (l.comma) {
+                    <span class="text-muted">,</span>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "keys") {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm"
+    >
+      <header class="flex flex-wrap items-end gap-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-step-2 font-semibold tracking-tight">API keys</h2>
+          <p class="text-muted">
+            Secret keys can act on your account. Keep them on the server.
+            <span class="text-fg">{{ activeKeys }} active</span>
+          </p>
+        </div>
+        <span
+          class="bg-warning-soft text-warning rounded-full px-2.5 py-1 text-xs font-medium"
+          >Test mode</span
+        >
+      </header>
+      <form
+        class="rounded-theme border-border bg-surface flex flex-wrap items-end gap-2 border p-3"
+        (submit)="createKey($event)"
+      >
+        <label class="grid min-w-48 flex-1 gap-1 text-xs font-medium"
+          >Key name<input
+            class="input"
+            placeholder="e.g. Billing worker"
+            [value]="newName"
+            (input)="onNewName($event)"
+        /></label>
+        <label class="grid gap-1 text-xs font-medium"
+          >Permissions
+          <select class="input" (change)="onScope($event)">
+            <option value="Read only" [selected]="newScope === 'Read only'">
+              Read only
+            </option>
+            <option value="Full access" [selected]="newScope === 'Full access'">
+              Full access
+            </option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">
+          <icon name="lucide:plus" class="size-4" />Create key
+        </button>
+      </form>
+      @if (revealed) {
+        <div
+          class="rounded-theme border-warning bg-warning-soft grid gap-2 border p-3"
+          role="status"
+        >
+          <p class="flex items-center gap-2 font-medium">
+            <icon
+              name="lucide:triangle-alert"
+              class="text-warning size-4"
+            />Copy "{{ revealed.name }}" now. You won't be able to see it again.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <code
+              class="rounded-theme border-border bg-bg min-w-0 flex-1 border px-3 py-2 text-xs break-all"
+              >{{ revealed.secret }}</code
+            >
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="copy('new-key', revealed.secret)"
+            >
+              @if (copied === "new-key") {
+                <icon name="lucide:check" class="text-success size-4" />Copied
+              } @else {
+                <icon name="lucide:copy" class="size-4" />Copy
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="revealed = null"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      }
+      <div class="rounded-theme border-border overflow-x-auto border">
+        <table class="w-full min-w-[40rem] text-left">
+          <thead class="bg-surface text-muted text-xs">
+            <tr>
+              <th class="px-3 py-2 font-medium">Name</th>
+              <th class="px-3 py-2 font-medium">Secret key</th>
+              <th class="px-3 py-2 font-medium">Permissions</th>
+              <th class="px-3 py-2 font-medium">Last used</th>
+              <th class="px-3 py-2 font-medium">Created</th>
+              <th class="px-3 py-2"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (k of keys; track k.id) {
+              <tr
+                [class]="
+                  'border-border border-t ' + (k.revoked ? 'text-muted' : '')
+                "
+              >
+                <td class="px-3 py-2.5 font-medium">{{ k.name }}</td>
+                <td class="px-3 py-2.5">
+                  <code
+                    [class]="'text-xs ' + (k.revoked ? 'line-through' : '')"
+                    >{{ mask(k.secret) }}</code
+                  >
+                </td>
+                <td class="px-3 py-2.5 text-xs">{{ k.scope }}</td>
+                <td class="num px-3 py-2.5 text-xs">{{ k.used }}</td>
+                <td class="num px-3 py-2.5 text-xs">{{ k.created }}</td>
+                <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                  @if (k.revoked) {
+                    <span
+                      class="bg-danger-soft text-danger text-step-xs rounded-full px-2 py-0.5 font-medium"
+                      >Revoked</span
+                    >
+                  } @else if (confirmRevoke === k.id) {
+                    <span class="inline-flex items-center gap-1.5 text-xs"
+                      >Revoke?
+                      <button
+                        type="button"
+                        class="btn btn-ghost px-2 py-1 text-xs"
+                        (click)="confirmRevoke = ''"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        class="bg-danger rounded-theme px-2 py-1 text-xs font-medium text-white"
+                        (click)="revoke(k.id)"
+                      >
+                        Revoke key
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="text-danger rounded-theme hover:bg-danger-soft inline-flex items-center gap-1 px-2 py-1 text-xs"
+                      (click)="confirmRevoke = k.id"
+                    >
+                      <icon name="lucide:trash-2" class="size-3.5" />Revoke
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted text-xs">
+        Revoking is immediate: requests signed with that key get
+        <code>401</code> within a minute.
+      </p>
+    </div>
+  } @else if (variant === "flags") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_19rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="min-w-0 p-4">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <h2 class="text-step-1 flex-1 font-semibold">Feature flags</h2>
+          <label
+            class="rounded-theme border-border bg-surface flex items-center gap-2 border px-2.5 py-1.5"
+          >
+            <icon name="lucide:search" class="text-muted size-4" />
+            <input
+              class="w-40 bg-transparent outline-none"
+              placeholder="Search flags"
+              aria-label="Search flags"
+              [value]="flagQ"
+              (input)="onFlagQ($event)"
+            />
+          </label>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left">
+            <thead class="text-muted text-xs">
+              <tr>
+                <th class="py-2 pr-3 font-medium">Flag</th>
+                @for (e of envs; track e) {
+                  <th
+                    class="px-2 py-2 text-center font-medium"
+                    [title]="envLabel[e]"
+                  >
+                    <span class="@max-xl:hidden">{{ envLabel[e] }}</span
+                    ><span class="hidden @max-xl:inline">{{
+                      envShort[e]
+                    }}</span>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of shownFlags; track f.key) {
+                <tr [class]="flagRowCls(f.key)" (click)="flagSel = f.key">
+                  <td class="py-2.5 pr-3">
+                    <button
+                      type="button"
+                      class="grid text-left"
+                      [aria-pressed]="f.key === flagSel"
+                      (click)="flagSel = f.key"
+                    >
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                        ><code class="text-xs font-semibold break-all">{{
+                          f.key
+                        }}</code
+                        ><span [class]="typeCls(f.type)">{{
+                          f.type
+                        }}</span></span
+                      >
+                      <span class="text-muted text-xs">{{ f.desc }}</span>
+                    </button>
+                  </td>
+                  @for (e of envs; track e) {
+                    <td class="px-2 py-2.5 text-center">
+                      <button
+                        type="button"
+                        role="switch"
+                        [aria-checked]="f.on[e]"
+                        [aria-label]="f.key + ' in ' + envLabel[e]"
+                        [class]="switchCls(f.on[e])"
+                        (click)="toggleEnv(f.key, e)"
+                      >
+                        <i [class]="knobCls(f.on[e])"></i>
+                      </button>
+                    </td>
+                  }
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="text-muted py-6 text-center">
+                    No flags match "{{ flagQ }}".
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div>
+          <p class="text-muted text-xs">Production rollout</p>
+          <code class="font-semibold">{{ sel.key }}</code>
+        </div>
+        @if (sel.on.prod) {
+          <div class="grid gap-2">
+            <div class="flex items-baseline justify-between">
+              <span class="num text-step-3 font-bold">{{ sel.rollout }}%</span
+              ><span class="text-muted num text-xs"
+                >≈ {{ reach(sel.rollout) }} of {{ reach(100) }} MAU</span
+              >
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              class="w-full accent-[var(--accent)]"
+              aria-label="Rollout percentage"
+              [value]="sel.rollout"
+              (input)="onRollout($event)"
+            />
+            <div class="text-muted text-step-xs flex justify-between">
+              <span>0%</span><span>50%</span><span>100%</span>
+            </div>
+          </div>
+        } @else {
+          <p class="rounded-theme bg-surface-2 text-muted p-3 text-xs">
+            Off in Production. Switch it on to set a rollout percentage.
+          </p>
+        }
+        <div class="grid gap-1.5">
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            Targeting
+          </p>
+          @for (r of sel.rules; track r) {
+            <p
+              class="rounded-theme border-border bg-bg flex items-center gap-2 border px-2.5 py-1.5 text-xs"
+            >
+              <icon name="lucide:users" class="text-muted size-3.5" />{{ r }}
+            </p>
+          } @empty {
+            <p class="text-muted text-xs">
+              No rules. Everyone in the rollout gets it.
+            </p>
+          }
+          <p class="text-muted text-xs">
+            Then: {{ sel.rollout }}% of remaining users by stable hash of user
+            id.
+          </p>
+        </div>
+        <p class="text-muted border-border border-t pt-3 text-xs">
+          Owner {{ sel.owner }} · changes are audited
+        </p>
+      </aside>
+    </div>
+  } @else if (variant === "terminal") {
+    <div
+      class="rounded-theme overflow-hidden border border-neutral-800 bg-neutral-950 text-sm shadow-lg"
+    >
+      <!-- Terminals stay dark in both themes, so the pane uses fixed neutrals, not theme tokens. -->
+      <div
+        class="flex items-center gap-2 border-b border-neutral-800 px-3 py-2"
+      >
+        <i class="size-3 rounded-full bg-neutral-700"></i
+        ><i class="size-3 rounded-full bg-neutral-700"></i
+        ><i class="size-3 rounded-full bg-neutral-700"></i>
+        <span class="flex-1 text-center font-mono text-xs text-neutral-400"
+          >forge — payouts-api — zsh</span
+        >
+        <button
+          type="button"
+          class="text-xs text-neutral-400 hover:text-neutral-100"
+          (click)="term = []"
+        >
+          Clear
+        </button>
+      </div>
+      <label
+        class="flex h-96 cursor-text flex-col-reverse overflow-y-auto p-4 font-mono text-xs leading-6"
+      >
+        <span class="block">
+          @for (l of term; track l.id) {
+            @if (l.k === "in") {
+              <span class="block break-all whitespace-pre-wrap text-neutral-100"
+                ><span class="text-emerald-400">~/payouts-api</span>
+                <span class="text-neutral-500">$</span> {{ l.t }}</span
+              >
+            } @else {
+              <span [class]="'block ' + termCls(l.k)">{{ l.t }}</span>
+            }
+          }
+          <span class="flex items-center gap-2 text-neutral-100">
+            <span class="shrink-0"
+              ><span class="text-emerald-400">~/payouts-api</span>
+              <span class="text-neutral-500">$</span></span
+            >
+            <input
+              class="min-w-0 flex-1 bg-transparent caret-emerald-400 outline-none"
+              aria-label="Terminal command"
+              autocomplete="off"
+              spellcheck="false"
+              [disabled]="busy"
+              [value]="cmd"
+              (input)="onCmd($event)"
+              (keydown)="termKey($event)"
+            />
+          </span>
+        </span>
+      </label>
+      <div class="flex flex-wrap gap-1.5 border-t border-neutral-800 px-3 py-2">
+        @for (
+          c of ["help", "status", "deploy", "ls", "deploy production"];
+          track c
+        ) {
+          <button
+            type="button"
+            class="rounded border border-neutral-700 px-2 py-0.5 font-mono text-xs text-neutral-300 hover:border-neutral-500 disabled:opacity-40"
+            [disabled]="busy"
+            (click)="runCmd(c)"
+          >
+            {{ c }}
+          </button>
+        }
+      </div>
+    </div>
+  } @else if (variant === "webhooks") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <span
+          class="bg-accent-soft rounded-theme grid size-10 place-items-center"
+          ><icon name="lucide:webhook" class="size-5"
+        /></span>
+        <div class="min-w-48 flex-1">
+          <p class="truncate font-mono text-xs">
+            https://hooks.tallyfin.example/forgeline
+          </p>
+          <p class="text-muted text-xs">
+            invoice.*, payout.*, customer.created · signing secret
+            <code>whsec_••••a81c</code>
+          </p>
+        </div>
+        <span
+          class="bg-success-soft text-success rounded-full px-2.5 py-1 text-xs font-medium"
+          >Enabled</span
+        >
+        <span class="text-muted text-xs">98.1% success · 7 days</span>
+      </header>
+      <div
+        class="grid grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+      >
+        <div
+          class="border-border border-r @max-3xl:border-r-0 @max-3xl:border-b"
+        >
+          <div class="flex items-center gap-2 px-3 py-2">
+            <span class="flex-1 font-medium">Deliveries</span>
+            <div
+              class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+              role="group"
+              aria-label="Filter deliveries"
+            >
+              @for (f of ["All", "Succeeded", "Failed"]; track f) {
+                <button
+                  type="button"
+                  [class]="segCls(delFilter === f)"
+                  [aria-pressed]="delFilter === f"
+                  (click)="delFilter = f"
+                >
+                  {{ f }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="max-h-[26rem] overflow-y-auto">
+            @for (d of shownDel; track d.id) {
+              <button
+                type="button"
+                [class]="delCls(d.id)"
+                [aria-current]="d.id === delSel"
+                (click)="delSel = d.id"
+              >
+                <span [class]="codeCls(d.code)">{{ d.code || "…" }}</span>
+                <span class="min-w-0"
+                  ><span class="block truncate font-mono text-xs">{{
+                    d.event
+                  }}</span>
+                  @if (d.attempt > 1) {
+                    <span class="text-muted text-step-xs"
+                      >Attempt {{ d.attempt }} · manual</span
+                    >
+                  }
+                </span>
+                <span class="text-muted num text-xs">{{ d.when }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid min-w-0 content-start gap-3 p-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <code class="font-semibold">{{ dsel.event }}</code>
+            <span [class]="codeCls(dsel.code)">{{
+              dsel.code || "pending"
+            }}</span>
+            <span class="text-muted num text-xs">{{
+              dsel.ms ? dsel.ms + " ms" : ""
+            }}</span>
+            <span class="flex-1"></span>
+            <button
+              type="button"
+              class="btn btn-ghost px-3 py-1.5 text-xs"
+              [disabled]="dsel.code === 0"
+              (click)="redeliver(dsel)"
+            >
+              <icon name="lucide:rotate-cw" class="size-3.5" />Redeliver
+            </button>
+          </div>
+          <div class="grid gap-1">
+            <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+              Request body
+            </p>
+            <pre
+              class="bg-surface max-h-64 overflow-auto rounded p-3 font-mono text-xs leading-5"
+              >{{ dsel.body }}</pre>
+          </div>
+          <div class="grid gap-1">
+            <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+              Response
+            </p>
+            <pre
+              [class]="
+                'overflow-auto rounded p-3 font-mono text-xs ' +
+                (dsel.code === 200
+                  ? 'bg-surface'
+                  : dsel.code === 0
+                    ? 'bg-warning-soft'
+                    : 'bg-danger-soft text-danger')
+              "
+              >{{ respBody(dsel.code) }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "quickstart") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_16rem] gap-6 border p-5 text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid min-w-0 gap-5">
+        <div>
+          <p class="eyebrow">Quickstart · 5 minutes</p>
+          <h2 class="text-step-3 font-semibold tracking-tight">
+            Make your first Forgeline request
+          </h2>
+        </div>
+        <div
+          class="border-border flex overflow-x-auto border-b"
+          role="tablist"
+          aria-label="Language"
+        >
+          @for (l of langs; track l) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="l === lang"
+              [class]="langCls(l)"
+              (click)="lang = l"
+            >
+              {{ l }}
+            </button>
+          }
+        </div>
+        <ol class="grid gap-5">
+          @for (s of qsSteps; track s.title) {
+            <li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-3">
+              <span
+                class="bg-accent text-on-accent grid size-7 place-items-center rounded-full text-xs font-bold"
+                >{{ $index + 1 }}</span
+              >
+              <div class="grid min-w-0 gap-2">
+                <div>
+                  <p class="font-semibold">{{ s.title }}</p>
+                  <p class="text-muted">{{ s.body }}</p>
+                </div>
+                <div
+                  class="rounded-theme border-border bg-surface relative border"
+                >
+                  <pre
+                    class="overflow-x-auto p-3 pr-20 font-mono text-xs leading-5"
+                    >{{ snippets[lang][$index] }}</pre>
+                  <button
+                    type="button"
+                    class="rounded-theme border-border bg-bg text-muted hover:text-fg absolute top-2 right-2 inline-flex items-center gap-1 border px-2 py-1 text-xs"
+                    [aria-label]="'Copy step ' + ($index + 1)"
+                    (click)="copy('qs' + $index, snippets[lang][$index])"
+                  >
+                    @if (copied === "qs" + $index) {
+                      <icon
+                        name="lucide:check"
+                        class="text-success size-3.5"
+                      />Copied
+                    } @else {
+                      <icon name="lucide:copy" class="size-3.5" />Copy
+                    }
+                  </button>
+                </div>
+              </div>
+            </li>
+          }
+        </ol>
+        <div class="grid grid-cols-[2rem_minmax(0,1fr)] gap-3">
+          <icon name="lucide:circle-check" class="text-success size-7" />
+          <div class="grid min-w-0 gap-1">
+            <p class="font-semibold">Expected response</p>
+            <pre
+              class="bg-success-soft overflow-x-auto rounded p-3 font-mono text-xs leading-5"
+              >{{ sampleResp }}</pre>
+          </div>
+        </div>
+      </div>
+      <aside class="grid content-start gap-4">
+        <div
+          class="rounded-theme border-border bg-surface grid gap-2 border p-3"
+        >
+          <p class="text-xs font-semibold">Your test key</p>
+          <code class="text-xs break-all">sk_test_••••••••3f9a</code>
+          <p class="text-muted text-xs">
+            Test keys never move real money. Swap in a live key when you ship.
+          </p>
+        </div>
+        <div class="grid gap-1">
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            Next steps
+          </p>
+          @for (
+            n of [
+              "Handle webhooks",
+              "Paginate lists",
+              "Idempotent retries",
+              "Go live checklist",
+            ];
+            track n
+          ) {
+            <a
+              href="#"
+              class="rounded-theme hover:bg-surface-2 flex items-center justify-between px-2 py-1.5"
+              >{{ n }}<icon name="lucide:arrow-right" class="text-muted size-4"
+            /></a>
+          }
+        </div>
+      </aside>
+    </div>
+  }
+</section>

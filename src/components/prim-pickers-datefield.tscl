@@ -1,7 +1,12 @@
 <script lang="ts">
   import { untrack } from "clarusjs/runtime";
   // Segmented mm/dd/yyyy input. value = local-midnight timestamp of a complete, real date; 0 otherwise.
-  const { uid, labelledby = "", disabled = false, invalid = false } = defProps<{
+  const {
+    uid,
+    labelledby = "",
+    disabled = false,
+    invalid = false,
+  } = defProps<{
     uid: string;
     labelledby?: string;
     disabled?: boolean;
@@ -15,9 +20,15 @@
   let typedAt = 0;
   const names = ["Month", "Day", "Year"];
   const holders = ["mm", "dd", "yyyy"];
-  const ranges: [number, number][] = [[1, 12], [1, 31], [1900, 2100]];
+  const ranges: [number, number][] = [
+    [1, 12],
+    [1, 31],
+    [1900, 2100],
+  ];
 
-  const complete = derived(() => segs[0] !== "" && segs[1] !== "" && segs[2].length === 4);
+  const complete = derived(
+    () => segs[0] !== "" && segs[1] !== "" && segs[2].length === 4,
+  );
   const real = derived(() => {
     if (!complete) return 0;
     const [m, d, y] = segs.map(Number);
@@ -28,18 +39,24 @@
   effect(() => {
     if (value) {
       const d = new Date(value);
-      segs = [String(d.getMonth() + 1), String(d.getDate()), String(d.getFullYear())];
+      segs = [
+        String(d.getMonth() + 1),
+        String(d.getDate()),
+        String(d.getFullYear()),
+      ];
     } else if (untrack(() => real)) segs = ["", "", ""]; // cleared from outside
   });
   const bad = derived(() => complete && !real);
-  const show = (i: number) => (segs[i] === "" ? holders[i] : i === 2 ? segs[i] : segs[i].padStart(2, "0"));
+  const show = (i: number) =>
+    segs[i] === "" ? holders[i] : i === 2 ? segs[i] : segs[i].padStart(2, "0");
 
   const set = (i: number, s: string) => {
     segs = segs.map((x, j) => (j === i ? s : x));
     value = real;
   };
   // focus synchronously so fast typing lands in the next segment
-  const go = (root: HTMLElement, i: number) => (root.querySelector(`[data-seg="${i}"]`) as HTMLElement | null)?.focus();
+  const go = (root: HTMLElement, i: number) =>
+    (root.querySelector(`[data-seg="${i}"]`) as HTMLElement | null)?.focus();
 
   const key = (e: KeyboardEvent, i: number) => {
     if (disabled) return;
@@ -65,7 +82,10 @@
       e.preventDefault();
       const by = e.key === "ArrowUp" ? 1 : -1;
       const now = new Date();
-      const base = cur === "" ? [now.getMonth() + 1, now.getDate(), now.getFullYear()][i] - by : +cur;
+      const base =
+        cur === ""
+          ? [now.getMonth() + 1, now.getDate(), now.getFullYear()][i] - by
+          : +cur;
       const n = base + by;
       set(i, String(n > hi ? lo : n < lo ? hi : n));
       typedSeg = -1;
@@ -90,12 +110,18 @@
     role="group"
     [aria-labelledby]="labelledby || null"
     [aria-disabled]="disabled ? 'true' : null"
-    [class]="'rounded-theme bg-surface flex h-10 items-center border px-3 font-mono text-sm transition-shadow focus-within:ring-2 ' +
+    [class]="
+      'rounded-theme bg-surface flex h-10 items-center border px-3 font-mono text-sm transition-shadow focus-within:ring-2 ' +
       (disabled ? 'cursor-not-allowed opacity-55 ' : '') +
-      (invalid || bad ? 'border-danger focus-within:ring-danger/30' : 'border-border focus-within:border-accent focus-within:ring-accent/30')"
+      (invalid || bad
+        ? 'border-danger focus-within:ring-danger/30'
+        : 'border-border focus-within:border-accent focus-within:ring-accent/30')
+    "
   >
     @for (h of holders; track h) {
-      @if ($index > 0) { <span class="text-muted px-0.5" aria-hidden="true">/</span> }
+      @if ($index > 0) {
+        <span class="text-muted px-0.5" aria-hidden="true">/</span>
+      }
       <span
         role="spinbutton"
         [data-seg]="$index"
@@ -105,14 +131,21 @@
         [aria-valuemax]="ranges[$index][1]"
         [aria-valuenow]="segs[$index] === '' ? null : +segs[$index]"
         [aria-valuetext]="segs[$index] === '' ? 'Empty' : segs[$index]"
-        [class]="'rounded-[calc(var(--radius)*0.4)] px-0.5 tabular-nums outline-none focus:bg-accent focus:text-on-accent ' + (segs[$index] === '' ? 'text-muted' : '')"
+        [class]="
+          'focus:bg-accent focus:text-on-accent rounded-[calc(var(--radius)*0.4)] px-0.5 tabular-nums outline-none ' +
+          (segs[$index] === '' ? 'text-muted' : '')
+        "
         (keydown)="key($event, $index)"
-      >{{ show($index) }}</span>
+        >{{ show($index) }}</span
+      >
     }
     <span class="flex-1"></span>
     <slot />
   </div>
   @if (bad) {
-    <p class="text-danger flex items-center gap-1 text-xs"><icon name="lucide:circle-alert" class="size-3.5" />That date doesn't exist.</p>
+    <p class="text-danger flex items-center gap-1 text-xs">
+      <icon name="lucide:circle-alert" class="size-3.5" />That date doesn't
+      exist.
+    </p>
   }
 </div>

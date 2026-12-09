@@ -5,21 +5,48 @@
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const t0 = today.getTime();
-  const plus = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n).getTime();
-  const day = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const plus = (n: number) =>
+    new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + n,
+    ).getTime();
+  const day = (t: number) =>
+    new Date(t).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
 
   // ── appointment ──
-  const doctor = fake(230, (f) => `Dr. ${f.person.firstName()} ${f.person.lastName()}`);
+  const doctor = fake(
+    230,
+    (f) => `Dr. ${f.person.firstName()} ${f.person.lastName()}`,
+  );
   const booked = [plus(2), plus(3), plus(9)];
   let appt = state(0);
   let slot = state("");
-  const allSlots = ["09:00", "09:30", "10:15", "11:00", "13:30", "14:15", "15:00", "16:30"];
+  const allSlots = [
+    "09:00",
+    "09:30",
+    "10:15",
+    "11:00",
+    "13:30",
+    "14:15",
+    "15:00",
+    "16:30",
+  ];
   // fewer free slots on some days so the list changes with the date
-  const slots = derived(() => (appt ? allSlots.filter((_, i) => (new Date(appt).getDate() + i) % 3 !== 0) : []));
+  const slots = derived(() =>
+    appt
+      ? allSlots.filter((_, i) => (new Date(appt).getDate() + i) % 3 !== 0)
+      : [],
+  );
 
   // ── delivery ──
   let ship = state(0);
-  const fee = (t: number) => ([0, 6].includes(new Date(t).getDay()) ? 7 : t <= plus(3) ? 12 : 0);
+  const fee = (t: number) =>
+    [0, 6].includes(new Date(t).getDay()) ? 7 : t <= plus(3) ? 12 : 0;
 </script>
 
 <div class="w-full max-w-xl">
@@ -28,16 +55,31 @@
       <div>
         <h4 class="mb-0.5 font-semibold">Book a check-up</h4>
         <p class="text-muted mb-3 text-sm">{{ doctor }} · weekdays only</p>
-        <prim-pickers-cal label="Appointment date" [start]="appt" [min]="t0" [noWeekends]="true" [off]="booked" (change)="appt = $event.start; slot = ''" />
+        <prim-pickers-cal
+          label="Appointment date"
+          [start]="appt"
+          [min]="t0"
+          [noWeekends]="true"
+          [off]="booked"
+          (change)="appt = $event.start; slot = ''"
+        />
         <p class="text-muted mt-2 flex items-center gap-3 text-xs">
-          <span class="flex items-center gap-1"><i class="bg-accent size-2.5 rounded-sm"></i>Chosen</span>
+          <span class="flex items-center gap-1"
+            ><i class="bg-accent size-2.5 rounded-sm"></i>Chosen</span
+          >
           <span class="line-through">12</span><span>Full or closed</span>
         </p>
       </div>
-      <div class="border-border grid content-start gap-2 border-l pl-5 @max-xl:border-t @max-xl:border-l-0 @max-xl:pt-4 @max-xl:pl-0">
+      <div
+        class="border-border grid content-start gap-2 border-l pl-5 @max-xl:border-t @max-xl:border-l-0 @max-xl:pt-4 @max-xl:pl-0"
+      >
         @if (appt) {
           <p class="text-sm font-medium">{{ day(appt) }}</p>
-          <div class="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Time">
+          <div
+            class="grid grid-cols-2 gap-1.5"
+            role="radiogroup"
+            aria-label="Time"
+          >
             @for (s of slots; track s) {
               <button
                 type="button"
@@ -45,13 +87,24 @@
                 [aria-checked]="slot === s ? 'true' : 'false'"
                 class="num rounded-theme border-border hover:border-accent aria-checked:border-accent aria-checked:bg-accent-soft border px-2 py-1.5 text-sm"
                 (click)="slot = s"
-              >{{ s }}</button>
+              >
+                {{ s }}
+              </button>
             }
           </div>
-          <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 mt-2 text-sm" [disabled]="!slot">{{ slot ? 'Book ' + slot : 'Pick a time' }}</button>
+          <button
+            type="button"
+            class="btn btn-primary mt-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!slot"
+          >
+            {{ slot ? "Book " + slot : "Pick a time" }}
+          </button>
         } @else {
-          <div class="text-muted grid place-items-center gap-2 py-8 text-center text-sm">
-            <icon name="lucide:calendar-days" class="size-6" />Choose a day to see open times.
+          <div
+            class="text-muted grid place-items-center gap-2 py-8 text-center text-sm"
+          >
+            <icon name="lucide:calendar-days" class="size-6" />Choose a day to
+            see open times.
           </div>
         }
       </div>
@@ -62,16 +115,36 @@
         <h4 class="font-semibold">When should it arrive?</h4>
         <p class="text-muted text-sm">We can deliver in the next two weeks.</p>
       </div>
-      <prim-pickers-cal label="Delivery day" [start]="ship" [min]="plus(2)" [max]="plus(16)" (change)="ship = $event.start" />
-      <div class="border-border flex items-center justify-between gap-3 border-t pt-3 text-sm">
+      <prim-pickers-cal
+        label="Delivery day"
+        [start]="ship"
+        [min]="plus(2)"
+        [max]="plus(16)"
+        (change)="ship = $event.start"
+      />
+      <div
+        class="border-border flex items-center justify-between gap-3 border-t pt-3 text-sm"
+      >
         @if (ship) {
-          <span>Arrives <strong>{{ day(ship) }}</strong></span>
-          <span class="chip">{{ fee(ship) ? '+$' + fee(ship) + (fee(ship) === 7 ? ' weekend' : ' express') : 'Free' }}</span>
+          <span
+            >Arrives <strong>{{ day(ship) }}</strong></span
+          >
+          <span class="chip">{{
+            fee(ship)
+              ? "+$" + fee(ship) + (fee(ship) === 7 ? " weekend" : " express")
+              : "Free"
+          }}</span>
         } @else {
           <span class="text-muted">No day chosen</span>
         }
       </div>
-      <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="!ship">Continue to payment</button>
+      <button
+        type="button"
+        class="btn btn-primary text-sm disabled:cursor-not-allowed disabled:opacity-50"
+        [disabled]="!ship"
+      >
+        Continue to payment
+      </button>
     </div>
   }
 </div>

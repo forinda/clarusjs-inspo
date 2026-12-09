@@ -1,0 +1,3257 @@
+<script lang="ts">
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const { variant = "builder" } = defProps<{ variant?: string }>();
+  // Business workflow automation for a fabricated platform ("Tidewire") at a fabricated company ("Northloop Supply").
+  // Every connected app is made up: Ledgerly (CRM), Pinecall (team chat), Mailbarn (email), Taskwell (tasks),
+  // Formjar (forms), Billcove (invoicing), Sheetly (spreadsheets), Hirebay (HR), Helpnest (support), Signloft (e-sign).
+
+  type IconName =
+    | "zap"
+    | "mail"
+    | "message"
+    | "task"
+    | "record"
+    | "wait"
+    | "branch"
+    | "webhook"
+    | "schedule"
+    | "form"
+    | "invoice"
+    | "approve";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border hover:border-fg/40");
+  const tabCls = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const switchCls = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-success" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "bg-bg absolute size-4 rounded-full shadow transition-all " +
+    (on ? "left-[18px]" : "left-0.5");
+  // Fake app tiles: a hue per app, so logos stay made up and theme-neutral.
+  const appHue: Record<string, number> = {
+    Ledgerly: 250,
+    Pinecall: 150,
+    Mailbarn: 30,
+    Taskwell: 300,
+    Formjar: 200,
+    Billcove: 85,
+    Sheetly: 140,
+    Hirebay: 0,
+    Helpnest: 330,
+    Signloft: 270,
+    Tidewire: 220,
+    Calendo: 50,
+    Paysprout: 120,
+    Drivebox: 230,
+    Shipcrate: 20,
+    Pulsedesk: 180,
+    Quotewell: 60,
+    Rostery: 280,
+  };
+  const appStyle = (app: string) =>
+    `background: oklch(0.7 0.13 ${appHue[app] ?? 220} / 0.18); color: oklch(0.55 0.15 ${appHue[app] ?? 220})`;
+  const appInitial = (app: string) => app.slice(0, 2);
+
+  // ---------- builder: trigger → steps → if/else branch, inserts, inspector, enable, test run ----------
+  type WNode = {
+    id: string;
+    icon: IconName;
+    app: string;
+    title: string;
+    detail: string;
+  };
+  type Lane = "main" | "yes" | "no";
+  const library: Omit<WNode, "id">[] = [
+    { icon: "mail", app: "Mailbarn", title: "Send email", detail: "" },
+    { icon: "message", app: "Pinecall", title: "Post message", detail: "" },
+    { icon: "task", app: "Taskwell", title: "Create task", detail: "" },
+    { icon: "record", app: "Ledgerly", title: "Update record", detail: "" },
+    { icon: "wait", app: "Tidewire", title: "Wait", detail: "1 hour" },
+    { icon: "webhook", app: "Tidewire", title: "Call webhook", detail: "" },
+  ];
+  const triggerOptions = [
+    {
+      icon: "form" as IconName,
+      app: "Formjar",
+      title: "Form submitted",
+      detail: "Demo request form",
+    },
+    {
+      icon: "record" as IconName,
+      app: "Ledgerly",
+      title: "Deal stage changed",
+      detail: "To: Won",
+    },
+    {
+      icon: "schedule" as IconName,
+      app: "Tidewire",
+      title: "On a schedule",
+      detail: "Weekdays at 09:00",
+    },
+    {
+      icon: "webhook" as IconName,
+      app: "Tidewire",
+      title: "Webhook received",
+      detail: "POST /hooks/leads",
+    },
+  ];
+  let trigger = state<WNode>({ id: "t", ...triggerOptions[0] });
+  let main = state<WNode[]>([
+    {
+      id: "n1",
+      icon: "record",
+      app: "Ledgerly",
+      title: "Find or create contact",
+      detail: "Match on email",
+    },
+    {
+      id: "n2",
+      icon: "wait",
+      app: "Tidewire",
+      title: "Wait",
+      detail: "5 minutes",
+    },
+  ]);
+  type Cond = { field: string; op: string; value: string };
+  let branch = state<Cond | null>({
+    field: "Team size",
+    op: "is over",
+    value: "200",
+  });
+  let yes = state<WNode[]>([
+    {
+      id: "n3",
+      icon: "message",
+      app: "Pinecall",
+      title: "Post message",
+      detail: "#sales-enterprise",
+    },
+    {
+      id: "n4",
+      icon: "task",
+      app: "Taskwell",
+      title: "Create task",
+      detail: "Book a call within 24 h",
+    },
+  ]);
+  let no = state<WNode[]>([
+    {
+      id: "n5",
+      icon: "mail",
+      app: "Mailbarn",
+      title: "Send email",
+      detail: "Self-serve welcome",
+    },
+  ]);
+  let nextNode = 6;
+  let sel = state("n3");
+  let addAt = state(""); // "lane:index" of the open + menu
+  let live = state(true);
+  let wfName = state("Route demo requests");
+  const mainView = derived(() => [trigger, ...main]);
+  const laneView = derived(() => [
+    { key: "yes" as Lane, label: "Yes", nodes: yes },
+    { key: "no" as Lane, label: "No", nodes: no },
+  ]);
+  const allNodes = derived(() => [trigger, ...main, ...yes, ...no]);
+  const node = derived(() => allNodes.find((n) => n.id === sel));
+  const issues = derived(() => allNodes.filter((n) => !n.detail.trim()));
+  const laneOf = (l: Lane) => (l === "main" ? main : l === "yes" ? yes : no);
+  const setLane = (l: Lane, v: WNode[]) => {
+    if (l === "main") main = v;
+    else if (l === "yes") yes = v;
+    else no = v;
+  };
+  const openAdd = (l: Lane, i: number) =>
+    (addAt = addAt === l + ":" + i ? "" : l + ":" + i);
+  const insert = (l: Lane, i: number, k: number) => {
+    const n: WNode = { id: "n" + nextNode++, ...library[k] };
+    const list = [...laneOf(l)];
+    list.splice(i, 0, n);
+    setLane(l, list);
+    addAt = "";
+    sel = n.id;
+  };
+  const addBranch = () => {
+    branch = { field: "Team size", op: "is over", value: "50" };
+    addAt = "";
+    sel = "branch";
+  };
+  const removeNode = (id: string) => {
+    for (const l of ["main", "yes", "no"] as Lane[])
+      setLane(
+        l,
+        laneOf(l).filter((n) => n.id !== id),
+      );
+    sel = "t";
+  };
+  const removeBranch = () => {
+    branch = null;
+    yes = [];
+    no = [];
+    sel = "t";
+  };
+  const patchNode = (key: "title" | "detail", e: Event) => {
+    const v = valOf(e);
+    if (sel === "t") trigger = { ...trigger, [key]: v };
+    for (const l of ["main", "yes", "no"] as Lane[])
+      if (laneOf(l).some((n) => n.id === sel))
+        setLane(
+          l,
+          laneOf(l).map((n) => (n.id === sel ? { ...n, [key]: v } : n)),
+        );
+  };
+  const setTrigger = (e: Event) => {
+    const t = triggerOptions[Number(valOf(e))];
+    trigger = { id: "t", ...t };
+  };
+  const triggerIndex = derived(() =>
+    triggerOptions.findIndex((t) => t.title === trigger.title),
+  );
+  const patchBranch = (key: keyof Cond, e: Event) => {
+    if (branch) branch = { ...branch, [key]: valOf(e) };
+  };
+  const toggleLive = () => {
+    if (!live && issues.length) return;
+    live = !live;
+  };
+  // ponytail: the test run walks the Yes path with canned timings; a real one executes each step against sample data.
+  let testAt = state(-1);
+  const testPath = derived(() => [
+    "t",
+    ...main.map((n) => n.id),
+    ...(branch ? ["branch", ...yes.map((n) => n.id)] : []),
+  ]);
+  const runTest = () => {
+    if (testAt >= 0 && testAt < testPath.length) return;
+    testAt = 0;
+    const id = setInterval(() => {
+      testAt = testAt + 1;
+      if (testAt >= testPath.length) clearInterval(id);
+    }, 450);
+  };
+  const testDone = derived(() => testAt >= testPath.length);
+  const nodeCls = (id: string) => {
+    const i = testPath.indexOf(id);
+    const ring =
+      testAt >= 0 && i >= 0 && i < testAt
+        ? " ring-2 ring-success/60"
+        : testAt >= 0 && i === testAt
+          ? " ring-2 ring-accent animate-pulse"
+          : "";
+    return (
+      "rounded-theme bg-bg relative flex w-full items-start gap-2.5 border p-3 text-left shadow-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/50 " +
+      (sel === id ? "border-accent" : "border-border hover:border-fg/30") +
+      ring
+    );
+  };
+  const plusCls = (l: Lane, i: number) =>
+    "bg-bg relative z-[1] grid size-6 place-items-center rounded-full border transition-colors " +
+    (addAt === l + ":" + i
+      ? "border-accent text-accent"
+      : "border-border text-muted hover:border-accent hover:text-accent");
+  const branchCls = derived(() => nodeCls("branch"));
+  const ops = ["is over", "is under", "equals", "contains"];
+  const condFields = ["Team size", "Country", "Email domain", "Plan interest"];
+
+  // ---------- rules: When / If / Then rows ----------
+  type Field = {
+    k: string;
+    label: string;
+    kind: "number" | "text";
+    options?: string[];
+  };
+  const ruleTriggers: Record<
+    string,
+    {
+      label: string;
+      app: string;
+      fields: Field[];
+      sample: Record<string, string>;
+      sampleName: string;
+    }
+  > = {
+    deal: {
+      label: "a deal is marked Won",
+      app: "Ledgerly",
+      fields: [
+        { k: "amount", label: "Deal amount", kind: "number" },
+        {
+          k: "region",
+          label: "Region",
+          kind: "text",
+          options: ["North America", "EMEA", "APAC"],
+        },
+        {
+          k: "owner",
+          label: "Owner team",
+          kind: "text",
+          options: ["Enterprise", "Mid-market", "Self-serve"],
+        },
+        { k: "term", label: "Contract months", kind: "number" },
+      ],
+      sample: {
+        amount: "48200",
+        region: "EMEA",
+        owner: "Enterprise",
+        term: "24",
+      },
+      sampleName: "Harbor Freightworks, $48,200",
+    },
+    ticket: {
+      label: "a support ticket is created",
+      app: "Helpnest",
+      fields: [
+        {
+          k: "priority",
+          label: "Priority",
+          kind: "text",
+          options: ["Urgent", "High", "Normal", "Low"],
+        },
+        {
+          k: "plan",
+          label: "Customer plan",
+          kind: "text",
+          options: ["Enterprise", "Team", "Free"],
+        },
+        { k: "subject", label: "Subject", kind: "text" },
+      ],
+      sample: {
+        priority: "High",
+        plan: "Enterprise",
+        subject: "Invoices not syncing",
+      },
+      sampleName: "#8812 Invoices not syncing",
+    },
+    invoice: {
+      label: "an invoice is overdue",
+      app: "Billcove",
+      fields: [
+        { k: "days", label: "Days overdue", kind: "number" },
+        { k: "total", label: "Invoice total", kind: "number" },
+        {
+          k: "tier",
+          label: "Customer tier",
+          kind: "text",
+          options: ["Strategic", "Standard"],
+        },
+      ],
+      sample: { days: "16", total: "3120", tier: "Standard" },
+      sampleName: "INV-20931, 16 days late",
+    },
+  };
+  const ruleTriggerKeys = Object.keys(ruleTriggers);
+  const numOps = ["is over", "is under", "equals"];
+  const textOps = ["is", "is not", "contains"];
+  type RCond = { id: number; field: string; op: string; value: string };
+  type RAct = { id: number; kind: string; target: string };
+  const actionKinds: Record<
+    string,
+    { label: string; app: string; ph: string }
+  > = {
+    message: { label: "Post a message in", app: "Pinecall", ph: "#channel" },
+    email: { label: "Send an email to", app: "Mailbarn", ph: "person or list" },
+    task: { label: "Create a task for", app: "Taskwell", ph: "assignee" },
+    field: {
+      label: "Set a field on the record",
+      app: "Ledgerly",
+      ph: "Field = value",
+    },
+    sheet: { label: "Add a row to", app: "Sheetly", ph: "sheet name" },
+  };
+  const actionKeys = Object.keys(actionKinds);
+  let ruleTrig = state("deal");
+  let rconds = state<RCond[]>([
+    { id: 1, field: "amount", op: "is over", value: "25000" },
+    { id: 2, field: "region", op: "is", value: "EMEA" },
+  ]);
+  let rjoin = state<"all" | "any">("all");
+  let racts = state<RAct[]>([
+    { id: 1, kind: "message", target: "#wins-emea" },
+    { id: 2, kind: "task", target: "Onboarding lead" },
+  ]);
+  let rnext = 3;
+  let ruleSaved = state("");
+  const rfields = derived(() => ruleTriggers[ruleTrig].fields);
+  const fieldOf = (k: string) => rfields.find((f) => f.k === k) ?? rfields[0];
+  const opsOf = (k: string) =>
+    fieldOf(k).kind === "number" ? numOps : textOps;
+  const setRuleTrig = (e: Event) => {
+    ruleTrig = valOf(e);
+    const f = ruleTriggers[ruleTrig].fields[0];
+    rconds = [
+      {
+        id: rnext++,
+        field: f.k,
+        op: f.kind === "number" ? "is over" : "is",
+        value: f.options?.[0] ?? "",
+      },
+    ];
+    ruleSaved = "";
+  };
+  const addCond = () => {
+    const f = rfields[Math.min(rconds.length, rfields.length - 1)];
+    rconds = [
+      ...rconds,
+      {
+        id: rnext++,
+        field: f.k,
+        op: f.kind === "number" ? "is over" : "is",
+        value: f.options?.[0] ?? "",
+      },
+    ];
+    ruleSaved = "";
+  };
+  const dropCond = (id: number) => {
+    rconds = rconds.filter((c) => c.id !== id);
+    ruleSaved = "";
+  };
+  const setCond = (id: number, key: "field" | "op" | "value", e: Event) => {
+    const v = valOf(e);
+    rconds = rconds.map((c) => {
+      if (c.id !== id) return c;
+      if (key !== "field") return { ...c, [key]: v };
+      const f = fieldOf(v);
+      return {
+        ...c,
+        field: v,
+        op: f.kind === "number" ? "is over" : "is",
+        value: f.options?.[0] ?? "",
+      };
+    });
+    ruleSaved = "";
+  };
+  const addAct = () => {
+    racts = [...racts, { id: rnext++, kind: "email", target: "" }];
+    ruleSaved = "";
+  };
+  const dropAct = (id: number) => {
+    racts = racts.filter((a) => a.id !== id);
+    ruleSaved = "";
+  };
+  const setAct = (id: number, key: "kind" | "target", e: Event) => {
+    const v = valOf(e);
+    racts = racts.map((a) => (a.id === id ? { ...a, [key]: v } : a));
+    ruleSaved = "";
+  };
+  const condMatch = (c: RCond) => {
+    const s = ruleTriggers[ruleTrig].sample[c.field] ?? "";
+    if (c.op === "is over") return Number(s) > Number(c.value);
+    if (c.op === "is under") return Number(s) < Number(c.value);
+    if (c.op === "equals" || c.op === "is")
+      return s.toLowerCase() === c.value.toLowerCase();
+    if (c.op === "is not") return s.toLowerCase() !== c.value.toLowerCase();
+    return s.toLowerCase().includes(c.value.toLowerCase());
+  };
+  const ruleMatches = derived(() =>
+    !rconds.length
+      ? true
+      : rjoin === "all"
+        ? rconds.every(condMatch)
+        : rconds.some(condMatch),
+  );
+  const ruleProblems = derived(() => [
+    ...rconds
+      .filter((c) => !c.value.trim())
+      .map(() => "A condition has no value"),
+    ...racts
+      .filter((a) => !a.target.trim())
+      .map((a) => actionKinds[a.kind].label + "… needs a target"),
+    ...(racts.length ? [] : ["Add at least one action"]),
+  ]);
+  const condText = (c: RCond) =>
+    `${fieldOf(c.field).label.toLowerCase()} ${c.op} ${c.value || "…"}`;
+  const ruleSentence = derived(
+    () =>
+      `When ${ruleTriggers[ruleTrig].label}` +
+      (rconds.length
+        ? `, if ${rconds.map(condText).join(rjoin === "all" ? " and " : " or ")}`
+        : "") +
+      `, then ${racts.map((a) => actionKinds[a.kind].label.toLowerCase() + " " + (a.target || "…")).join(", then ") || "do nothing"}.`,
+  );
+  const saveRule = () => {
+    if (ruleProblems.length) return;
+    ruleSaved =
+      "Saved and live. Runs on the next " +
+      (ruleTrig === "deal"
+        ? "won deal"
+        : ruleTrig === "ticket"
+          ? "new ticket"
+          : "overdue invoice") +
+      ".";
+  };
+  const selChip =
+    "rounded-full border-border bg-surface hover:border-fg/40 cursor-pointer border py-1 pr-1.5 pl-2.5 text-xs font-medium";
+
+  // ---------- apps: search, categories, connect ----------
+  type App = {
+    name: string;
+    cat: string;
+    desc: string;
+    triggers: string[];
+    actions: string[];
+  };
+  const apps: App[] = [
+    {
+      name: "Ledgerly",
+      cat: "CRM",
+      desc: "Contacts, companies and deals.",
+      triggers: ["Deal stage changed", "Contact created"],
+      actions: ["Create contact", "Update deal", "Add note"],
+    },
+    {
+      name: "Quotewell",
+      cat: "CRM",
+      desc: "Quotes and proposals.",
+      triggers: ["Quote accepted"],
+      actions: ["Create quote"],
+    },
+    {
+      name: "Pinecall",
+      cat: "Communication",
+      desc: "Team chat and channels.",
+      triggers: ["New message in channel", "Reaction added"],
+      actions: ["Post message", "Create channel", "Send DM"],
+    },
+    {
+      name: "Mailbarn",
+      cat: "Communication",
+      desc: "Email campaigns and transactional mail.",
+      triggers: ["Email opened", "Subscriber added"],
+      actions: ["Send email", "Add to list"],
+    },
+    {
+      name: "Calendo",
+      cat: "Communication",
+      desc: "Scheduling links and meetings.",
+      triggers: ["Meeting booked", "Meeting cancelled"],
+      actions: ["Create event"],
+    },
+    {
+      name: "Taskwell",
+      cat: "Productivity",
+      desc: "Tasks, boards and due dates.",
+      triggers: ["Task completed"],
+      actions: ["Create task", "Move task", "Assign task"],
+    },
+    {
+      name: "Sheetly",
+      cat: "Productivity",
+      desc: "Spreadsheets that teams share.",
+      triggers: ["Row added", "Cell changed"],
+      actions: ["Add row", "Update row", "Find row"],
+    },
+    {
+      name: "Drivebox",
+      cat: "Productivity",
+      desc: "Cloud files and folders.",
+      triggers: ["File uploaded"],
+      actions: ["Create folder", "Copy file", "Share file"],
+    },
+    {
+      name: "Formjar",
+      cat: "Productivity",
+      desc: "Forms and surveys.",
+      triggers: ["Form submitted"],
+      actions: ["Prefill link"],
+    },
+    {
+      name: "Billcove",
+      cat: "Finance",
+      desc: "Invoices and reminders.",
+      triggers: ["Invoice paid", "Invoice overdue"],
+      actions: ["Create invoice", "Send reminder"],
+    },
+    {
+      name: "Paysprout",
+      cat: "Finance",
+      desc: "Card payments and payouts.",
+      triggers: ["Payment succeeded", "Refund issued"],
+      actions: ["Create payment link", "Refund"],
+    },
+    {
+      name: "Signloft",
+      cat: "Finance",
+      desc: "E-signatures and contract tracking.",
+      triggers: ["Envelope signed"],
+      actions: ["Send for signature"],
+    },
+    {
+      name: "Hirebay",
+      cat: "HR",
+      desc: "Hiring pipeline and onboarding.",
+      triggers: ["Candidate hired", "Stage changed"],
+      actions: ["Create candidate", "Start onboarding"],
+    },
+    {
+      name: "Rostery",
+      cat: "HR",
+      desc: "Shifts, time off and rotas.",
+      triggers: ["Time off approved"],
+      actions: ["Add shift"],
+    },
+    {
+      name: "Helpnest",
+      cat: "Support",
+      desc: "Help desk tickets and macros.",
+      triggers: ["Ticket created", "Ticket solved", "CSAT received"],
+      actions: ["Create ticket", "Add tag", "Reply"],
+    },
+    {
+      name: "Pulsedesk",
+      cat: "Support",
+      desc: "Status page and incident notes.",
+      triggers: ["Incident opened"],
+      actions: ["Post update"],
+    },
+    {
+      name: "Shipcrate",
+      cat: "Operations",
+      desc: "Orders, labels and tracking.",
+      triggers: ["Order shipped", "Delivery failed"],
+      actions: ["Create shipment"],
+    },
+  ];
+  const appCats = [
+    "All",
+    "CRM",
+    "Communication",
+    "Productivity",
+    "Finance",
+    "HR",
+    "Support",
+    "Operations",
+  ];
+  let appQ = state("");
+  let appCat = state("All");
+  let appSel = state("Pinecall");
+  let connected = state<string[]>(["Ledgerly", "Pinecall", "Formjar"]);
+  let connecting = state("");
+  const shownApps = derived(() => {
+    const q = appQ.trim().toLowerCase();
+    return apps.filter(
+      (a) =>
+        (appCat === "All" || a.cat === appCat) &&
+        (!q ||
+          a.name.toLowerCase().includes(q) ||
+          a.desc.toLowerCase().includes(q) ||
+          a.actions.some((x) => x.toLowerCase().includes(q)) ||
+          a.triggers.some((x) => x.toLowerCase().includes(q))),
+    );
+  });
+  const catCount = (c: string) =>
+    c === "All" ? apps.length : apps.filter((a) => a.cat === c).length;
+  const theApp = derived(() => apps.find((a) => a.name === appSel) ?? apps[0]);
+  const connect = (name: string) => {
+    if (connected.includes(name)) {
+      connected = connected.filter((n) => n !== name);
+      return;
+    }
+    connecting = name;
+    setTimeout(() => {
+      connected = [...connected, name];
+      connecting = "";
+    }, 900);
+  };
+  const appCardCls = (name: string) =>
+    "rounded-theme bg-bg flex w-full items-start gap-3 border p-3 text-left transition-colors " +
+    (name === appSel
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:border-fg/30");
+  const catCls = (on: boolean) =>
+    "rounded-theme flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "hover:bg-surface-2");
+
+  // ---------- runs: history, expandable step logs, retry ----------
+  type StepStatus = "ok" | "fail" | "run" | "wait" | "skip";
+  type RStep = {
+    name: string;
+    app: string;
+    status: StepStatus;
+    ms: number;
+    log: string;
+  };
+  type Run = {
+    id: string;
+    wf: string;
+    status: "success" | "failed" | "running" | "cancelled";
+    at: string;
+    dur: number;
+    by: string;
+    steps: RStep[];
+  };
+  const who = fakeList(
+    4101,
+    6,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  const ok = (name: string, app: string, ms: number, log: string): RStep => ({
+    name,
+    app,
+    status: "ok",
+    ms,
+    log,
+  });
+  let runs = state<Run[]>([
+    {
+      id: "4821",
+      wf: "Route demo requests",
+      status: "running",
+      at: "Just now",
+      dur: 0,
+      by: "Form: " + who[0],
+      steps: [
+        ok("Form submitted", "Formjar", 40, "payload 1.2 KB · 9 fields"),
+        ok(
+          "Find or create contact",
+          "Ledgerly",
+          612,
+          "matched contact #C-77120 on email",
+        ),
+        {
+          name: "Wait 5 minutes",
+          app: "Tidewire",
+          status: "run",
+          ms: 0,
+          log: "resumes at 10:26",
+        },
+        {
+          name: "Post message",
+          app: "Pinecall",
+          status: "wait",
+          ms: 0,
+          log: "",
+        },
+      ],
+    },
+    {
+      id: "4820",
+      wf: "Overdue invoice nudge",
+      status: "failed",
+      at: "10:02",
+      dur: 2410,
+      by: "Schedule",
+      steps: [
+        ok("Daily at 10:00", "Tidewire", 12, "3 invoices overdue > 14 days"),
+        ok("Find customer owner", "Ledgerly", 480, "3 owners found"),
+        {
+          name: "Send reminder",
+          app: "Billcove",
+          status: "fail",
+          ms: 1918,
+          log: "429 Too Many Requests: rate limit 60/min hit, retry after 30 s",
+        },
+        {
+          name: "Post message",
+          app: "Pinecall",
+          status: "skip",
+          ms: 0,
+          log: "skipped: previous step failed",
+        },
+      ],
+    },
+    {
+      id: "4819",
+      wf: "Route demo requests",
+      status: "success",
+      at: "09:47",
+      dur: 1380,
+      by: "Form: " + who[1],
+      steps: [
+        ok("Form submitted", "Formjar", 38, "payload 1.1 KB · 9 fields"),
+        ok(
+          "Find or create contact",
+          "Ledgerly",
+          540,
+          "created contact #C-77119",
+        ),
+        ok("Team size is over 200", "Tidewire", 3, "false → No path"),
+        ok(
+          "Send email",
+          "Mailbarn",
+          799,
+          "queued message mb_81f2, template self-serve-welcome",
+        ),
+      ],
+    },
+    {
+      id: "4818",
+      wf: "New hire onboarding",
+      status: "success",
+      at: "09:30",
+      dur: 4120,
+      by: "Hirebay: " + who[2],
+      steps: [
+        ok(
+          "Candidate hired",
+          "Hirebay",
+          51,
+          "role: Warehouse lead, start Jan 6",
+        ),
+        ok("Create accounts", "Tidewire", 2210, "4 of 4 accounts created"),
+        ok("Create task", "Taskwell", 905, "12 onboarding tasks for " + who[3]),
+        ok("Post message", "Pinecall", 954, "#team-ops welcome posted"),
+      ],
+    },
+    {
+      id: "4817",
+      wf: "Won deal handoff",
+      status: "cancelled",
+      at: "Yesterday",
+      dur: 300,
+      by: who[4],
+      steps: [
+        ok("Deal stage changed", "Ledgerly", 44, "Harbor Freightworks → Won"),
+        {
+          name: "Create invoice",
+          app: "Billcove",
+          status: "skip",
+          ms: 0,
+          log: "cancelled by " + who[4],
+        },
+      ],
+    },
+    {
+      id: "4816",
+      wf: "Overdue invoice nudge",
+      status: "success",
+      at: "Yesterday",
+      dur: 1870,
+      by: "Schedule",
+      steps: [
+        ok("Daily at 10:00", "Tidewire", 10, "2 invoices overdue > 14 days"),
+        ok("Find customer owner", "Ledgerly", 470, "2 owners found"),
+        ok("Send reminder", "Billcove", 1104, "2 reminders sent"),
+        ok("Post message", "Pinecall", 286, "#finance summary posted"),
+      ],
+    },
+  ]);
+  let runFilter = state("All");
+  let openRun = state("4820");
+  const runFilters = ["All", "Failed", "Running", "Succeeded"];
+  const runMatch = (r: Run, f: string) =>
+    f === "All" ||
+    (f === "Failed" && r.status === "failed") ||
+    (f === "Running" && r.status === "running") ||
+    (f === "Succeeded" && r.status === "success");
+  const shownRuns = derived(() => runs.filter((r) => runMatch(r, runFilter)));
+  const runCount = (f: string) => runs.filter((r) => runMatch(r, f)).length;
+  const successRate = derived(() => {
+    const done = runs.filter(
+      (r) => r.status === "success" || r.status === "failed",
+    );
+    return done.length
+      ? Math.round(
+          (done.filter((r) => r.status === "success").length / done.length) *
+            100,
+        )
+      : 0;
+  });
+  const fmtMs = (ms: number) =>
+    ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : ms + " ms";
+  const runBadge = (s: string) =>
+    "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "success"
+      ? "bg-success-soft text-success"
+      : s === "failed"
+        ? "bg-danger-soft text-danger"
+        : s === "running"
+          ? "bg-accent-soft text-fg"
+          : "bg-surface-2 text-muted");
+  const runLabel = (s: string) =>
+    s === "success"
+      ? "Succeeded"
+      : s === "failed"
+        ? "Failed"
+        : s === "running"
+          ? "Running"
+          : "Cancelled";
+  const stepDot = (s: StepStatus) =>
+    "grid size-5 shrink-0 place-items-center rounded-full " +
+    (s === "ok"
+      ? "bg-success text-bg"
+      : s === "fail"
+        ? "bg-danger text-bg"
+        : s === "run"
+          ? "bg-accent-soft text-accent"
+          : "bg-surface-2 text-muted");
+  const patchRun = (id: string, fn: (r: Run) => Run) =>
+    (runs = runs.map((r) => (r.id === id ? fn(r) : r)));
+  // ponytail: retry replays from the failed step with fixed timings; a real engine resumes the stored run state.
+  const retry = (id: string) => {
+    const r = runs.find((x) => x.id === id);
+    if (!r) return;
+    const from = r.steps.findIndex((s) => s.status === "fail");
+    if (from < 0) return;
+    patchRun(id, (x) => ({
+      ...x,
+      status: "running",
+      steps: x.steps.map((s, i) =>
+        i < from
+          ? s
+          : {
+              ...s,
+              status: i === from ? "run" : "wait",
+              ms: 0,
+              log: i === from ? "retrying…" : "",
+            },
+      ),
+    }));
+    const finish = (i: number) => {
+      setTimeout(() => {
+        patchRun(id, (x) => {
+          const steps = x.steps.map((s, j) =>
+            j === i
+              ? {
+                  ...s,
+                  status: "ok" as StepStatus,
+                  ms: 640 + i * 90,
+                  log: i === from ? "sent after retry (attempt 2)" : "done",
+                }
+              : j === i + 1
+                ? { ...s, status: "run" as StepStatus, log: "running…" }
+                : s,
+          );
+          const done = i === x.steps.length - 1;
+          return {
+            ...x,
+            steps,
+            status: done ? "success" : "running",
+            dur: done ? steps.reduce((n, s) => n + s.ms, 0) : x.dur,
+          };
+        });
+        if (i < r.steps.length - 1) finish(i + 1);
+      }, 700);
+    };
+    finish(from);
+  };
+  const cancelRun = (id: string) =>
+    patchRun(id, (x) => ({
+      ...x,
+      status: "cancelled",
+      steps: x.steps.map((s) =>
+        s.status === "run" || s.status === "wait"
+          ? { ...s, status: "skip", log: "cancelled by you" }
+          : s,
+      ),
+    }));
+  const toggleRun = (id: string) => (openRun = openRun === id ? "" : id);
+
+  // ---------- approvals: multi-step chain, approve / reject with comment ----------
+  type AStep = {
+    role: string;
+    who: string;
+    status: "approved" | "rejected" | "pending" | "waiting" | "skipped";
+    at: string;
+    note: string;
+  };
+  type Req = {
+    id: string;
+    title: string;
+    amount: number;
+    by: string;
+    dept: string;
+    reason: string;
+    steps: AStep[];
+    log: string[];
+  };
+  const ppl = fakeList(
+    4202,
+    8,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+  let reqs = state<Req[]>([
+    {
+      id: "PR-1042",
+      title: "14 laptops for the Leeds warehouse",
+      amount: 23450,
+      by: ppl[0],
+      dept: "Operations",
+      reason: "Replacing 2019 handhelds that no longer run the scanner app.",
+      steps: [
+        {
+          role: "Manager",
+          who: ppl[1],
+          status: "approved",
+          at: "Mon 14:10",
+          note: "Budgeted in Q4 refresh.",
+        },
+        { role: "Finance", who: ppl[2], status: "pending", at: "", note: "" },
+        {
+          role: "Legal (over $20k)",
+          who: ppl[3],
+          status: "waiting",
+          at: "",
+          note: "",
+        },
+        { role: "CFO", who: ppl[4], status: "waiting", at: "", note: "" },
+      ],
+      log: [
+        ppl[0] + " submitted the request · Mon 11:32",
+        ppl[1] + " approved · Mon 14:10",
+      ],
+    },
+    {
+      id: "PR-1043",
+      title: "Conference travel, Rotterdam",
+      amount: 1840,
+      by: ppl[5],
+      dept: "Sales",
+      reason: "Logistics Expo booth duty, 3 nights.",
+      steps: [
+        { role: "Manager", who: ppl[6], status: "pending", at: "", note: "" },
+        { role: "Finance", who: ppl[2], status: "waiting", at: "", note: "" },
+        {
+          role: "Legal (over $20k)",
+          who: ppl[3],
+          status: "skipped",
+          at: "",
+          note: "Under threshold",
+        },
+      ],
+      log: [ppl[5] + " submitted the request · Today 08:55"],
+    },
+    {
+      id: "PR-1039",
+      title: "Signloft annual renewal",
+      amount: 6200,
+      by: ppl[7],
+      dept: "Legal",
+      reason: "Renewal at last year's price.",
+      steps: [
+        {
+          role: "Manager",
+          who: ppl[3],
+          status: "approved",
+          at: "Dec 2",
+          note: "",
+        },
+        {
+          role: "Finance",
+          who: ppl[2],
+          status: "approved",
+          at: "Dec 3",
+          note: "Matches contract.",
+        },
+      ],
+      log: [
+        ppl[7] + " submitted the request · Dec 1",
+        ppl[3] + " approved · Dec 2",
+        ppl[2] + " approved · Dec 3",
+      ],
+    },
+  ]);
+  let reqSel = state("PR-1042");
+  let comment = state("");
+  let commentErr = state(false);
+  const req = derived(() => reqs.find((r) => r.id === reqSel)!);
+  const reqStatus = (r: Req) =>
+    r.steps.some((s) => s.status === "rejected")
+      ? "Rejected"
+      : r.steps.some((s) => s.status === "pending")
+        ? "In review"
+        : "Approved";
+  const current = derived(() => req.steps.find((s) => s.status === "pending"));
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const decide = (approve: boolean) => {
+    if (!approve && !comment.trim()) {
+      commentErr = true;
+      return;
+    }
+    const cur = current;
+    if (!cur) return;
+    const note = comment.trim();
+    reqs = reqs.map((r) => {
+      if (r.id !== reqSel) return r;
+      let passed = false;
+      const steps = r.steps.map((s): AStep => {
+        if (s === cur) {
+          passed = true;
+          return {
+            ...s,
+            status: approve ? "approved" : "rejected",
+            at: "Just now",
+            note,
+          };
+        }
+        if (passed && s.status === "waiting") {
+          if (!approve) return { ...s, status: "skipped", note: "Not reached" };
+          passed = false;
+          return { ...s, status: "pending" };
+        }
+        return s;
+      });
+      return {
+        ...r,
+        steps,
+        log: [
+          ...r.log,
+          `${cur.who} ${approve ? "approved" : "rejected"}${note ? ": “" + note + "”" : ""} · Just now`,
+        ],
+      };
+    });
+    comment = "";
+    commentErr = false;
+  };
+  const setComment = (e: Event) => {
+    comment = (e.target as HTMLTextAreaElement).value;
+    if (comment.trim()) commentErr = false;
+  };
+  const apDot = (s: string) =>
+    "grid size-8 shrink-0 place-items-center rounded-full border-2 text-step-xs font-semibold " +
+    (s === "approved"
+      ? "border-success bg-success text-bg"
+      : s === "rejected"
+        ? "border-danger bg-danger text-bg"
+        : s === "pending"
+          ? "border-accent bg-accent-soft text-fg"
+          : s === "skipped"
+            ? "border-border border-dashed text-muted"
+            : "border-border bg-bg text-muted");
+  const apLabel = (s: string) =>
+    s === "approved"
+      ? "Approved"
+      : s === "rejected"
+        ? "Rejected"
+        : s === "pending"
+          ? "Waiting on them"
+          : s === "skipped"
+            ? "Skipped"
+            : "Up next";
+  const reqBadge = (s: string) =>
+    "rounded-full px-2 py-0.5 text-step-xs font-medium whitespace-nowrap " +
+    (s === "Approved"
+      ? "bg-success-soft text-success"
+      : s === "Rejected"
+        ? "bg-danger-soft text-danger"
+        : "bg-warning-soft text-warning");
+  const reqCls = (id: string) =>
+    "rounded-theme flex w-full flex-col gap-1 border p-3 text-left transition-colors " +
+    (id === reqSel
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-bg hover:border-fg/30");
+
+  // ---------- schedule: cron jobs with a next-runs preview ----------
+  type Freq = "hourly" | "daily" | "weekdays" | "weekly" | "monthly";
+  type Job = {
+    id: number;
+    name: string;
+    app: string;
+    freq: Freq;
+    h: number;
+    m: number;
+    days: number[];
+    dom: number;
+    on: boolean;
+    last: "ok" | "fail";
+  };
+  // Fixed "now" so the server render and the browser agree: Wed Dec 9 2026, 10:20 local.
+  const NOW = new Date(2026, 11, 9, 10, 20);
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const monNames = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  let jobs = state<Job[]>([
+    {
+      id: 1,
+      name: "Overdue invoice nudge",
+      app: "Billcove",
+      freq: "weekdays",
+      h: 10,
+      m: 0,
+      days: [],
+      dom: 1,
+      on: true,
+      last: "fail",
+    },
+    {
+      id: 2,
+      name: "Sync stock levels to sheet",
+      app: "Sheetly",
+      freq: "hourly",
+      h: 0,
+      m: 15,
+      days: [],
+      dom: 1,
+      on: true,
+      last: "ok",
+    },
+    {
+      id: 3,
+      name: "Weekly pipeline digest",
+      app: "Pinecall",
+      freq: "weekly",
+      h: 8,
+      m: 30,
+      days: [1],
+      dom: 1,
+      on: true,
+      last: "ok",
+    },
+    {
+      id: 4,
+      name: "Month-end expense export",
+      app: "Sheetly",
+      freq: "monthly",
+      h: 18,
+      m: 0,
+      days: [],
+      dom: 28,
+      on: true,
+      last: "ok",
+    },
+    {
+      id: 5,
+      name: "Archive closed tickets",
+      app: "Helpnest",
+      freq: "daily",
+      h: 2,
+      m: 0,
+      days: [],
+      dom: 1,
+      on: false,
+      last: "ok",
+    },
+  ]);
+  let jobSel = state(1);
+  const job = derived(() => jobs.find((j) => j.id === jobSel)!);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const cron = (j: Job) =>
+    j.freq === "hourly"
+      ? `${j.m} * * * *`
+      : j.freq === "daily"
+        ? `${j.m} ${j.h} * * *`
+        : j.freq === "weekdays"
+          ? `${j.m} ${j.h} * * 1-5`
+          : j.freq === "weekly"
+            ? `${j.m} ${j.h} * * ${j.days.join(",") || "*"}`
+            : `${j.m} ${j.h} ${j.dom} * *`;
+  const human = (j: Job) =>
+    j.freq === "hourly"
+      ? `Every hour at :${pad(j.m)}`
+      : j.freq === "daily"
+        ? `Every day at ${pad(j.h)}:${pad(j.m)}`
+        : j.freq === "weekdays"
+          ? `Weekdays at ${pad(j.h)}:${pad(j.m)}`
+          : j.freq === "weekly"
+            ? `Every ${j.days.map((d) => dayNames[d]).join(", ") || "…"} at ${pad(j.h)}:${pad(j.m)}`
+            : `Monthly on day ${j.dom} at ${pad(j.h)}:${pad(j.m)}`;
+  const fits = (j: Job, d: Date) =>
+    j.freq === "daily" || j.freq === "hourly"
+      ? true
+      : j.freq === "weekdays"
+        ? d.getDay() >= 1 && d.getDay() <= 5
+        : j.freq === "weekly"
+          ? j.days.includes(d.getDay())
+          : d.getDate() === j.dom;
+  // ponytail: walks candidate days/hours from NOW for 400 days; a real scheduler evaluates the cron string with timezone rules.
+  const nextRuns = (j: Job, n = 5) => {
+    const out: Date[] = [];
+    for (let day = 0; day < 400 && out.length < n; day++) {
+      const base = new Date(
+        NOW.getFullYear(),
+        NOW.getMonth(),
+        NOW.getDate() + day,
+      );
+      if (!fits(j, base)) continue;
+      const hours =
+        j.freq === "hourly" ? Array.from({ length: 24 }, (_, i) => i) : [j.h];
+      for (const h of hours) {
+        const t = new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate(),
+          h,
+          j.m,
+        );
+        if (t > NOW && out.length < n) out.push(t);
+      }
+    }
+    return out;
+  };
+  const fmtRun = (d: Date) =>
+    `${dayNames[d.getDay()]}, ${monNames[d.getMonth()]} ${d.getDate()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const fromNow = (d: Date) => {
+    const min = Math.round((d.getTime() - NOW.getTime()) / 60000);
+    return min < 60
+      ? `in ${min} min`
+      : min < 1440
+        ? `in ${Math.round(min / 60)} h`
+        : `in ${Math.round(min / 1440)} d`;
+  };
+  const previews = derived(() => nextRuns(job));
+  const nextOf = (j: Job) => (j.on ? fmtRun(nextRuns(j, 1)[0]) : "Paused");
+  const patchJob = (fn: (j: Job) => Job) =>
+    (jobs = jobs.map((j) => (j.id === jobSel ? fn(j) : j)));
+  const setFreq = (e: Event) => {
+    const f = valOf(e) as Freq;
+    patchJob((j) => ({
+      ...j,
+      freq: f,
+      days: f === "weekly" && !j.days.length ? [1] : j.days,
+    }));
+  };
+  const setTime = (e: Event) => {
+    const [h, m] = valOf(e).split(":").map(Number);
+    patchJob((j) => ({ ...j, h: h || 0, m: m || 0 }));
+  };
+  const setMinute = (e: Event) =>
+    patchJob((j) => ({ ...j, m: Number(valOf(e)) }));
+  const setDom = (e: Event) =>
+    patchJob((j) => ({ ...j, dom: Number(valOf(e)) }));
+  const toggleDay = (d: number) =>
+    patchJob((j) => ({
+      ...j,
+      days: j.days.includes(d)
+        ? j.days.filter((x) => x !== d)
+        : [...j.days, d].sort(),
+    }));
+  const toggleJob = (id: number) =>
+    (jobs = jobs.map((j) => (j.id === id ? { ...j, on: !j.on } : j)));
+  let ranNow = state("");
+  const runNow = () => {
+    ranNow = `“${job.name}” started. Check Runs for the result.`;
+    setTimeout(() => (ranNow = ""), 2500);
+  };
+  const jobRowCls = (id: number) =>
+    "border-border cursor-pointer border-t transition-colors " +
+    (id === jobSel ? "bg-accent-soft" : "hover:bg-surface-2");
+  const timeVal = derived(() => pad(job.h) + ":" + pad(job.m));
+  const minuteOpts = [0, 5, 10, 15, 20, 30, 45];
+  const domOpts = Array.from({ length: 28 }, (_, i) => i + 1);
+
+  // ---------- templates: gallery with preview ----------
+  type Tpl = {
+    id: string;
+    title: string;
+    cat: string;
+    apps: string[];
+    steps: { icon: IconName; text: string }[];
+    uses: string;
+    mins: number;
+  };
+  const tpls: Tpl[] = [
+    {
+      id: "t1",
+      title: "Post new leads to a chat channel",
+      cat: "Sales",
+      apps: ["Formjar", "Ledgerly", "Pinecall"],
+      steps: [
+        { icon: "form", text: "Form submitted" },
+        { icon: "record", text: "Create contact" },
+        { icon: "message", text: "Post to #leads" },
+      ],
+      uses: "12.4k",
+      mins: 3,
+    },
+    {
+      id: "t2",
+      title: "Chase overdue invoices politely",
+      cat: "Finance",
+      apps: ["Billcove", "Mailbarn"],
+      steps: [
+        { icon: "invoice", text: "Invoice 7 days overdue" },
+        { icon: "mail", text: "Send reminder" },
+        { icon: "wait", text: "Wait 7 days" },
+        { icon: "mail", text: "Send second reminder" },
+      ],
+      uses: "8.1k",
+      mins: 4,
+    },
+    {
+      id: "t3",
+      title: "Onboard a new hire",
+      cat: "HR",
+      apps: ["Hirebay", "Taskwell", "Pinecall"],
+      steps: [
+        { icon: "approve", text: "Candidate hired" },
+        { icon: "task", text: "Create onboarding tasks" },
+        { icon: "message", text: "Welcome in #team" },
+      ],
+      uses: "5.6k",
+      mins: 5,
+    },
+    {
+      id: "t4",
+      title: "Escalate urgent tickets",
+      cat: "Support",
+      apps: ["Helpnest", "Pinecall"],
+      steps: [
+        { icon: "zap", text: "Ticket created" },
+        { icon: "branch", text: "If priority is Urgent" },
+        { icon: "message", text: "Page on-call channel" },
+      ],
+      uses: "9.9k",
+      mins: 2,
+    },
+    {
+      id: "t5",
+      title: "Log every payment in a sheet",
+      cat: "Finance",
+      apps: ["Paysprout", "Sheetly"],
+      steps: [
+        { icon: "invoice", text: "Payment succeeded" },
+        { icon: "record", text: "Add row" },
+      ],
+      uses: "14.2k",
+      mins: 2,
+    },
+    {
+      id: "t6",
+      title: "Send contracts when a deal is won",
+      cat: "Sales",
+      apps: ["Ledgerly", "Signloft"],
+      steps: [
+        { icon: "record", text: "Deal marked Won" },
+        { icon: "approve", text: "Send for signature" },
+        { icon: "task", text: "Task for the AE" },
+      ],
+      uses: "4.3k",
+      mins: 4,
+    },
+    {
+      id: "t7",
+      title: "Weekly pipeline digest",
+      cat: "Sales",
+      apps: ["Ledgerly", "Pinecall"],
+      steps: [
+        { icon: "schedule", text: "Mondays at 08:30" },
+        { icon: "record", text: "Find open deals" },
+        { icon: "message", text: "Post summary" },
+      ],
+      uses: "6.7k",
+      mins: 3,
+    },
+    {
+      id: "t8",
+      title: "Approve time off with a manager",
+      cat: "HR",
+      apps: ["Rostery", "Pinecall"],
+      steps: [
+        { icon: "form", text: "Request submitted" },
+        { icon: "approve", text: "Manager approves" },
+        { icon: "schedule", text: "Block the calendar" },
+      ],
+      uses: "3.9k",
+      mins: 4,
+    },
+    {
+      id: "t9",
+      title: "Ask for a review after delivery",
+      cat: "Operations",
+      apps: ["Shipcrate", "Mailbarn"],
+      steps: [
+        { icon: "zap", text: "Order delivered" },
+        { icon: "wait", text: "Wait 3 days" },
+        { icon: "mail", text: "Send review request" },
+      ],
+      uses: "7.2k",
+      mins: 3,
+    },
+  ];
+  const tplCats = ["All", "Sales", "Finance", "HR", "Support", "Operations"];
+  let tplCat = state("All");
+  let tplQ = state("");
+  let tplSel = state("t2");
+  let tplUsed = state<string[]>([]);
+  const shownTpls = derived(() =>
+    tpls.filter(
+      (t) =>
+        (tplCat === "All" || t.cat === tplCat) &&
+        (!tplQ.trim() ||
+          (t.title + " " + t.apps.join(" "))
+            .toLowerCase()
+            .includes(tplQ.trim().toLowerCase())),
+    ),
+  );
+  const tpl = derived(() => tpls.find((t) => t.id === tplSel) ?? tpls[0]);
+  const useTpl = (id: string) => {
+    if (!tplUsed.includes(id)) tplUsed = [...tplUsed, id];
+  };
+  const tplCls = (id: string) =>
+    "rounded-theme bg-bg flex h-full w-full flex-col gap-3 border p-4 text-left transition-colors " +
+    (id === tplSel
+      ? "border-accent ring-accent/30 ring-2"
+      : "border-border hover:border-fg/30");
+  const needsConnect = derived(() =>
+    tpl.apps.filter((a) => !["Ledgerly", "Pinecall", "Formjar"].includes(a)),
+  );
+
+  // ---------- formmap: form fields → CRM record ----------
+  const formFields = [
+    { k: "full_name", label: "Full name", sample: "Amara Okafor" },
+    {
+      k: "work_email",
+      label: "Work email",
+      sample: "amara@harborfreight.example",
+    },
+    { k: "company", label: "Company", sample: "Harbor Freightworks" },
+    { k: "team_size", label: "Team size", sample: "51–200" },
+    { k: "phone", label: "Phone", sample: "+44 20 7946 0321" },
+    {
+      k: "message",
+      label: "What do you need?",
+      sample: "Route planning for 40 vans.",
+    },
+  ];
+  // Derived sources: split one field so it fills two targets.
+  const derivedSrc = [
+    { k: "full_name:first", label: "Full name → first word" },
+    { k: "full_name:rest", label: "Full name → rest" },
+  ];
+  const targets = [
+    { k: "first", label: "First name", req: true, guess: "full_name:first" },
+    { k: "last", label: "Last name", req: true, guess: "full_name:rest" },
+    { k: "email", label: "Email", req: true, guess: "work_email" },
+    { k: "company", label: "Company", req: false, guess: "company" },
+    { k: "size", label: "Employees", req: false, guess: "team_size" },
+    { k: "phone", label: "Phone", req: false, guess: "phone" },
+    { k: "notes", label: "Notes", req: false, guess: "message" },
+    { k: "source", label: "Lead source", req: false, guess: "fixed" },
+  ];
+  let mapping = state<Record<string, string>>({
+    first: "",
+    last: "",
+    email: "work_email",
+    company: "company",
+    size: "",
+    phone: "",
+    notes: "",
+    source: "fixed",
+  });
+  let fixedSource = state("Website demo form");
+  let mapSaved = state(false);
+  const setMap = (k: string, e: Event) => {
+    mapping = { ...mapping, [k]: valOf(e) };
+    mapSaved = false;
+  };
+  const autoMap = () => {
+    mapping = Object.fromEntries(targets.map((t) => [t.k, t.guess]));
+    mapSaved = false;
+  };
+  const sampleOf = (src: string) => {
+    if (!src) return "";
+    if (src === "fixed") return fixedSource;
+    const full = formFields[0].sample.split(" ");
+    if (src === "full_name:first") return full[0];
+    if (src === "full_name:rest") return full.slice(1).join(" ");
+    return formFields.find((f) => f.k === src)?.sample ?? "";
+  };
+  const missingReq = derived(() =>
+    targets.filter((t) => t.req && !mapping[t.k]).map((t) => t.label),
+  );
+  const unusedFields = derived(() =>
+    formFields
+      .filter(
+        (f) =>
+          !Object.values(mapping).some(
+            (v) => v === f.k || v.startsWith(f.k + ":"),
+          ),
+      )
+      .map((f) => f.label),
+  );
+  const mapRowCls = (k: string) =>
+    "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-t border-border px-4 py-2.5 " +
+    (targets.find((t) => t.k === k)?.req && !mapping[k]
+      ? "bg-warning-soft/50"
+      : "");
+  const setFixed = (e: Event) => {
+    fixedSource = valOf(e);
+    mapSaved = false;
+  };
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "builder") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-2 border-b p-3"
+      >
+        <span
+          class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full"
+          ><icon name="lucide:workflow" class="size-4"
+        /></span>
+        <label class="min-w-0 flex-1">
+          <span class="sr-only">Workflow name</span>
+          <input
+            class="hover:border-border focus:border-border w-full max-w-72 rounded border border-transparent bg-transparent px-1.5 py-1 font-semibold outline-none"
+            [value]="wfName"
+            (input)="wfName = valOf($event)"
+          />
+        </label>
+        @if (issues.length) {
+          <span
+            class="bg-warning-soft text-warning inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+            ><icon name="lucide:triangle-alert" class="size-3.5" />{{
+              issues.length
+            }}
+            step{{ issues.length === 1 ? "" : "s" }} to finish</span
+          >
+        }
+        <button type="button" class="btn btn-ghost" (click)="runTest()">
+          <icon name="lucide:play" class="size-4" />Test run
+        </button>
+        <button
+          type="button"
+          role="switch"
+          [aria-checked]="live"
+          [disabled]="!live && issues.length > 0"
+          class="rounded-theme border-border inline-flex items-center gap-2 border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
+          (click)="toggleLive()"
+        >
+          <span [class]="switchCls(live)"
+            ><span [class]="knobCls(live)"></span></span
+          >{{ live ? "Live" : "Off" }}
+        </button>
+      </header>
+      @if (testAt >= 0) {
+        <p
+          [class]="
+            'flex items-center gap-2 px-4 py-2 text-xs font-medium ' +
+            (testDone ? 'bg-success-soft text-success' : 'bg-accent-soft')
+          "
+          role="status"
+        >
+          @if (testDone) {
+            <icon name="lucide:circle-check" class="size-4" />Test passed:
+            {{ testPath.length }} steps on sample “Amara Okafor, 340 people”,
+            took the Yes path.
+          } @else {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 animate-spin"
+            />Testing step {{ testAt + 1 }} of {{ testPath.length }}…
+          }
+        </p>
+      }
+      <div class="grid grid-cols-[1fr_18rem] @max-3xl:grid-cols-1">
+        <div
+          class="overflow-x-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:18px_18px]"
+        >
+          <div
+            class="mx-auto flex w-max min-w-full flex-col items-center px-4 py-6"
+          >
+            @for (n of mainView; track n.id; let mi = $index, ml = $last) {
+              <div class="w-60">
+                <button
+                  type="button"
+                  [class]="nodeCls(n.id)"
+                  [aria-pressed]="sel === n.id"
+                  (click)="sel = n.id"
+                >
+                  <span
+                    class="rounded-theme grid size-8 shrink-0 place-items-center"
+                    [style]="appStyle(n.app)"
+                    ><automation-icon [name]="n.icon"
+                  /></span>
+                  <span class="min-w-0 flex-1">
+                    <span
+                      class="text-muted text-step-xs block tracking-wide uppercase"
+                      >{{ $first ? "When · " + n.app : n.app }}</span
+                    >
+                    <span class="block truncate font-medium">{{
+                      n.title
+                    }}</span>
+                    <span
+                      [class]="
+                        'block truncate text-xs ' +
+                        (n.detail ? 'text-muted' : 'text-warning')
+                      "
+                      >{{ n.detail || "Needs setup" }}</span
+                    >
+                  </span>
+                </button>
+              </div>
+              <div class="relative flex h-12 w-60 justify-center">
+                <svg
+                  class="absolute inset-0 h-full w-full"
+                  viewBox="0 0 240 48"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M120 0V48"
+                    class="stroke-border"
+                    stroke-width="1.5"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <span class="relative self-center">
+                  <button
+                    type="button"
+                    [class]="plusCls('main', mi)"
+                    [aria-expanded]="addAt === 'main:' + mi"
+                    aria-label="Add a step here"
+                    (click)="openAdd('main', mi)"
+                  >
+                    <icon name="lucide:plus" class="size-3.5" />
+                  </button>
+                  @if (addAt === "main:" + mi) {
+                    <span
+                      class="rounded-theme border-border bg-bg absolute top-7 left-1/2 z-10 grid w-52 -translate-x-1/2 gap-0.5 border p-1 shadow-lg"
+                      role="menu"
+                      (keydown.esc)="addAt = ''"
+                    >
+                      @for (s of library; track s.title; let k = $index) {
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="hover:bg-surface-2 flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
+                          (click)="insert('main', mi, k)"
+                        >
+                          <automation-icon
+                            [name]="s.icon"
+                            cls="size-3.5 text-muted"
+                          />{{ s.title
+                          }}<span class="text-muted ml-auto">{{ s.app }}</span>
+                        </button>
+                      }
+                      @if (!branch && ml) {
+                        <button
+                          type="button"
+                          role="menuitem"
+                          class="hover:bg-surface-2 border-border flex items-center gap-2 rounded border-t px-2 py-1.5 text-left text-xs"
+                          (click)="addBranch()"
+                        >
+                          <icon
+                            name="lucide:split"
+                            class="text-muted size-3.5"
+                          />If / else branch
+                        </button>
+                      }
+                    </span>
+                  }
+                </span>
+              </div>
+            }
+            @if (branch) {
+              <div class="w-60">
+                <button
+                  type="button"
+                  [class]="branchCls"
+                  [aria-pressed]="sel === 'branch'"
+                  (click)="sel = 'branch'"
+                >
+                  <span
+                    class="rounded-theme bg-warning-soft text-warning grid size-8 shrink-0 place-items-center"
+                    ><icon name="lucide:split" class="size-4"
+                  /></span>
+                  <span class="min-w-0 flex-1">
+                    <span
+                      class="text-muted text-step-xs block tracking-wide uppercase"
+                      >If / else</span
+                    >
+                    <span class="block truncate font-medium"
+                      >{{ branch.field }} {{ branch.op }}
+                      {{ branch.value }}</span
+                    >
+                  </span>
+                </button>
+              </div>
+              <svg
+                class="h-8 w-[20rem]"
+                viewBox="0 0 400 32"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M200 0V10Q200 16 194 16H106Q100 16 100 22V32M200 10Q200 16 206 16H294Q300 16 300 22V32"
+                  fill="none"
+                  class="stroke-border"
+                  stroke-width="1.5"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+              <div class="grid w-[20rem] grid-cols-2 gap-4">
+                @for (l of laneView; track l.key) {
+                  <div class="flex flex-col items-center">
+                    <span
+                      [class]="
+                        'text-step-xs rounded-full px-2 py-0.5 font-semibold ' +
+                        (l.key === 'yes'
+                          ? 'bg-success-soft text-success'
+                          : 'bg-surface-2 text-muted')
+                      "
+                      >{{ l.label }}</span
+                    >
+                    <div class="relative flex h-10 w-full justify-center">
+                      <svg
+                        class="absolute inset-0 h-full w-full"
+                        viewBox="0 0 100 40"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M50 0V40"
+                          class="stroke-border"
+                          stroke-width="1.5"
+                          vector-effect="non-scaling-stroke"
+                        />
+                      </svg>
+                      <span class="relative self-center">
+                        <button
+                          type="button"
+                          [class]="plusCls(l.key, 0)"
+                          [aria-expanded]="addAt === l.key + ':0'"
+                          [aria-label]="'Add a step at the start of ' + l.label"
+                          (click)="openAdd(l.key, 0)"
+                        >
+                          <icon name="lucide:plus" class="size-3.5" />
+                        </button>
+                        @if (addAt === l.key + ":0") {
+                          <span
+                            class="rounded-theme border-border bg-bg absolute top-7 left-1/2 z-10 grid w-48 -translate-x-1/2 gap-0.5 border p-1 shadow-lg"
+                            role="menu"
+                            (keydown.esc)="addAt = ''"
+                          >
+                            @for (s of library; track s.title; let k = $index) {
+                              <button
+                                type="button"
+                                role="menuitem"
+                                class="hover:bg-surface-2 flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
+                                (click)="insert(l.key, 0, k)"
+                              >
+                                <automation-icon
+                                  [name]="s.icon"
+                                  cls="size-3.5 text-muted"
+                                />{{ s.title }}
+                              </button>
+                            }
+                          </span>
+                        }
+                      </span>
+                    </div>
+                    @for (n of l.nodes; track n.id; let li = $index) {
+                      <button
+                        type="button"
+                        [class]="nodeCls(n.id)"
+                        [aria-pressed]="sel === n.id"
+                        (click)="sel = n.id"
+                      >
+                        <span
+                          class="rounded-theme grid size-7 shrink-0 place-items-center"
+                          [style]="appStyle(n.app)"
+                          ><automation-icon [name]="n.icon" cls="size-3.5"
+                        /></span>
+                        <span class="min-w-0 flex-1">
+                          <span class="block truncate text-xs font-medium">{{
+                            n.title
+                          }}</span>
+                          <span
+                            [class]="
+                              'text-step-xs block truncate ' +
+                              (n.detail ? 'text-muted' : 'text-warning')
+                            "
+                            >{{ n.detail || "Needs setup" }}</span
+                          >
+                        </span>
+                      </button>
+                      <div class="relative flex h-10 w-full justify-center">
+                        <svg
+                          class="absolute inset-0 h-full w-full"
+                          viewBox="0 0 100 40"
+                          preserveAspectRatio="none"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M50 0V40"
+                            class="stroke-border"
+                            stroke-width="1.5"
+                            vector-effect="non-scaling-stroke"
+                          />
+                        </svg>
+                        <span class="relative self-center">
+                          <button
+                            type="button"
+                            [class]="plusCls(l.key, li + 1)"
+                            [aria-expanded]="addAt === l.key + ':' + (li + 1)"
+                            aria-label="Add a step here"
+                            (click)="openAdd(l.key, li + 1)"
+                          >
+                            <icon name="lucide:plus" class="size-3.5" />
+                          </button>
+                          @if (addAt === l.key + ":" + (li + 1)) {
+                            <span
+                              class="rounded-theme border-border bg-bg absolute top-7 left-1/2 z-10 grid w-48 -translate-x-1/2 gap-0.5 border p-1 shadow-lg"
+                              role="menu"
+                              (keydown.esc)="addAt = ''"
+                            >
+                              @for (
+                                s of library;
+                                track s.title;
+                                let k = $index
+                              ) {
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  class="hover:bg-surface-2 flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
+                                  (click)="insert(l.key, li + 1, k)"
+                                >
+                                  <automation-icon
+                                    [name]="s.icon"
+                                    cls="size-3.5 text-muted"
+                                  />{{ s.title }}
+                                </button>
+                              }
+                            </span>
+                          }
+                        </span>
+                      </div>
+                    }
+                    <span
+                      class="text-muted border-border text-step-xs rounded-full border border-dashed px-2.5 py-0.5"
+                      >End</span
+                    >
+                  </div>
+                }
+              </div>
+            } @else {
+              <span
+                class="text-muted border-border text-step-xs rounded-full border border-dashed px-2.5 py-0.5"
+                >End</span
+              >
+            }
+          </div>
+        </div>
+        <aside
+          class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-label="Step inspector"
+        >
+          @if (sel === "branch" && branch) {
+            <p class="text-muted text-step-xs tracking-wide uppercase">
+              If / else branch
+            </p>
+            <p class="text-xs">
+              Records that match take the <b>Yes</b> path. Everything else takes
+              <b>No</b>.
+            </p>
+            <label class="grid gap-1"
+              ><span class="text-muted text-xs">Field</span>
+              <select
+                class="input"
+                [value]="branch.field"
+                (change)="patchBranch('field', $event)"
+              >
+                @for (f of condFields; track f) {
+                  <option>{{ f }}</option>
+                }
+              </select>
+            </label>
+            <label class="grid gap-1"
+              ><span class="text-muted text-xs">Operator</span>
+              <select
+                class="input"
+                [value]="branch.op"
+                (change)="patchBranch('op', $event)"
+              >
+                @for (o of ops; track o) {
+                  <option>{{ o }}</option>
+                }
+              </select>
+            </label>
+            <label class="grid gap-1"
+              ><span class="text-muted text-xs">Value</span
+              ><input
+                class="input"
+                [value]="branch.value"
+                (input)="patchBranch('value', $event)"
+            /></label>
+            <button
+              type="button"
+              class="btn btn-ghost text-danger mt-auto"
+              (click)="removeBranch()"
+            >
+              <icon name="lucide:trash-2" class="size-4" />Remove branch and its
+              {{ yes.length + no.length }} steps
+            </button>
+          } @else if (node) {
+            <div class="flex items-center gap-2">
+              <span
+                class="rounded-theme grid size-8 place-items-center"
+                [style]="appStyle(node.app)"
+                ><automation-icon [name]="node.icon"
+              /></span>
+              <span class="leading-tight"
+                ><span
+                  class="text-muted text-step-xs block tracking-wide uppercase"
+                  >{{ sel === "t" ? "Trigger" : "Action" }}</span
+                ><b>{{ node.app }}</b></span
+              >
+            </div>
+            @if (sel === "t") {
+              <label class="grid gap-1"
+                ><span class="text-muted text-xs">Starts when</span>
+                <select
+                  class="input"
+                  [value]="String(triggerIndex)"
+                  (change)="setTrigger($event)"
+                >
+                  @for (t of triggerOptions; track t.title) {
+                    <option [value]="String($index)">
+                      {{ t.title }} ({{ t.app }})
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <label class="grid gap-1"
+                ><span class="text-muted text-xs">Step name</span
+                ><input
+                  class="input"
+                  [value]="node.title"
+                  (input)="patchNode('title', $event)"
+              /></label>
+            }
+            <label class="grid gap-1">
+              <span class="text-muted text-xs">{{
+                node.icon === "message"
+                  ? "Channel"
+                  : node.icon === "mail"
+                    ? "Template"
+                    : node.icon === "wait"
+                      ? "Delay"
+                      : node.icon === "task"
+                        ? "Task"
+                        : "Details"
+              }}</span>
+              <input
+                [class]="'input ' + (node.detail ? '' : 'border-warning')"
+                [value]="node.detail"
+                placeholder="Required"
+                (input)="patchNode('detail', $event)"
+              />
+            </label>
+            @if (!node.detail) {
+              <p class="text-warning text-xs">
+                Fill this in before the workflow can go live.
+              </p>
+            }
+            <p class="text-muted text-xs">
+              Data from earlier steps:
+              <span class="bg-accent-soft rounded px-1 font-mono"
+                >full_name</span
+              >
+              <span class="bg-accent-soft rounded px-1 font-mono"
+                >team_size</span
+              >
+              <span class="bg-accent-soft rounded px-1 font-mono">email</span>
+            </p>
+            @if (sel !== "t") {
+              <button
+                type="button"
+                class="btn btn-ghost text-danger mt-auto"
+                (click)="removeNode(sel)"
+              >
+                <icon name="lucide:trash-2" class="size-4" />Delete step
+              </button>
+            }
+          }
+        </aside>
+      </div>
+    </div>
+  } @else if (variant === "rules") {
+    <div
+      class="rounded-theme border-border bg-bg mx-auto max-w-3xl overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-2 border-b p-4"
+      >
+        <h2 class="flex-1 text-lg font-semibold">New rule</h2>
+        <span class="text-muted text-xs"
+          >Runs top to bottom, once per event</span
+        >
+      </header>
+      <div class="grid gap-5 p-4">
+        <div
+          class="grid grid-cols-[4rem_1fr] items-start gap-3 @max-md:grid-cols-1"
+        >
+          <span
+            class="text-muted pt-1 text-xs font-semibold tracking-wide uppercase"
+            >When</span
+          >
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class="rounded-theme text-step-xs grid size-7 place-items-center font-bold"
+              [style]="appStyle(ruleTriggers[ruleTrig].app)"
+              >{{ appInitial(ruleTriggers[ruleTrig].app) }}</span
+            >
+            <select
+              [class]="selChip"
+              aria-label="Trigger"
+              [value]="ruleTrig"
+              (change)="setRuleTrig($event)"
+            >
+              @for (k of ruleTriggerKeys; track k) {
+                <option [value]="k">{{ ruleTriggers[k].label }}</option>
+              }
+            </select>
+            <span class="text-muted text-xs"
+              >in {{ ruleTriggers[ruleTrig].app }}</span
+            >
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-[4rem_1fr] items-start gap-3 @max-md:grid-cols-1"
+        >
+          <span
+            class="text-muted pt-1 text-xs font-semibold tracking-wide uppercase"
+            >If</span
+          >
+          <div class="grid gap-2">
+            @if (rconds.length > 1) {
+              <p class="flex items-center gap-2 text-xs">
+                Match
+                <select
+                  [class]="selChip"
+                  aria-label="Match all or any"
+                  [value]="rjoin"
+                  (change)="rjoin = valOf($event) === 'any' ? 'any' : 'all'"
+                >
+                  <option value="all">all conditions</option>
+                  <option value="any">any condition</option>
+                </select>
+              </p>
+            }
+            @for (c of rconds; track c.id) {
+              <div
+                class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-2 border p-2"
+              >
+                @if (!$first) {
+                  <span
+                    class="text-muted text-step-xs w-7 text-center font-semibold uppercase"
+                    >{{ rjoin === "all" ? "and" : "or" }}</span
+                  >
+                }
+                <select
+                  [class]="selChip"
+                  aria-label="Field"
+                  [value]="c.field"
+                  (change)="setCond(c.id, 'field', $event)"
+                >
+                  @for (f of rfields; track f.k) {
+                    <option [value]="f.k">{{ f.label }}</option>
+                  }
+                </select>
+                <select
+                  [class]="selChip"
+                  aria-label="Operator"
+                  [value]="c.op"
+                  (change)="setCond(c.id, 'op', $event)"
+                >
+                  @for (o of opsOf(c.field); track o) {
+                    <option>{{ o }}</option>
+                  }
+                </select>
+                @if (fieldOf(c.field).options && c.op !== "contains") {
+                  <select
+                    [class]="selChip"
+                    aria-label="Value"
+                    [value]="c.value"
+                    (change)="setCond(c.id, 'value', $event)"
+                  >
+                    @for (o of fieldOf(c.field).options ?? []; track o) {
+                      <option>{{ o }}</option>
+                    }
+                  </select>
+                } @else {
+                  <input
+                    [class]="
+                      'input w-28 flex-none py-1 text-xs ' +
+                      (c.value ? '' : 'border-warning')
+                    "
+                    [type]="
+                      fieldOf(c.field).kind === 'number' ? 'number' : 'text'
+                    "
+                    aria-label="Value"
+                    placeholder="Value"
+                    [value]="c.value"
+                    (input)="setCond(c.id, 'value', $event)"
+                  />
+                }
+                <span class="flex-1"></span>
+                <span
+                  [class]="
+                    'text-step-xs inline-flex items-center gap-1 ' +
+                    (condMatch(c) ? 'text-success' : 'text-muted')
+                  "
+                  [title]="'Sample: ' + ruleTriggers[ruleTrig].sampleName"
+                >
+                  @if (condMatch(c)) {
+                    <icon name="lucide:check" class="size-3" />sample matches
+                  } @else {
+                    <icon name="lucide:x" class="size-3" />sample doesn't
+                  }
+                </span>
+                <button
+                  type="button"
+                  class="text-muted hover:text-danger p-1"
+                  aria-label="Remove condition"
+                  (click)="dropCond(c.id)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              </div>
+            } @empty {
+              <p class="text-muted text-xs">
+                No conditions: runs on every event.
+              </p>
+            }
+            <button
+              type="button"
+              class="text-accent inline-flex w-fit items-center gap-1 text-xs font-medium"
+              (click)="addCond()"
+            >
+              <icon name="lucide:plus" class="size-3.5" />Add condition
+            </button>
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-[4rem_1fr] items-start gap-3 @max-md:grid-cols-1"
+        >
+          <span
+            class="text-muted pt-1 text-xs font-semibold tracking-wide uppercase"
+            >Then</span
+          >
+          <ol class="grid gap-2">
+            @for (a of racts; track a.id) {
+              <li
+                class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-2 border p-2"
+              >
+                <span
+                  class="bg-bg border-border text-step-xs grid size-6 place-items-center rounded-full border font-semibold"
+                  >{{ $index + 1 }}</span
+                >
+                <span
+                  class="rounded-theme grid size-6 place-items-center text-[10px] font-bold"
+                  [style]="appStyle(actionKinds[a.kind].app)"
+                  >{{ appInitial(actionKinds[a.kind].app) }}</span
+                >
+                <select
+                  [class]="selChip"
+                  aria-label="Action"
+                  [value]="a.kind"
+                  (change)="setAct(a.id, 'kind', $event)"
+                >
+                  @for (k of actionKeys; track k) {
+                    <option [value]="k">{{ actionKinds[k].label }}</option>
+                  }
+                </select>
+                <input
+                  [class]="
+                    'input min-w-0 flex-1 basis-32 py-1 text-xs ' +
+                    (a.target ? '' : 'border-warning')
+                  "
+                  [placeholder]="actionKinds[a.kind].ph"
+                  aria-label="Target"
+                  [value]="a.target"
+                  (input)="setAct(a.id, 'target', $event)"
+                />
+                <button
+                  type="button"
+                  class="text-muted hover:text-danger p-1"
+                  aria-label="Remove action"
+                  (click)="dropAct(a.id)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              </li>
+            }
+            <li>
+              <button
+                type="button"
+                class="text-accent inline-flex items-center gap-1 text-xs font-medium"
+                (click)="addAct()"
+              >
+                <icon name="lucide:plus" class="size-3.5" />Add action
+              </button>
+            </li>
+          </ol>
+        </div>
+      </div>
+      <footer class="border-border bg-surface grid gap-3 border-t p-4">
+        <p class="text-step-0 leading-relaxed">{{ ruleSentence }}</p>
+        <p
+          [class]="
+            'inline-flex items-center gap-1.5 text-xs ' +
+            (ruleMatches ? 'text-success' : 'text-muted')
+          "
+        >
+          <icon name="lucide:flask-conical" class="size-3.5" />Last event ({{
+            ruleTriggers[ruleTrig].sampleName
+          }}) {{ ruleMatches ? "would run this rule" : "would be skipped" }}
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          @if (ruleProblems.length) {
+            <span class="text-warning text-xs">{{ ruleProblems[0] }}</span>
+          } @else if (ruleSaved) {
+            <span
+              class="text-success inline-flex items-center gap-1 text-xs font-medium"
+              role="status"
+              ><icon name="lucide:circle-check" class="size-3.5" />{{
+                ruleSaved
+              }}</span
+            >
+          }
+          <span class="flex-1"></span>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="ruleProblems.length > 0"
+            (click)="saveRule()"
+          >
+            Save rule
+          </button>
+        </div>
+      </footer>
+    </div>
+  } @else if (variant === "apps") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[12rem_1fr_17rem] overflow-hidden border text-sm @max-4xl:grid-cols-[12rem_1fr] @max-2xl:grid-cols-1"
+    >
+      <nav
+        class="border-border flex flex-col gap-1 border-r p-3 @max-2xl:flex-row @max-2xl:overflow-x-auto @max-2xl:border-r-0 @max-2xl:border-b"
+        aria-label="Categories"
+      >
+        @for (c of appCats; track c) {
+          <button
+            type="button"
+            [class]="catCls(c === appCat)"
+            [aria-pressed]="c === appCat"
+            (click)="appCat = c"
+          >
+            {{ c }}<span class="num opacity-60">{{ catCount(c) }}</span>
+          </button>
+        }
+      </nav>
+      <div class="flex min-w-0 flex-col gap-3 p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="relative min-w-0 flex-1">
+            <span class="sr-only">Search apps</span>
+            <icon
+              name="lucide:search"
+              class="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            />
+            <input
+              class="input pl-8"
+              type="search"
+              placeholder="Search 17 apps, triggers or actions"
+              [value]="appQ"
+              (input)="appQ = valOf($event)"
+            />
+          </label>
+          <span class="text-muted text-xs"
+            >{{ connected.length }} connected</span
+          >
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2">
+          @for (a of shownApps; track a.name) {
+            <button
+              type="button"
+              [class]="appCardCls(a.name)"
+              [aria-pressed]="a.name === appSel"
+              (click)="appSel = a.name"
+            >
+              <span
+                class="rounded-theme grid size-9 shrink-0 place-items-center text-xs font-bold"
+                [style]="appStyle(a.name)"
+                >{{ appInitial(a.name) }}</span
+              >
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-1.5 font-medium"
+                  >{{ a.name }}
+                  @if (connected.includes(a.name)) {
+                    <icon
+                      name="lucide:circle-check"
+                      class="text-success size-3.5"
+                    />
+                  }
+                </span>
+                <span class="text-muted line-clamp-2 block text-xs">{{
+                  a.desc
+                }}</span>
+              </span>
+            </button>
+          } @empty {
+            <p class="text-muted col-span-full p-8 text-center">
+              No app matches “{{ appQ }}”.
+              <button
+                type="button"
+                class="text-accent underline"
+                (click)="appQ = ''"
+              >
+                Clear search
+              </button>
+              or use a webhook step.
+            </p>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-4xl:col-span-full @max-4xl:border-t @max-4xl:border-l-0"
+        aria-live="polite"
+      >
+        <div class="flex items-center gap-3">
+          <span
+            class="rounded-theme grid size-11 place-items-center font-bold"
+            [style]="appStyle(theApp.name)"
+            >{{ appInitial(theApp.name) }}</span
+          >
+          <span class="leading-tight"
+            ><b class="block">{{ theApp.name }}</b
+            ><span class="text-muted text-xs">{{ theApp.cat }}</span></span
+          >
+        </div>
+        <p class="text-muted text-xs">{{ theApp.desc }}</p>
+        <button
+          type="button"
+          [class]="
+            'btn ' +
+            (connected.includes(theApp.name) ? 'btn-ghost' : 'btn-primary')
+          "
+          [disabled]="connecting === theApp.name"
+          (click)="connect(theApp.name)"
+        >
+          @if (connecting === theApp.name) {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 animate-spin"
+            />Connecting…
+          } @else if (connected.includes(theApp.name)) {
+            <icon name="lucide:unplug" class="size-4" />Disconnect
+          } @else {
+            <icon name="lucide:plug" class="size-4" />Connect {{ theApp.name }}
+          }
+        </button>
+        <div>
+          <p
+            class="text-muted text-step-xs mb-1.5 font-semibold tracking-wide uppercase"
+          >
+            Triggers
+          </p>
+          <ul class="grid gap-1">
+            @for (t of theApp.triggers; track t) {
+              <li class="flex items-center gap-2 text-xs">
+                <icon name="lucide:zap" class="text-warning size-3.5" />{{ t }}
+              </li>
+            }
+          </ul>
+        </div>
+        <div>
+          <p
+            class="text-muted text-step-xs mb-1.5 font-semibold tracking-wide uppercase"
+          >
+            Actions
+          </p>
+          <ul class="grid gap-1">
+            @for (t of theApp.actions; track t) {
+              <li class="flex items-center gap-2 text-xs">
+                <icon
+                  name="lucide:arrow-right"
+                  class="text-accent size-3.5"
+                />{{ t }}
+              </li>
+            }
+          </ul>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "runs") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-x-6 gap-y-2 border-b p-4"
+      >
+        <h2 class="text-lg font-semibold">Run history</h2>
+        <span class="flex-1"></span>
+        <span class="text-xs"
+          ><b class="num text-step-1 block">{{ runs.length }}</b
+          ><span class="text-muted">runs today</span></span
+        >
+        <span class="text-xs"
+          ><b class="num text-step-1 block">{{ successRate }}%</b
+          ><span class="text-muted">succeeded</span></span
+        >
+        <span class="text-xs"
+          ><b class="num text-step-1 text-danger block">{{
+            runCount("Failed")
+          }}</b
+          ><span class="text-muted">need attention</span></span
+        >
+      </header>
+      <div
+        class="border-border flex gap-1 overflow-x-auto border-b px-4 py-2"
+        role="tablist"
+        aria-label="Status"
+      >
+        @for (f of runFilters; track f) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="f === runFilter"
+            [class]="tabCls(f === runFilter)"
+            (click)="runFilter = f"
+          >
+            {{ f }} <span class="num opacity-60">{{ runCount(f) }}</span>
+          </button>
+        }
+      </div>
+      <ul>
+        @for (r of shownRuns; track r.id) {
+          <li class="border-border border-b last:border-b-0">
+            <button
+              type="button"
+              class="hover:bg-surface grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-3 text-left @max-md:grid-cols-[1.25rem_minmax(0,1fr)_auto]"
+              [aria-expanded]="openRun === r.id"
+              (click)="toggleRun(r.id)"
+            >
+              @if (openRun === r.id) {
+                <icon name="lucide:chevron-down" class="text-muted size-4" />
+              } @else {
+                <icon name="lucide:chevron-right" class="text-muted size-4" />
+              }
+              <span class="min-w-0"
+                ><b class="block truncate font-medium">{{ r.wf }}</b
+                ><span class="text-muted block truncate text-xs"
+                  >#{{ r.id }} · {{ r.by }} · {{ r.at }}</span
+                ></span
+              >
+              <span class="num text-muted text-xs @max-md:hidden">{{
+                r.status === "running" ? "…" : fmtMs(r.dur)
+              }}</span>
+              <span [class]="runBadge(r.status)">
+                @if (r.status === "running") {
+                  <icon
+                    name="lucide:loader-circle"
+                    class="size-3 animate-spin"
+                  />
+                }
+                {{ runLabel(r.status) }}
+              </span>
+            </button>
+            @if (openRun === r.id) {
+              <div
+                class="bg-surface border-border grid gap-2 border-t px-4 py-3"
+              >
+                <ol class="grid gap-0">
+                  @for (s of r.steps; track s.name) {
+                    <li
+                      class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-1.5"
+                    >
+                      <span [class]="stepDot(s.status)">
+                        @if (s.status === "ok") {
+                          <icon name="lucide:check" class="size-3" />
+                        } @else if (s.status === "fail") {
+                          <icon name="lucide:x" class="size-3" />
+                        } @else if (s.status === "run") {
+                          <icon
+                            name="lucide:loader-circle"
+                            class="size-3 animate-spin"
+                          />
+                        } @else {
+                          <icon name="lucide:circle-dashed" class="size-3" />
+                        }
+                      </span>
+                      <span class="min-w-0"
+                        ><span class="font-medium">{{ s.name }}</span>
+                        <span class="text-muted text-xs"
+                          >· {{ s.app }}</span
+                        ></span
+                      >
+                      <span class="num text-muted text-xs">{{
+                        s.ms ? fmtMs(s.ms) : ""
+                      }}</span>
+                      @if (s.log) {
+                        <code
+                          [class]="
+                            'text-step-xs col-span-2 col-start-2 rounded px-2 py-1 font-mono break-words ' +
+                            (s.status === 'fail'
+                              ? 'bg-danger-soft text-danger'
+                              : 'bg-bg text-muted')
+                          "
+                          >{{ s.log }}</code
+                        >
+                      }
+                    </li>
+                  }
+                </ol>
+                <div class="flex flex-wrap gap-2">
+                  @if (r.status === "failed") {
+                    <button
+                      type="button"
+                      class="btn btn-primary"
+                      (click)="retry(r.id)"
+                    >
+                      <icon name="lucide:rotate-ccw" class="size-4" />Retry from
+                      failed step
+                    </button>
+                  }
+                  @if (r.status === "running") {
+                    <button
+                      type="button"
+                      class="btn btn-ghost"
+                      (click)="cancelRun(r.id)"
+                    >
+                      <icon name="lucide:circle-x" class="size-4" />Cancel run
+                    </button>
+                  }
+                  <button type="button" class="btn btn-ghost">
+                    <icon name="lucide:workflow" class="size-4" />Open workflow
+                  </button>
+                </div>
+              </div>
+            }
+          </li>
+        } @empty {
+          <li class="text-muted p-8 text-center">
+            No {{ runFilter.toLowerCase() }} runs today.
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "approvals") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[17rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border flex flex-col gap-2 border-r p-3 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <p class="px-1 font-semibold">Purchase requests</p>
+        @for (r of reqs; track r.id) {
+          <button
+            type="button"
+            [class]="reqCls(r.id)"
+            [aria-pressed]="r.id === reqSel"
+            (click)="reqSel = r.id; comment = ''; commentErr = false"
+          >
+            <span class="flex items-center justify-between gap-2"
+              ><span class="text-muted text-step-xs font-mono">{{ r.id }}</span
+              ><span [class]="reqBadge(reqStatus(r))">{{
+                reqStatus(r)
+              }}</span></span
+            >
+            <span class="truncate font-medium">{{ r.title }}</span>
+            <span class="text-muted num text-xs"
+              >{{ money(r.amount) }} · {{ r.dept }}</span
+            >
+          </button>
+        }
+      </aside>
+      <div class="flex min-w-0 flex-col gap-5 p-5">
+        <div class="flex flex-wrap items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-muted text-xs">
+              {{ req.id }} · {{ req.dept }} · requested by {{ req.by }}
+            </p>
+            <h2 class="text-step-1 font-semibold">{{ req.title }}</h2>
+            <p class="text-muted mt-1 text-xs">{{ req.reason }}</p>
+          </div>
+          <p class="num text-step-2 font-semibold">{{ money(req.amount) }}</p>
+        </div>
+        <ol class="grid gap-0" aria-label="Approval chain">
+          @for (s of req.steps; track s.role) {
+            <li class="grid grid-cols-[2rem_1fr] gap-x-3">
+              <span class="flex flex-col items-center">
+                <span [class]="apDot(s.status)">
+                  @if (s.status === "approved") {
+                    <icon name="lucide:check" class="size-4" />
+                  } @else if (s.status === "rejected") {
+                    <icon name="lucide:x" class="size-4" />
+                  } @else {
+                    {{ initials(s.who) }}
+                  }
+                </span>
+                @if (!$last) {
+                  <span
+                    [class]="
+                      'min-h-4 w-0.5 flex-1 ' +
+                      (s.status === 'approved' ? 'bg-success' : 'bg-border')
+                    "
+                  ></span>
+                }
+              </span>
+              <div class="min-w-0 pb-4">
+                <p class="flex flex-wrap items-baseline gap-x-2">
+                  <b>{{ s.who }}</b
+                  ><span class="text-muted text-xs">{{ s.role }}</span>
+                </p>
+                <p
+                  [class]="
+                    'text-xs ' +
+                    (s.status === 'pending'
+                      ? 'text-warning font-medium'
+                      : s.status === 'rejected'
+                        ? 'text-danger'
+                        : 'text-muted')
+                  "
+                >
+                  {{ apLabel(s.status) }}{{ s.at ? " · " + s.at : "" }}
+                </p>
+                @if (s.note) {
+                  <p
+                    class="bg-surface rounded-theme mt-1 w-fit px-2.5 py-1.5 text-xs"
+                  >
+                    “{{ s.note }}”
+                  </p>
+                }
+                @if (s.status === "pending") {
+                  <div
+                    class="rounded-theme border-border mt-2 grid gap-2 border p-3"
+                  >
+                    <label class="grid gap-1">
+                      <span class="text-muted text-xs"
+                        >Comment
+                        {{
+                          commentErr
+                            ? "(required to reject)"
+                            : "(optional to approve)"
+                        }}</span
+                      >
+                      <textarea
+                        [class]="
+                          'input min-h-16 resize-y ' +
+                          (commentErr ? 'border-danger' : '')
+                        "
+                        [value]="comment"
+                        (input)="setComment($event)"
+                        [aria-invalid]="commentErr"
+                      ></textarea>
+                    </label>
+                    @if (commentErr) {
+                      <p class="text-danger text-xs" role="alert">
+                        Say why, so {{ req.by }} can fix and resubmit.
+                      </p>
+                    }
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        (click)="decide(true)"
+                      >
+                        <icon name="lucide:thumbs-up" class="size-4" />Approve
+                        as {{ s.who.split(" ")[0] }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost text-danger"
+                        (click)="decide(false)"
+                      >
+                        <icon name="lucide:thumbs-down" class="size-4" />Reject
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </li>
+          }
+        </ol>
+        @if (reqStatus(req) !== "In review") {
+          <p
+            [class]="
+              'rounded-theme px-3 py-2 text-xs font-medium ' +
+              (reqStatus(req) === 'Approved'
+                ? 'bg-success-soft text-success'
+                : 'bg-danger-soft text-danger')
+            "
+            role="status"
+          >
+            {{
+              reqStatus(req) === "Approved"
+                ? "Fully approved. A purchase order was raised in Billcove."
+                : "Rejected. " + req.by + " was notified in Pinecall."
+            }}
+          </p>
+        }
+        <details class="text-xs">
+          <summary class="text-muted cursor-pointer">
+            Activity ({{ req.log.length }})
+          </summary>
+          <ul class="mt-2 grid gap-1">
+            @for (l of req.log; track $index) {
+              <li class="text-muted">{{ l }}</li>
+            }
+          </ul>
+        </details>
+      </div>
+    </div>
+  } @else if (variant === "schedule") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="min-w-0">
+        <header
+          class="border-border flex flex-wrap items-center gap-2 border-b p-4"
+        >
+          <h2 class="flex-1 text-lg font-semibold">Scheduled jobs</h2>
+          <span class="text-muted text-xs">Times in Europe/London</span>
+        </header>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[34rem] text-left">
+            <thead class="text-muted text-step-xs tracking-wide uppercase">
+              <tr>
+                <th class="px-4 py-2 font-medium">Job</th>
+                <th class="px-2 py-2 font-medium">Schedule</th>
+                <th class="px-2 py-2 font-medium">Next run</th>
+                <th class="px-4 py-2 text-right font-medium">On</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (j of jobs; track j.id) {
+                <tr [class]="jobRowCls(j.id)" (click)="jobSel = j.id">
+                  <td class="px-4 py-3">
+                    <button
+                      type="button"
+                      class="flex items-center gap-2 text-left"
+                      [aria-pressed]="j.id === jobSel"
+                      (click)="jobSel = j.id"
+                    >
+                      <span
+                        class="rounded-theme grid size-7 shrink-0 place-items-center text-[10px] font-bold"
+                        [style]="appStyle(j.app)"
+                        >{{ appInitial(j.app) }}</span
+                      >
+                      <span
+                        ><b class="block font-medium">{{ j.name }}</b>
+                        @if (j.last === "fail") {
+                          <span class="text-danger text-xs"
+                            >Last run failed</span
+                          >
+                        }
+                      </span>
+                    </button>
+                  </td>
+                  <td class="px-2 py-3">
+                    <span class="block text-xs">{{ human(j) }}</span
+                    ><code class="text-muted text-step-xs font-mono">{{
+                      cron(j)
+                    }}</code>
+                  </td>
+                  <td
+                    [class]="
+                      'num px-2 py-3 text-xs ' + (j.on ? '' : 'text-muted')
+                    "
+                  >
+                    {{ nextOf(j) }}
+                  </td>
+                  <td class="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      role="switch"
+                      [aria-checked]="j.on"
+                      [aria-label]="(j.on ? 'Pause ' : 'Resume ') + j.name"
+                      (click.stop)="toggleJob(j.id)"
+                    >
+                      <span [class]="switchCls(j.on)"
+                        ><span [class]="knobCls(j.on)"></span
+                      ></span>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        aria-label="Edit schedule"
+      >
+        <p class="font-semibold">{{ job.name }}</p>
+        <label class="grid gap-1"
+          ><span class="text-muted text-xs">Repeat</span>
+          <select class="input" [value]="job.freq" (change)="setFreq($event)">
+            <option value="hourly">Every hour</option>
+            <option value="daily">Every day</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly on…</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </label>
+        @if (job.freq === "hourly") {
+          <label class="grid gap-1"
+            ><span class="text-muted text-xs">At minute</span>
+            <select
+              class="input"
+              [value]="String(job.m)"
+              (change)="setMinute($event)"
+            >
+              @for (m of minuteOpts; track m) {
+                <option [value]="String(m)">:{{ pad(m) }}</option>
+              }
+            </select>
+          </label>
+        } @else {
+          <label class="grid gap-1"
+            ><span class="text-muted text-xs">Time</span
+            ><input
+              class="input"
+              type="time"
+              [value]="timeVal"
+              (change)="setTime($event)"
+          /></label>
+        }
+        @if (job.freq === "weekly") {
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Days">
+            @for (d of dayNames; track d) {
+              <button
+                type="button"
+                [class]="chipCls(job.days.includes($index))"
+                [aria-pressed]="job.days.includes($index)"
+                (click)="toggleDay($index)"
+              >
+                {{ d }}
+              </button>
+            }
+          </div>
+        }
+        @if (job.freq === "monthly") {
+          <label class="grid gap-1"
+            ><span class="text-muted text-xs">Day of month</span>
+            <select
+              class="input"
+              [value]="String(job.dom)"
+              (change)="setDom($event)"
+            >
+              @for (d of domOpts; track d) {
+                <option [value]="String(d)">{{ d }}</option>
+              }
+            </select>
+          </label>
+        }
+        <p
+          class="bg-bg rounded-theme border-border border px-2.5 py-1.5 font-mono text-xs"
+        >
+          {{ cron(job) }}
+        </p>
+        <div>
+          <p
+            class="text-muted text-step-xs mb-1.5 font-semibold tracking-wide uppercase"
+          >
+            Next {{ previews.length }} runs
+          </p>
+          @if (job.on && previews.length) {
+            <ol class="grid gap-1">
+              @for (d of previews; track $index) {
+                <li class="flex justify-between gap-2 text-xs">
+                  <span class="num">{{ fmtRun(d) }}</span
+                  ><span class="text-muted">{{ fromNow(d) }}</span>
+                </li>
+              }
+            </ol>
+          } @else if (!job.on) {
+            <p class="text-muted text-xs">
+              Paused. Turn it on to see upcoming runs.
+            </p>
+          } @else {
+            <p class="text-warning text-xs">Pick at least one day.</p>
+          }
+        </div>
+        <button type="button" class="btn btn-ghost mt-auto" (click)="runNow()">
+          <icon name="lucide:play" class="size-4" />Run now
+        </button>
+        @if (ranNow) {
+          <p class="text-success text-xs" role="status">{{ ranNow }}</p>
+        }
+      </aside>
+    </div>
+  } @else if (variant === "templates") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_19rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="flex min-w-0 flex-col gap-3 p-4">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="flex-1">
+            <h2 class="text-lg font-semibold">Start from a template</h2>
+            <p class="text-muted text-xs">
+              Pre-built workflows. Connect the apps and go live in minutes.
+            </p>
+          </div>
+          <label class="relative w-56 @max-md:w-full">
+            <span class="sr-only">Search templates</span>
+            <icon
+              name="lucide:search"
+              class="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            />
+            <input
+              class="input pl-8"
+              type="search"
+              placeholder="Search templates"
+              [value]="tplQ"
+              (input)="tplQ = valOf($event)"
+            />
+          </label>
+        </div>
+        <div
+          class="flex gap-1.5 overflow-x-auto pb-1"
+          role="group"
+          aria-label="Category"
+        >
+          @for (c of tplCats; track c) {
+            <button
+              type="button"
+              [class]="chipCls(c === tplCat)"
+              [aria-pressed]="c === tplCat"
+              (click)="tplCat = c"
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
+          @for (t of shownTpls; track t.id) {
+            <li>
+              <button
+                type="button"
+                [class]="tplCls(t.id)"
+                [aria-pressed]="t.id === tplSel"
+                (click)="tplSel = t.id"
+              >
+                <span class="flex items-center gap-1">
+                  @for (a of t.apps; track a) {
+                    @if (!$first) {
+                      <icon
+                        name="lucide:chevron-right"
+                        class="text-muted size-3"
+                      />
+                    }
+                    <span
+                      class="rounded-theme grid size-7 place-items-center text-[10px] font-bold"
+                      [style]="appStyle(a)"
+                      [title]="a"
+                      >{{ appInitial(a) }}</span
+                    >
+                  }
+                </span>
+                <span class="leading-snug font-medium">{{ t.title }}</span>
+                <span
+                  class="text-muted mt-auto flex items-center gap-3 text-xs"
+                >
+                  <span>{{ t.cat }}</span><span>{{ t.uses }} teams</span>
+                  @if (tplUsed.includes(t.id)) {
+                    <span
+                      class="text-success ml-auto inline-flex items-center gap-1"
+                      ><icon name="lucide:check" class="size-3" />Added</span
+                    >
+                  }
+                </span>
+              </button>
+            </li>
+          } @empty {
+            <li class="text-muted col-span-full p-8 text-center">
+              No templates match. Start from scratch instead.
+            </li>
+          }
+        </ul>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        aria-live="polite"
+      >
+        <div>
+          <p class="text-muted text-xs">
+            {{ tpl.cat }} · about {{ tpl.mins }} min to set up
+          </p>
+          <p class="text-step-1 leading-snug font-semibold">{{ tpl.title }}</p>
+        </div>
+        <ol class="grid gap-0">
+          @for (s of tpl.steps; track $index) {
+            <li class="grid grid-cols-[2rem_1fr] gap-x-2">
+              <span class="flex flex-col items-center">
+                <span
+                  class="bg-bg border-border grid size-8 place-items-center rounded-full border"
+                  ><automation-icon [name]="s.icon" cls="size-3.5"
+                /></span>
+                @if (!$last) {
+                  <span class="bg-border min-h-3 w-px flex-1"></span>
+                }
+              </span>
+              <span class="pt-1.5 pb-3 text-xs"
+                ><span class="text-muted">{{ $first ? "When" : "Then" }}</span>
+                {{ s.text }}</span
+              >
+            </li>
+          }
+        </ol>
+        @if (needsConnect.length) {
+          <p class="text-xs">
+            <span class="text-muted">You'll connect:</span>
+            {{ needsConnect.join(", ") }}
+          </p>
+        } @else {
+          <p class="text-success text-xs">All apps already connected.</p>
+        }
+        @if (tplUsed.includes(tpl.id)) {
+          <p
+            class="bg-success-soft text-success rounded-theme px-3 py-2 text-xs font-medium"
+            role="status"
+          >
+            Added to your workflows as a draft. Open it in the builder to finish
+            setup.
+          </p>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:workflow" class="size-4" />Open in builder
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="useTpl(tpl.id)"
+          >
+            <icon name="lucide:sparkles" class="size-4" />Use this template
+          </button>
+        }
+      </aside>
+    </div>
+  } @else {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_17rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="min-w-0">
+        <header
+          class="border-border flex flex-wrap items-center gap-2 border-b p-4"
+        >
+          <span
+            class="rounded-theme grid size-8 place-items-center text-xs font-bold"
+            [style]="appStyle('Formjar')"
+            >Fo</span
+          >
+          <icon name="lucide:arrow-right" class="text-muted size-4" />
+          <span
+            class="rounded-theme grid size-8 place-items-center text-xs font-bold"
+            [style]="appStyle('Ledgerly')"
+            >Le</span
+          >
+          <span class="min-w-0 flex-1 leading-tight"
+            ><b class="block">Demo request form → Ledgerly contact</b
+            ><span class="text-muted text-xs"
+              >Map each contact field to a form answer</span
+            ></span
+          >
+          <button type="button" class="btn btn-ghost" (click)="autoMap()">
+            <icon name="lucide:sparkles" class="size-4" />Auto-map
+          </button>
+        </header>
+        <div
+          class="text-muted text-step-xs grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 px-4 py-2 tracking-wide uppercase"
+        >
+          <span>Ledgerly field</span><span></span><span>Comes from</span>
+        </div>
+        @for (t of targets; track t.k) {
+          <div [class]="mapRowCls(t.k)">
+            <span class="min-w-0 truncate font-medium"
+              >{{ t.label }}
+              @if (t.req) {
+                <span class="text-danger" title="Required">*</span>
+              }
+            </span>
+            <icon name="lucide:arrow-left" class="text-muted size-4" />
+            <span class="grid min-w-0 gap-1">
+              <select
+                class="input py-1.5 text-xs"
+                [aria-label]="'Source for ' + t.label"
+                [value]="mapping[t.k]"
+                (change)="setMap(t.k, $event)"
+              >
+                <option value="">Don't fill</option>
+                <optgroup label="Form answers">
+                  @for (f of formFields; track f.k) {
+                    <option [value]="f.k">{{ f.label }}</option>
+                  }
+                </optgroup>
+                <optgroup label="Transform">
+                  @for (f of derivedSrc; track f.k) {
+                    <option [value]="f.k">{{ f.label }}</option>
+                  }
+                </optgroup>
+                <option value="fixed">Fixed value</option>
+              </select>
+              @if (mapping[t.k] === "fixed") {
+                <input
+                  class="input py-1 text-xs"
+                  aria-label="Fixed value"
+                  [value]="fixedSource"
+                  (input)="setFixed($event)"
+                />
+              }
+            </span>
+          </div>
+        }
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <p
+          class="text-muted text-step-xs font-semibold tracking-wide uppercase"
+        >
+          Preview with last submission
+        </p>
+        <dl
+          class="rounded-theme border-border bg-bg grid gap-1.5 border p-3 text-xs"
+        >
+          @for (t of targets; track t.k) {
+            <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
+              <dt class="text-muted">{{ t.label }}</dt>
+              <dd
+                [class]="
+                  'truncate ' +
+                  (mapping[t.k] ? '' : t.req ? 'text-warning' : 'text-muted')
+                "
+              >
+                {{
+                  mapping[t.k]
+                    ? sampleOf(mapping[t.k])
+                    : t.req
+                      ? "missing"
+                      : "—"
+                }}
+              </dd>
+            </div>
+          }
+        </dl>
+        @if (missingReq.length) {
+          <p class="text-warning text-xs">
+            Required: {{ missingReq.join(", ") }}. Ledgerly rejects contacts
+            without them.
+          </p>
+        }
+        @if (unusedFields.length) {
+          <p class="text-muted text-xs">
+            Not used: {{ unusedFields.join(", ") }}
+          </p>
+        }
+        @if (mapSaved) {
+          <p class="text-success text-xs font-medium" role="status">
+            Mapping saved. New submissions create contacts.
+          </p>
+        }
+        <button
+          type="button"
+          class="btn btn-primary mt-auto"
+          [disabled]="missingReq.length > 0"
+          (click)="mapSaved = true"
+        >
+          Save mapping
+        </button>
+      </aside>
+    </div>
+  }
+</section>

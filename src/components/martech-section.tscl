@@ -1,0 +1,1746 @@
+<script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  const { variant = "email" } = defProps<{ variant?: string }>();
+  // Marketing-tool screens for a fabricated suite ("Brightwave") sending for a fabricated brand ("Fernhill Coffee").
+  // Networks are made up too: Chirp (short posts), Linkfolio (professional), Snapgram (photo-first).
+
+  const num = (n: number) => Math.round(n).toLocaleString("en-US");
+  const pct = (n: number, d = 1) => (n * 100).toFixed(d) + "%";
+  const money = (n: number) =>
+    "$" +
+    n.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  const tabCls = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border hover:border-fg/40");
+  const bar = (v: number, max: number) => Math.min(v / max, 1) * 100 + "%";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+
+  // ---------- email: blocks ↔ preview, subject A/B, send test, schedule ----------
+  type Block = { id: string; type: string; label: string };
+  let blocks = state<Block[]>([
+    { id: "b1", type: "header", label: "Logo header" },
+    { id: "b2", type: "hero", label: "Hero image" },
+    { id: "b3", type: "text", label: "Intro text" },
+    { id: "b4", type: "products", label: "Product row" },
+    { id: "b5", type: "button", label: "Button" },
+    { id: "b6", type: "footer", label: "Footer and unsubscribe" },
+  ]);
+  let block = state("b2");
+  const moveBlock = (id: string, d: number) => {
+    const i = blocks.findIndex((b) => b.id === id);
+    const j = i + d;
+    if (j < 0 || j >= blocks.length) return;
+    const next = [...blocks];
+    [next[i], next[j]] = [next[j], next[i]];
+    blocks = next;
+  };
+  const removeBlock = (id: string) => {
+    blocks = blocks.filter((b) => b.id !== id);
+    if (block === id) block = blocks[0]?.id ?? "";
+  };
+  const blockCls = (id: string) =>
+    "rounded-theme group flex w-full items-center gap-2 border px-2.5 py-2 text-left transition-colors " +
+    (id === block
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+  const prevCls = (id: string) =>
+    "block w-full text-left outline-offset-2 transition-[outline] " +
+    (id === block
+      ? "outline-2 outline-dashed outline-accent"
+      : "hover:outline-1 hover:outline-dashed hover:outline-border");
+  let abOn = state(true);
+  let subjects = state({
+    A: "New harvest: Ethiopian Guji is back",
+    B: "Your favourite bag is back (for 10 days)",
+  });
+  let subjectTab = state<"A" | "B">("A");
+  const setSubject = (k: "A" | "B", e: Event) =>
+    (subjects = { ...subjects, [k]: valOf(e) });
+  const shownSubject = derived(() =>
+    abOn ? subjects[subjectTab] : subjects.A,
+  );
+  let when = state("Best time");
+  const setWhen = (e: Event) => (when = valOf(e));
+  let testState = state("");
+  const sendTest = () => {
+    testState = "Sending…";
+    setTimeout(() => {
+      testState = "Test sent to you@fernhill.example";
+      setTimeout(() => (testState = ""), 2200);
+    }, 700);
+  };
+  const products = [
+    { name: "Guji natural", price: "$18", seed: "mt-bean-1" },
+    { name: "House espresso", price: "$15", seed: "mt-bean-2" },
+    { name: "Decaf Colombia", price: "$16", seed: "mt-bean-3" },
+  ];
+
+  // ---------- campaigns: status tabs, sort ----------
+  const campaigns = [
+    {
+      name: "Guji harvest launch",
+      status: "Scheduled",
+      date: "Dec 12, 09:00",
+      sent: 0,
+      list: 48210,
+      open: 0,
+      click: 0,
+    },
+    {
+      name: "Holiday gift guide",
+      status: "Sending",
+      date: "Today",
+      sent: 31200,
+      list: 52890,
+      open: 0.38,
+      click: 0.061,
+    },
+    {
+      name: "November roundup",
+      status: "Sent",
+      date: "Nov 28",
+      sent: 47810,
+      list: 47810,
+      open: 0.442,
+      click: 0.083,
+    },
+    {
+      name: "Black Friday: 20% off beans",
+      status: "Sent",
+      date: "Nov 24",
+      sent: 50122,
+      list: 50122,
+      open: 0.517,
+      click: 0.124,
+    },
+    {
+      name: "Brew guide: pour-over",
+      status: "Sent",
+      date: "Nov 14",
+      sent: 46980,
+      list: 46980,
+      open: 0.395,
+      click: 0.047,
+    },
+    {
+      name: "Win back: 90 days quiet",
+      status: "Failed",
+      date: "Nov 10",
+      sent: 0,
+      list: 6230,
+      open: 0,
+      click: 0,
+    },
+    {
+      name: "Subscription price update",
+      status: "Draft",
+      date: "Edited 2h ago",
+      sent: 0,
+      list: 8120,
+      open: 0,
+      click: 0,
+    },
+    {
+      name: "Cafe opening: Harbor St",
+      status: "Draft",
+      date: "Edited yesterday",
+      sent: 0,
+      list: 12450,
+      open: 0,
+      click: 0,
+    },
+  ];
+  const statuses = ["All", "Draft", "Scheduled", "Sending", "Sent", "Failed"];
+  let campStatus = state("All");
+  let campSort = state("Newest");
+  const campCount = (s: string) =>
+    s === "All"
+      ? campaigns.length
+      : campaigns.filter((c) => c.status === s).length;
+  const shownCampaigns = derived(() => {
+    const list =
+      campStatus === "All"
+        ? [...campaigns]
+        : campaigns.filter((c) => c.status === campStatus);
+    if (campSort === "Open rate") list.sort((a, b) => b.open - a.open);
+    if (campSort === "Click rate") list.sort((a, b) => b.click - a.click);
+    return list;
+  });
+  const statusCls = (s: string) =>
+    "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "Sent"
+      ? "bg-success-soft text-success"
+      : s === "Scheduled"
+        ? "bg-warning-soft text-warning"
+        : s === "Failed"
+          ? "bg-danger-soft text-danger"
+          : s === "Sending"
+            ? "bg-accent-soft text-fg"
+            : "bg-surface-2 text-muted");
+  const setCampSort = (e: Event) => (campSort = valOf(e));
+
+  // ---------- social: composer with per-network limits, preview, best-time slots ----------
+  const networks = [
+    { id: "chirp", name: "Chirp", limit: 280, handle: "@fernhill" },
+    {
+      id: "linkfolio",
+      name: "Linkfolio",
+      limit: 3000,
+      handle: "Fernhill Coffee",
+    },
+    {
+      id: "snapgram",
+      name: "Snapgram",
+      limit: 2200,
+      handle: "fernhill.coffee",
+    },
+  ];
+  let nets = state<string[]>(["chirp", "snapgram"]);
+  let previewNet = state("chirp");
+  const toggleNet = (id: string) => {
+    nets = nets.includes(id) ? nets.filter((n) => n !== id) : [...nets, id];
+    if (!nets.includes(previewNet) && nets.length) previewNet = nets[0];
+  };
+  let post = state(
+    "Guji natural is back. Blueberry, jasmine, a long cocoa finish. Roasted Tuesday, on shelves Thursday, in your mailbox by Friday. #freshroast",
+  );
+  const onPost = (e: Event) => (post = (e.target as HTMLTextAreaElement).value);
+  const netOf = (id: string) => networks.find((n) => n.id === id)!;
+  const overAny = derived(() => nets.some((n) => post.length > netOf(n).limit));
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const slots = ["08:00", "09:30", "12:15", "17:45", "20:00"];
+  const best = ["Tue 09:30", "Thu 12:15", "Sat 09:30"];
+  const queued: Record<string, string> = {
+    "Mon 12:15": "Brew tip",
+    "Wed 17:45": "Cafe photo",
+    "Fri 08:00": "Weekend hours",
+  };
+  let slot = state("Tue 09:30");
+  const slotCls = (k: string) =>
+    "rounded-[calc(var(--radius)/1.5)] grid h-9 place-items-center border text-step-xs transition-colors " +
+    (queued[k]
+      ? "border-transparent bg-surface-2 text-muted cursor-not-allowed"
+      : k === slot
+        ? "border-accent bg-accent text-on-accent font-semibold"
+        : best.includes(k)
+          ? "border-success/40 bg-success-soft hover:border-success"
+          : "border-border bg-surface hover:border-fg/40");
+
+  // ---------- ads: pause toggles drive totals and pacing ----------
+  const ads = [
+    {
+      id: "a1",
+      name: "Guji launch · search",
+      channel: "Search",
+      budget: 1200,
+      spent: 742.3,
+      impr: 48200,
+      clicks: 1630,
+      value: 3120,
+    },
+    {
+      id: "a2",
+      name: "Gift guide · display",
+      channel: "Display",
+      budget: 900,
+      spent: 968.4,
+      impr: 212000,
+      clicks: 1410,
+      value: 1490,
+    },
+    {
+      id: "a3",
+      name: "Retargeting · cart",
+      channel: "Social",
+      budget: 600,
+      spent: 351.8,
+      impr: 39800,
+      clicks: 920,
+      value: 2860,
+    },
+    {
+      id: "a4",
+      name: "Brand · video",
+      channel: "Video",
+      budget: 1500,
+      spent: 806.1,
+      impr: 158400,
+      clicks: 610,
+      value: 720,
+    },
+    {
+      id: "a5",
+      name: "Subscription · search",
+      channel: "Search",
+      budget: 800,
+      spent: 412.9,
+      impr: 21900,
+      clicks: 880,
+      value: 2240,
+    },
+  ];
+  let live = state<string[]>(["a1", "a2", "a3", "a5"]);
+  const toggleAd = (id: string) =>
+    (live = live.includes(id) ? live.filter((x) => x !== id) : [...live, id]);
+  const activeAds = derived(() => ads.filter((a) => live.includes(a.id)));
+  const adTotals = derived(() => {
+    const t = activeAds.reduce(
+      (s, a) => ({
+        budget: s.budget + a.budget,
+        spent: s.spent + a.spent,
+        clicks: s.clicks + a.clicks,
+        impr: s.impr + a.impr,
+        value: s.value + a.value,
+      }),
+      { budget: 0, spent: 0, clicks: 0, impr: 0, value: 0 },
+    );
+    return {
+      ...t,
+      cpc: t.clicks ? t.spent / t.clicks : 0,
+      ctr: t.impr ? t.clicks / t.impr : 0,
+      roas: t.spent ? t.value / t.spent : 0,
+    };
+  });
+  // Day 18 of 31: the spend you'd expect if pacing evenly.
+  const paceDay = 18 / 31;
+  const pacing = derived(() =>
+    adTotals.budget ? adTotals.spent / adTotals.budget : 0,
+  );
+  const pacingCls = derived(() =>
+    pacing > 1
+      ? "bg-danger"
+      : pacing > paceDay + 0.08
+        ? "bg-warning"
+        : "bg-success",
+  );
+  const roasCls = (r: number) =>
+    r >= 3 ? "text-success" : r < 1.2 ? "text-danger" : "";
+
+  // ---------- segment: AND/OR rules → live audience estimate ----------
+  // ponytail: each value carries a fixed share of contacts and rules are treated as independent. Real tools query the store.
+  const base = 48210;
+  const fields: Record<
+    string,
+    { label: string; op: string; values: [string, number][] }
+  > = {
+    country: {
+      label: "Country",
+      op: "is",
+      values: [
+        ["United States", 0.46],
+        ["Canada", 0.14],
+        ["United Kingdom", 0.12],
+        ["Antarctica", 0],
+      ],
+    },
+    plan: {
+      label: "Subscription",
+      op: "is",
+      values: [
+        ["Active", 0.31],
+        ["Paused", 0.07],
+        ["None", 0.62],
+      ],
+    },
+    purchase: {
+      label: "Last purchase",
+      op: "within",
+      values: [
+        ["30 days", 0.22],
+        ["90 days", 0.41],
+        ["1 year", 0.68],
+      ],
+    },
+    opened: {
+      label: "Opened an email",
+      op: "in the last",
+      values: [
+        ["7 days", 0.29],
+        ["30 days", 0.52],
+        ["90 days", 0.7],
+      ],
+    },
+    spend: {
+      label: "Lifetime spend",
+      op: "over",
+      values: [
+        ["$50", 0.48],
+        ["$150", 0.21],
+        ["$500", 0.04],
+      ],
+    },
+  };
+  const fieldKeys = Object.keys(fields);
+  type Rule = { id: number; field: string; value: string };
+  let rules = state<Rule[]>([
+    { id: 1, field: "country", value: "United States" },
+    { id: 2, field: "purchase", value: "90 days" },
+    { id: 3, field: "opened", value: "30 days" },
+  ]);
+  let join = state<"AND" | "OR">("AND");
+  let nextRule = 4;
+  const share = (r: Rule) =>
+    fields[r.field].values.find((v) => v[0] === r.value)?.[1] ?? 0;
+  const audience = derived(() => {
+    if (!rules.length) return base;
+    const s = rules.map(share);
+    return Math.round(
+      base *
+        (join === "AND"
+          ? s.reduce((a, b) => a * b, 1)
+          : 1 - s.reduce((a, b) => a * (1 - b), 1)),
+    );
+  });
+  const addRule = () =>
+    (rules = [...rules, { id: nextRule++, field: "spend", value: "$50" }]);
+  const dropRule = (id: number) => (rules = rules.filter((r) => r.id !== id));
+  const setRuleField = (id: number, e: Event) => {
+    const f = valOf(e);
+    rules = rules.map((r) =>
+      r.id === id ? { ...r, field: f, value: fields[f].values[0][0] } : r,
+    );
+  };
+  const setRuleValue = (id: number, e: Event) =>
+    (rules = rules.map((r) => (r.id === id ? { ...r, value: valOf(e) } : r)));
+
+  // ---------- abtest: metric switch, winner only past 95% ----------
+  const metrics = [
+    {
+      id: "open",
+      label: "Open rate",
+      a: 0.412,
+      b: 0.468,
+      conf: 99,
+      fmt: "pct",
+    },
+    {
+      id: "click",
+      label: "Click rate",
+      a: 0.061,
+      b: 0.067,
+      conf: 82,
+      fmt: "pct",
+    },
+    {
+      id: "rev",
+      label: "Revenue / recipient",
+      a: 0.84,
+      b: 1.12,
+      conf: 96,
+      fmt: "money",
+    },
+  ];
+  let metric = state("open");
+  const m = derived(() => metrics.find((x) => x.id === metric)!);
+  const fmtM = (v: number, f: string) => (f === "pct" ? pct(v) : money(v));
+  const lift = derived(() => (m.b - m.a) / m.a);
+  const decided = derived(() => m.conf >= 95);
+
+  // ---------- utm: fields → tagged URL ----------
+  let utm = state<Record<string, string>>({
+    url: "https://fernhill.example/guji",
+    source: "newsletter",
+    medium: "email",
+    campaign: "guji_launch",
+    term: "",
+    content: "hero_button",
+  });
+  const utmFields = [
+    { k: "source", label: "Source", hint: "newsletter, chirp", req: true },
+    { k: "medium", label: "Medium", hint: "email, social, cpc", req: true },
+    { k: "campaign", label: "Campaign", hint: "guji_launch", req: true },
+    { k: "term", label: "Term", hint: "paid keywords", req: false },
+    { k: "content", label: "Content", hint: "which link", req: false },
+  ];
+  const setUtm = (k: string, e: Event) => (utm = { ...utm, [k]: valOf(e) });
+  const urlOk = derived(() => /^https?:\/\/[^\s/]+\.[^\s]+/.test(utm.url));
+  const tagged = derived(() => {
+    const q = utmFields
+      .filter((f) => utm[f.k].trim())
+      .map((f) => `utm_${f.k}=${encodeURIComponent(utm[f.k].trim())}`)
+      .join("&");
+    return utm.url + (q ? (utm.url.includes("?") ? "&" : "?") + q : "");
+  });
+  const missing = derived(() =>
+    utmFields.filter((f) => f.req && !utm[f.k].trim()).map((f) => f.label),
+  );
+  const hasUpper = derived(() => utmFields.some((f) => /[A-Z]/.test(utm[f.k])));
+  let copied = state(false);
+  const copyUtm = () => {
+    navigator.clipboard?.writeText(tagged).catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  };
+  const recentLinks = [
+    { c: "holiday_gifts", s: "chirp / social", clicks: 1284 },
+    { c: "bf_20off", s: "newsletter / email", clicks: 6020 },
+    { c: "pour_over_guide", s: "linkfolio / social", clicks: 412 },
+  ];
+
+  // ---------- seo: sort and up/down filter ----------
+  const keywords = [
+    {
+      kw: "ethiopian guji coffee",
+      pos: 3,
+      prev: 7,
+      vol: 2900,
+      url: "/guji",
+      kd: 34,
+    },
+    {
+      kw: "coffee subscription",
+      pos: 11,
+      prev: 9,
+      vol: 22100,
+      url: "/subscribe",
+      kd: 71,
+    },
+    {
+      kw: "pour over ratio",
+      pos: 2,
+      prev: 2,
+      vol: 8100,
+      url: "/guides/pour-over",
+      kd: 22,
+    },
+    {
+      kw: "best decaf beans",
+      pos: 6,
+      prev: 14,
+      vol: 5400,
+      url: "/decaf",
+      kd: 41,
+    },
+    {
+      kw: "light roast espresso",
+      pos: 18,
+      prev: 12,
+      vol: 1900,
+      url: "/espresso",
+      kd: 38,
+    },
+    {
+      kw: "coffee gift box",
+      pos: 9,
+      prev: 21,
+      vol: 12100,
+      url: "/gifts",
+      kd: 55,
+    },
+    {
+      kw: "fresh roasted coffee near me",
+      pos: 24,
+      prev: 19,
+      vol: 33100,
+      url: "/cafes",
+      kd: 63,
+    },
+    {
+      kw: "how to store coffee beans",
+      pos: 4,
+      prev: 5,
+      vol: 6600,
+      url: "/guides/storage",
+      kd: 19,
+    },
+  ];
+  type SortKey = "kw" | "pos" | "change" | "vol";
+  let seoSort = state<SortKey>("pos");
+  let seoDir = state<1 | -1>(1);
+  let seoMove = state("All");
+  const change = (k: { pos: number; prev: number }) => k.prev - k.pos;
+  const shownKw = derived(() => {
+    const list = keywords.filter((k) =>
+      seoMove === "Up"
+        ? change(k) > 0
+        : seoMove === "Down"
+          ? change(k) < 0
+          : true,
+    );
+    const val = (k: (typeof keywords)[number]) =>
+      seoSort === "kw"
+        ? k.kw
+        : seoSort === "change"
+          ? change(k)
+          : seoSort === "vol"
+            ? k.vol
+            : k.pos;
+    return list.sort(
+      (a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * seoDir,
+    );
+  });
+  const sortBy = (k: SortKey) => {
+    if (seoSort === k) seoDir = seoDir === 1 ? -1 : 1;
+    else {
+      seoSort = k;
+      seoDir = k === "pos" || k === "kw" ? 1 : -1;
+    }
+  };
+  const ariaSort = (k: SortKey) =>
+    seoSort === k ? (seoDir === 1 ? "ascending" : "descending") : "none";
+  const avgPos = (
+    keywords.reduce((s, k) => s + k.pos, 0) / keywords.length
+  ).toFixed(1);
+  const top3 = keywords.filter((k) => k.pos <= 3).length;
+  const top10 = keywords.filter((k) => k.pos <= 10).length;
+  const kdCls = (d: number) =>
+    d >= 60 ? "bg-danger" : d >= 35 ? "bg-warning" : "bg-success";
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "email") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[17rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <aside
+        class="border-border flex flex-col gap-3 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <div class="flex items-center justify-between">
+          <p class="font-semibold">Blocks</p>
+          <span class="text-muted text-xs">{{ blocks.length }} in email</span>
+        </div>
+        <ol class="grid gap-1.5" aria-label="Email blocks">
+          @for (b of blocks; track b.id) {
+            <li class="flex items-center gap-1">
+              <button
+                type="button"
+                [class]="blockCls(b.id)"
+                [aria-pressed]="b.id === block"
+                (click)="block = b.id"
+              >
+                <icon
+                  name="lucide:grip-vertical"
+                  class="text-muted size-3.5 shrink-0"
+                />
+                <span class="flex-1 truncate">{{ b.label }}</span>
+              </button>
+              <span class="grid">
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg disabled:opacity-30"
+                  [disabled]="$first"
+                  [aria-label]="'Move ' + b.label + ' up'"
+                  (click)="moveBlock(b.id, -1)"
+                >
+                  <icon name="lucide:chevron-up" class="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg disabled:opacity-30"
+                  [disabled]="$last"
+                  [aria-label]="'Move ' + b.label + ' down'"
+                  (click)="moveBlock(b.id, 1)"
+                >
+                  <icon name="lucide:chevron-down" class="size-3.5" />
+                </button>
+              </span>
+              <button
+                type="button"
+                class="text-muted hover:text-danger p-1"
+                [aria-label]="'Remove ' + b.label"
+                (click)="removeBlock(b.id)"
+              >
+                <icon name="lucide:trash-2" class="size-3.5" />
+              </button>
+            </li>
+          }
+        </ol>
+        <div class="border-border mt-auto grid gap-2 border-t pt-3">
+          <label class="flex items-center justify-between gap-2">
+            <span class="font-medium">A/B test subject</span>
+            <input
+              type="checkbox"
+              class="accent-[var(--accent)]"
+              [checked]="abOn"
+              (change)="abOn = !abOn"
+            />
+          </label>
+          <label class="grid gap-1">
+            <span class="text-muted text-xs"
+              >Subject {{ abOn ? "A" : "" }}</span
+            >
+            <input
+              class="input"
+              [value]="subjects.A"
+              (input)="setSubject('A', $event)"
+              (focus)="subjectTab = 'A'"
+            />
+          </label>
+          @if (abOn) {
+            <label class="grid gap-1">
+              <span class="text-muted text-xs"
+                >Subject B · 50/50 split on 20%, winner to the rest after 4
+                h</span
+              >
+              <input
+                class="input"
+                [value]="subjects.B"
+                (input)="setSubject('B', $event)"
+                (focus)="subjectTab = 'B'"
+              />
+            </label>
+          }
+        </div>
+      </aside>
+      <div class="flex min-w-0 flex-col">
+        <header
+          class="border-border flex flex-wrap items-center gap-2 border-b p-3"
+        >
+          @if (abOn) {
+            <div
+              class="rounded-theme border-border flex gap-1 border p-0.5"
+              role="tablist"
+              aria-label="Preview subject"
+            >
+              @for (k of ["A", "B"]; track k) {
+                <button
+                  type="button"
+                  role="tab"
+                  [aria-selected]="k === subjectTab"
+                  [class]="tabCls(k === subjectTab)"
+                  (click)="subjectTab = k === 'A' ? 'A' : 'B'"
+                >
+                  Variant {{ k }}
+                </button>
+              }
+            </div>
+          }
+          <span class="flex-1"></span>
+          <select
+            class="input w-auto py-1.5 text-xs"
+            aria-label="Send time"
+            [value]="when"
+            (change)="setWhen($event)"
+          >
+            <option>Send now</option>
+            <option>Tomorrow 09:00</option>
+            <option>Best time</option>
+          </select>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            (click)="sendTest()"
+            [disabled]="testState === 'Sending…'"
+          >
+            <icon name="lucide:send" class="size-4" />Send test
+          </button>
+          <button type="button" class="btn btn-primary">
+            {{ when === "Send now" ? "Send to 48,210" : "Schedule" }}
+          </button>
+        </header>
+        @if (testState) {
+          <p
+            class="bg-success-soft text-success px-4 py-2 text-xs font-medium"
+            role="status"
+          >
+            {{ testState }}
+          </p>
+        }
+        <div
+          class="bg-surface-2 grid place-items-start justify-center p-6 @max-md:p-3"
+        >
+          <div
+            class="bg-bg border-border w-full max-w-[34rem] overflow-hidden rounded-md border shadow-sm"
+          >
+            <div class="border-border border-b px-4 py-3 text-xs">
+              <p>
+                <span class="text-muted">From</span> Fernhill Coffee
+                &lt;hello@fernhill.example&gt;
+              </p>
+              <p class="mt-1 truncate font-semibold">{{ shownSubject }}</p>
+            </div>
+            @for (b of blocks; track b.id) {
+              <button
+                type="button"
+                [class]="prevCls(b.id)"
+                [aria-label]="'Select ' + b.label"
+                (click)="block = b.id"
+              >
+                @if (b.type === "header") {
+                  <span
+                    class="flex items-center justify-center gap-2 py-4 font-semibold tracking-wide"
+                    ><icon name="lucide:coffee" class="size-4" />FERNHILL</span
+                  >
+                } @else if (b.type === "hero") {
+                  <img
+                    [src]="pic('mt-hero', 680, 300)"
+                    alt=""
+                    class="bg-surface-2 block aspect-[680/300] w-full object-cover"
+                    loading="lazy"
+                  />
+                } @else if (b.type === "text") {
+                  <span class="block px-6 py-5">
+                    <span class="block text-lg font-semibold"
+                      >The Guji is back.</span
+                    >
+                    <span class="text-muted mt-1 block"
+                      >Blueberry, jasmine and a long cocoa finish. Our
+                      most-asked-for coffee returns for ten days.</span
+                    >
+                  </span>
+                } @else if (b.type === "products") {
+                  <span class="grid grid-cols-3 gap-3 px-6 pb-5">
+                    @for (p of products; track p.name) {
+                      <span class="grid gap-1 text-xs">
+                        <img
+                          [src]="pic(p.seed, 200, 200)"
+                          alt=""
+                          class="bg-surface-2 aspect-square w-full rounded object-cover"
+                          loading="lazy"
+                        />
+                        <span class="font-medium">{{ p.name }}</span>
+                        <span class="text-muted">{{ p.price }}</span>
+                      </span>
+                    }
+                  </span>
+                } @else if (b.type === "button") {
+                  <span class="flex justify-center pb-6"
+                    ><span
+                      class="bg-accent text-on-accent rounded-theme px-5 py-2.5 font-medium"
+                      >Shop the Guji</span
+                    ></span
+                  >
+                } @else {
+                  <span
+                    class="bg-surface text-muted text-step-xs block px-6 py-4 text-center"
+                    >Fernhill Coffee · 48 Harbor St · <u>Unsubscribe</u> ·
+                    <u>Preferences</u></span
+                  >
+                }
+              </button>
+            } @empty {
+              <p class="text-muted p-10 text-center">
+                Empty email. Add a block to start.
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "campaigns") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <h2 class="text-lg font-semibold">Campaigns</h2>
+        <span class="flex-1"></span>
+        <label class="text-muted inline-flex items-center gap-2 text-xs"
+          >Sort
+          <select
+            class="input w-auto py-1.5 text-xs"
+            [value]="campSort"
+            (change)="setCampSort($event)"
+          >
+            <option>Newest</option>
+            <option>Open rate</option>
+            <option>Click rate</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-primary">
+          <icon name="lucide:plus" class="size-4" />New campaign
+        </button>
+      </header>
+      <div
+        class="border-border flex gap-1 overflow-x-auto border-b px-4 py-2"
+        role="tablist"
+        aria-label="Status"
+      >
+        @for (s of statuses; track s) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="s === campStatus"
+            [class]="tabCls(s === campStatus)"
+            (click)="campStatus = s"
+          >
+            {{ s }} <span class="num opacity-60">{{ campCount(s) }}</span>
+          </button>
+        }
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[40rem] text-left">
+          <thead class="text-muted text-step-xs tracking-wide uppercase">
+            <tr>
+              <th class="px-4 py-2 font-medium">Campaign</th>
+              <th class="px-2 py-2 font-medium">Status</th>
+              <th class="px-2 py-2 text-right font-medium">Recipients</th>
+              <th class="px-2 py-2 text-right font-medium">Opens</th>
+              <th class="px-4 py-2 text-right font-medium">Clicks</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of shownCampaigns; track c.name) {
+              <tr class="border-border hover:bg-surface border-t">
+                <td class="px-4 py-3">
+                  <b class="block font-medium">{{ c.name }}</b
+                  ><span class="text-muted text-xs">{{ c.date }}</span>
+                </td>
+                <td class="px-2 py-3">
+                  <span [class]="statusCls(c.status)">
+                    @if (c.status === "Sending") {
+                      <i
+                        class="bg-accent size-1.5 animate-pulse rounded-full"
+                      ></i>
+                    }
+                    {{ c.status }}
+                  </span>
+                  @if (c.status === "Failed") {
+                    <span class="text-danger block pt-1 text-xs"
+                      >Sender domain not verified</span
+                    >
+                  }
+                </td>
+                <td class="num px-2 py-3 text-right">
+                  @if (c.status === "Sending") {
+                    <span class="block"
+                      >{{ num(c.sent) }} / {{ num(c.list) }}</span
+                    >
+                    <span
+                      class="bg-border mt-1 ml-auto block h-1 w-24 overflow-hidden rounded-full"
+                      ><i
+                        class="bg-accent block h-full"
+                        [style.width]="(c.sent / c.list) * 100 + '%'"
+                      ></i
+                    ></span>
+                  } @else {
+                    {{ num(c.list) }}
+                  }
+                </td>
+                <td class="num px-2 py-3 text-right">
+                  {{ c.open ? pct(c.open) : "—" }}
+                </td>
+                <td class="num px-4 py-3 text-right">
+                  {{ c.click ? pct(c.click) : "—" }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="text-muted p-8 text-center">
+                  No {{ campStatus.toLowerCase() }} campaigns.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else if (variant === "social") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="flex min-w-0 flex-col gap-4 p-4">
+        <div
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Post to"
+        >
+          @for (n of networks; track n.id) {
+            <button
+              type="button"
+              [class]="chipCls(nets.includes(n.id))"
+              [aria-pressed]="nets.includes(n.id)"
+              (click)="toggleNet(n.id)"
+            >
+              {{ n.name }}
+            </button>
+          }
+        </div>
+        <label class="grid gap-1.5">
+          <span class="sr-only">Post text</span>
+          <textarea
+            class="input min-h-28 resize-y"
+            [value]="post"
+            (input)="onPost($event)"
+          ></textarea>
+        </label>
+        <ul class="flex flex-wrap gap-3 text-xs">
+          @for (id of nets; track id) {
+            <li
+              [class]="
+                post.length > netOf(id).limit
+                  ? 'text-danger font-semibold'
+                  : 'text-muted'
+              "
+            >
+              {{ netOf(id).name }}
+              <span class="num">{{ post.length }}/{{ netOf(id).limit }}</span>
+            </li>
+          }
+        </ul>
+        <div>
+          <p class="mb-2 flex items-center justify-between font-semibold">
+            This week
+            <span
+              class="text-muted inline-flex items-center gap-1 text-xs font-normal"
+              ><i
+                class="bg-success-soft border-success/40 size-3 rounded-sm border"
+              ></i
+              >Best time</span
+            >
+          </p>
+          <div class="overflow-x-auto">
+            <div
+              class="grid min-w-[30rem] grid-cols-[3rem_repeat(7,1fr)] gap-1"
+              role="grid"
+              aria-label="Time slots"
+            >
+              <span></span>
+              @for (d of days; track d) {
+                <span class="text-muted text-center text-xs">{{ d }}</span>
+              }
+              @for (t of slots; track t) {
+                <span class="text-muted num text-step-xs self-center">{{
+                  t
+                }}</span>
+                @for (d of days; track d) {
+                  <button
+                    type="button"
+                    [class]="slotCls(d + ' ' + t)"
+                    [disabled]="!!queued[d + ' ' + t]"
+                    [aria-pressed]="d + ' ' + t === slot"
+                    [aria-label]="d + ' ' + t"
+                    (click)="slot = d + ' ' + t"
+                  >
+                    {{ queued[d + " " + t] ? queued[d + " " + t] : "" }}
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div class="flex gap-1" role="tablist" aria-label="Preview">
+          @for (id of nets; track id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="id === previewNet"
+              [class]="tabCls(id === previewNet)"
+              (click)="previewNet = id"
+            >
+              {{ netOf(id).name }}
+            </button>
+          }
+        </div>
+        @if (nets.length) {
+          <article
+            class="rounded-theme border-border bg-bg grid gap-2 border p-3"
+          >
+            <div class="flex items-center gap-2">
+              <span
+                class="bg-accent-soft grid size-8 place-items-center rounded-full text-xs font-semibold"
+                >FC</span
+              >
+              <span class="flex-1 leading-tight"
+                ><b class="block text-xs">Fernhill Coffee</b
+                ><span class="text-muted text-step-xs"
+                  >{{ netOf(previewNet).handle }} · scheduled</span
+                ></span
+              >
+            </div>
+            @if (previewNet === "snapgram") {
+              <img
+                [src]="pic('mt-social', 480, 480)"
+                alt=""
+                class="bg-surface-2 aspect-square w-full rounded object-cover"
+                loading="lazy"
+              />
+            }
+            <p class="text-xs break-words whitespace-pre-wrap">
+              {{
+                post.length > netOf(previewNet).limit
+                  ? post.slice(0, netOf(previewNet).limit) + "…"
+                  : post
+              }}
+            </p>
+            @if (previewNet === "linkfolio") {
+              <span
+                class="rounded-theme border-border flex items-center gap-2 border p-2 text-xs"
+                ><img
+                  [src]="pic('mt-social', 96, 96)"
+                  alt=""
+                  class="bg-surface-2 size-10 rounded object-cover"
+                  loading="lazy"
+                /><span
+                  ><b class="block">Guji natural, back for 10 days</b
+                  ><span class="text-muted">fernhill.example</span></span
+                ></span
+              >
+            }
+          </article>
+        } @else {
+          <p class="text-muted p-6 text-center text-xs">
+            Pick a network to preview.
+          </p>
+        }
+        <div class="mt-auto grid gap-2">
+          @if (overAny) {
+            <p class="text-danger text-xs" role="alert">
+              Too long for one network. Shorten it or untick that network.
+            </p>
+          }
+          <button
+            type="button"
+            class="btn btn-primary w-full"
+            [disabled]="overAny || !nets.length"
+            [class.opacity-50]="overAny || !nets.length"
+          >
+            <icon name="lucide:calendar-clock" class="size-4" />Schedule for
+            {{ slot }}
+          </button>
+          <p class="text-muted text-center text-xs">
+            {{
+              best.includes(slot)
+                ? "Best time: your followers are most active then."
+                : "Off-peak slot."
+            }}
+          </p>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "ads") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <div
+        class="border-border grid grid-cols-[1.4fr_repeat(3,1fr)] gap-4 border-b p-4 @max-3xl:grid-cols-2"
+      >
+        <div class="@max-3xl:col-span-2">
+          <p class="text-muted text-xs">Spend this month · day 18 of 31</p>
+          <p class="num text-2xl font-bold">
+            {{ money(adTotals.spent) }}
+            <span class="text-muted text-sm font-normal"
+              >of {{ money(adTotals.budget) }}</span
+            >
+          </p>
+          <div
+            class="bg-border relative mt-2 h-2 overflow-hidden rounded-full"
+            role="meter"
+            aria-label="Budget pacing"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [aria-valuenow]="(pacing * 100).toFixed(0)"
+          >
+            <i
+              [class]="'block h-full ' + pacingCls"
+              [style.width]="bar(pacing, 1)"
+            ></i>
+          </div>
+          <div class="text-step-xs relative h-4">
+            <span
+              class="text-muted absolute -translate-x-1/2"
+              [style.left]="paceDay * 100 + '%'"
+              >▲ even pace</span
+            >
+          </div>
+        </div>
+        <div>
+          <p class="text-muted text-xs">CPC</p>
+          <p class="num text-xl font-semibold">{{ money(adTotals.cpc) }}</p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">CTR</p>
+          <p class="num text-xl font-semibold">{{ pct(adTotals.ctr, 2) }}</p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">ROAS</p>
+          <p [class]="'num text-xl font-semibold ' + roasCls(adTotals.roas)">
+            {{ adTotals.roas.toFixed(2) }}×
+          </p>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[44rem] text-left">
+          <thead class="text-muted text-step-xs tracking-wide uppercase">
+            <tr>
+              <th class="px-4 py-2 font-medium">On</th>
+              <th class="px-2 py-2 font-medium">Campaign</th>
+              <th class="px-2 py-2 font-medium">Spend / budget</th>
+              <th class="px-2 py-2 text-right font-medium">CPC</th>
+              <th class="px-2 py-2 text-right font-medium">CTR</th>
+              <th class="px-4 py-2 text-right font-medium">ROAS</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of ads; track a.id) {
+              <tr
+                [class]="
+                  'border-border border-t ' +
+                  (live.includes(a.id) ? '' : 'text-muted')
+                "
+              >
+                <td class="px-4 py-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    [aria-checked]="live.includes(a.id) ? 'true' : 'false'"
+                    [aria-label]="
+                      (live.includes(a.id) ? 'Pause ' : 'Resume ') + a.name
+                    "
+                    [class]="
+                      'relative h-5 w-9 rounded-full transition-colors ' +
+                      (live.includes(a.id) ? 'bg-accent' : 'bg-border')
+                    "
+                    (click)="toggleAd(a.id)"
+                  >
+                    <i
+                      [class]="
+                        'bg-bg absolute top-0.5 size-4 rounded-full shadow transition-[left] ' +
+                        (live.includes(a.id) ? 'left-[1.125rem]' : 'left-0.5')
+                      "
+                    ></i>
+                  </button>
+                </td>
+                <td class="px-2 py-3">
+                  <b class="block font-medium">{{ a.name }}</b
+                  ><span class="text-muted text-xs"
+                    >{{ a.channel }} ·
+                    {{ live.includes(a.id) ? "Active" : "Paused" }}</span
+                  >
+                </td>
+                <td class="px-2 py-3">
+                  <span
+                    [class]="
+                      'num block text-xs ' +
+                      (a.spent > a.budget ? 'text-danger font-semibold' : '')
+                    "
+                    >{{ money(a.spent) }} / {{ money(a.budget)
+                    }}{{ a.spent > a.budget ? " · over" : "" }}</span
+                  >
+                  <span
+                    class="bg-border mt-1 block h-1.5 w-32 overflow-hidden rounded-full"
+                    ><i
+                      [class]="
+                        'block h-full ' +
+                        (a.spent > a.budget ? 'bg-danger' : 'bg-fg/60')
+                      "
+                      [style.width]="bar(a.spent, a.budget)"
+                    ></i
+                  ></span>
+                </td>
+                <td class="num px-2 py-3 text-right">
+                  {{ money(a.spent / a.clicks) }}
+                </td>
+                <td class="num px-2 py-3 text-right">
+                  {{ pct(a.clicks / a.impr, 2) }}
+                </td>
+                <td
+                  [class]="
+                    'num px-4 py-3 text-right font-medium ' +
+                    roasCls(a.value / a.spent)
+                  "
+                >
+                  {{ (a.value / a.spent).toFixed(2) }}×
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="text-muted border-border border-t px-4 py-2.5 text-xs">
+        Totals count active campaigns only. {{ live.length }} of
+        {{ ads.length }} running.
+      </p>
+    </div>
+  } @else if (variant === "segment") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_18rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-3 p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-semibold">New segment</h2>
+          <span class="flex-1"></span>
+          <span class="text-muted text-xs">Contacts match</span>
+          <div
+            class="rounded-theme border-border flex gap-1 border p-0.5"
+            role="radiogroup"
+            aria-label="Match"
+          >
+            @for (j of ["AND", "OR"]; track j) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="j === join"
+                [class]="tabCls(j === join)"
+                (click)="join = j === 'AND' ? 'AND' : 'OR'"
+              >
+                {{ j === "AND" ? "All rules" : "Any rule" }}
+              </button>
+            }
+          </div>
+        </div>
+        <ol class="grid gap-2" aria-label="Rules">
+          @for (r of rules; track r.id) {
+            <li class="grid gap-2">
+              @if (!$first) {
+                <span class="text-muted pl-2 text-xs font-semibold">{{
+                  join
+                }}</span>
+              }
+              <div
+                class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-2 border p-2"
+              >
+                <select
+                  class="input w-auto min-w-0 flex-1 py-1.5 @max-md:basis-full"
+                  aria-label="Field"
+                  [value]="r.field"
+                  (change)="setRuleField(r.id, $event)"
+                >
+                  @for (k of fieldKeys; track k) {
+                    <option [value]="k" [selected]="k === r.field">
+                      {{ fields[k].label }}
+                    </option>
+                  }
+                </select>
+                <span class="text-muted text-xs">{{ fields[r.field].op }}</span>
+                <select
+                  class="input w-auto min-w-0 flex-1 py-1.5"
+                  aria-label="Value"
+                  [value]="r.value"
+                  (change)="setRuleValue(r.id, $event)"
+                >
+                  @for (v of fields[r.field].values; track v[0]) {
+                    <option [value]="v[0]" [selected]="v[0] === r.value">
+                      {{ v[0] }}
+                    </option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  class="text-muted hover:text-danger p-1"
+                  aria-label="Remove rule"
+                  (click)="dropRule(r.id)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              </div>
+            </li>
+          } @empty {
+            <li
+              class="text-muted rounded-theme border-border border border-dashed p-6 text-center"
+            >
+              No rules: everyone on the list.
+            </li>
+          }
+        </ol>
+        <button
+          type="button"
+          class="btn btn-ghost justify-self-start"
+          (click)="addRule()"
+        >
+          <icon name="lucide:plus" class="size-4" />Add rule
+        </button>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <p class="text-muted text-xs">Estimated audience</p>
+        <p
+          [class]="
+            'num text-3xl font-bold ' + (audience === 0 ? 'text-danger' : '')
+          "
+          aria-live="polite"
+        >
+          {{ num(audience) }}
+        </p>
+        <div class="bg-border h-2 overflow-hidden rounded-full">
+          <i
+            class="bg-accent block h-full transition-[width]"
+            [style.width]="(audience / base) * 100 + '%'"
+          ></i>
+        </div>
+        <p class="text-muted text-xs">
+          {{ pct(audience / base) }} of {{ num(base) }} contacts
+        </p>
+        @if (audience === 0) {
+          <p
+            class="bg-danger-soft text-danger rounded-theme p-2.5 text-xs"
+            role="alert"
+          >
+            No one matches. Loosen a rule or switch to "Any rule" before you
+            send.
+          </p>
+        } @else if (audience < 500) {
+          <p class="bg-warning-soft text-warning rounded-theme p-2.5 text-xs">
+            Small audience: A/B results won't be reliable under about 1,000.
+          </p>
+        }
+        <button
+          type="button"
+          class="btn btn-primary mt-auto w-full"
+          [disabled]="audience === 0"
+          [class.opacity-50]="audience === 0"
+        >
+          Save segment
+        </button>
+      </aside>
+    </div>
+  } @else if (variant === "abtest") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)] gap-4 overflow-hidden border p-5 text-sm @max-md:p-3"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex-1">
+          <p class="text-muted text-xs">
+            A/B test · Guji harvest launch · 9,642 recipients
+          </p>
+          <h2 class="text-lg font-semibold">Subject line test</h2>
+        </div>
+        <div
+          class="rounded-theme border-border flex flex-wrap gap-1 border p-0.5"
+          role="tablist"
+          aria-label="Metric"
+        >
+          @for (x of metrics; track x.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="x.id === metric"
+              [class]="tabCls(x.id === metric)"
+              (click)="metric = x.id"
+            >
+              {{ x.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-[minmax(0,1fr)]">
+        @for (
+          v of [
+            { k: "A", s: subjects.A, val: m.a },
+            { k: "B", s: subjects.B, val: m.b },
+          ];
+          track v.k
+        ) {
+          <article
+            [class]="
+              'rounded-theme grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border p-4 ' +
+              (decided && v.k === 'B'
+                ? 'border-success bg-success-soft/40'
+                : 'border-border bg-surface')
+            "
+          >
+            <div class="flex items-center gap-2">
+              <span
+                class="bg-fg text-bg grid size-6 place-items-center rounded-full text-xs font-bold"
+                >{{ v.k }}</span
+              >
+              <span class="flex-1 truncate font-medium">{{ v.s }}</span>
+              @if (decided && v.k === "B") {
+                <span
+                  class="bg-success text-bg inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
+                  ><icon name="lucide:trophy" class="size-3" />Winner</span
+                >
+              }
+            </div>
+            <p class="num text-3xl font-bold">{{ fmtM(v.val, m.fmt) }}</p>
+            <div class="bg-border h-2 overflow-hidden rounded-full">
+              <i
+                [class]="
+                  'block h-full ' + (v.k === 'B' ? 'bg-accent' : 'bg-fg/50')
+                "
+                [style.width]="bar(v.val, m.b > m.a ? m.b : m.a)"
+              ></i>
+            </div>
+          </article>
+        }
+      </div>
+      <div
+        class="rounded-theme border-border grid grid-cols-3 gap-3 border p-4 @max-md:grid-cols-1"
+      >
+        <div>
+          <p class="text-muted text-xs">Lift (B over A)</p>
+          <p
+            [class]="
+              'num text-xl font-semibold ' +
+              (lift > 0 ? 'text-success' : 'text-danger')
+            "
+          >
+            {{ lift > 0 ? "+" : "" }}{{ pct(lift) }}
+          </p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">Confidence</p>
+          <p
+            [class]="
+              'num text-xl font-semibold ' +
+              (decided ? 'text-success' : 'text-warning')
+            "
+          >
+            {{ m.conf }}%
+          </p>
+          <div class="bg-border relative mt-1 h-1.5 rounded-full">
+            <i
+              [class]="
+                'block h-full rounded-full ' +
+                (decided ? 'bg-success' : 'bg-warning')
+              "
+              [style.width]="m.conf + '%'"
+            ></i
+            ><i class="bg-fg absolute -top-1 h-3.5 w-0.5" style="left: 95%"></i>
+          </div>
+        </div>
+        <div>
+          <p class="text-muted text-xs">Verdict</p>
+          <p class="font-semibold">
+            {{
+              decided
+                ? "B wins. Send B to the remaining 80%."
+                : "Too close to call. Keep testing."
+            }}
+          </p>
+        </div>
+      </div>
+      <p class="text-muted text-xs">
+        A winner is declared at 95% confidence. Below that, the difference could
+        be chance.
+      </p>
+    </div>
+  } @else if (variant === "utm") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_18rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-3 p-4">
+        <h2 class="text-lg font-semibold">Campaign URL builder</h2>
+        <label class="grid gap-1">
+          <span class="text-xs font-medium"
+            >Website URL <span class="text-danger">*</span></span
+          >
+          <input
+            class="input"
+            type="url"
+            [value]="utm.url"
+            (input)="setUtm('url', $event)"
+            [aria-invalid]="!urlOk"
+          />
+          @if (!urlOk) {
+            <span class="text-danger text-xs"
+              >Enter a full URL starting with https://</span
+            >
+          }
+        </label>
+        <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+          @for (f of utmFields; track f.k) {
+            <label class="grid gap-1">
+              <span class="text-xs font-medium"
+                >{{ f.label }} @if (f.req) {<span class="text-danger">*</span>}</span
+              >
+              <input
+                class="input"
+                [value]="utm[f.k]"
+                [placeholder]="f.hint"
+                (input)="setUtm(f.k, $event)"
+              />
+            </label>
+          }
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid gap-2 border p-3"
+        >
+          <p class="text-muted text-xs">Your link</p>
+          <p class="font-mono text-xs break-all" aria-live="polite">
+            {{ tagged }}
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!urlOk || missing.length > 0"
+              [class.opacity-50]="!urlOk || missing.length > 0"
+              (click)="copyUtm()"
+            >
+              @if (copied) {
+                <icon name="lucide:check" class="size-4" />Copied
+              } @else {
+                <icon name="lucide:copy" class="size-4" />Copy link
+              }
+            </button>
+            @if (missing.length) {
+              <span class="text-danger text-xs"
+                >Missing: {{ missing.join(", ") }}</span
+              >
+            } @else if (hasUpper) {
+              <span class="text-warning text-xs"
+                >Use lowercase: "Email" and "email" count as two sources.</span
+              >
+            }
+          </div>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-2 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <p class="font-semibold">Recent links</p>
+        @for (l of recentLinks; track l.c) {
+          <div
+            class="rounded-theme border-border bg-bg flex items-center gap-2 border p-2.5"
+          >
+            <span class="min-w-0 flex-1"
+              ><b class="block truncate font-mono text-xs">{{ l.c }}</b
+              ><span class="text-muted text-xs">{{ l.s }}</span></span
+            >
+            <span class="num text-xs">{{ num(l.clicks) }} clicks</span>
+          </div>
+        }
+      </aside>
+    </div>
+  } @else if (variant === "seo") {
+    <div
+      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+    >
+      <div
+        class="border-border grid grid-cols-4 gap-4 border-b p-4 @max-md:grid-cols-2"
+      >
+        <div>
+          <p class="text-muted text-xs">Tracked</p>
+          <p class="num text-xl font-semibold">{{ keywords.length }}</p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">Avg position</p>
+          <p class="num text-xl font-semibold">{{ avgPos }}</p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">Top 3</p>
+          <p class="num text-xl font-semibold">{{ top3 }}</p>
+        </div>
+        <div>
+          <p class="text-muted text-xs">Top 10</p>
+          <p class="num text-xl font-semibold">{{ top10 }}</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 px-4 pt-3">
+        @for (f of ["All", "Up", "Down"]; track f) {
+          <button
+            type="button"
+            [class]="chipCls(f === seoMove)"
+            [aria-pressed]="f === seoMove"
+            (click)="seoMove = f"
+          >
+            @if (f === "Up") {
+              <icon name="lucide:arrow-up" class="mr-0.5 inline size-3" />
+            } @else if (f === "Down") {
+              <icon name="lucide:arrow-down" class="mr-0.5 inline size-3" />
+            }
+            {{ f }}
+          </button>
+        }
+        <span class="text-muted ml-auto text-xs"
+          >vs 7 days ago · desktop · US</span
+        >
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[38rem] text-left">
+          <thead class="text-muted text-step-xs tracking-wide uppercase">
+            <tr>
+              <th class="px-4 py-2 font-medium" [aria-sort]="ariaSort('kw')">
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 uppercase"
+                  (click)="sortBy('kw')"
+                >
+                  Keyword<icon name="lucide:chevrons-up-down" class="size-3" />
+                </button>
+              </th>
+              <th
+                class="px-2 py-2 text-right font-medium"
+                [aria-sort]="ariaSort('pos')"
+              >
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 uppercase"
+                  (click)="sortBy('pos')"
+                >
+                  Position<icon name="lucide:chevrons-up-down" class="size-3" />
+                </button>
+              </th>
+              <th
+                class="px-2 py-2 text-right font-medium"
+                [aria-sort]="ariaSort('change')"
+              >
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 uppercase"
+                  (click)="sortBy('change')"
+                >
+                  Change<icon name="lucide:chevrons-up-down" class="size-3" />
+                </button>
+              </th>
+              <th
+                class="px-2 py-2 text-right font-medium"
+                [aria-sort]="ariaSort('vol')"
+              >
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 uppercase"
+                  (click)="sortBy('vol')"
+                >
+                  Volume<icon name="lucide:chevrons-up-down" class="size-3" />
+                </button>
+              </th>
+              <th class="px-2 py-2 font-medium">Difficulty</th>
+              <th class="px-4 py-2 font-medium">Ranking URL</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (k of shownKw; track k.kw) {
+              <tr class="border-border hover:bg-surface border-t">
+                <td class="px-4 py-2.5 font-medium">{{ k.kw }}</td>
+                <td class="num px-2 py-2.5 text-right font-semibold">
+                  {{ k.pos }}
+                </td>
+                <td class="px-2 py-2.5 text-right">
+                  @if (change(k) > 0) {
+                    <span
+                      class="text-success num inline-flex items-center gap-0.5 font-medium"
+                      ><icon name="lucide:arrow-up" class="size-3" />{{
+                        change(k)
+                      }}</span
+                    >
+                  } @else if (change(k) < 0) {
+                    <span
+                      class="text-danger num inline-flex items-center gap-0.5 font-medium"
+                      ><icon name="lucide:arrow-down" class="size-3" />{{
+                        -change(k)
+                      }}</span
+                    >
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="num px-2 py-2.5 text-right">{{ num(k.vol) }}</td>
+                <td class="px-2 py-2.5">
+                  <span class="inline-flex items-center gap-1.5 text-xs"
+                    ><i [class]="'size-2 rounded-full ' + kdCls(k.kd)"></i
+                    ><span class="num">{{ k.kd }}</span></span
+                  >
+                </td>
+                <td class="text-muted px-4 py-2.5 font-mono text-xs">
+                  {{ k.url }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="text-muted p-8 text-center">
+                  No keywords moved {{ seoMove.toLowerCase() }}.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</section>

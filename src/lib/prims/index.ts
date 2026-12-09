@@ -5,7 +5,13 @@ import { overlays } from "./overlays.ts";
 import { pickers } from "./pickers.ts";
 export type { Prim, PrimGroup } from "./types.ts";
 
-export const prims = [...forms, ...pickers, ...overlays, ...display, ...editors].sort((a, b) => a.name.localeCompare(b.name));
+export const prims = [
+  ...forms,
+  ...pickers,
+  ...overlays,
+  ...display,
+  ...editors,
+].sort((a, b) => a.name.localeCompare(b.name));
 export const primGroups = [
   { id: "forms", label: "Forms" },
   { id: "pickers", label: "Pickers" },

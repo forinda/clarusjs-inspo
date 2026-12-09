@@ -1,13 +1,33 @@
 // Editing core on a plain contenteditable: beforeinput for input rules, Enter/Backspace and history;
 // a small Range helper for marks and blocks. Flat block model: p, h1-h3, blockquote, pre, ul/ol > li.
 // No framework and no site imports: components drive it through the returned API.
-import { matchBlock, matchInline, type BlockTag, type MarkTag } from "./rules.ts";
+import {
+  matchBlock,
+  matchInline,
+  type BlockTag,
+  type MarkTag,
+} from "./rules.ts";
 import type { DiffPart } from "./diff.ts";
 
 const LEAF = "p,h1,h2,h3,blockquote,pre,li";
-const BLOCKS = new Set(["P", "H1", "H2", "H3", "BLOCKQUOTE", "PRE", "UL", "OL", "HR", "FIGURE"]);
+const BLOCKS = new Set([
+  "P",
+  "H1",
+  "H2",
+  "H3",
+  "BLOCKQUOTE",
+  "PRE",
+  "UL",
+  "OL",
+  "HR",
+  "FIGURE",
+]);
 /** Kinds stored as data-* on a base tag. */
-const BASE: Partial<Record<BlockTag, string>> = { TODO: "P", TOGGLE: "P", CALLOUT: "BLOCKQUOTE" };
+const BASE: Partial<Record<BlockTag, string>> = {
+  TODO: "P",
+  TOGGLE: "P",
+  CALLOUT: "BLOCKQUOTE",
+};
 const KIND_ATTRS = ["todo", "toggle", "tbody", "callout"];
 const MARKS = "strong,em,code,s,a";
 /** Zero-width space: keeps the caret outside a mark that an input rule just closed. Serialisers strip it. */
@@ -69,20 +89,31 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     return e && root.contains(e) ? e : null;
   };
   const kindOf = (b: HTMLElement): BlockTag =>
-    (b.tagName === "LI" ? b.parentElement!.tagName
-      : b.dataset.todo !== undefined ? "TODO"
-      : b.dataset.toggle !== undefined ? "TOGGLE"
-      : b.dataset.callout !== undefined ? "CALLOUT"
-      : b.tagName) as BlockTag;
-  const isEmpty = (b: HTMLElement) => !b.textContent!.replaceAll(ZW, "").trim() && !b.querySelector("[contenteditable=false]");
+    (b.tagName === "LI"
+      ? b.parentElement!.tagName
+      : b.dataset.todo !== undefined
+        ? "TODO"
+        : b.dataset.toggle !== undefined
+          ? "TOGGLE"
+          : b.dataset.callout !== undefined
+            ? "CALLOUT"
+            : b.tagName) as BlockTag;
+  const isEmpty = (b: HTMLElement) =>
+    !b.textContent!.replaceAll(ZW, "").trim() &&
+    !b.querySelector("[contenteditable=false]");
   const textBetween = (a: [Node, number], b: [Node, number]) => {
     const x = document.createRange();
     x.setStart(...a);
     x.setEnd(...b);
     return x.toString();
   };
-  const before = (b: HTMLElement, r: Range) => textBetween([b, 0], [r.startContainer, r.startOffset]).replaceAll(ZW, "");
-  const after = (b: HTMLElement, r: Range) => textBetween([r.endContainer, r.endOffset], [b, b.childNodes.length]).replaceAll(ZW, "");
+  const before = (b: HTMLElement, r: Range) =>
+    textBetween([b, 0], [r.startContainer, r.startOffset]).replaceAll(ZW, "");
+  const after = (b: HTMLElement, r: Range) =>
+    textBetween(
+      [r.endContainer, r.endOffset],
+      [b, b.childNodes.length],
+    ).replaceAll(ZW, "");
   const textNodes = () => {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const out: Text[] = [];
@@ -91,12 +122,18 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   };
   // Positions as (leaf block index, character offset in it): survive DOM rebuilds (history, retagging).
   type Pos = [number, number];
-  const leafList = () => [...root.querySelectorAll<HTMLElement>(LEAF)].filter((b) => !b.querySelector(LEAF));
+  const leafList = () =>
+    [...root.querySelectorAll<HTMLElement>(LEAF)].filter(
+      (b) => !b.querySelector(LEAF),
+    );
   const posOf = (n: Node, off: number): Pos => {
     const b = leafOf(n);
-    return b ? [leafList().indexOf(b), textBetween([b, 0], [n, off]).length] : [-1, 0];
+    return b
+      ? [leafList().indexOf(b), textBetween([b, 0], [n, off]).length]
+      : [-1, 0];
   };
-  const pointAt = ([bi, k]: Pos): [Node, number] => pointIn(leafList()[bi] ?? root.lastElementChild ?? root, k);
+  const pointAt = ([bi, k]: Pos): [Node, number] =>
+    pointIn(leafList()[bi] ?? root.lastElementChild ?? root, k);
   const pointIn = (b: Element, k: number): [Node, number] => {
     const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) {
@@ -108,7 +145,12 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   };
   const bookmark = (): [Pos, Pos] | null => {
     const r = range();
-    return r ? [posOf(r.startContainer, r.startOffset), posOf(r.endContainer, r.endOffset)] : null;
+    return r
+      ? [
+          posOf(r.startContainer, r.startOffset),
+          posOf(r.endContainer, r.endOffset),
+        ]
+      : null;
   };
   const restore = (bm: [Pos, Pos] | null) => {
     if (!bm) return;
@@ -124,11 +166,20 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   let lastKind = "";
   let lastAt = 0;
   const snap = (): Snap => {
-    return { html: ghost ? root.innerHTML.replace(ghost.outerHTML, "") : root.innerHTML, bm: bookmark() ?? [[0, 0], [0, 0]] };
+    return {
+      html: ghost
+        ? root.innerHTML.replace(ghost.outerHTML, "")
+        : root.innerHTML,
+      bm: bookmark() ?? [
+        [0, 0],
+        [0, 0],
+      ],
+    };
   };
   const record = (kind = "op") => {
     const now = Date.now();
-    if (kind !== "op" && kind === lastKind && now - lastAt < 1000) return void (lastAt = now);
+    if (kind !== "op" && kind === lastKind && now - lastAt < 1000)
+      return void (lastAt = now);
     undos.push(snap());
     if (undos.length > 200) undos.shift();
     redos.length = 0;
@@ -145,22 +196,27 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   };
   const undo = () => {
     const s = undos.pop();
-    if (s) redos.push(snap()), apply(s);
+    if (s) (redos.push(snap()), apply(s));
   };
   const redo = () => {
     const s = redos.pop();
-    if (s) undos.push(snap()), apply(s);
+    if (s) (undos.push(snap()), apply(s));
   };
 
   // ── structure helpers ─────────────────────────────────────────────────
   const fill = (el: HTMLElement) => {
-    if (!el.textContent!.replaceAll(ZW, "") && !el.querySelector("br,[contenteditable=false]")) el.append(el.tagName === "PRE" ? "\n" : document.createElement("br"));
+    if (
+      !el.textContent!.replaceAll(ZW, "") &&
+      !el.querySelector("br,[contenteditable=false]")
+    )
+      el.append(el.tagName === "PRE" ? "\n" : document.createElement("br"));
     return el;
   };
   const retag = (b: HTMLElement, tag: string) => {
     if (b.tagName === tag) return b;
     const n = document.createElement(tag);
-    if (tag === "PRE" || b.tagName === "PRE") n.textContent = b.textContent!.replaceAll(ZW, "").replace(/\n+$/, "");
+    if (tag === "PRE" || b.tagName === "PRE")
+      n.textContent = b.textContent!.replaceAll(ZW, "").replace(/\n+$/, "");
     else n.append(...b.childNodes);
     b.replaceWith(n);
     return fill(n);
@@ -169,7 +225,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   const lift = (li: HTMLElement) => {
     const list = li.parentElement!;
     const rest: Element[] = [];
-    for (let n = li.nextElementSibling; n; n = n.nextElementSibling) rest.push(n);
+    for (let n = li.nextElementSibling; n; n = n.nextElementSibling)
+      rest.push(n);
     const p = document.createElement("p");
     p.append(...li.childNodes);
     list.after(p);
@@ -183,11 +240,19 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     return fill(p);
   };
   const leaves = (r: Range) =>
-    [...root.querySelectorAll<HTMLElement>(LEAF)].filter((b) => r.intersectsNode(b) && !b.querySelector(LEAF));
+    [...root.querySelectorAll<HTMLElement>(LEAF)].filter(
+      (b) => r.intersectsNode(b) && !b.querySelector(LEAF),
+    );
 
   /** Returns the last new or kept list item (caret target for the `- ` rule). */
-  function toggleList(bs: HTMLElement[], type: "UL" | "OL"): HTMLElement | null {
-    if (bs.every((b) => b.tagName === "LI" && b.parentElement!.tagName === type)) return bs.map(lift).at(-1) ?? null;
+  function toggleList(
+    bs: HTMLElement[],
+    type: "UL" | "OL",
+  ): HTMLElement | null {
+    if (
+      bs.every((b) => b.tagName === "LI" && b.parentElement!.tagName === type)
+    )
+      return bs.map(lift).at(-1) ?? null;
     let last: HTMLElement | null = null;
     for (const b of bs) {
       if (b.tagName === "LI") {
@@ -209,7 +274,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       b.remove();
       const list = li.parentElement!;
       const next = list.nextElementSibling;
-      if (next?.tagName === type) list.append(...next.childNodes), next.remove();
+      if (next?.tagName === type)
+        (list.append(...next.childNodes), next.remove());
       last = li;
     }
     return last;
@@ -236,24 +302,38 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
         p.append(n);
       }
     }
-    for (const el of root.querySelectorAll<HTMLElement>("[style],span,font,b,i")) {
+    for (const el of root.querySelectorAll<HTMLElement>(
+      "[style],span,font,b,i",
+    )) {
       el.removeAttribute("style");
-      if (Object.keys(el.dataset).length || !/^(SPAN|FONT|B|I)$/.test(el.tagName)) continue; // our own atoms, or a block that only lost its style
+      if (
+        Object.keys(el.dataset).length ||
+        !/^(SPAN|FONT|B|I)$/.test(el.tagName)
+      )
+        continue; // our own atoms, or a block that only lost its style
       dirty = true;
-      if (el.tagName === "B" || el.tagName === "I") retag(el, el.tagName === "B" ? "STRONG" : "EM");
+      if (el.tagName === "B" || el.tagName === "I")
+        retag(el, el.tagName === "B" ? "STRONG" : "EM");
       else el.replaceWith(...el.childNodes);
     }
     for (const el of root.querySelectorAll<HTMLElement>(MARKS)) {
       if (!el.textContent) {
         el.remove();
         dirty = true;
-      } else if (el.previousSibling?.nodeName === el.nodeName && (el.tagName !== "A" || (el.previousSibling as Element).getAttribute("href") === el.getAttribute("href"))) {
+      } else if (
+        el.previousSibling?.nodeName === el.nodeName &&
+        (el.tagName !== "A" ||
+          (el.previousSibling as Element).getAttribute("href") ===
+            el.getAttribute("href"))
+      ) {
         (el.previousSibling as Element).append(...el.childNodes);
         el.remove();
         dirty = true;
       }
     }
-    for (const l of root.querySelectorAll("ul,ol")) for (const c of [...l.childNodes]) if (c.nodeName !== "LI") (dirty = true), c.remove();
+    for (const l of root.querySelectorAll("ul,ol"))
+      for (const c of [...l.childNodes])
+        if (c.nodeName !== "LI") ((dirty = true), c.remove());
     if (!root.firstElementChild) root.append(fill(document.createElement("p")));
     root.querySelectorAll<HTMLElement>(LEAF).forEach(fill);
     if (dirty && bm && document.activeElement === root) restore(bm);
@@ -307,7 +387,9 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     if (!r.collapsed) r.deleteContents();
     const b = leafOf(r.startContainer);
     if (!b) return insertText("\n");
-    const empty = !b.textContent!.replaceAll(ZW, "").trim() && !b.querySelector("[contenteditable=false]");
+    const empty =
+      !b.textContent!.replaceAll(ZW, "").trim() &&
+      !b.querySelector("[contenteditable=false]");
     if (b.tagName === "PRE") {
       const tail = after(b, r);
       if ((tail === "" || tail === "\n") && before(b, r).endsWith("\n")) {
@@ -322,12 +404,15 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       return;
     }
     if (empty && b.tagName === "LI") return caret(lift(b), 0);
-    if (empty && (b.tagName !== "P" || kindOf(b) !== "P")) return caret(applyKind([b], kindOf(b))!, 0); // toggles the kind off
+    if (empty && (b.tagName !== "P" || kindOf(b) !== "P"))
+      return caret(applyKind([b], kindOf(b))!, 0); // toggles the kind off
     const x = document.createRange();
     x.setStart(r.startContainer, r.startOffset);
     x.setEnd(b, b.childNodes.length);
     const frag = x.extractContents();
-    const n = document.createElement(/^H/.test(b.tagName) && !frag.textContent ? "P" : b.tagName);
+    const n = document.createElement(
+      /^H/.test(b.tagName) && !frag.textContent ? "P" : b.tagName,
+    );
     n.append(frag);
     for (const m of n.querySelectorAll(MARKS)) if (!m.textContent) m.remove();
     if (b.dataset.todo !== undefined) n.dataset.todo = "false";
@@ -343,7 +428,12 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     if (!r || r.collapsed) return;
     record();
     const sel = tag.toLowerCase();
-    const { startContainer: sc, startOffset: so, endContainer: ec, endOffset: eo } = r;
+    const {
+      startContainer: sc,
+      startOffset: so,
+      endContainer: ec,
+      endOffset: eo,
+    } = r;
     const nodes = textNodes().filter(
       (t) =>
         r.intersectsNode(t) &&
@@ -387,7 +477,10 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     const last = done[done.length - 1];
     const end = last.lastChild ?? last;
     nr.setStart(done[0].firstChild ?? done[0], 0);
-    nr.setEnd(end, end.nodeType === 3 ? (end as Text).length : end.childNodes.length);
+    nr.setEnd(
+      end,
+      end.nodeType === 3 ? (end as Text).length : end.childNodes.length,
+    );
     select(nr);
     changed();
   }
@@ -400,24 +493,34 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       const last = bs[bs.length - 1];
       const top = topOf(last)!;
       const hr = document.createElement("hr");
-      if (top === last && isEmpty(last) && last.tagName === "P") top.replaceWith(hr);
+      if (top === last && isEmpty(last) && last.tagName === "P")
+        top.replaceWith(hr);
       else top.after(hr);
       let next = hr.nextElementSibling as HTMLElement | null;
-      if (!next?.matches("p,h1,h2,h3,blockquote,pre")) hr.after((next = fill(document.createElement("p"))));
+      if (!next?.matches("p,h1,h2,h3,blockquote,pre"))
+        hr.after((next = fill(document.createElement("p"))));
       return next;
     }
     const off = bs.every((b) => kindOf(b) === tag);
     let n: HTMLElement | null = null;
     for (const b of bs) {
-      if (b.dataset.toggle !== undefined) delete (b.nextElementSibling as HTMLElement | null)?.dataset.tbody; // body becomes a plain block
-      n = retag(b.tagName === "LI" ? lift(b) : b, off ? "P" : BASE[tag] ?? tag);
+      if (b.dataset.toggle !== undefined)
+        delete (b.nextElementSibling as HTMLElement | null)?.dataset.tbody; // body becomes a plain block
+      n = retag(
+        b.tagName === "LI" ? lift(b) : b,
+        off ? "P" : (BASE[tag] ?? tag),
+      );
       for (const k of KIND_ATTRS) delete n.dataset[k];
       if (off) continue;
       if (tag === "TODO") n.dataset.todo = "false";
       if (tag === "CALLOUT") n.dataset.callout = "💡";
       if (tag === "TOGGLE") {
         n.dataset.toggle = "open";
-        if (!(n.nextElementSibling as HTMLElement | null)?.hasAttribute("data-tbody")) {
+        if (
+          !(n.nextElementSibling as HTMLElement | null)?.hasAttribute(
+            "data-tbody",
+          )
+        ) {
           const body = fill(document.createElement("p"));
           body.dataset.tbody = "";
           n.after(body);
@@ -442,32 +545,44 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   /** Put a block (image, embed) after the caret's block, or in place of an empty paragraph. */
   function insertBlock(node: HTMLElement, caretInside = false) {
     const r = range();
-    const top = topOf(r?.startContainer) ?? (root.lastElementChild as HTMLElement);
+    const top =
+      topOf(r?.startContainer) ?? (root.lastElementChild as HTMLElement);
     record();
-    if (top.tagName === "P" && isEmpty(top) && !top.attributes.length) top.replaceWith(node);
+    if (top.tagName === "P" && isEmpty(top) && !top.attributes.length)
+      top.replaceWith(node);
     else top.after(node);
     let next = node.nextElementSibling as HTMLElement | null;
     if (!next) node.after((next = fill(document.createElement("p"))));
     root.focus();
     const at = caretInside ? node : next;
-    caret(at.matches(LEAF) ? at : at.querySelector(LEAF) ?? at, 0);
+    caret(at.matches(LEAF) ? at : (at.querySelector(LEAF) ?? at), 0);
     changed();
   }
 
   /** Move a top-level block (a toggle takes its body along) before/after another. */
   function moveBlock(el: HTMLElement, target: HTMLElement, after: boolean) {
     if (el === target) return;
-    const body = el.dataset.toggle !== undefined && (el.nextElementSibling as HTMLElement | null)?.hasAttribute("data-tbody") ? el.nextElementSibling! : null;
+    const body =
+      el.dataset.toggle !== undefined &&
+      (el.nextElementSibling as HTMLElement | null)?.hasAttribute("data-tbody")
+        ? el.nextElementSibling!
+        : null;
     if (body === target) return;
     record();
     const r = range();
     const leaf = leafOf(r?.startContainer);
     const k = leaf && r ? before(leaf, r).length : 0;
-    const anchor = after && (target as HTMLElement).dataset.toggle !== undefined && target.nextElementSibling?.hasAttribute("data-tbody") ? target.nextElementSibling! : target;
+    const anchor =
+      after &&
+      (target as HTMLElement).dataset.toggle !== undefined &&
+      target.nextElementSibling?.hasAttribute("data-tbody")
+        ? target.nextElementSibling!
+        : target;
     if (after) anchor.after(el);
     else target.before(el);
     if (body) el.after(body);
-    if (leaf && root.contains(leaf) && document.activeElement === root) caret(...pointIn(leaf, k));
+    if (leaf && root.contains(leaf) && document.activeElement === root)
+      caret(...pointIn(leaf, k));
     changed();
   }
 
@@ -476,7 +591,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     root.focus();
     restore(bm);
     const r = range();
-    const a = r && (r.startContainer.parentElement?.closest("a") as HTMLElement | null);
+    const a =
+      r && (r.startContainer.parentElement?.closest("a") as HTMLElement | null);
     if (r?.collapsed && a && root.contains(a)) {
       record();
       if (href) a.setAttribute("href", href);
@@ -497,7 +613,7 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       em: has("em"),
       code: has("code"),
       s: has("s"),
-      link: has("a") ? e!.closest("a")!.getAttribute("href") ?? "" : null,
+      link: has("a") ? (e!.closest("a")!.getAttribute("href") ?? "") : null,
       block: b ? kindOf(b) : ("P" as BlockTag),
       collapsed: !r || r.collapsed,
       undo: undos.length > 0,
@@ -519,7 +635,11 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       r.insertNode(ghost);
       const prev = ghost.previousSibling;
       if (prev?.nodeType === 3) caret(prev, (prev as Text).length);
-      else caret(ghost.parentNode!, [...ghost.parentNode!.childNodes].indexOf(ghost));
+      else
+        caret(
+          ghost.parentNode!,
+          [...ghost.parentNode!.childNodes].indexOf(ghost),
+        );
     }
     ghost.textContent = text;
   }
@@ -540,7 +660,11 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
   const atGhost = (r: Range) => {
     if (!ghost || !r.collapsed) return false;
     const prev = ghost.previousSibling;
-    return (r.startContainer === prev && r.startOffset === (prev as Text).length) || (r.startContainer === ghost.parentNode && r.startOffset === [...ghost.parentNode!.childNodes].indexOf(ghost));
+    return (
+      (r.startContainer === prev && r.startOffset === (prev as Text).length) ||
+      (r.startContainer === ghost.parentNode &&
+        r.startOffset === [...ghost.parentNode!.childNodes].indexOf(ghost))
+    );
   };
 
   // ── inline replace with diff (agentic actions) ────────────────────────
@@ -607,7 +731,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       else if (t === "formatStrikeThrough") toggleMark("S");
       return;
     }
-    if (t === "insertFromDrop" || t === "deleteByDrag") return e.preventDefault(); // ponytail: no drag-and-drop of text
+    if (t === "insertFromDrop" || t === "deleteByDrag")
+      return e.preventDefault(); // ponytail: no drag-and-drop of text
     const r = range();
     if (!r) return;
     if (t === "insertParagraph" || t === "insertLineBreak") {
@@ -620,7 +745,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
         const br = document.createElement("br");
         r.deleteContents();
         r.insertNode(br);
-        if (b && !after(b, r) && br.nextElementSibling?.nodeName !== "BR") br.after(document.createElement("br")); // a trailing <br> does not render: add a sentinel
+        if (b && !after(b, r) && br.nextElementSibling?.nodeName !== "BR")
+          br.after(document.createElement("br")); // a trailing <br> does not render: add a sentinel
         caret(br.parentNode!, [...br.parentNode!.childNodes].indexOf(br) + 1);
       }
       return changed();
@@ -641,7 +767,12 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
           return changed();
         }
         const b = leafOf(tn);
-        if (o.rules !== false && b && b.tagName !== "PRE" && !tn.parentElement!.closest("code")) {
+        if (
+          o.rules !== false &&
+          b &&
+          b.tagName !== "PRE" &&
+          !tn.parentElement!.closest("code")
+        ) {
           const blk = b.tagName === "P" ? matchBlock(before(b, r) + d) : null;
           if (blk) {
             e.preventDefault();
@@ -671,7 +802,10 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       }
       if (ghost) {
         const g = ghost.textContent!;
-        if (atGhost(r) && g.startsWith(d)) g.length > d.length ? (ghost.textContent = g.slice(d.length)) : clearGhost();
+        if (atGhost(r) && g.startsWith(d))
+          g.length > d.length
+            ? (ghost.textContent = g.slice(d.length))
+            : clearGhost();
         else clearGhost();
       }
       return record("type");
@@ -683,7 +817,10 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
         if (b && kindOf(b) !== "P" && before(b, r) === "") {
           e.preventDefault();
           record();
-          return caret(b.tagName === "LI" ? lift(b) : applyKind([b], kindOf(b))!, 0), changed();
+          return (
+            caret(b.tagName === "LI" ? lift(b) : applyKind([b], kindOf(b))!, 0),
+            changed()
+          );
         }
       }
       return record("delete");
@@ -693,11 +830,20 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (o.onKey?.(e)) return e.preventDefault();
-    if (ghost && e.key === "Tab" && !e.shiftKey) return e.preventDefault(), void acceptGhost();
-    if (ghost && e.key === "Escape") return e.preventDefault(), clearGhost();
-    if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    if (ghost && e.key === "Tab" && !e.shiftKey)
+      return (e.preventDefault(), void acceptGhost());
+    if (ghost && e.key === "Escape") return (e.preventDefault(), clearGhost());
+    if (
+      e.altKey &&
+      e.shiftKey &&
+      (e.key === "ArrowUp" || e.key === "ArrowDown")
+    ) {
       const top = topOf(range()?.startContainer);
-      const to = (e.key === "ArrowUp" ? top?.previousElementSibling : top?.nextElementSibling) as HTMLElement | null;
+      const to = (
+        e.key === "ArrowUp"
+          ? top?.previousElementSibling
+          : top?.nextElementSibling
+      ) as HTMLElement | null;
       e.preventDefault();
       if (top && to) moveBlock(top, to, e.key === "ArrowDown");
       return;
@@ -764,7 +910,11 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     setLink,
     active,
     insertText: (s: string) => (record(), insertText(s), changed()),
-    insertNode: (n: Node, trail = " ") => (record(), insertNode(n, trail), changed()),
+    insertNode: (n: Node, trail = " ") => (
+      record(),
+      insertNode(n, trail),
+      changed()
+    ),
     deleteBefore,
     /** Block text before a collapsed caret, or null. */
     textBefore: () => {
@@ -783,7 +933,9 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
       const r = range();
       if (!r) return null;
       const rect = r.getBoundingClientRect();
-      return rect.height ? rect : (leafOf(r.startContainer) ?? root).getBoundingClientRect();
+      return rect.height
+        ? rect
+        : (leafOf(r.startContainer) ?? root).getBoundingClientRect();
     },
     showGhost,
     clearGhost,
@@ -792,7 +944,8 @@ export function createEditor(root: HTMLElement, o: EditorOptions = {}) {
     beginReplace,
     selectBlock,
     setHtml: (html: string) => (record(), (root.innerHTML = html), changed()),
-    setEditable: (on: boolean) => (root.contentEditable = on ? "true" : "false"),
+    setEditable: (on: boolean) =>
+      (root.contentEditable = on ? "true" : "false"),
     focus: () => root.focus(),
     destroy() {
       root.removeEventListener("beforeinput", onBeforeInput);

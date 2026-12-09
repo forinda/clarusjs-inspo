@@ -5,7 +5,8 @@ export const pickers: Prim[] = [
     id: "select",
     name: "Select",
     group: "pickers",
-    summary: "A button that opens a list of fixed options and shows the one chosen.",
+    summary:
+      "A button that opens a list of fixed options and shows the one chosen.",
     uses: [
       "Choosing a deploy region in a project settings form",
       "Rows per page in a table footer",
@@ -30,7 +31,8 @@ export const pickers: Prim[] = [
     id: "combobox",
     name: "Combobox",
     group: "pickers",
-    summary: "A text input that filters a list as you type; the value must be one of the options.",
+    summary:
+      "A text input that filters a list as you type; the value must be one of the options.",
     uses: [
       "Assigning a ticket to one teammate out of dozens",
       "Picking a timezone or country from a long list",
@@ -54,7 +56,8 @@ export const pickers: Prim[] = [
     id: "autocomplete",
     name: "Autocomplete",
     group: "pickers",
-    summary: "A free text input that suggests completions; whatever you type is still allowed.",
+    summary:
+      "A free text input that suggests completions; whatever you type is still allowed.",
     uses: [
       "A site search box with recent and popular queries",
       "A shipping city field that suggests known cities but accepts new ones",
@@ -77,7 +80,8 @@ export const pickers: Prim[] = [
     id: "calendar",
     name: "Calendar",
     group: "pickers",
-    summary: "A month grid for choosing one date, with unavailable days shown as disabled.",
+    summary:
+      "A month grid for choosing one date, with unavailable days shown as disabled.",
     uses: [
       "Booking an appointment on an open weekday",
       "Choosing a delivery day inside a shipping window",
@@ -100,7 +104,8 @@ export const pickers: Prim[] = [
     id: "range-calendar",
     name: "RangeCalendar",
     group: "pickers",
-    summary: "A month grid for choosing a start and an end date, with the band between them.",
+    summary:
+      "A month grid for choosing a start and an end date, with the band between them.",
     uses: [
       "Check-in and check-out for a stay",
       "A custom date range for a report",
@@ -165,7 +170,8 @@ export const pickers: Prim[] = [
     id: "slider",
     name: "Slider",
     group: "pickers",
-    summary: "A handle on a track for choosing a value, or two handles for a range.",
+    summary:
+      "A handle on a track for choosing a value, or two handles for a range.",
     uses: [
       "Volume, brightness and other settings where the feel matters more than the number",
       "A price range filter in a shop",
@@ -186,7 +192,8 @@ export const pickers: Prim[] = [
     id: "file-drop",
     name: "FileDrop",
     group: "pickers",
-    summary: "A drop zone for files that also opens the file browser, with a list of uploads.",
+    summary:
+      "A drop zone for files that also opens the file browser, with a list of uploads.",
     uses: [
       "Attachments on a support ticket or message",
       "Importing a CSV of contacts",
@@ -206,7 +213,8 @@ export const pickers: Prim[] = [
     id: "list-navigation",
     name: "ListNavigation",
     group: "pickers",
-    summary: "A list with one active row you move with the keyboard and open with Enter.",
+    summary:
+      "A list with one active row you move with the keyboard and open with Enter.",
     uses: [
       "An email or support inbox",
       "A file or document list",

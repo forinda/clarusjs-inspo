@@ -21,19 +21,113 @@ const serif = "ui-serif, Georgia, serif";
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const pairingList = {
-  inter: { label: "Inter", heading: `"Inter", ${sans}`, body: `"Inter", ${sans}`, weight: 700, track: 1, note: "Neutral workhorse for product UI; one family for everything." },
-  geist: { label: "Geist", heading: `"Geist", ${sans}`, body: `"Geist", ${sans}`, weight: 650, track: 1.2, mono: `"Geist Mono", ${mono}`, note: "Tight, technical sans for developer tools; Geist Mono for code and figures." },
-  grotesk: { label: "Space Grotesk + Inter", heading: `"Space Grotesk", ${sans}`, body: `"Inter", ${sans}`, weight: 650, track: 1, note: "Quirky grotesk headings over a calm body face." },
-  manrope: { label: "Manrope", heading: `"Manrope", ${sans}`, body: `"Manrope", ${sans}`, weight: 800, track: 0.9, note: "Geometric-modern; friendly fintech feel." },
-  outfit: { label: "Outfit", heading: `"Outfit", ${sans}`, body: `"Outfit", ${sans}`, weight: 650, track: 0.8, note: "Round geometric sans for consumer brands." },
-  humanist: { label: "DM Sans", heading: `"DM Sans", ${sans}`, body: `"DM Sans", ${sans}`, weight: 700, track: 0.9, note: "Soft, low-contrast sans; reads warm at small sizes." },
-  friendly: { label: "Nunito", heading: `"Nunito", ${sans}`, body: `"Nunito", ${sans}`, weight: 800, track: 0.5, note: "Rounded terminals: playful, consumer, education." },
-  plex: { label: "IBM Plex Sans", heading: `"IBM Plex Sans", ${sans}`, body: `"IBM Plex Sans", ${sans}`, weight: 600, track: 0.6, mono: `"IBM Plex Mono", ${mono}`, note: "Engineered, corporate-technical; good for data-heavy UI. Plex Mono for figures." },
-  editorial: { label: "Fraunces + Inter", heading: `"Fraunces", ${serif}`, body: `"Inter", ${sans}`, weight: 600, track: 0.5, note: "Soft display serif headings with a sans body: editorial warmth." },
-  classic: { label: "Playfair + Source Sans", heading: `"Playfair Display", ${serif}`, body: `"Source Sans 3", ${sans}`, weight: 700, track: 0.5, note: "High-contrast serif: luxury, fashion, hospitality." },
-  display: { label: "Instrument Serif + Inter", heading: `"Instrument Serif", ${serif}`, body: `"Inter", ${sans}`, weight: 400, track: 0.4, single: true, note: "Condensed elegant serif at regular weight; needs large sizes." },
-  bookish: { label: "Lora", heading: `"Lora", ${serif}`, body: `"Lora", ${serif}`, weight: 600, track: 0.2, note: "Serif throughout: long-form reading, blogs, clinics." },
-  system: { label: "System UI", heading: sans, body: sans, weight: 700, track: 0.9, note: "No web font: the OS face. Fastest, least distinctive." },
+  inter: {
+    label: "Inter",
+    heading: `"Inter", ${sans}`,
+    body: `"Inter", ${sans}`,
+    weight: 700,
+    track: 1,
+    note: "Neutral workhorse for product UI; one family for everything.",
+  },
+  geist: {
+    label: "Geist",
+    heading: `"Geist", ${sans}`,
+    body: `"Geist", ${sans}`,
+    weight: 650,
+    track: 1.2,
+    mono: `"Geist Mono", ${mono}`,
+    note: "Tight, technical sans for developer tools; Geist Mono for code and figures.",
+  },
+  grotesk: {
+    label: "Space Grotesk + Inter",
+    heading: `"Space Grotesk", ${sans}`,
+    body: `"Inter", ${sans}`,
+    weight: 650,
+    track: 1,
+    note: "Quirky grotesk headings over a calm body face.",
+  },
+  manrope: {
+    label: "Manrope",
+    heading: `"Manrope", ${sans}`,
+    body: `"Manrope", ${sans}`,
+    weight: 800,
+    track: 0.9,
+    note: "Geometric-modern; friendly fintech feel.",
+  },
+  outfit: {
+    label: "Outfit",
+    heading: `"Outfit", ${sans}`,
+    body: `"Outfit", ${sans}`,
+    weight: 650,
+    track: 0.8,
+    note: "Round geometric sans for consumer brands.",
+  },
+  humanist: {
+    label: "DM Sans",
+    heading: `"DM Sans", ${sans}`,
+    body: `"DM Sans", ${sans}`,
+    weight: 700,
+    track: 0.9,
+    note: "Soft, low-contrast sans; reads warm at small sizes.",
+  },
+  friendly: {
+    label: "Nunito",
+    heading: `"Nunito", ${sans}`,
+    body: `"Nunito", ${sans}`,
+    weight: 800,
+    track: 0.5,
+    note: "Rounded terminals: playful, consumer, education.",
+  },
+  plex: {
+    label: "IBM Plex Sans",
+    heading: `"IBM Plex Sans", ${sans}`,
+    body: `"IBM Plex Sans", ${sans}`,
+    weight: 600,
+    track: 0.6,
+    mono: `"IBM Plex Mono", ${mono}`,
+    note: "Engineered, corporate-technical; good for data-heavy UI. Plex Mono for figures.",
+  },
+  editorial: {
+    label: "Fraunces + Inter",
+    heading: `"Fraunces", ${serif}`,
+    body: `"Inter", ${sans}`,
+    weight: 600,
+    track: 0.5,
+    note: "Soft display serif headings with a sans body: editorial warmth.",
+  },
+  classic: {
+    label: "Playfair + Source Sans",
+    heading: `"Playfair Display", ${serif}`,
+    body: `"Source Sans 3", ${sans}`,
+    weight: 700,
+    track: 0.5,
+    note: "High-contrast serif: luxury, fashion, hospitality.",
+  },
+  display: {
+    label: "Instrument Serif + Inter",
+    heading: `"Instrument Serif", ${serif}`,
+    body: `"Inter", ${sans}`,
+    weight: 400,
+    track: 0.4,
+    single: true,
+    note: "Condensed elegant serif at regular weight; needs large sizes.",
+  },
+  bookish: {
+    label: "Lora",
+    heading: `"Lora", ${serif}`,
+    body: `"Lora", ${serif}`,
+    weight: 600,
+    track: 0.2,
+    note: "Serif throughout: long-form reading, blogs, clinics.",
+  },
+  system: {
+    label: "System UI",
+    heading: sans,
+    body: sans,
+    weight: 700,
+    track: 0.9,
+    note: "No web font: the OS face. Fastest, least distinctive.",
+  },
 } satisfies Record<string, Pairing>;
 
 export type PairingKey = keyof typeof pairingList;
@@ -73,7 +167,19 @@ export const fontsHref =
   "&display=swap";
 
 /** Named scale steps: xs, s, then 0 (body) … 8. Index offset: xs = -2, s = -1. */
-export const stepNames = ["xs", "s", "0", "1", "2", "3", "4", "5", "6", "7", "8"] as const;
+export const stepNames = [
+  "xs",
+  "s",
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+] as const;
 export type Step = (typeof stepNames)[number];
 
 /** Hand-tuned 4px-grid core shipped by Tailwind/Radix/Refactoring UI (research: typography report). */
@@ -90,20 +196,39 @@ const exponents = [0, 0, 0, 0, 0, 2.2, 3.4, 4.4, 6, 7.2, 8.2];
 export function sizes(base: number, scale: string): number[] {
   const core = tuned.map((px) => snap((px * base) / 16));
   const out =
-    scale === "tuned" ? core : core.map((px, i) => (i < 5 ? px : Math.min(128, snap(base * Number(scale) ** exponents[i]))));
-  for (let i = 1; i < out.length; i++) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 2;
+    scale === "tuned"
+      ? core
+      : core.map((px, i) =>
+          i < 5
+            ? px
+            : Math.min(128, snap(base * Number(scale) ** exponents[i])),
+        );
+  for (let i = 1; i < out.length; i++)
+    if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 2;
   return out;
 }
 
 /** Leading falls as size grows: 1.5 at body size to ~1.05 at 48px, 1.0 at display sizes. */
 export const lineHeight = (px: number) =>
-  Number((px <= 16 ? 1.5 : px >= 48 ? Math.max(1, 1.05 - (px - 48) * 0.002) : 1.5 - ((px - 16) * 0.45) / 32).toFixed(2));
+  Number(
+    (px <= 16
+      ? 1.5
+      : px >= 48
+        ? Math.max(1, 1.05 - (px - 48) * 0.002)
+        : 1.5 - ((px - 16) * 0.45) / 32
+    ).toFixed(2),
+  );
 
 /** Inter's dynamic-metrics tracking curve (em), scaled per face; serifs need less. */
 export const tracking = (px: number, factor: number) =>
   Number((factor * (-0.0223 + 0.185 * Math.exp(-0.1745 * px))).toFixed(4));
 
-export function typeTokens(t: { font: string; scale: string; base: string; weight: string }): Record<string, string> {
+export function typeTokens(t: {
+  font: string;
+  scale: string;
+  base: string;
+  weight: string;
+}): Record<string, string> {
   const p: Pairing = pairings[t.font as PairingKey] ?? pairings.inter;
   const px = sizes(Number(t.base), t.scale);
   const tokens: Record<string, string> = {

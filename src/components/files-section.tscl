@@ -1,0 +1,2598 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const { variant = "manager" } = defProps<{ variant?: string }>();
+  // File management for a fabricated cloud drive ("Stowbox") used by a fabricated studio ("Fieldnote Studio").
+  // Every file, folder and client name is made up.
+
+  type FType =
+    | "folder"
+    | "image"
+    | "pdf"
+    | "doc"
+    | "sheet"
+    | "slides"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "file";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const typeOf = (name: string): FType => {
+    const ext = name.split(".").pop()?.toLowerCase() ?? "";
+    if (/^(png|jpe?g|gif|webp|heic|svg)$/.test(ext)) return "image";
+    if (ext === "pdf") return "pdf";
+    if (/^(docx?|txt|md|rtf)$/.test(ext)) return "doc";
+    if (/^(xlsx?|csv|numbers)$/.test(ext)) return "sheet";
+    if (/^(pptx?|key)$/.test(ext)) return "slides";
+    if (/^(mov|mp4|webm)$/.test(ext)) return "video";
+    if (/^(mp3|wav|m4a)$/.test(ext)) return "audio";
+    if (/^(zip|rar|7z|tar|gz)$/.test(ext)) return "archive";
+    if (/^(js|ts|json|html|css|py)$/.test(ext)) return "code";
+    return "file";
+  };
+  const typeHue: Record<FType, number> = {
+    folder: 230,
+    image: 330,
+    pdf: 25,
+    doc: 255,
+    sheet: 150,
+    slides: 60,
+    video: 290,
+    audio: 190,
+    archive: 80,
+    code: 200,
+    file: 250,
+  };
+  // Translucent tints so the same colours read on light and dark themes.
+  const typeStyle = (t: FType) =>
+    `background: oklch(0.7 0.13 ${typeHue[t]} / 0.16); color: oklch(0.58 0.15 ${typeHue[t]})`;
+  const size = (b: number) =>
+    b >= 1e9
+      ? (b / 1e9).toFixed(1) + " GB"
+      : b >= 1e6
+        ? (b / 1e6).toFixed(1) + " MB"
+        : b >= 1e3
+          ? Math.round(b / 1e3) + " KB"
+          : b + " B";
+  const tabCls = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const people = fakeList(
+    5301,
+    8,
+    (f) => f.person.firstName() + " " + f.person.lastName(),
+  );
+
+  // ---------- manager: tree, breadcrumbs, grid/list, sort, multi-select, bulk bar, drag to folder ----------
+  type Item = {
+    id: string;
+    name: string;
+    type: FType;
+    parent: string;
+    size: number;
+    mod: string;
+    ord: number;
+    owner: string;
+    seed?: string;
+  };
+  const fo = (id: string, name: string, parent: string, ord: number): Item => ({
+    id,
+    name,
+    type: "folder",
+    parent,
+    size: 0,
+    mod: "",
+    ord,
+    owner: "You",
+  });
+  const fi = (
+    id: string,
+    name: string,
+    parent: string,
+    sz: number,
+    mod: string,
+    ord: number,
+    owner = "You",
+    seed?: string,
+  ): Item => ({
+    id,
+    name,
+    type: typeOf(name),
+    parent,
+    size: sz,
+    mod,
+    ord,
+    owner,
+    seed,
+  });
+  let items = state<Item[]>([
+    fo("projects", "Projects", "root", 1),
+    fo("finance", "Finance", "root", 2),
+    fo("photos", "Photos", "root", 3),
+    fo("archive", "Archive", "root", 9),
+    fo("harbor", "Harbor rebrand", "projects", 1),
+    fo("q1", "Q1 launch", "projects", 2),
+    fo("receipts", "Receipts", "finance", 1),
+    fi("i1", "Studio handbook.pdf", "root", 2_400_000, "Dec 1", 30),
+    fi("i2", "Team offsite plan.docx", "root", 88_000, "Nov 30", 31, people[0]),
+    fi("i3", "Brief v3.pdf", "projects", 1_200_000, "Today", 1),
+    fi(
+      "i4",
+      "Moodboard.png",
+      "projects",
+      4_800_000,
+      "Today",
+      2,
+      people[1],
+      "fl-mood",
+    ),
+    fi(
+      "i5",
+      "Budget 2027.xlsx",
+      "projects",
+      210_000,
+      "Yesterday",
+      3,
+      people[2],
+    ),
+    fi("i6", "Kickoff deck.pptx", "projects", 12_600_000, "Dec 7", 4),
+    fi(
+      "i7",
+      "Site walkthrough.mov",
+      "projects",
+      284_000_000,
+      "Dec 5",
+      5,
+      people[3],
+    ),
+    fi(
+      "i8",
+      "Shoot 01.jpg",
+      "projects",
+      6_100_000,
+      "Dec 4",
+      6,
+      "You",
+      "fl-shoot1",
+    ),
+    fi(
+      "i9",
+      "Shoot 02.jpg",
+      "projects",
+      5_700_000,
+      "Dec 4",
+      7,
+      "You",
+      "fl-shoot2",
+    ),
+    fi("i10", "Brand fonts.zip", "projects", 31_000_000, "Nov 28", 8),
+    fi(
+      "i11",
+      "Logo lockups.png",
+      "harbor",
+      2_100_000,
+      "Dec 6",
+      1,
+      people[1],
+      "fl-logo",
+    ),
+    fi("i12", "Launch checklist.docx", "q1", 54_000, "Dec 2", 1),
+    fi("i13", "Invoice 0142.pdf", "finance", 140_000, "Nov 30", 1),
+    fi(
+      "i14",
+      "Coastline.jpg",
+      "photos",
+      7_200_000,
+      "Nov 12",
+      1,
+      "You",
+      "fl-coast",
+    ),
+  ]);
+  let cur = state("projects");
+  let view = state<"grid" | "list">("grid");
+  let sortKey = state<"name" | "mod" | "size">("mod");
+  let picked = state<string[]>([]);
+  let collapsed = state<string[]>([]);
+  let dragIds = state<string[]>([]);
+  let dropOn = state("");
+  let toast = state("");
+  let undo = state<Item[]>([]);
+  const folderName = (id: string) =>
+    id === "root" ? "My files" : (items.find((i) => i.id === id)?.name ?? "");
+  const crumbs = derived(() => {
+    const out: string[] = [];
+    let at = cur;
+    while (at && at !== "root") {
+      out.unshift(at);
+      at = items.find((i) => i.id === at)?.parent ?? "root";
+    }
+    return ["root", ...out];
+  });
+  // Folder tree, flattened depth-first so the template stays one loop.
+  const tree = derived(() => {
+    const out: { id: string; name: string; depth: number; kids: boolean }[] = [
+      { id: "root", name: "My files", depth: 0, kids: true },
+    ];
+    const walk = (p: string, depth: number) => {
+      for (const f of items
+        .filter((i) => i.type === "folder" && i.parent === p)
+        .sort((a, b) => a.ord - b.ord)) {
+        const kids = items.some(
+          (i) => i.type === "folder" && i.parent === f.id,
+        );
+        out.push({ id: f.id, name: f.name, depth, kids });
+        if (!collapsed.includes(f.id)) walk(f.id, depth + 1);
+      }
+    };
+    walk("root", 1);
+    return out;
+  });
+  const shown = derived(() => {
+    const list = items.filter((i) => i.parent === cur);
+    const cmp = (a: Item, b: Item) =>
+      sortKey === "name"
+        ? a.name.localeCompare(b.name)
+        : sortKey === "size"
+          ? b.size - a.size
+          : a.ord - b.ord;
+    return [
+      ...list.filter((i) => i.type === "folder").sort(cmp),
+      ...list.filter((i) => i.type !== "folder").sort(cmp),
+    ];
+  });
+  const countIn = (id: string) => items.filter((i) => i.parent === id).length;
+  const open = (id: string) => {
+    cur = id;
+    picked = [];
+  };
+  const togglePick = (id: string) =>
+    (picked = picked.includes(id)
+      ? picked.filter((x) => x !== id)
+      : [...picked, id]);
+  const allPicked = derived(
+    () => shown.length > 0 && shown.every((i) => picked.includes(i.id)),
+  );
+  const pickAll = () => (picked = allPicked ? [] : shown.map((i) => i.id));
+  const pickedSize = derived(() =>
+    items.filter((i) => picked.includes(i.id)).reduce((n, i) => n + i.size, 0),
+  );
+  const toggleTree = (id: string) =>
+    (collapsed = collapsed.includes(id)
+      ? collapsed.filter((x) => x !== id)
+      : [...collapsed, id]);
+  const isInside = (id: string, folder: string): boolean => {
+    let at = folder;
+    while (at && at !== "root") {
+      if (at === id) return true;
+      at = items.find((i) => i.id === at)?.parent ?? "root";
+    }
+    return false;
+  };
+  const say = (msg: string, backup: Item[] = []) => {
+    toast = msg;
+    undo = backup;
+    setTimeout(() => {
+      if (toast === msg) toast = "";
+    }, 5000);
+  };
+  const moveTo = (ids: string[], folder: string) => {
+    const ok = ids.filter(
+      (id) =>
+        !isInside(id, folder) &&
+        items.find((i) => i.id === id)?.parent !== folder,
+    );
+    if (!ok.length) return;
+    const backup = items;
+    items = items.map((i) =>
+      ok.includes(i.id) ? { ...i, parent: folder } : i,
+    );
+    picked = picked.filter((id) => !ok.includes(id));
+    say(
+      `Moved ${ok.length} item${ok.length === 1 ? "" : "s"} to ${folderName(folder)}`,
+      backup,
+    );
+  };
+  const bulkMove = (e: Event) => {
+    const to = valOf(e);
+    (e.target as HTMLSelectElement).value = "";
+    if (to) moveTo(picked, to);
+  };
+  const bulkDelete = () => {
+    const backup = items;
+    const n = picked.length;
+    items = items.filter(
+      (i) => !picked.includes(i.id) && !picked.includes(i.parent),
+    );
+    picked = [];
+    say(`${n} item${n === 1 ? "" : "s"} moved to trash`, backup);
+  };
+  const undoLast = () => {
+    if (undo.length) items = undo;
+    undo = [];
+    toast = "";
+  };
+  const dragStart = (id: string, e: DragEvent) => {
+    dragIds = picked.includes(id) ? picked : [id];
+    e.dataTransfer?.setData("text/plain", id);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  };
+  const dragOver = (id: string, e: DragEvent) => {
+    if (!dragIds.length || dragIds.includes(id)) return;
+    e.preventDefault();
+    dropOn = id;
+  };
+  const drop = (id: string) => {
+    moveTo(dragIds, id);
+    dragIds = [];
+    dropOn = "";
+  };
+  const dragEnd = () => {
+    dragIds = [];
+    dropOn = "";
+  };
+  const folderOpts = derived(() => tree.filter((t) => t.id !== cur));
+  const treeCls = (id: string) =>
+    "flex w-full min-w-0 items-center gap-1.5 rounded-[calc(var(--radius)/1.5)] py-1 pr-2 text-left text-xs transition-colors " +
+    (dropOn === id
+      ? "bg-accent text-on-accent"
+      : id === cur
+        ? "bg-accent-soft font-medium"
+        : "hover:bg-surface-2");
+  const cardCls = (i: Item) =>
+    "rounded-theme group bg-bg relative flex flex-col overflow-hidden border text-left transition-colors " +
+    (dropOn === i.id
+      ? "border-accent ring-accent/40 ring-2"
+      : picked.includes(i.id)
+        ? "border-accent bg-accent-soft"
+        : "border-border hover:border-fg/30") +
+    (dragIds.includes(i.id) ? " opacity-50" : "");
+  const rowCls = (i: Item) =>
+    "border-border border-t transition-colors " +
+    (dropOn === i.id
+      ? "bg-accent-soft outline-accent outline-2 -outline-offset-2"
+      : picked.includes(i.id)
+        ? "bg-accent-soft"
+        : "hover:bg-surface") +
+    (dragIds.includes(i.id) ? " opacity-50" : "");
+  const sortSel = (e: Event) => {
+    const v = valOf(e);
+    sortKey = v === "name" ? "name" : v === "size" ? "size" : "mod";
+  };
+
+  // ---------- upload: drop zone, queue, progress, cancel, retry ----------
+  type Up = {
+    id: number;
+    name: string;
+    size: number;
+    p: number;
+    status: "queued" | "uploading" | "done" | "failed" | "cancelled";
+    failAt: number;
+    err: string;
+  };
+  let ups = state<Up[]>([
+    {
+      id: 1,
+      name: "Harbor moodboard.png",
+      size: 4_800_000,
+      p: 100,
+      status: "done",
+      failAt: 0,
+      err: "",
+    },
+    {
+      id: 2,
+      name: "Site walkthrough.mov",
+      size: 184_000_000,
+      p: 22,
+      status: "uploading",
+      failAt: 0,
+      err: "",
+    },
+    {
+      id: 3,
+      name: "Budget 2027.xlsx",
+      size: 210_000,
+      p: 62,
+      status: "failed",
+      failAt: 0,
+      err: "Connection lost at 62%",
+    },
+    {
+      id: 4,
+      name: "Brand fonts.zip",
+      size: 31_000_000,
+      p: 0,
+      status: "queued",
+      failAt: 0,
+      err: "",
+    },
+  ]);
+  let upNext = 5;
+  let upOver = state(false);
+  let dest = state("Projects / Harbor rebrand");
+  const busy = derived(() =>
+    ups.some((u) => u.status === "uploading" || u.status === "queued"),
+  );
+  // ponytail: progress is simulated on a timer (2 at a time, every 3rd new file drops once at 55%); a real one reads XHR upload progress.
+  effect(() => {
+    if (!browser || !busy) return;
+    const id = setInterval(() => {
+      let slots = 2 - ups.filter((u) => u.status === "uploading").length;
+      ups = ups.map((u) => {
+        if (u.status === "queued" && slots > 0) {
+          slots--;
+          return { ...u, status: "uploading" };
+        }
+        if (u.status !== "uploading") return u;
+        const step = Math.max(
+          2,
+          Math.min(18, 4e8 / Math.max(u.size, 1e6) / 40),
+        );
+        const p = Math.min(100, u.p + step);
+        if (u.failAt && p >= u.failAt)
+          return {
+            ...u,
+            p: u.failAt,
+            status: "failed",
+            err: `Connection lost at ${u.failAt}%`,
+            failAt: 0,
+          };
+        return { ...u, p, status: p >= 100 ? "done" : "uploading" };
+      });
+    }, 250);
+    return () => clearInterval(id);
+  });
+  const addUps = (list: FileList | null | undefined) => {
+    if (!list) return;
+    ups = [
+      ...ups,
+      ...[...list].map((f) => {
+        const id = upNext++;
+        return {
+          id,
+          name: f.name,
+          size: f.size || 1,
+          p: 0,
+          status: "queued" as const,
+          failAt: id % 3 === 0 ? 55 : 0,
+          err: "",
+        };
+      }),
+    ];
+  };
+  const cancelUp = (id: number) =>
+    (ups = ups.map((u) => (u.id === id ? { ...u, status: "cancelled" } : u)));
+  const retryUp = (id: number) =>
+    (ups = ups.map((u) =>
+      u.id === id ? { ...u, status: "queued", p: 0, err: "" } : u,
+    ));
+  const removeUp = (id: number) => (ups = ups.filter((u) => u.id !== id));
+  const clearDone = () => (ups = ups.filter((u) => u.status !== "done"));
+  const upDone = derived(() => ups.filter((u) => u.status === "done").length);
+  const upLive = derived(() => ups.filter((u) => u.status !== "cancelled"));
+  const upTotal = derived(() => {
+    const total = upLive.reduce((n, u) => n + u.size, 0);
+    return total
+      ? Math.round(
+          (upLive.reduce((n, u) => n + (u.size * u.p) / 100, 0) / total) * 100,
+        )
+      : 0;
+  });
+  const upFailed = derived(
+    () => ups.filter((u) => u.status === "failed").length,
+  );
+  const etaOf = (u: Up) => {
+    const step = Math.max(2, Math.min(18, 4e8 / Math.max(u.size, 1e6) / 40));
+    const s = Math.ceil(((100 - u.p) / step) * 0.25);
+    return s < 60 ? `${s} s left` : `${Math.ceil(s / 60)} min left`;
+  };
+  const upZone = derived(
+    () =>
+      "rounded-theme grid w-full cursor-pointer place-items-center gap-2 border-2 border-dashed px-4 py-8 text-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 " +
+      (upOver
+        ? "border-accent bg-accent-soft"
+        : "border-border hover:border-muted hover:bg-surface"),
+  );
+  const upLeave = (e: DragEvent) => {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))
+      upOver = false;
+  };
+  const onPick = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    addUps(input.files);
+    input.value = "";
+  };
+
+  // ---------- share: people + roles, link toggle, access, expiry, copy ----------
+  type Person = { name: string; email: string; role: string; pending: boolean };
+  const roles = ["Viewer", "Commenter", "Editor"];
+  let sharePeople = state<Person[]>([
+    {
+      name: "You",
+      email: "you@fieldnote.example",
+      role: "Owner",
+      pending: false,
+    },
+    {
+      name: people[0],
+      email: people[0].split(" ")[0].toLowerCase() + "@fieldnote.example",
+      role: "Editor",
+      pending: false,
+    },
+    {
+      name: people[4],
+      email: people[4].split(" ")[0].toLowerCase() + "@harborfreight.example",
+      role: "Commenter",
+      pending: false,
+    },
+    {
+      name: people[5],
+      email: people[5].split(" ")[0].toLowerCase() + "@fieldnote.example",
+      role: "Viewer",
+      pending: false,
+    },
+  ]);
+  let invite = state("");
+  let inviteRole = state("Viewer");
+  let inviteErr = state("");
+  let linkOn = state(true);
+  let linkScope = state("anyone");
+  let linkRole = state("Viewer");
+  let expiry = state("7");
+  let copied = state(false);
+  let notify = state(true);
+  const linkUrl = "https://stowbox.example/s/hX92kq-brief";
+  const sendInvite = () => {
+    const v = invite.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+      inviteErr = "Enter an email address like name@company.com";
+      return;
+    }
+    if (sharePeople.some((p) => p.email === v)) {
+      inviteErr = "Already has access";
+      return;
+    }
+    sharePeople = [
+      ...sharePeople,
+      { name: v.split("@")[0], email: v, role: inviteRole, pending: true },
+    ];
+    invite = "";
+    inviteErr = "";
+  };
+  const setRole = (email: string, e: Event) => {
+    const v = valOf(e);
+    sharePeople =
+      v === "remove"
+        ? sharePeople.filter((p) => p.email !== email)
+        : sharePeople.map((p) => (p.email === email ? { ...p, role: v } : p));
+  };
+  const onInvite = (e: Event) => {
+    invite = valOf(e);
+    inviteErr = "";
+  };
+  const expiryText = derived(() => {
+    if (expiry === "never") return "Never expires";
+    const d = new Date(2026, 11, 9 + Number(expiry));
+    return `Expires ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]} ${d.getDate()}`;
+  });
+  const copyLink = () => {
+    navigator.clipboard?.writeText(linkUrl).catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  };
+  const avatarStyle = (name: string) =>
+    `background: oklch(0.7 0.12 ${(name.charCodeAt(0) * 37) % 360} / 0.2); color: oklch(0.55 0.13 ${(name.charCodeAt(0) * 37) % 360})`;
+
+  // ---------- preview: viewer + details / activity / versions with restore ----------
+  type Ver = { v: number; by: string; at: string; size: number; note: string };
+  type PFile = {
+    id: string;
+    name: string;
+    type: FType;
+    owner: string;
+    created: string;
+    where: string;
+    vers: Ver[];
+    act: string[];
+  };
+  let pfiles = state<PFile[]>([
+    {
+      id: "p1",
+      name: "Harbor brief.pdf",
+      type: "pdf",
+      owner: people[0],
+      created: "Nov 18, 2026",
+      where: "Projects / Harbor rebrand",
+      vers: [
+        {
+          v: 4,
+          by: people[0],
+          at: "Today 09:12",
+          size: 1_240_000,
+          note: "Final client edits",
+        },
+        {
+          v: 3,
+          by: "You",
+          at: "Dec 4, 16:40",
+          size: 1_180_000,
+          note: "Added budget table",
+        },
+        { v: 2, by: people[0], at: "Nov 26, 11:02", size: 990_000, note: "" },
+        {
+          v: 1,
+          by: people[0],
+          at: "Nov 18, 10:30",
+          size: 720_000,
+          note: "First draft",
+        },
+      ],
+      act: [
+        people[0] + " uploaded version 4 · Today 09:12",
+        people[4] + " commented on page 2 · Yesterday",
+        "You shared with Harbor Freightworks · Dec 4",
+      ],
+    },
+    {
+      id: "p2",
+      name: "Moodboard.png",
+      type: "image",
+      owner: people[1],
+      created: "Dec 3, 2026",
+      where: "Projects",
+      vers: [
+        {
+          v: 3,
+          by: people[1],
+          at: "Today 08:20",
+          size: 4_800_000,
+          note: "Warmer palette",
+        },
+        { v: 2, by: people[1], at: "Dec 6, 14:00", size: 4_500_000, note: "" },
+        { v: 1, by: people[1], at: "Dec 3, 12:10", size: 3_900_000, note: "" },
+      ],
+      act: [
+        people[1] + " uploaded version 3 · Today 08:20",
+        "You viewed · Yesterday",
+      ],
+    },
+    {
+      id: "p3",
+      name: "Launch checklist.docx",
+      type: "doc",
+      owner: "You",
+      created: "Dec 2, 2026",
+      where: "Projects / Q1 launch",
+      vers: [
+        { v: 2, by: "You", at: "Dec 8, 17:30", size: 54_000, note: "" },
+        { v: 1, by: "You", at: "Dec 2, 09:00", size: 41_000, note: "" },
+      ],
+      act: ["You edited · Dec 8", people[2] + " viewed · Dec 8"],
+    },
+  ]);
+  let pSel = state("p1");
+  let pTab = state("Versions");
+  let pView = state(0); // 0 = current version
+  let page = state(1);
+  let zoom = state(100);
+  let pToast = state("");
+  const pf = derived(() => pfiles.find((f) => f.id === pSel)!);
+  const curV = derived(() => pf.vers[0].v);
+  const shownV = derived(() => pView || curV);
+  const pickFile = (id: string) => {
+    pSel = id;
+    pView = 0;
+    page = 1;
+    zoom = 100;
+  };
+  const restore = (v: number) => {
+    const src = pf.vers.find((x) => x.v === v);
+    if (!src) return;
+    const nv = curV + 1;
+    pfiles = pfiles.map((f) =>
+      f.id === pSel
+        ? {
+            ...f,
+            vers: [
+              {
+                v: nv,
+                by: "You",
+                at: "Just now",
+                size: src.size,
+                note: `Restored from version ${v}`,
+              },
+              ...f.vers,
+            ],
+            act: [
+              `You restored version ${v} as version ${nv} · Just now`,
+              ...f.act,
+            ],
+          }
+        : f,
+    );
+    pView = 0;
+    pToast = `Version ${v} restored as version ${nv}. Nothing was deleted.`;
+    setTimeout(() => (pToast = ""), 3000);
+  };
+  const pTabs = ["Details", "Activity", "Versions"];
+  const pages = 4;
+  const lines = [
+    92, 100, 86, 97, 64, 0, 100, 94, 88, 99, 72, 0, 95, 81, 100, 58,
+  ];
+  const verAt = derived(() => pf.vers.find((x) => x.v === shownV)!);
+  const zoomBy = (d: number) => (zoom = Math.max(50, Math.min(200, zoom + d)));
+  const thumbCls = (id: string) =>
+    "rounded-theme flex w-full items-center gap-2 border p-2 text-left text-xs transition-colors " +
+    (id === pSel
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-bg hover:border-fg/30");
+
+  // ---------- storage: quota breakdown, clean-up suggestions ----------
+  type Cat = { k: string; label: string; gb: number; hue: number };
+  let cats = state<Cat[]>([
+    { k: "video", label: "Videos", gb: 61.2, hue: 290 },
+    { k: "photo", label: "Photos", gb: 38.4, hue: 330 },
+    { k: "archive", label: "Archives", gb: 34.6, hue: 80 },
+    { k: "backup", label: "Device backups", gb: 22.1, hue: 200 },
+    { k: "doc", label: "Documents", gb: 12.9, hue: 255 },
+    { k: "trash", label: "Trash", gb: 8.3, hue: 25 },
+  ]);
+  const QUOTA = 200;
+  type Tip = {
+    id: string;
+    title: string;
+    desc: string;
+    cat: string;
+    gb: number;
+    files: string[];
+  };
+  const tips: Tip[] = [
+    {
+      id: "trash",
+      title: "Empty trash",
+      desc: "41 files deleted over the last 30 days.",
+      cat: "trash",
+      gb: 8.3,
+      files: [
+        "Old site export.zip · 3.1 GB",
+        "Draft cut v1.mov · 2.4 GB",
+        "39 smaller files · 2.8 GB",
+      ],
+    },
+    {
+      id: "backup",
+      title: "Remove old device backups",
+      desc: "2 backups from a laptop last seen in March.",
+      cat: "backup",
+      gb: 18.0,
+      files: [
+        "MacBook backup, Mar 2 · 9.4 GB",
+        "MacBook backup, Feb 14 · 8.6 GB",
+      ],
+    },
+    {
+      id: "video",
+      title: "Review large videos",
+      desc: "Not opened in over a year.",
+      cat: "video",
+      gb: 21.7,
+      files: [
+        "Studio tour raw.mov · 11.2 GB",
+        "Workshop recording.mp4 · 6.3 GB",
+        "Drone b-roll.mov · 4.2 GB",
+      ],
+    },
+    {
+      id: "dupes",
+      title: "Delete duplicate photos",
+      desc: "36 photos stored twice.",
+      cat: "photo",
+      gb: 2.4,
+      files: ["Shoot 01 (1).jpg", "Shoot 02 (1).jpg", "34 more duplicates"],
+    },
+  ];
+  let tipOpen = state("");
+  let tipsDone = state<string[]>([]);
+  const used = derived(() => cats.reduce((n, c) => n + c.gb, 0));
+  const usedPct = derived(() => (used / QUOTA) * 100);
+  const freed = derived(() =>
+    tips.filter((t) => tipsDone.includes(t.id)).reduce((n, t) => n + t.gb, 0),
+  );
+  const applyTip = (t: Tip) => {
+    cats = cats.map((c) =>
+      c.k === t.cat ? { ...c, gb: Math.max(0, +(c.gb - t.gb).toFixed(1)) } : c,
+    );
+    tipsDone = [...tipsDone, t.id];
+    tipOpen = "";
+  };
+  const catStyle = (c: Cat) =>
+    `width: ${(c.gb / QUOTA) * 100}%; background: oklch(0.68 0.14 ${c.hue})`;
+  const dotStyle = (hue: number) => `background: oklch(0.68 0.14 ${hue})`;
+  const gb = (n: number) => n.toFixed(1) + " GB";
+  const largest = [
+    { name: "Site walkthrough 4K.mov", where: "Projects", gb: 14.8 },
+    { name: "Studio tour raw.mov", where: "Archive", gb: 11.2 },
+    { name: "MacBook backup, Mar 2", where: "Backups", gb: 9.4 },
+    { name: "Photo library 2025.zip", where: "Photos", gb: 7.9 },
+    { name: "Workshop recording.mp4", where: "Archive", gb: 6.3 },
+  ];
+
+  // ---------- trash: restore, delete forever with confirm, empty trash ----------
+  type TItem = {
+    id: string;
+    name: string;
+    from: string;
+    ago: number;
+    size: number;
+    by: string;
+  };
+  let trash = state<TItem[]>([
+    {
+      id: "t1",
+      name: "Old site export.zip",
+      from: "Archive",
+      ago: 28,
+      size: 3_100_000_000,
+      by: "You",
+    },
+    {
+      id: "t2",
+      name: "Draft cut v1.mov",
+      from: "Projects / Harbor rebrand",
+      ago: 26,
+      size: 2_400_000_000,
+      by: people[3],
+    },
+    {
+      id: "t3",
+      name: "Logo concepts (rejected).png",
+      from: "Projects / Harbor rebrand",
+      ago: 12,
+      size: 3_400_000,
+      by: people[1],
+    },
+    {
+      id: "t4",
+      name: "Q3 invoices.xlsx",
+      from: "Finance",
+      ago: 9,
+      size: 180_000,
+      by: "You",
+    },
+    {
+      id: "t5",
+      name: "Meeting notes Nov 3.docx",
+      from: "My files",
+      ago: 4,
+      size: 42_000,
+      by: people[0],
+    },
+    {
+      id: "t6",
+      name: "Proposal v1.pdf",
+      from: "Projects / Q1 launch",
+      ago: 1,
+      size: 960_000,
+      by: "You",
+    },
+  ]);
+  let tPicked = state<string[]>([]);
+  let confirmId = state("");
+  let confirmAll = state(false);
+  let tToast = state("");
+  const daysLeft = (t: TItem) => 30 - t.ago;
+  const trashSorted = derived(() =>
+    [...trash].sort((a, b) => daysLeft(a) - daysLeft(b)),
+  );
+  const trashSize = derived(() => trash.reduce((n, t) => n + t.size, 0));
+  const tSay = (m: string) => {
+    tToast = m;
+    setTimeout(() => {
+      if (tToast === m) tToast = "";
+    }, 3500);
+  };
+  const restoreT = (ids: string[]) => {
+    const names = trash.filter((t) => ids.includes(t.id));
+    trash = trash.filter((t) => !ids.includes(t.id));
+    tPicked = tPicked.filter((x) => !ids.includes(x));
+    tSay(
+      names.length === 1
+        ? `Restored “${names[0].name}” to ${names[0].from}`
+        : `Restored ${names.length} items to where they were`,
+    );
+  };
+  const purge = (ids: string[]) => {
+    trash = trash.filter((t) => !ids.includes(t.id));
+    tPicked = tPicked.filter((x) => !ids.includes(x));
+    confirmId = "";
+    tSay(`Deleted ${ids.length} item${ids.length === 1 ? "" : "s"} forever`);
+  };
+  const emptyTrash = () => {
+    const n = trash.length;
+    trash = [];
+    tPicked = [];
+    confirmAll = false;
+    tSay(`Trash emptied. ${n} items deleted forever.`);
+  };
+  const toggleT = (id: string) =>
+    (tPicked = tPicked.includes(id)
+      ? tPicked.filter((x) => x !== id)
+      : [...tPicked, id]);
+  const allT = derived(
+    () => trash.length > 0 && tPicked.length === trash.length,
+  );
+  const pickAllT = () => (tPicked = allT ? [] : trash.map((t) => t.id));
+  const leftCls = (t: TItem) =>
+    "num text-xs " +
+    (daysLeft(t) <= 3
+      ? "text-danger font-medium"
+      : daysLeft(t) <= 7
+        ? "text-warning"
+        : "text-muted");
+
+  // ---------- recent: suggested, grouped recents, star ----------
+  type RItem = {
+    id: string;
+    name: string;
+    group: string;
+    time: string;
+    by: string;
+    where: string;
+    starred: boolean;
+    shared: boolean;
+    seed?: string;
+  };
+  let recents = state<RItem[]>([
+    {
+      id: "r1",
+      name: "Harbor brief.pdf",
+      group: "Today",
+      time: "09:12",
+      by: people[0],
+      where: "Harbor rebrand",
+      starred: true,
+      shared: true,
+    },
+    {
+      id: "r2",
+      name: "Moodboard.png",
+      group: "Today",
+      time: "08:20",
+      by: people[1],
+      where: "Projects",
+      starred: false,
+      shared: true,
+      seed: "fl-mood",
+    },
+    {
+      id: "r3",
+      name: "Budget 2027.xlsx",
+      group: "Yesterday",
+      time: "17:45",
+      by: people[2],
+      where: "Projects",
+      starred: true,
+      shared: false,
+    },
+    {
+      id: "r4",
+      name: "Kickoff deck.pptx",
+      group: "Yesterday",
+      time: "11:03",
+      by: "You",
+      where: "Projects",
+      starred: false,
+      shared: false,
+    },
+    {
+      id: "r5",
+      name: "Shoot 02.jpg",
+      group: "Earlier this week",
+      time: "Mon",
+      by: "You",
+      where: "Projects",
+      starred: false,
+      shared: false,
+      seed: "fl-shoot2",
+    },
+    {
+      id: "r6",
+      name: "Launch checklist.docx",
+      group: "Earlier this week",
+      time: "Mon",
+      by: "You",
+      where: "Q1 launch",
+      starred: true,
+      shared: false,
+    },
+    {
+      id: "r7",
+      name: "Interview audio.m4a",
+      group: "Earlier this week",
+      time: "Sun",
+      by: people[6],
+      where: "Shared with you",
+      starred: false,
+      shared: true,
+    },
+    {
+      id: "r8",
+      name: "Site map.json",
+      group: "Earlier this week",
+      time: "Sun",
+      by: people[7],
+      where: "Shared with you",
+      starred: false,
+      shared: true,
+    },
+  ]);
+  let rTab = state("Recent");
+  const rTabs = ["Recent", "Starred", "Shared"];
+  const rShown = derived(() =>
+    recents.filter(
+      (r) => rTab === "Recent" || (rTab === "Starred" ? r.starred : r.shared),
+    ),
+  );
+  const rGroups = derived(() =>
+    [...new Set(rShown.map((r) => r.group))].map((g) => ({
+      g,
+      list: rShown.filter((r) => r.group === g),
+    })),
+  );
+  const suggested = derived(() => recents.slice(0, 3));
+  const star = (id: string) =>
+    (recents = recents.map((r) =>
+      r.id === id ? { ...r, starred: !r.starred } : r,
+    ));
+  const rCount = (t: string) =>
+    recents.filter(
+      (r) => t === "Recent" || (t === "Starred" ? r.starred : r.shared),
+    ).length;
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "manager") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[14rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <nav
+        class="border-border flex flex-col gap-0.5 border-r p-3 @max-3xl:hidden"
+        aria-label="Folders"
+      >
+        <p
+          class="text-muted text-step-xs px-2 pb-1 font-semibold tracking-wide uppercase"
+        >
+          Stowbox
+        </p>
+        @for (t of tree; track t.id) {
+          <div
+            class="flex items-center"
+            [style.padding-left]="t.depth * 0.75 + 'rem'"
+          >
+            @if (t.kids && t.id !== "root") {
+              <button
+                type="button"
+                class="text-muted hover:text-fg grid size-5 shrink-0 place-items-center"
+                [aria-label]="
+                  (collapsed.includes(t.id) ? 'Expand ' : 'Collapse ') + t.name
+                "
+                [aria-expanded]="!collapsed.includes(t.id)"
+                (click)="toggleTree(t.id)"
+              >
+                @if (collapsed.includes(t.id)) {
+                  <icon name="lucide:chevron-right" class="size-3.5" />
+                } @else {
+                  <icon name="lucide:chevron-down" class="size-3.5" />
+                }
+              </button>
+            } @else {
+              <span class="size-5 shrink-0"></span>
+            }
+            <button
+              type="button"
+              [class]="treeCls(t.id)"
+              [aria-current]="t.id === cur ? 'page' : null"
+              (click)="open(t.id)"
+              (dragover)="dragOver(t.id, $event)"
+              (dragleave)="dropOn = ''"
+              (drop.prevent)="drop(t.id)"
+            >
+              @if (t.id === "root") {
+                <icon name="lucide:hard-drive" class="size-3.5 shrink-0" />
+              } @else if (t.id === cur) {
+                <icon name="lucide:folder-open" class="size-3.5 shrink-0" />
+              } @else {
+                <icon name="lucide:folder" class="size-3.5 shrink-0" />
+              }
+              <span class="truncate">{{ t.name }}</span>
+            </button>
+          </div>
+        }
+        <div class="border-border mt-auto grid gap-1 border-t pt-3 text-xs">
+          <span class="flex justify-between"
+            ><span class="text-muted">Storage</span
+            ><span class="num">177 of 200 GB</span></span
+          >
+          <span class="bg-border h-1.5 overflow-hidden rounded-full"
+            ><i class="bg-warning block h-full w-[88%]"></i
+          ></span>
+        </div>
+      </nav>
+      <div class="relative flex min-w-0 flex-col">
+        <header
+          class="border-border flex flex-wrap items-center gap-2 border-b p-3"
+        >
+          <ol
+            class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm"
+            aria-label="Breadcrumb"
+          >
+            @for (c of crumbs; track c) {
+              <li class="flex items-center gap-1">
+                @if (!$first) {
+                  <icon
+                    name="lucide:chevron-right"
+                    class="text-muted size-3.5"
+                  />
+                }
+                @if ($last) {
+                  <span class="font-semibold" aria-current="page">{{
+                    folderName(c)
+                  }}</span>
+                } @else {
+                  <button
+                    type="button"
+                    [class]="
+                      'text-muted hover:text-fg rounded px-1 ' +
+                      (dropOn === c ? 'bg-accent text-on-accent' : '')
+                    "
+                    (click)="open(c)"
+                    (dragover)="dragOver(c, $event)"
+                    (dragleave)="dropOn = ''"
+                    (drop.prevent)="drop(c)"
+                  >
+                    {{ folderName(c) }}
+                  </button>
+                }
+              </li>
+            }
+          </ol>
+          <label class="text-muted inline-flex items-center gap-1.5 text-xs"
+            ><icon name="lucide:arrow-up-down" class="size-3.5" /><span
+              class="sr-only"
+              >Sort by</span
+            >
+            <select
+              class="input w-auto py-1.5 text-xs"
+              [value]="sortKey"
+              (change)="sortSel($event)"
+            >
+              <option value="mod">Last modified</option>
+              <option value="name">Name</option>
+              <option value="size">Size</option>
+            </select>
+          </label>
+          <div
+            class="rounded-theme border-border flex border p-0.5"
+            role="group"
+            aria-label="View"
+          >
+            <button
+              type="button"
+              [class]="tabCls(view === 'grid')"
+              [aria-pressed]="view === 'grid'"
+              aria-label="Grid view"
+              (click)="view = 'grid'"
+            >
+              <icon name="lucide:layout-grid" class="size-4" />
+            </button>
+            <button
+              type="button"
+              [class]="tabCls(view === 'list')"
+              [aria-pressed]="view === 'list'"
+              aria-label="List view"
+              (click)="view = 'list'"
+            >
+              <icon name="lucide:list" class="size-4" />
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary">
+            <icon name="lucide:upload-cloud" class="size-4" />Upload
+          </button>
+        </header>
+        @if (picked.length) {
+          <div
+            class="bg-fg text-bg flex flex-wrap items-center gap-2 px-3 py-2 text-xs"
+            role="toolbar"
+            aria-label="Selection actions"
+          >
+            <b class="font-semibold">{{ picked.length }} selected</b
+            ><span class="opacity-70">{{
+              pickedSize ? size(pickedSize) : ""
+            }}</span>
+            <span class="flex-1"></span>
+            <label class="inline-flex items-center gap-1"
+              ><icon name="lucide:folder-input" class="size-3.5" /><span
+                class="sr-only"
+                >Move to</span
+              >
+              <select
+                class="text-fg bg-bg rounded px-1.5 py-1"
+                (change)="bulkMove($event)"
+              >
+                <option value="">Move to…</option>
+                @for (t of folderOpts; track t.id) {
+                  <option [value]="t.id">{{ t.name }}</option>
+                }
+              </select>
+            </label>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-white/15"
+              (click)="say('Preparing ' + picked.length + ' files as a zip…')"
+            >
+              <icon name="lucide:download" class="size-3.5" />Download
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-white/15"
+              (click)="bulkDelete()"
+            >
+              <icon name="lucide:trash-2" class="size-3.5" />Delete
+            </button>
+            <button
+              type="button"
+              class="grid size-6 place-items-center rounded hover:bg-white/15"
+              aria-label="Clear selection"
+              (click)="picked = []"
+            >
+              <icon name="lucide:x" class="size-3.5" />
+            </button>
+          </div>
+        }
+        @if (toast) {
+          <p
+            class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 px-3 py-2 text-xs font-medium shadow-lg"
+            role="status"
+          >
+            <icon name="lucide:circle-check" class="size-4 shrink-0" />{{
+              toast
+            }}
+            @if (undo.length) {
+              <button
+                type="button"
+                class="ml-auto font-semibold underline"
+                (click)="undoLast()"
+              >
+                Undo
+              </button>
+            }
+          </p>
+        }
+        <div class="flex min-h-[22rem] flex-col gap-2 p-3">
+          <label
+            class="text-muted relative inline-flex w-fit items-center gap-2 text-xs"
+            ><input
+              type="checkbox"
+              class="accent-[var(--accent)]"
+              [checked]="allPicked"
+              (change)="pickAll()"
+            />Select all · {{ shown.length }} items · drag files onto a folder
+            to move them</label
+          >
+          @if (view === "grid") {
+            <ul
+              class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2.5"
+            >
+              @for (i of shown; track i.id) {
+                <li
+                  [class]="cardCls(i)"
+                  draggable="true"
+                  (dragstart)="dragStart(i.id, $event)"
+                  (dragend)="dragEnd()"
+                  (dragover)="i.type === 'folder' && dragOver(i.id, $event)"
+                  (dragleave)="dropOn = ''"
+                  (drop.prevent)="i.type === 'folder' && drop(i.id)"
+                >
+                  <label
+                    [class]="
+                      'bg-bg/85 absolute top-2 left-2 z-[1] grid size-6 place-items-center rounded transition-opacity ' +
+                      (picked.includes(i.id)
+                        ? ''
+                        : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')
+                    "
+                  >
+                    <input
+                      type="checkbox"
+                      class="accent-[var(--accent)]"
+                      [checked]="picked.includes(i.id)"
+                      [aria-label]="'Select ' + i.name"
+                      (change)="togglePick(i.id)"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="flex flex-1 flex-col text-left"
+                    [aria-label]="
+                      i.type === 'folder' ? 'Open ' + i.name : i.name
+                    "
+                    (click)="
+                      i.type === 'folder' ? open(i.id) : togglePick(i.id)
+                    "
+                  >
+                    @if (i.seed) {
+                      <img
+                        [src]="pic(i.seed, 320, 220)"
+                        alt=""
+                        class="bg-surface-2 aspect-[16/11] w-full object-cover"
+                        loading="lazy"
+                        draggable="false"
+                      />
+                    } @else {
+                      <span
+                        class="grid aspect-[16/11] w-full place-items-center"
+                        [style]="typeStyle(i.type)"
+                        ><files-icon [type]="i.type" cls="size-9"
+                      /></span>
+                    }
+                    <span class="flex min-w-0 items-center gap-1.5 px-2.5 pt-2"
+                      ><files-icon
+                        [type]="i.type"
+                        cls="size-3.5 text-muted"
+                      /><span class="truncate text-xs font-medium">{{
+                        i.name
+                      }}</span></span
+                    >
+                    <span class="text-muted text-step-xs px-2.5 pb-2">{{
+                      i.type === "folder"
+                        ? countIn(i.id) +
+                          (countIn(i.id) === 1 ? " item" : " items")
+                        : size(i.size) + " · " + i.mod
+                    }}</span>
+                  </button>
+                </li>
+              } @empty {
+                <li
+                  class="text-muted col-span-full grid place-items-center gap-2 p-10 text-center"
+                >
+                  <icon name="lucide:folder-open" class="size-8" />This folder
+                  is empty. Drop files here or upload.
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[34rem] text-left text-xs">
+                <thead class="text-muted text-step-xs tracking-wide uppercase">
+                  <tr>
+                    <th class="w-8 py-2"></th>
+                    <th class="py-2 font-medium">Name</th>
+                    <th class="py-2 font-medium">Owner</th>
+                    <th class="py-2 font-medium">Modified</th>
+                    <th class="py-2 pr-2 text-right font-medium">Size</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (i of shown; track i.id) {
+                    <tr
+                      [class]="rowCls(i)"
+                      draggable="true"
+                      (dragstart)="dragStart(i.id, $event)"
+                      (dragend)="dragEnd()"
+                      (dragover)="i.type === 'folder' && dragOver(i.id, $event)"
+                      (dragleave)="dropOn = ''"
+                      (drop.prevent)="i.type === 'folder' && drop(i.id)"
+                    >
+                      <td class="py-2 pl-1">
+                        <label class="relative grid place-items-center"
+                          ><input
+                            type="checkbox"
+                            class="accent-[var(--accent)]"
+                            [checked]="picked.includes(i.id)"
+                            [aria-label]="'Select ' + i.name"
+                            (change)="togglePick(i.id)"
+                        /></label>
+                      </td>
+                      <td class="py-2">
+                        <button
+                          type="button"
+                          class="flex min-w-0 items-center gap-2 text-left"
+                          (click)="
+                            i.type === 'folder' ? open(i.id) : togglePick(i.id)
+                          "
+                        >
+                          <span
+                            class="rounded-theme grid size-7 shrink-0 place-items-center"
+                            [style]="typeStyle(i.type)"
+                            ><files-icon [type]="i.type" cls="size-3.5"
+                          /></span>
+                          <span class="truncate font-medium">{{ i.name }}</span>
+                        </button>
+                      </td>
+                      <td class="text-muted py-2">{{ i.owner }}</td>
+                      <td class="text-muted py-2">{{ i.mod || "—" }}</td>
+                      <td class="num text-muted py-2 pr-2 text-right">
+                        {{
+                          i.type === "folder"
+                            ? countIn(i.id) +
+                              (countIn(i.id) === 1 ? " item" : " items")
+                            : size(i.size)
+                        }}
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" class="text-muted p-10 text-center">
+                        This folder is empty.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "upload") {
+    <div
+      class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 overflow-hidden border p-5 text-sm"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="flex-1 text-lg font-semibold">Upload files</h2>
+        <label class="text-muted inline-flex items-center gap-1.5 text-xs"
+          >To
+          <select
+            class="input w-auto py-1.5 text-xs"
+            [value]="dest"
+            (change)="dest = valOf($event)"
+          >
+            <option>Projects / Harbor rebrand</option>
+            <option>Projects / Q1 launch</option>
+            <option>Finance</option>
+            <option>My files</option>
+          </select>
+        </label>
+      </div>
+      <label
+        class="relative block"
+        (dragenter.prevent)="upOver = true"
+        (dragover.prevent)="upOver = true"
+        (dragleave)="upLeave($event)"
+        (drop.prevent)="upOver = false; addUps($event.dataTransfer?.files)"
+      >
+        <input
+          type="file"
+          multiple
+          class="peer sr-only"
+          (change)="onPick($event)"
+        />
+        <span [class]="upZone">
+          <span
+            [class]="
+              'grid size-11 place-items-center rounded-full ' +
+              (upOver ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted')
+            "
+            ><icon name="lucide:upload-cloud" class="size-5"
+          /></span>
+          <span class="font-medium">{{
+            upOver ? "Drop to upload" : "Drag files here, or click to browse"
+          }}</span>
+          <span class="text-muted text-xs"
+            >Any file type, up to 5 GB each. Folders keep their structure.</span
+          >
+        </span>
+      </label>
+      @if (ups.length) {
+        <div class="grid gap-1">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="flex-1 font-medium">{{
+              busy
+                ? "Uploading to " + dest + "…"
+                : upDone + " of " + ups.length + " uploaded"
+            }}</span>
+            @if (upFailed) {
+              <span class="text-danger">{{ upFailed }} failed</span>
+            }
+            <span class="num text-muted">{{ upTotal }}%</span>
+          </div>
+          <span
+            class="bg-border h-1.5 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Total upload progress"
+            [aria-valuenow]="upTotal"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            ><i
+              class="bg-accent block h-full transition-[width] duration-200"
+              [style.width]="upTotal + '%'"
+            ></i
+          ></span>
+        </div>
+        <ul class="grid gap-2" aria-live="polite">
+          @for (u of ups; track u.id) {
+            <li
+              class="rounded-theme border-border flex min-w-0 items-center gap-3 border p-2.5"
+            >
+              <span
+                class="rounded-theme grid size-9 shrink-0 place-items-center"
+                [style]="typeStyle(typeOf(u.name))"
+                ><files-icon [type]="typeOf(u.name)"
+              /></span>
+              <span class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
+                <span class="flex justify-between gap-2"
+                  ><span class="truncate font-medium">{{ u.name }}</span
+                  ><span class="num text-muted shrink-0 text-xs"
+                    >{{
+                      u.status === "uploading"
+                        ? size((u.size * u.p) / 100) + " / "
+                        : ""
+                    }}{{ size(u.size) }}</span
+                  ></span
+                >
+                @if (u.status === "uploading") {
+                  <span
+                    class="bg-border h-1 overflow-hidden rounded-full"
+                    role="progressbar"
+                    [aria-label]="'Uploading ' + u.name"
+                    [aria-valuenow]="u.p"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    ><i
+                      class="bg-accent block h-full transition-[width] duration-200"
+                      [style.width]="u.p + '%'"
+                    ></i
+                  ></span>
+                  <span class="text-muted text-step-xs">{{ etaOf(u) }}</span>
+                } @else if (u.status === "queued") {
+                  <span class="text-muted text-xs">Waiting…</span>
+                } @else if (u.status === "done") {
+                  <span class="text-success flex items-center gap-1 text-xs"
+                    ><icon
+                      name="lucide:circle-check"
+                      class="size-3.5"
+                    />Uploaded</span
+                  >
+                } @else if (u.status === "failed") {
+                  <span
+                    class="text-danger flex min-w-0 items-center gap-1 text-xs"
+                    ><icon
+                      name="lucide:circle-alert"
+                      class="size-3.5 shrink-0"
+                    /><span class="truncate">{{ u.err }}</span></span
+                  >
+                } @else {
+                  <span class="text-muted text-xs">Cancelled</span>
+                }
+              </span>
+              @if (u.status === "failed" || u.status === "cancelled") {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="retryUp(u.id)"
+                >
+                  <icon name="lucide:rotate-ccw" class="size-3.5" />Retry
+                </button>
+              }
+              @if (u.status === "uploading" || u.status === "queued") {
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg hover:bg-surface-2 grid size-7 shrink-0 place-items-center rounded-full"
+                  [aria-label]="'Cancel ' + u.name"
+                  (click)="cancelUp(u.id)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg hover:bg-surface-2 grid size-7 shrink-0 place-items-center rounded-full"
+                  [aria-label]="'Remove ' + u.name + ' from list'"
+                  (click)="removeUp(u.id)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="!upDone"
+            (click)="clearDone()"
+          >
+            Clear finished
+          </button>
+          <button type="button" class="btn btn-primary" [disabled]="busy">
+            Done
+          </button>
+        </div>
+      }
+    </div>
+  } @else if (variant === "share") {
+    <div
+      class="grid grid-cols-[minmax(0,1fr)] place-items-center py-6 @max-md:py-0"
+    >
+      <div
+        class="rounded-theme border-border bg-bg grid w-full max-w-lg grid-cols-[minmax(0,1fr)] gap-4 border p-5 text-sm shadow-lg"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="fl-share-title"
+      >
+        <div class="flex items-start gap-3">
+          <span
+            class="rounded-theme grid size-9 shrink-0 place-items-center"
+            [style]="typeStyle('pdf')"
+            ><files-icon type="pdf"
+          /></span>
+          <div class="min-w-0 flex-1">
+            <h2 id="fl-share-title" class="truncate font-semibold">
+              Share “Harbor brief.pdf”
+            </h2>
+            <p class="text-muted text-xs">
+              {{ sharePeople.length }} people have access
+            </p>
+          </div>
+        </div>
+        <form class="grid gap-1.5" novalidate (submit.prevent)="sendInvite()">
+          <div class="flex gap-2 @max-md:flex-wrap">
+            <label class="min-w-0 flex-1 @max-md:basis-full">
+              <span class="sr-only">Email address</span>
+              <input
+                [class]="'input ' + (inviteErr ? 'border-danger' : '')"
+                type="email"
+                placeholder="Add people by email"
+                [value]="invite"
+                (input)="onInvite($event)"
+                [aria-invalid]="!!inviteErr"
+              />
+            </label>
+            <label
+              ><span class="sr-only">Role for new people</span>
+              <select
+                class="input w-auto"
+                [value]="inviteRole"
+                (change)="inviteRole = valOf($event)"
+              >
+                @for (r of roles; track r) {
+                  <option>{{ r }}</option>
+                }
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">
+              <icon name="lucide:user-plus" class="size-4" />Invite
+            </button>
+          </div>
+          @if (inviteErr) {
+            <p class="text-danger text-xs" role="alert">{{ inviteErr }}</p>
+          }
+        </form>
+        <ul class="grid grid-cols-[minmax(0,1fr)] gap-1">
+          @for (p of sharePeople; track p.email) {
+            <li class="flex items-center gap-3 py-1">
+              <span
+                class="grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                [style]="avatarStyle(p.name)"
+                >{{ initials(p.name) }}</span
+              >
+              <span class="min-w-0 flex-1 leading-tight"
+                ><b class="block truncate font-medium"
+                  >{{ p.name }}
+                  @if (p.pending) {
+                    <span
+                      class="bg-warning-soft text-warning text-step-xs ml-1 rounded-full px-1.5 font-medium"
+                      >Invited</span
+                    >
+                  }</b
+                ><span class="text-muted block truncate text-xs">{{
+                  p.email
+                }}</span></span
+              >
+              @if (p.role === "Owner") {
+                <span class="text-muted px-2 text-xs">Owner</span>
+              } @else {
+                <select
+                  class="hover:bg-surface-2 rounded px-1.5 py-1 text-xs"
+                  [aria-label]="'Role for ' + p.name"
+                  [value]="p.role"
+                  (change)="setRole(p.email, $event)"
+                >
+                  @for (r of roles; track r) {
+                    <option>{{ r }}</option>
+                  }
+                  <option value="remove">Remove access</option>
+                </select>
+              }
+            </li>
+          }
+        </ul>
+        <div
+          class="rounded-theme border-border grid grid-cols-[minmax(0,1fr)] gap-3 border p-3"
+        >
+          <div class="flex items-center gap-3">
+            <span
+              [class]="
+                'grid size-8 place-items-center rounded-full ' +
+                (linkOn
+                  ? 'bg-success-soft text-success'
+                  : 'bg-surface-2 text-muted')
+              "
+            >
+              @if (linkOn) {
+                <icon name="lucide:globe" class="size-4" />
+              } @else {
+                <icon name="lucide:lock" class="size-4" />
+              }
+            </span>
+            <span class="min-w-0 flex-1 leading-tight"
+              ><b class="block font-medium">Link sharing</b
+              ><span class="text-muted text-xs">{{
+                linkOn ? expiryText : "Only people added above can open"
+              }}</span></span
+            >
+            <button
+              type="button"
+              role="switch"
+              [aria-checked]="linkOn"
+              aria-label="Link sharing"
+              [class]="
+                'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ' +
+                (linkOn ? 'bg-success' : 'bg-border')
+              "
+              (click)="linkOn = !linkOn"
+            >
+              <span
+                [class]="
+                  'bg-bg absolute size-4 rounded-full shadow transition-all ' +
+                  (linkOn ? 'left-[18px]' : 'left-0.5')
+                "
+              ></span>
+            </button>
+          </div>
+          @if (linkOn) {
+            <div
+              class="grid grid-cols-[1.5fr_1fr_1fr] gap-2 @max-md:grid-cols-1"
+            >
+              <label class="grid gap-1"
+                ><span class="text-muted text-xs">Who</span>
+                <select
+                  class="input py-1.5 text-xs"
+                  [value]="linkScope"
+                  (change)="linkScope = valOf($event)"
+                >
+                  <option value="anyone">Anyone with link</option>
+                  <option value="org">Only Fieldnote Studio</option>
+                </select>
+              </label>
+              <label class="grid gap-1"
+                ><span class="text-muted text-xs">Can</span>
+                <select
+                  class="input py-1.5 text-xs"
+                  [value]="linkRole"
+                  (change)="linkRole = valOf($event)"
+                >
+                  <option value="Viewer">View</option>
+                  <option value="Commenter">Comment</option>
+                  <option value="Editor">Edit</option>
+                </select>
+              </label>
+              <label class="grid gap-1"
+                ><span class="text-muted text-xs">Expires</span>
+                <select
+                  class="input py-1.5 text-xs"
+                  [value]="expiry"
+                  (change)="expiry = valOf($event)"
+                >
+                  <option value="1">In 1 day</option>
+                  <option value="7">In 7 days</option>
+                  <option value="30">In 30 days</option>
+                  <option value="never">Never</option>
+                </select>
+              </label>
+            </div>
+            @if (linkScope === "anyone" && linkRole === "Editor") {
+              <p class="text-warning flex items-center gap-1.5 text-xs">
+                <icon name="lucide:triangle-alert" class="size-3.5" />Anyone
+                with the link can edit and delete pages.
+              </p>
+            }
+            <div class="flex gap-2">
+              <code
+                class="bg-surface-2 rounded-theme min-w-0 flex-1 truncate px-2.5 py-2 font-mono text-xs"
+                >{{ linkUrl }}</code
+              >
+              <button type="button" class="btn btn-ghost" (click)="copyLink()">
+                @if (copied) {
+                  <icon
+                    name="lucide:copy-check"
+                    class="text-success size-4"
+                  />Copied
+                } @else {
+                  <icon name="lucide:link" class="size-4" />Copy link
+                }
+              </button>
+            </div>
+          }
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="relative inline-flex flex-1 items-center gap-2 text-xs"
+            ><input
+              type="checkbox"
+              class="accent-[var(--accent)]"
+              [checked]="notify"
+              (change)="notify = !notify"
+            />Email new people</label
+          >
+          <button type="button" class="btn btn-primary">Done</button>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "preview") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[12rem_1fr_19rem] overflow-hidden border text-sm @max-4xl:grid-cols-[1fr_19rem] @max-3xl:grid-cols-1"
+    >
+      <nav
+        class="border-border grid content-start gap-1.5 border-r p-3 @max-4xl:col-span-full @max-4xl:flex @max-4xl:overflow-x-auto @max-4xl:border-r-0 @max-4xl:border-b"
+        aria-label="Files"
+      >
+        @for (f of pfiles; track f.id) {
+          <button
+            type="button"
+            [class]="thumbCls(f.id)"
+            [aria-pressed]="f.id === pSel"
+            (click)="pickFile(f.id)"
+          >
+            <span
+              class="rounded-theme grid size-7 shrink-0 place-items-center"
+              [style]="typeStyle(f.type)"
+              ><files-icon [type]="f.type" cls="size-3.5"
+            /></span>
+            <span class="truncate whitespace-nowrap">{{ f.name }}</span>
+          </button>
+        }
+      </nav>
+      <div class="bg-surface-2 relative flex min-w-0 flex-col">
+        <div
+          class="bg-bg border-border flex flex-wrap items-center gap-2 border-b px-3 py-2"
+        >
+          <b class="min-w-0 flex-1 truncate">{{ pf.name }}</b>
+          @if (pf.type === "pdf") {
+            <button
+              type="button"
+              class="text-muted hover:text-fg grid size-7 place-items-center rounded disabled:opacity-30"
+              aria-label="Previous page"
+              [disabled]="page <= 1"
+              (click)="page = page - 1"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <span class="num text-xs">{{ page }} / {{ pages }}</span>
+            <button
+              type="button"
+              class="text-muted hover:text-fg grid size-7 place-items-center rounded disabled:opacity-30"
+              aria-label="Next page"
+              [disabled]="page >= pages"
+              (click)="page = page + 1"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          }
+          @if (pf.type === "image") {
+            <button
+              type="button"
+              class="text-muted hover:text-fg grid size-7 place-items-center rounded"
+              aria-label="Zoom out"
+              (click)="zoomBy(-25)"
+            >
+              <icon name="lucide:zoom-out" class="size-4" />
+            </button>
+            <span class="num w-10 text-center text-xs">{{ zoom }}%</span>
+            <button
+              type="button"
+              class="text-muted hover:text-fg grid size-7 place-items-center rounded"
+              aria-label="Zoom in"
+              (click)="zoomBy(25)"
+            >
+              <icon name="lucide:zoom-in" class="size-4" />
+            </button>
+          }
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-7 place-items-center rounded"
+            aria-label="Download"
+          >
+            <icon name="lucide:download" class="size-4" />
+          </button>
+        </div>
+        @if (pView) {
+          <p
+            class="bg-warning-soft text-warning flex flex-wrap items-center gap-2 px-3 py-2 text-xs font-medium"
+          >
+            <icon name="lucide:history" class="size-4" />Viewing version
+            {{ pView }} from {{ verAt.at }}
+            <span class="flex-1"></span>
+            <button type="button" class="underline" (click)="restore(pView)">
+              Restore this version
+            </button>
+            <button type="button" class="underline" (click)="pView = 0">
+              Back to current
+            </button>
+          </p>
+        }
+        @if (pToast) {
+          <p
+            class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg"
+            role="status"
+          >
+            {{ pToast }}
+          </p>
+        }
+        <div
+          class="grid min-h-[24rem] flex-1 place-items-center overflow-auto p-6 @max-md:p-3"
+        >
+          @if (pf.type === "image") {
+            <img
+              [src]="pic('fl-mood-v' + shownV, 720, 480)"
+              alt="Moodboard preview"
+              class="bg-surface max-w-full rounded shadow-md transition-[width] duration-200"
+              [style.width]="zoom * 4.8 + 'px'"
+            />
+          } @else if (pf.type === "pdf") {
+            <article
+              class="bg-bg w-full max-w-[26rem] rounded-sm p-8 shadow-md @max-md:p-5"
+              aria-label="Page preview"
+            >
+              <p class="text-muted text-step-xs tracking-wide uppercase">
+                Harbor Freightworks · Brand brief · v{{ shownV }}
+              </p>
+              <p class="mt-2 text-lg font-semibold">
+                {{
+                  page === 1
+                    ? "Who we are"
+                    : page === 2
+                      ? "Audience"
+                      : page === 3
+                        ? "Budget and timeline"
+                        : "Next steps"
+                }}
+              </p>
+              <div class="mt-4 grid gap-2">
+                @for (w of lines; track $index) {
+                  @if (w) {
+                    <span
+                      class="bg-border block h-1.5 rounded-full"
+                      [style.width]="((w + page * 7) % 40) + 60 + '%'"
+                    ></span>
+                  } @else {
+                    <span class="block h-2"></span>
+                  }
+                }
+              </div>
+              @if (page === 3 && shownV >= 3) {
+                <div
+                  class="border-border text-step-xs mt-4 grid grid-cols-2 gap-px overflow-hidden rounded border"
+                >
+                  <span class="bg-surface px-2 py-1">Discovery</span
+                  ><span class="bg-surface num px-2 py-1 text-right"
+                    >$8,400</span
+                  >
+                  <span class="bg-surface px-2 py-1">Identity</span
+                  ><span class="bg-surface num px-2 py-1 text-right"
+                    >$21,000</span
+                  >
+                </div>
+              }
+              <p class="text-muted text-step-xs mt-6 text-right">{{ page }}</p>
+            </article>
+          } @else {
+            <article
+              class="bg-bg w-full max-w-[30rem] rounded-sm p-8 text-sm leading-relaxed shadow-md @max-md:p-5"
+            >
+              <h3 class="text-lg font-semibold">Q1 launch checklist</h3>
+              <p class="text-muted text-xs">
+                Version {{ shownV }} · {{ verAt.by }}
+              </p>
+              <ul class="mt-3 grid gap-1.5">
+                <li>☑ Lock the launch date with the client</li>
+                <li>☑ Final copy review</li>
+                <li>☐ Press kit to {{ shownV >= 2 ? "6" : "4" }} outlets</li>
+                @if (shownV >= 2) {
+                  <li>☐ Book the photographer for launch day</li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border flex min-w-0 flex-col border-l @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <div
+          class="border-border flex gap-1 border-b p-2"
+          role="tablist"
+          aria-label="File info"
+        >
+          @for (t of pTabs; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="t === pTab"
+              [class]="tabCls(t === pTab)"
+              (click)="pTab = t"
+            >
+              {{ t }}{{ t === "Versions" ? " · " + pf.vers.length : "" }}
+            </button>
+          }
+        </div>
+        <div class="grid content-start gap-3 p-4" role="tabpanel">
+          @if (pTab === "Details") {
+            <dl class="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 text-xs">
+              <dt class="text-muted">Type</dt>
+              <dd class="uppercase">{{ pf.type }}</dd>
+              <dt class="text-muted">Size</dt>
+              <dd class="num">{{ size(pf.vers[0].size) }}</dd>
+              <dt class="text-muted">Location</dt>
+              <dd>{{ pf.where }}</dd>
+              <dt class="text-muted">Owner</dt>
+              <dd>{{ pf.owner }}</dd>
+              <dt class="text-muted">Created</dt>
+              <dd>{{ pf.created }}</dd>
+              <dt class="text-muted">Modified</dt>
+              <dd>{{ pf.vers[0].at }} by {{ pf.vers[0].by }}</dd>
+            </dl>
+          } @else if (pTab === "Activity") {
+            <ol class="grid gap-2.5 text-xs">
+              @for (a of pf.act; track $index) {
+                <li class="flex gap-2">
+                  <span
+                    class="bg-accent mt-1.5 size-1.5 shrink-0 rounded-full"
+                  ></span
+                  >{{ a }}
+                </li>
+              }
+            </ol>
+          } @else {
+            <ol class="grid gap-2">
+              @for (v of pf.vers; track v.v) {
+                <li
+                  [class]="
+                    'rounded-theme border p-2.5 text-xs ' +
+                    (v.v === shownV
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border')
+                  "
+                >
+                  <p class="flex items-center gap-2">
+                    <b>Version {{ v.v }}</b>
+                    @if ($first) {
+                      <span
+                        class="bg-success-soft text-success text-step-xs rounded-full px-1.5 font-medium"
+                        >Current</span
+                      >
+                    }
+                    <span class="num text-muted ml-auto">{{
+                      size(v.size)
+                    }}</span>
+                  </p>
+                  <p class="text-muted">{{ v.at }} · {{ v.by }}</p>
+                  @if (v.note) {
+                    <p class="mt-1">{{ v.note }}</p>
+                  }
+                  @if (!$first) {
+                    <p class="mt-2 flex gap-3">
+                      <button
+                        type="button"
+                        class="text-accent font-medium"
+                        (click)="pView = v.v"
+                      >
+                        <icon
+                          name="lucide:eye"
+                          class="mr-1 inline size-3.5"
+                        />Preview
+                      </button>
+                      <button
+                        type="button"
+                        class="text-accent font-medium"
+                        (click)="restore(v.v)"
+                      >
+                        <icon
+                          name="lucide:history"
+                          class="mr-1 inline size-3.5"
+                        />Restore
+                      </button>
+                    </p>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "storage") {
+    <div
+      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+    >
+      <div class="flex min-w-0 flex-col gap-5 p-5">
+        <div>
+          <p class="text-muted text-xs">Stowbox Team · 200 GB plan</p>
+          <p class="text-step-3 num leading-tight font-semibold">
+            {{ gb(used) }}
+            <span class="text-muted text-step-0 font-normal"
+              >of {{ QUOTA }} GB used</span
+            >
+          </p>
+          @if (freed) {
+            <p class="text-success text-xs font-medium">
+              {{ gb(freed) }} freed just now
+            </p>
+          }
+        </div>
+        <div
+          class="bg-surface-2 flex h-4 overflow-hidden rounded-full"
+          role="img"
+          [aria-label]="gb(used) + ' of ' + QUOTA + ' GB used'"
+        >
+          @for (c of cats; track c.k) {
+            <span
+              class="block h-full border-r-2 border-[var(--bg)] transition-[width] duration-500 last:border-r-0"
+              [style]="catStyle(c)"
+              [title]="c.label + ' ' + gb(c.gb)"
+            ></span>
+          }
+        </div>
+        <ul class="grid grid-cols-3 gap-x-4 gap-y-2 @max-md:grid-cols-2">
+          @for (c of cats; track c.k) {
+            <li class="flex items-center gap-2 text-xs">
+              <i
+                class="size-2.5 shrink-0 rounded-sm"
+                [style]="dotStyle(c.hue)"
+              ></i
+              ><span class="flex-1">{{ c.label }}</span
+              ><span class="num text-muted">{{ gb(c.gb) }}</span>
+            </li>
+          }
+        </ul>
+        @if (usedPct > 85) {
+          <p
+            class="bg-warning-soft text-warning rounded-theme flex items-start gap-2 px-3 py-2 text-xs"
+          >
+            <icon
+              name="lucide:triangle-alert"
+              class="mt-0.5 size-4 shrink-0"
+            />Uploads pause at 200 GB. Clean up below or move to the 1 TB plan.
+          </p>
+        }
+        <div>
+          <p class="mb-2 font-semibold">Largest files</p>
+          <ol class="grid">
+            @for (l of largest; track l.name) {
+              <li
+                class="border-border flex items-center gap-3 border-t py-2 text-xs"
+              >
+                <span
+                  class="rounded-theme grid size-7 shrink-0 place-items-center"
+                  [style]="typeStyle(typeOf(l.name))"
+                  ><files-icon [type]="typeOf(l.name)" cls="size-3.5"
+                /></span>
+                <span class="min-w-0 flex-1"
+                  ><b class="block truncate font-medium">{{ l.name }}</b
+                  ><span class="text-muted">{{ l.where }}</span></span
+                >
+                <span class="num">{{ gb(l.gb) }}</span>
+              </li>
+            }
+          </ol>
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <p class="font-semibold">Free up space</p>
+        @for (t of tips; track t.id) {
+          <div
+            [class]="
+              'rounded-theme bg-bg border p-3 ' +
+              (tipsDone.includes(t.id) ? 'border-success/40' : 'border-border')
+            "
+          >
+            <div class="flex items-start gap-2">
+              <span class="min-w-0 flex-1"
+                ><b class="block text-xs font-medium">{{ t.title }}</b
+                ><span class="text-muted text-xs">{{ t.desc }}</span></span
+              >
+              <span class="num text-xs font-semibold">{{ gb(t.gb) }}</span>
+            </div>
+            @if (tipsDone.includes(t.id)) {
+              <p class="text-success mt-2 flex items-center gap-1 text-xs">
+                <icon name="lucide:circle-check" class="size-3.5" />Freed
+                {{ gb(t.gb) }}
+              </p>
+            } @else if (tipOpen === t.id) {
+              <ul class="text-muted mt-2 grid gap-1 text-xs">
+                @for (f of t.files; track f) {
+                  <li class="flex items-center gap-1.5">
+                    <icon name="lucide:file" class="size-3" />{{ f }}
+                  </li>
+                }
+              </ul>
+              <div class="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-primary px-2.5 py-1 text-xs"
+                  (click)="applyTip(t)"
+                >
+                  Delete {{ gb(t.gb) }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="tipOpen = ''"
+                >
+                  Cancel
+                </button>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="text-accent mt-2 text-xs font-medium"
+                [aria-expanded]="false"
+                (click)="tipOpen = t.id"
+              >
+                Review
+              </button>
+            }
+          </div>
+        }
+        <div
+          class="rounded-theme border-accent/40 bg-accent-soft mt-auto grid gap-2 border p-3 text-xs"
+        >
+          <b>Stowbox 1 TB</b>
+          <span class="text-muted">5× the space, 180-day version history.</span>
+          <button type="button" class="btn btn-primary text-xs">
+            Upgrade · $12/user/mo
+          </button>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "trash") {
+    <div
+      class="rounded-theme border-border bg-bg relative overflow-hidden border text-sm"
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+      >
+        <div class="flex-1">
+          <h2 class="text-lg font-semibold">Trash</h2>
+          <p class="text-muted text-xs">
+            Items are deleted forever after 30 days. {{ trash.length }} items ·
+            {{ size(trashSize) }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost text-danger"
+          [disabled]="!trash.length"
+          (click)="confirmAll = true"
+        >
+          <icon name="lucide:trash-2" class="size-4" />Empty trash
+        </button>
+      </header>
+      @if (confirmAll) {
+        <div
+          class="bg-danger-soft flex flex-wrap items-center gap-2 px-4 py-3 text-xs"
+          role="alertdialog"
+          aria-label="Confirm empty trash"
+        >
+          <icon name="lucide:triangle-alert" class="text-danger size-4" />
+          <span class="text-danger flex-1 font-medium"
+            >Delete all {{ trash.length }} items forever? This can't be
+            undone.</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost px-2.5 py-1 text-xs"
+            (click)="confirmAll = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="bg-danger rounded-theme px-2.5 py-1 font-medium text-white"
+            (click)="emptyTrash()"
+          >
+            Delete forever
+          </button>
+        </div>
+      }
+      @if (tPicked.length) {
+        <div
+          class="bg-fg text-bg flex flex-wrap items-center gap-2 px-4 py-2 text-xs"
+          role="toolbar"
+          aria-label="Selection actions"
+        >
+          <b>{{ tPicked.length }} selected</b><span class="flex-1"></span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-white/15"
+            (click)="restoreT(tPicked)"
+          >
+            <icon name="lucide:archive-restore" class="size-3.5" />Restore
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-white/15"
+            (click)="purge(tPicked)"
+          >
+            <icon name="lucide:trash-2" class="size-3.5" />Delete forever
+          </button>
+        </div>
+      }
+      @if (tToast) {
+        <p
+          class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg"
+          role="status"
+        >
+          {{ tToast }}
+        </p>
+      }
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[40rem] text-left text-xs">
+          <thead class="text-muted text-step-xs tracking-wide uppercase">
+            <tr>
+              <th class="w-10 py-2 pl-4">
+                <label class="relative grid place-items-center"
+                  ><input
+                    type="checkbox"
+                    class="accent-[var(--accent)]"
+                    aria-label="Select all"
+                    [checked]="allT"
+                    (change)="pickAllT()"
+                /></label>
+              </th>
+              <th class="py-2 font-medium">Name</th>
+              <th class="py-2 font-medium">Was in</th>
+              <th class="py-2 font-medium">Deleted</th>
+              <th class="py-2 font-medium">Left</th>
+              <th class="py-2 pr-4 text-right font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (t of trashSorted; track t.id) {
+              <tr
+                [class]="
+                  'border-border border-t ' +
+                  (tPicked.includes(t.id)
+                    ? 'bg-accent-soft'
+                    : 'hover:bg-surface')
+                "
+              >
+                <td class="py-2.5 pl-4">
+                  <label class="relative grid place-items-center"
+                    ><input
+                      type="checkbox"
+                      class="accent-[var(--accent)]"
+                      [aria-label]="'Select ' + t.name"
+                      [checked]="tPicked.includes(t.id)"
+                      (change)="toggleT(t.id)"
+                  /></label>
+                </td>
+                <td class="py-2.5">
+                  <span class="flex min-w-0 items-center gap-2"
+                    ><span
+                      class="rounded-theme grid size-7 shrink-0 place-items-center opacity-70"
+                      [style]="typeStyle(typeOf(t.name))"
+                      ><files-icon
+                        [type]="typeOf(t.name)"
+                        cls="size-3.5" /></span
+                    ><span class="truncate font-medium">{{ t.name }}</span
+                    ><span class="num text-muted shrink-0">{{
+                      size(t.size)
+                    }}</span></span
+                  >
+                </td>
+                <td class="text-muted py-2.5">{{ t.from }}</td>
+                <td class="text-muted py-2.5">
+                  {{ t.ago === 1 ? "Yesterday" : t.ago + " days ago" }} ·
+                  {{ t.by }}
+                </td>
+                <td class="py-2.5 whitespace-nowrap">
+                  <span [class]="leftCls(t)"
+                    >{{ daysLeft(t) }} day{{
+                      daysLeft(t) === 1 ? "" : "s"
+                    }}</span
+                  >
+                </td>
+                <td class="py-2.5 pr-4 text-right whitespace-nowrap">
+                  @if (confirmId === t.id) {
+                    <span
+                      class="inline-flex items-center gap-2"
+                      role="alertdialog"
+                      [aria-label]="'Confirm delete ' + t.name"
+                    >
+                      <span class="text-danger">Delete forever?</span>
+                      <button
+                        type="button"
+                        class="text-muted hover:text-fg"
+                        (click)="confirmId = ''"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        class="bg-danger rounded px-2 py-1 font-medium text-white"
+                        (click)="purge([t.id])"
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="text-accent mr-3 inline-flex items-center gap-1 font-medium"
+                      (click)="restoreT([t.id])"
+                    >
+                      <icon
+                        name="lucide:archive-restore"
+                        class="size-3.5"
+                      />Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="text-muted hover:text-danger inline-flex items-center gap-1"
+                      (click)="confirmId = t.id"
+                    >
+                      <icon name="lucide:trash-2" class="size-3.5" />Delete
+                      forever
+                    </button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="text-muted p-12 text-center">
+                  <icon
+                    name="lucide:trash-2"
+                    class="mx-auto mb-2 block size-8"
+                  />Trash is empty.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else {
+    <div
+      class="rounded-theme border-border bg-bg grid gap-5 overflow-hidden border p-5 text-sm"
+    >
+      <div>
+        <h2 class="mb-3 text-lg font-semibold">Pick up where you left off</h2>
+        <ul class="grid grid-cols-3 gap-3 @max-2xl:grid-cols-1">
+          @for (r of suggested; track r.id) {
+            <li
+              class="rounded-theme border-border hover:border-fg/30 overflow-hidden border transition-colors"
+            >
+              @if (r.seed) {
+                <img
+                  [src]="pic(r.seed, 480, 260)"
+                  alt=""
+                  class="bg-surface-2 aspect-[48/26] w-full object-cover"
+                  loading="lazy"
+                />
+              } @else {
+                <span
+                  class="bg-surface-2 grid aspect-[48/26] w-full place-items-center p-4"
+                >
+                  <span
+                    class="bg-bg grid h-full w-3/5 content-start gap-1.5 rounded-sm p-3 shadow-sm"
+                  >
+                    <span
+                      class="bg-fg/70 block h-1.5 w-1/2 rounded-full"
+                    ></span>
+                    <span class="bg-border block h-1 rounded-full"></span>
+                    <span class="bg-border block h-1 w-5/6 rounded-full"></span>
+                    <span class="bg-border block h-1 w-4/6 rounded-full"></span>
+                  </span>
+                </span>
+              }
+              <span class="flex items-center gap-2 p-3">
+                <files-icon [type]="typeOf(r.name)" cls="size-4 text-muted" />
+                <span class="min-w-0 flex-1"
+                  ><b class="block truncate text-xs font-medium">{{ r.name }}</b
+                  ><span class="text-muted text-step-xs"
+                    >{{ r.by === "You" ? "You edited" : r.by + " edited" }} ·
+                    {{ r.time }}</span
+                  ></span
+                >
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+      <div>
+        <div class="mb-2 flex gap-1" role="tablist" aria-label="Files">
+          @for (t of rTabs; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="t === rTab"
+              [class]="tabCls(t === rTab)"
+              (click)="rTab = t"
+            >
+              {{ t }} <span class="num opacity-60">{{ rCount(t) }}</span>
+            </button>
+          }
+        </div>
+        @for (g of rGroups; track g.g) {
+          <p
+            class="text-muted text-step-xs mt-3 mb-1 font-semibold tracking-wide uppercase"
+          >
+            {{ g.g }}
+          </p>
+          <ul>
+            @for (r of g.list; track r.id) {
+              <li
+                class="border-border hover:bg-surface flex items-center gap-3 rounded border-b px-1 py-2 last:border-b-0"
+              >
+                @if (r.seed) {
+                  <img
+                    [src]="pic(r.seed, 80, 80)"
+                    alt=""
+                    class="bg-surface-2 size-8 shrink-0 rounded object-cover"
+                    loading="lazy"
+                  />
+                } @else {
+                  <span
+                    class="rounded-theme grid size-8 shrink-0 place-items-center"
+                    [style]="typeStyle(typeOf(r.name))"
+                    ><files-icon [type]="typeOf(r.name)" cls="size-4"
+                  /></span>
+                }
+                <span class="min-w-0 flex-1"
+                  ><b class="block truncate text-xs font-medium">{{ r.name }}</b
+                  ><span class="text-muted text-step-xs block truncate"
+                    >{{ r.where }} · {{ r.by }}</span
+                  ></span
+                >
+                @if (r.shared) {
+                  <icon
+                    name="lucide:users"
+                    class="text-muted size-3.5 @max-md:hidden"
+                  />
+                }
+                <span class="num text-muted w-12 text-right text-xs">{{
+                  r.time
+                }}</span>
+                <button
+                  type="button"
+                  [class]="
+                    'hover:bg-surface-2 grid size-7 place-items-center rounded-full ' +
+                    (r.starred ? 'text-warning' : 'text-muted')
+                  "
+                  [aria-pressed]="r.starred"
+                  [aria-label]="(r.starred ? 'Unstar ' : 'Star ') + r.name"
+                  (click)="star(r.id)"
+                >
+                  @if (r.starred) {
+                    <icon name="lucide:star" class="size-4 fill-current" />
+                  } @else {
+                    <icon name="lucide:star" class="size-4" />
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        } @empty {
+          <p class="text-muted p-8 text-center">
+            Nothing starred yet. Star files to find them fast.
+          </p>
+        }
+      </div>
+    </div>
+  }
+</section>

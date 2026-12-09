@@ -32,10 +32,10 @@ export const display: Prim[] = [
     group: g,
     summary: "One trigger that shows or hides one region.",
     uses: [
-      "\"Show 3 more replies\" in a comment thread",
+      '"Show 3 more replies" in a comment thread',
       "Collapsing a sidebar section (Projects, Favourites)",
       "Advanced options under a form",
-      "Long description truncated with \"Read more\"",
+      'Long description truncated with "Read more"',
     ],
     avoid: [
       "Several related sections: use Accordion",
@@ -48,7 +48,8 @@ export const display: Prim[] = [
     id: "tabs",
     name: "Tabs",
     group: g,
-    summary: "Switch between sibling panels of one view, one visible at a time.",
+    summary:
+      "Switch between sibling panels of one view, one visible at a time.",
     uses: [
       "Project page: Overview, Activity, Settings",
       "Billing period switch on a pricing table",
@@ -71,7 +72,8 @@ export const display: Prim[] = [
     id: "menubar",
     name: "Menubar",
     group: g,
-    summary: "A persistent row of menus, as in a desktop app: File, Edit, View.",
+    summary:
+      "A persistent row of menus, as in a desktop app: File, Edit, View.",
     uses: [
       "Document or spreadsheet editor",
       "Design tools with many commands",
@@ -152,11 +154,12 @@ export const display: Prim[] = [
     id: "avatar",
     name: "Avatar",
     group: g,
-    summary: "A person's photo, with initials when there is no photo or it fails to load.",
+    summary:
+      "A person's photo, with initials when there is no photo or it fails to load.",
     uses: [
       "Account button in an app header",
       "Comment authors and assignees",
-      "\"Who's here\" presence group with +N overflow",
+      '"Who\'s here" presence group with +N overflow',
     ],
     avoid: [
       "Brand or company logos: use a logo tile",
@@ -169,7 +172,8 @@ export const display: Prim[] = [
     id: "meter",
     name: "Meter",
     group: g,
-    summary: "A static measurement in a known range, coloured by low/high/optimum thresholds.",
+    summary:
+      "A static measurement in a known range, coloured by low/high/optimum thresholds.",
     uses: [
       "Storage or seat usage on a plan",
       "Password strength",
@@ -203,7 +207,8 @@ export const display: Prim[] = [
     id: "scroll-area",
     name: "ScrollArea",
     group: g,
-    summary: "A scrolling region with a thin scrollbar and fading edges showing more content.",
+    summary:
+      "A scrolling region with a thin scrollbar and fading edges showing more content.",
     uses: [
       "Chat or activity list in a fixed-height panel",
       "Horizontal row of tags or filters",
@@ -223,9 +228,10 @@ export const display: Prim[] = [
     id: "separator",
     name: "Separator",
     group: g,
-    summary: "A thin rule dividing content, horizontal or vertical, optionally labelled.",
+    summary:
+      "A thin rule dividing content, horizontal or vertical, optionally labelled.",
     uses: [
-      "\"or\" between sign-in methods",
+      '"or" between sign-in methods',
       "Between groups in a menu or toolbar",
       "Between metadata items (date · author · read time)",
     ],
@@ -234,13 +240,14 @@ export const display: Prim[] = [
       "Every list item: use spacing or zebra rows",
     ],
     keys: [],
-    demos: ["Sign-in with \"or\"", "Vertical in meta and toolbars"],
+    demos: ['Sign-in with "or"', "Vertical in meta and toolbars"],
   },
   {
     id: "direction-provider",
     name: "DirectionProvider",
     group: g,
-    summary: "Sets left-to-right or right-to-left for a subtree; logical spacing flips with it.",
+    summary:
+      "Sets left-to-right or right-to-left for a subtree; logical spacing flips with it.",
     uses: [
       "Arabic, Hebrew, Persian or Urdu interfaces",
       "Mixed-language user content",
@@ -248,7 +255,7 @@ export const display: Prim[] = [
     ],
     avoid: [
       "Mirroring numbers, media controls, or logos: keep those LTR",
-      "Per-element text: use dir=\"auto\" or <bdi> instead",
+      'Per-element text: use dir="auto" or <bdi> instead',
     ],
     keys: [],
     demos: ["Checkout form", "Breadcrumbs and menu"],

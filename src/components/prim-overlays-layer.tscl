@@ -1,14 +1,27 @@
 <script lang="ts">
   // Toast and Dismissal demos.
   import { fakeList, initials } from "~/lib/fake.ts";
-  import { dismissable, focusIn, roveMenu, trapTab } from "~/lib/prims/overlays.ts";
+  import {
+    dismissable,
+    focusIn,
+    roveMenu,
+    trapTab,
+  } from "~/lib/prims/overlays.ts";
   const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
 
   const panel = "rounded-theme border-border bg-surface border shadow-xl";
-  const linkBtn = "text-fg text-sm font-semibold underline-offset-2 hover:underline";
+  const linkBtn =
+    "text-fg text-sm font-semibold underline-offset-2 hover:underline";
 
   // ── Toast ────────────────────────────────────────────────────────────
-  type Toast = { id: number; kind: "ok" | "undo" | "loading" | "err"; title: string; body: string; action?: string; ref?: number };
+  type Toast = {
+    id: number;
+    kind: "ok" | "undo" | "loading" | "err";
+    title: string;
+    body: string;
+    action?: string;
+    ref?: number;
+  };
   let toasts = state<Toast[]>([]);
   let paused = state(false);
   let seq = 0;
@@ -38,7 +51,16 @@
     fakeList(330, 5, (f, i) => ({
       id: i,
       from: `${f.person.firstName()} ${f.person.lastName()}`,
-      subject: f.helpers.arrayElement(["Invoice", "Contract renewal", "Quick question about", "Re: Kickoff for", "Feedback on"]) + " " + f.company.name(),
+      subject:
+        f.helpers.arrayElement([
+          "Invoice",
+          "Contract renewal",
+          "Quick question about",
+          "Re: Kickoff for",
+          "Feedback on",
+        ]) +
+        " " +
+        f.company.name(),
       archived: false,
     })),
   );
@@ -46,26 +68,64 @@
   const archive = (id: number) => {
     const m = mails.find((x) => x.id === id)!;
     mails = mails.map((x) => (x.id === id ? { ...x, archived: true } : x));
-    push({ kind: "undo", title: "Conversation archived", body: m.subject, action: "Undo", ref: id });
+    push({
+      kind: "undo",
+      title: "Conversation archived",
+      body: m.subject,
+      action: "Undo",
+      ref: id,
+    });
   };
   const runAction = (t: Toast) => {
-    if (t.action === "Undo") mails = mails.map((x) => (x.id === t.ref ? { ...x, archived: false } : x));
+    if (t.action === "Undo")
+      mails = mails.map((x) =>
+        x.id === t.ref ? { ...x, archived: false } : x,
+      );
     if (t.action === "Retry") return (dismiss(t.id), sync());
     dismiss(t.id);
   };
-  const rows = fakeList(331, 1, (f) => f.number.int({ min: 1200, max: 9800 }))[0];
+  const rows = fakeList(331, 1, (f) =>
+    f.number.int({ min: 1200, max: 9800 }),
+  )[0];
   const exportCsv = () => {
-    const id = push({ kind: "loading", title: "Exporting contacts…", body: `${rows.toLocaleString("en-US")} rows to CSV` });
-    setTimeout(() => patch(id, { kind: "ok", title: "Export ready", body: "contacts-2026-12-09.csv · 412 KB", action: "Download" }), 2000);
+    const id = push({
+      kind: "loading",
+      title: "Exporting contacts…",
+      body: `${rows.toLocaleString("en-US")} rows to CSV`,
+    });
+    setTimeout(
+      () =>
+        patch(id, {
+          kind: "ok",
+          title: "Export ready",
+          body: "contacts-2026-12-09.csv · 412 KB",
+          action: "Download",
+        }),
+      2000,
+    );
   };
   const sync = () => {
-    const id = push({ kind: "loading", title: "Syncing to CRM…", body: "Pushing 38 updated deals" });
-    setTimeout(() => patch(id, { kind: "err", title: "Sync failed", body: "The CRM didn't respond in 30 s.", action: "Retry" }), 1600);
+    const id = push({
+      kind: "loading",
+      title: "Syncing to CRM…",
+      body: "Pushing 38 updated deals",
+    });
+    setTimeout(
+      () =>
+        patch(id, {
+          kind: "err",
+          title: "Sync failed",
+          body: "The CRM didn't respond in 30 s.",
+          action: "Retry",
+        }),
+      1600,
+    );
   };
 
   // ── Dismissal ────────────────────────────────────────────────────────
   let log = state<string[]>([]);
-  const note = (layer: string, why: string) => (log = [`${layer} closed by ${why}`, ...log].slice(0, 4));
+  const note = (layer: string, why: string) =>
+    (log = [`${layer} closed by ${why}`, ...log].slice(0, 4));
   let back: HTMLElement | null = null;
   const remember = () => (back = document.activeElement as HTMLElement | null);
   // one layer
@@ -113,88 +173,238 @@
     if (why === "Esc" || why === "choice") backs[k]?.focus();
   };
   const rules: [string, string, string][] = [
-    ["Esc", "lucide:keyboard", "Closes the topmost layer only, then focus returns to its trigger."],
-    ["outside click", "lucide:mouse-pointer-click", "Closes every layer above the point you clicked."],
-    ["focus left", "lucide:arrow-right-from-line", "Tabbing out closes a non-modal layer; modals trap focus instead."],
+    [
+      "Esc",
+      "lucide:keyboard",
+      "Closes the topmost layer only, then focus returns to its trigger.",
+    ],
+    [
+      "outside click",
+      "lucide:mouse-pointer-click",
+      "Closes every layer above the point you clicked.",
+    ],
+    [
+      "focus left",
+      "lucide:arrow-right-from-line",
+      "Tabbing out closes a non-modal layer; modals trap focus instead.",
+    ],
   ];
   const lastWhy = derived(() => (log[0] ?? "").split(" closed by ")[1] ?? "");
 </script>
 
-<div class="prim-demo relative grid min-h-[28rem] w-full max-w-[640px] place-items-center text-step-0">
+<div
+  class="prim-demo text-step-0 relative grid min-h-[28rem] w-full max-w-[640px] place-items-center"
+>
   @if (name === "toast") {
     @if (demo === 0) {
-      <div class="border-border bg-surface rounded-theme w-full max-w-md border">
-        <p class="border-border border-b px-4 py-2.5 text-sm font-semibold">Inbox <span class="text-muted font-normal">· {{ visibleMails.length }}</span></p>
+      <div
+        class="border-border bg-surface rounded-theme w-full max-w-md border"
+      >
+        <p class="border-border border-b px-4 py-2.5 text-sm font-semibold">
+          Inbox
+          <span class="text-muted font-normal"
+            >· {{ visibleMails.length }}</span
+          >
+        </p>
         <ul class="divide-border divide-y">
           @for (m of visibleMails; track m.id) {
             <li class="flex items-center gap-3 px-4 py-2 text-sm">
-              <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(m.from) }}</span>
-              <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ m.from }}</span><span class="text-muted block truncate text-xs">{{ m.subject }}</span></span>
-              <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-full" [aria-label]="'Archive ' + m.subject" (click)="archive(m.id)"><icon name="lucide:archive" class="size-4" /></button>
+              <span
+                class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                >{{ initials(m.from) }}</span
+              >
+              <span class="min-w-0 flex-1"
+                ><span class="block truncate font-medium">{{ m.from }}</span
+                ><span class="text-muted block truncate text-xs">{{
+                  m.subject
+                }}</span></span
+              >
+              <button
+                type="button"
+                class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+                [aria-label]="'Archive ' + m.subject"
+                (click)="archive(m.id)"
+              >
+                <icon name="lucide:archive" class="size-4" />
+              </button>
             </li>
           }
-          @if (!visibleMails.length) { <li class="text-muted px-4 py-8 text-center text-sm">Inbox zero.</li> }
+          @if (!visibleMails.length) {
+            <li class="text-muted px-4 py-8 text-center text-sm">
+              Inbox zero.
+            </li>
+          }
         </ul>
       </div>
     } @else {
       <div class="card grid w-full max-w-md gap-3">
         <p class="font-semibold">Contacts</p>
-        <p class="text-muted text-sm">{{ rows.toLocaleString("en-US") }} contacts across 4 lists. Long jobs run in the background and report back with a toast.</p>
+        <p class="text-muted text-sm">
+          {{ rows.toLocaleString("en-US") }} contacts across 4 lists. Long jobs
+          run in the background and report back with a toast.
+        </p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary text-sm" (click)="exportCsv()"><icon name="lucide:download" class="size-4" />Export CSV</button>
-          <button type="button" class="btn btn-ghost text-sm" (click)="sync()"><icon name="lucide:refresh-cw" class="size-4" />Sync to CRM</button>
+          <button
+            type="button"
+            class="btn btn-primary text-sm"
+            (click)="exportCsv()"
+          >
+            <icon name="lucide:download" class="size-4" />Export CSV
+          </button>
+          <button type="button" class="btn btn-ghost text-sm" (click)="sync()">
+            <icon name="lucide:refresh-cw" class="size-4" />Sync to CRM
+          </button>
         </div>
       </div>
     }
-    <section aria-label="Notifications" class="absolute right-0 bottom-0 z-20 w-[min(340px,100%)]" (mouseenter)="paused = true" (mouseleave)="paused = false" (focusin)="paused = true" (focusout)="paused = false">
+    <section
+      aria-label="Notifications"
+      class="absolute right-0 bottom-0 z-20 w-[min(340px,100%)]"
+      (mouseenter)="paused = true"
+      (mouseleave)="paused = false"
+      (focusin)="paused = true"
+      (focusout)="paused = false"
+    >
       <ol class="flex flex-col gap-2" aria-live="polite">
         @for (t of toasts; track t.id) {
-          <li [class]="panel + ' animate-fade-up flex items-start gap-3 p-3 [animation-duration:200ms] ' + (t.kind === 'err' ? 'border-l-danger border-l-4' : '')" role="status" tabindex="-1" (keydown)="toastKey($event, t.id)">
+          <li
+            [class]="
+              panel +
+              ' animate-fade-up flex items-start gap-3 p-3 [animation-duration:200ms] ' +
+              (t.kind === 'err' ? 'border-l-danger border-l-4' : '')
+            "
+            role="status"
+            tabindex="-1"
+            (keydown)="toastKey($event, t.id)"
+          >
             <span class="mt-0.5">
-              @if (t.kind === "ok") { <icon name="lucide:circle-check" class="text-success size-4" /> }
-              @else if (t.kind === "undo") { <icon name="lucide:archive" class="text-muted size-4" /> }
-              @else if (t.kind === "loading") { <icon name="lucide:loader-circle" class="text-muted size-4 animate-spin" /> }
-              @else { <icon name="lucide:circle-alert" class="text-danger size-4" /> }
+              @if (t.kind === "ok") {
+                <icon name="lucide:circle-check" class="text-success size-4" />
+              } @else if (t.kind === "undo") {
+                <icon name="lucide:archive" class="text-muted size-4" />
+              } @else if (t.kind === "loading") {
+                <icon
+                  name="lucide:loader-circle"
+                  class="text-muted size-4 animate-spin"
+                />
+              } @else {
+                <icon name="lucide:circle-alert" class="text-danger size-4" />
+              }
             </span>
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-medium">{{ t.title }}</span>
-              <span class="text-muted block truncate text-xs">{{ t.body }}</span>
+              <span class="text-muted block truncate text-xs">{{
+                t.body
+              }}</span>
             </span>
-            @if (t.action) { <button type="button" [class]="linkBtn" (click)="runAction(t)">{{ t.action }}</button> }
-            <button type="button" class="text-muted hover:text-fg" aria-label="Dismiss" (click)="dismiss(t.id)"><icon name="lucide:x" class="size-4" /></button>
+            @if (t.action) {
+              <button type="button" [class]="linkBtn" (click)="runAction(t)">
+                {{ t.action }}
+              </button>
+            }
+            <button
+              type="button"
+              class="text-muted hover:text-fg"
+              aria-label="Dismiss"
+              (click)="dismiss(t.id)"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
           </li>
         }
       </ol>
-      @if (toasts.length) { <p class="text-muted mt-1 text-right text-[11px]">{{ paused ? "Paused while you hover or focus" : "Auto-dismiss in ~5 s · hover to pause" }}</p> }
+      @if (toasts.length) {
+        <p class="text-muted mt-1 text-right text-[11px]">
+          {{
+            paused
+              ? "Paused while you hover or focus"
+              : "Auto-dismiss in ~5 s · hover to pause"
+          }}
+        </p>
+      }
     </section>
   } @else if (demo === 0) {
     <div class="grid w-full max-w-lg gap-4">
       <ul class="grid gap-2 text-sm">
         @for (r of rules; track r[0]) {
-          <li [class]="'rounded-theme border-border flex items-start gap-3 border px-3 py-2 transition-colors ' + (lastWhy === r[0] ? 'bg-accent-soft border-accent' : 'bg-surface')">
-            @if (r[0] === "Esc") { <icon name="lucide:keyboard" class="text-muted mt-0.5 size-4 shrink-0" /> }
-            @else if (r[0] === "outside click") { <icon name="lucide:mouse-pointer-click" class="text-muted mt-0.5 size-4 shrink-0" /> }
-            @else { <icon name="lucide:arrow-right-from-line" class="text-muted mt-0.5 size-4 shrink-0" /> }
-            <span><span class="font-medium capitalize">{{ r[0] }}</span> <span class="text-muted">{{ r[2] }}</span></span>
+          <li
+            [class]="
+              'rounded-theme border-border flex items-start gap-3 border px-3 py-2 transition-colors ' +
+              (lastWhy === r[0] ? 'bg-accent-soft border-accent' : 'bg-surface')
+            "
+          >
+            @if (r[0] === "Esc") {
+              <icon
+                name="lucide:keyboard"
+                class="text-muted mt-0.5 size-4 shrink-0"
+              />
+            } @else if (r[0] === "outside click") {
+              <icon
+                name="lucide:mouse-pointer-click"
+                class="text-muted mt-0.5 size-4 shrink-0"
+              />
+            } @else {
+              <icon
+                name="lucide:arrow-right-from-line"
+                class="text-muted mt-0.5 size-4 shrink-0"
+              />
+            }
+            <span
+              ><span class="font-medium capitalize">{{ r[0] }}</span>
+              <span class="text-muted">{{ r[2] }}</span></span
+            >
           </li>
         }
       </ul>
       <div class="flex items-center gap-2">
         <div class="relative">
-          <button type="button" class="btn btn-primary text-sm" aria-haspopup="dialog" [aria-expanded]="pop" (click)="togglePop()">Filter<icon name="lucide:chevron-down" class="size-4" /></button>
+          <button
+            type="button"
+            class="btn btn-primary text-sm"
+            aria-haspopup="dialog"
+            [aria-expanded]="pop"
+            (click)="togglePop()"
+          >
+            Filter<icon name="lucide:chevron-down" class="size-4" />
+          </button>
           @if (pop) {
-            <div role="dialog" aria-label="Filter" [class]="panel + ' animate-fade-up absolute bottom-full left-0 z-20 mb-2 grid w-64 gap-2 p-3 [animation-duration:140ms]'" [use]="[focusIn, dismissable((why) => closePop(why))]" (keydown.esc)="closePop('Esc')">
-              <label class="grid gap-1 text-xs font-medium">Status
-                <select class="input text-sm"><option>Open</option><option>Closed</option></select>
+            <div
+              role="dialog"
+              aria-label="Filter"
+              [class]="
+                panel +
+                ' animate-fade-up absolute bottom-full left-0 z-20 mb-2 grid w-64 gap-2 p-3 [animation-duration:140ms]'
+              "
+              [use]="[focusIn, dismissable((why) => closePop(why))]"
+              (keydown.esc)="closePop('Esc')"
+            >
+              <label class="grid gap-1 text-xs font-medium"
+                >Status
+                <select class="input text-sm">
+                  <option>Open</option>
+                  <option>Closed</option>
+                </select>
               </label>
-              <button type="button" class="btn btn-ghost text-sm" (click)="closePop('Close button')">Done</button>
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="closePop('Close button')"
+              >
+                Done
+              </button>
             </div>
           }
         </div>
-        <button type="button" class="btn btn-ghost text-sm">Next control</button>
+        <button type="button" class="btn btn-ghost text-sm">
+          Next control
+        </button>
       </div>
       <p class="text-muted min-h-5 text-xs" aria-live="polite">
-        @if (log.length) { <span class="text-fg font-medium">{{ log[0] }}</span> } @else { Open the filter, then try Esc, clicking outside, or Tab past “Done”. }
+        @if (log.length) {
+          <span class="text-fg font-medium">{{ log[0] }}</span>
+        } @else {
+          Open the filter, then try Esc, clicking outside, or Tab past “Done”.
+        }
       </p>
     </div>
   } @else {
@@ -202,33 +412,129 @@
       <div class="card flex items-center gap-3">
         <icon name="lucide:circle-dot" class="text-success size-4" />
         <span class="flex-1">Checkout button unresponsive on Safari</span>
-        <button type="button" class="btn btn-ghost text-sm" aria-haspopup="dialog" (click)="openLayer('dlg')">Edit issue</button>
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          aria-haspopup="dialog"
+          (click)="openLayer('dlg')"
+        >
+          Edit issue
+        </button>
       </div>
       <div class="rounded-theme border-border bg-surface border p-3">
-        <p class="text-muted mb-1 text-xs font-medium">What closed, newest first</p>
+        <p class="text-muted mb-1 text-xs font-medium">
+          What closed, newest first
+        </p>
         @if (log.length) {
-          <ol class="grid gap-0.5">@for (l of log; track $index) { <li [class]="$index ? 'text-muted' : 'font-medium'">{{ l }}</li> }</ol>
-        } @else { <p class="text-muted">Open Edit issue → Label → ⋯, then press Esc three times.</p> }
+          <ol class="grid gap-0.5">
+            @for (l of log; track $index) {
+              <li [class]="$index ? 'text-muted' : 'font-medium'">{{ l }}</li>
+            }
+          </ol>
+        } @else {
+          <p class="text-muted">
+            Open Edit issue → Label → ⋯, then press Esc three times.
+          </p>
+        }
       </div>
     </div>
     @if (dlg) {
-      <div class="animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]" (click.self)="closeLayer('dlg', 'outside click')">
-        <div role="dialog" aria-modal="true" aria-labelledby="nest-title" [class]="panel + ' grid w-full max-w-sm gap-3 p-5'" [use]="focusIn" (keydown)="trapTab($event)" (keydown.esc)="closeLayer('dlg', 'Esc')">
+      <div
+        class="animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]"
+        (click.self)="closeLayer('dlg', 'outside click')"
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="nest-title"
+          [class]="panel + ' grid w-full max-w-sm gap-3 p-5'"
+          [use]="focusIn"
+          (keydown)="trapTab($event)"
+          (keydown.esc)="closeLayer('dlg', 'Esc')"
+        >
           <h3 id="nest-title" class="font-semibold">Edit issue</h3>
-          <label class="grid gap-1 text-sm font-medium">Title <input class="input font-normal" value="Checkout button unresponsive on Safari" /></label>
+          <label class="grid gap-1 text-sm font-medium"
+            >Title
+            <input
+              class="input font-normal"
+              value="Checkout button unresponsive on Safari"
+          /></label>
           <div class="relative self-start">
-            <button type="button" class="btn btn-ghost text-sm" aria-haspopup="dialog" [aria-expanded]="lbl" (click)="lbl ? closeLayer('lbl', 'trigger') : openLayer('lbl')"><icon name="lucide:tag" class="size-4" />Label: {{ label }}</button>
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              aria-haspopup="dialog"
+              [aria-expanded]="lbl"
+              (click)="lbl ? closeLayer('lbl', 'trigger') : openLayer('lbl')"
+            >
+              <icon name="lucide:tag" class="size-4" />Label: {{ label }}
+            </button>
             @if (lbl) {
-              <div role="dialog" aria-label="Label" [class]="panel + ' animate-fade-up absolute bottom-full left-0 z-20 mb-2 grid w-56 gap-1 p-2 [animation-duration:140ms]'" [use]="[focusIn, dismissable((why) => closeLayer('lbl', why))]" (keydown.esc.stop)="closeLayer('lbl', 'Esc')">
+              <div
+                role="dialog"
+                aria-label="Label"
+                [class]="
+                  panel +
+                  ' animate-fade-up absolute bottom-full left-0 z-20 mb-2 grid w-56 gap-1 p-2 [animation-duration:140ms]'
+                "
+                [use]="[focusIn, dismissable((why) => closeLayer('lbl', why))]"
+                (keydown.esc.stop)="closeLayer('lbl', 'Esc')"
+              >
                 @for (l of ["Bug", "Feature", "Docs"]; track l) {
-                  <button type="button" [class]="'hover:bg-surface-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left ' + (label === l ? 'font-semibold' : '')" (click)="label = l; closeLayer('lbl', 'choice')">{{ l }}</button>
+                  <button
+                    type="button"
+                    [class]="
+                      'hover:bg-surface-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left ' +
+                      (label === l ? 'font-semibold' : '')
+                    "
+                    (click)="label = l; closeLayer('lbl', 'choice')"
+                  >
+                    {{ l }}
+                  </button>
                 }
                 <div class="border-border relative border-t pt-1">
-                  <button type="button" class="hover:bg-surface-2 flex w-full items-center justify-between rounded-[calc(var(--radius)*0.6)] px-2 py-1.5" aria-haspopup="menu" [aria-expanded]="mnu" (click)="mnu ? closeLayer('mnu', 'trigger') : openLayer('mnu')">Manage labels<icon name="lucide:ellipsis" class="size-4" /></button>
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 flex w-full items-center justify-between rounded-[calc(var(--radius)*0.6)] px-2 py-1.5"
+                    aria-haspopup="menu"
+                    [aria-expanded]="mnu"
+                    (click)="
+                      mnu ? closeLayer('mnu', 'trigger') : openLayer('mnu')
+                    "
+                  >
+                    Manage labels<icon name="lucide:ellipsis" class="size-4" />
+                  </button>
                   @if (mnu) {
-                    <div role="menu" aria-label="Manage labels" [class]="panel + ' absolute bottom-0 left-full z-30 ml-2 w-40 p-1 max-sm:right-2 max-sm:bottom-full max-sm:left-auto max-sm:ml-0 max-sm:mb-1'" [use]="[focusIn, dismissable((why) => closeLayer('mnu', why))]" (keydown)="roveMenu($event)" (keydown.esc.stop)="closeLayer('mnu', 'Esc')">
-                      <button type="button" role="menuitem" class="hover:bg-surface-2 focus:bg-surface-2 w-full rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none" (click)="closeLayer('mnu', 'choice')">New label</button>
-                      <button type="button" role="menuitem" class="hover:bg-surface-2 focus:bg-surface-2 w-full rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none" (click)="closeLayer('mnu', 'choice')">Edit labels</button>
+                    <div
+                      role="menu"
+                      aria-label="Manage labels"
+                      [class]="
+                        panel +
+                        ' absolute bottom-0 left-full z-30 ml-2 w-40 p-1 max-sm:right-2 max-sm:bottom-full max-sm:left-auto max-sm:mb-1 max-sm:ml-0'
+                      "
+                      [use]="[
+                        focusIn,
+                        dismissable((why) => closeLayer('mnu', why)),
+                      ]"
+                      (keydown)="roveMenu($event)"
+                      (keydown.esc.stop)="closeLayer('mnu', 'Esc')"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="hover:bg-surface-2 focus:bg-surface-2 w-full rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none"
+                        (click)="closeLayer('mnu', 'choice')"
+                      >
+                        New label
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        class="hover:bg-surface-2 focus:bg-surface-2 w-full rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none"
+                        (click)="closeLayer('mnu', 'choice')"
+                      >
+                        Edit labels
+                      </button>
                     </div>
                   }
                 </div>
@@ -236,8 +542,20 @@
             }
           </div>
           <div class="flex justify-end gap-2">
-            <button type="button" class="btn btn-ghost text-sm" (click)="closeLayer('dlg', 'Cancel')">Cancel</button>
-            <button type="button" class="btn btn-primary text-sm" (click)="closeLayer('dlg', 'Save')">Save</button>
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              (click)="closeLayer('dlg', 'Cancel')"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary text-sm"
+              (click)="closeLayer('dlg', 'Save')"
+            >
+              Save
+            </button>
           </div>
         </div>
       </div>

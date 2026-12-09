@@ -10,9 +10,21 @@
     "flex w-full cursor-default items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left text-sm outline-none hover:bg-surface-2 focus:bg-surface-2 aria-disabled:opacity-45 aria-disabled:hover:bg-transparent aria-expanded:bg-surface-2";
   const sep = "border-border my-1 border-t";
   const groupLabel = "text-muted px-2.5 pt-1.5 pb-0.5 text-xs font-medium";
-  const firstItem = (el: HTMLElement) => requestAnimationFrame(() => el.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")?.focus());
+  const firstItem = (el: HTMLElement) =>
+    requestAnimationFrame(() =>
+      el
+        .querySelector<HTMLElement>(
+          "[role^=menuitem]:not([aria-disabled=true])",
+        )
+        ?.focus(),
+    );
   const lastItem = (el: HTMLElement) =>
-    requestAnimationFrame(() => [...el.querySelectorAll<HTMLElement>("[role^=menuitem]")].filter((x) => x.closest("[role=menu]") === el).pop()?.focus());
+    requestAnimationFrame(() =>
+      [...el.querySelectorAll<HTMLElement>("[role^=menuitem]")]
+        .filter((x) => x.closest("[role=menu]") === el)
+        .pop()
+        ?.focus(),
+    );
 
   // ── Menu: Edit ▾ ──────────────────────────────────────────────────────
   let open = state(false);
@@ -62,13 +74,16 @@
     } else if ((e.key === "ArrowLeft" || e.key === "Escape") && inSub) {
       e.preventDefault();
       e.stopPropagation();
-      const parent = t.closest("[data-sub]")?.querySelector<HTMLElement>("[aria-haspopup=menu]");
+      const parent = t
+        .closest("[data-sub]")
+        ?.querySelector<HTMLElement>("[aria-haspopup=menu]");
       sub = false; // removes the submenu (and t) right away, so find the parent item first
       parent?.focus();
     } else if (e.key === "Escape") closeMenu();
     else if (e.key === "Tab") closeMenu(false);
   };
-  const doc = "Launch checklist: confirm the pricing page copy, schedule the announcement email for Tuesday 09:00, and brief support on the new plan limits before the release goes out.";
+  const doc =
+    "Launch checklist: confirm the pricing page copy, schedule the announcement email for Tuesday 09:00, and brief support on the new plan limits before the release goes out.";
 
   // ── Menu: row actions ────────────────────────────────────────────────
   let customers = state(
@@ -100,8 +115,15 @@
   };
   const rowAct = (what: string, id: number) => {
     const c = customers.find((x) => x.id === id)!;
-    if (what === "Duplicate") customers = [...customers, { ...c, id: nextId++, name: c.name + " (copy)" }];
-    if (what === "Archive") customers = customers.map((x) => (x.id === id ? { ...x, archived: !x.archived } : x));
+    if (what === "Duplicate")
+      customers = [
+        ...customers,
+        { ...c, id: nextId++, name: c.name + " (copy)" },
+      ];
+    if (what === "Archive")
+      customers = customers.map((x) =>
+        x.id === id ? { ...x, archived: !x.archived } : x,
+      );
     if (what === "Delete") customers = customers.filter((x) => x.id !== id);
     rowLog = `${what}: ${c.name}`;
     closeRow(what !== "Delete");
@@ -113,19 +135,33 @@
   };
 
   // ── ContextMenu (shared by both demos) ───────────────────────────────
-  type Item = { label: string; icon: string; kbd?: string; danger?: boolean; disabled?: boolean; check?: boolean };
+  type Item = {
+    label: string;
+    icon: string;
+    kbd?: string;
+    danger?: boolean;
+    disabled?: boolean;
+    check?: boolean;
+  };
   let ctx = state<{ x: number; y: number; target: string } | null>(null);
   let ctxLog = state("");
   let ctxOrigin: HTMLElement | null = null;
   // open at the pointer, relative to the demo's area; Shift+F10 / Menu key opens at the focused element
   const openCtx = (e: MouseEvent | KeyboardEvent, target: string) => {
-    if (e instanceof KeyboardEvent && !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+    if (
+      e instanceof KeyboardEvent &&
+      !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))
+    )
+      return;
     e.preventDefault();
     e.stopPropagation();
-    const area = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-area]") ?? (e.currentTarget as HTMLElement);
+    const area =
+      (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-area]") ??
+      (e.currentTarget as HTMLElement);
     const r = area.getBoundingClientRect();
     ctxOrigin = e.target as HTMLElement;
-    if (e instanceof MouseEvent && e.clientX) ctx = { x: e.clientX - r.left, y: e.clientY - r.top, target };
+    if (e instanceof MouseEvent && e.clientX)
+      ctx = { x: e.clientX - r.left, y: e.clientY - r.top, target };
     else {
       const t = (e.target as HTMLElement).getBoundingClientRect();
       ctx = { x: t.left - r.left + 12, y: t.bottom - r.top - 8, target };
@@ -135,8 +171,14 @@
   const fitCtx = (el: HTMLElement) => {
     const area = el.parentElement!;
     if (ctx) {
-      const x = ctx.x + el.offsetWidth > area.clientWidth ? Math.max(4, ctx.x - el.offsetWidth) : ctx.x;
-      const y = ctx.y + el.offsetHeight > area.clientHeight ? Math.max(4, ctx.y - el.offsetHeight) : ctx.y;
+      const x =
+        ctx.x + el.offsetWidth > area.clientWidth
+          ? Math.max(4, ctx.x - el.offsetWidth)
+          : ctx.x;
+      const y =
+        ctx.y + el.offsetHeight > area.clientHeight
+          ? Math.max(4, ctx.y - el.offsetHeight)
+          : ctx.y;
       ctx = { ...ctx, x, y };
     }
     requestAnimationFrame(() => focusables(el)[0]?.focus());
@@ -155,7 +197,9 @@
   let files = state(
     fakeList(321, 6, (f, i) => ({
       id: i,
-      name: f.system.commonFileName(f.helpers.arrayElement(["pdf", "png", "xlsx", "docx", "mp4"])),
+      name: f.system.commonFileName(
+        f.helpers.arrayElement(["pdf", "png", "xlsx", "docx", "mp4"]),
+      ),
       size: `${f.number.int({ min: 12, max: 980 })} KB`,
     })),
   );
@@ -176,19 +220,43 @@
   ];
   const fileAct = (label: string) => {
     const f = files.find((x) => x.id === picked);
-    if (label === "Move to trash" && f) files = files.filter((x) => x.id !== f.id);
-    if (label === "Duplicate" && f) files = [...files, { ...f, id: Date.now(), name: f.name.replace(/(\.\w+)$/, " copy$1") }];
-    if (label === "New folder") files = [...files, { id: Date.now(), name: "Untitled folder", size: "—" }];
+    if (label === "Move to trash" && f)
+      files = files.filter((x) => x.id !== f.id);
+    if (label === "Duplicate" && f)
+      files = [
+        ...files,
+        { ...f, id: Date.now(), name: f.name.replace(/(\.\w+)$/, " copy$1") },
+      ];
+    if (label === "New folder")
+      files = [
+        ...files,
+        { id: Date.now(), name: "Untitled folder", size: "—" },
+      ];
     if (label === "Rename" && f) renaming = f.id;
     ctxLog = f && ctx?.target === "file" ? `${label}: ${f.name}` : label;
     closeCtx(label !== "Move to trash" && label !== "Rename");
   };
   const ctxItems = derived<Item[]>(() =>
-    !ctx ? [] : ctx.target === "file" ? fileItems : ctx.target === "area" ? areaItems : ctx.target === "shape" ? shapeItems : canvasItems,
+    !ctx
+      ? []
+      : ctx.target === "file"
+        ? fileItems
+        : ctx.target === "area"
+          ? areaItems
+          : ctx.target === "shape"
+            ? shapeItems
+            : canvasItems,
   );
 
   // canvas
-  type Shape = { id: number; kind: "rect" | "circle" | "note"; x: number; y: number; z: number; locked: boolean };
+  type Shape = {
+    id: number;
+    kind: "rect" | "circle" | "note";
+    x: number;
+    y: number;
+    z: number;
+    locked: boolean;
+  };
   let shapes = state<Shape[]>([
     { id: 1, kind: "rect", x: 12, y: 18, z: 1, locked: false },
     { id: 2, kind: "circle", x: 34, y: 34, z: 2, locked: false },
@@ -197,13 +265,31 @@
   let shapeId = state(0);
   let canvasAt = { x: 0, y: 0 };
   const shapeItems_ = (locked: boolean): Item[] => [
-    { label: "Bring to front", icon: "bring-to-front", kbd: "⌘]", disabled: locked },
-    { label: "Send to back", icon: "send-to-back", kbd: "⌘[", disabled: locked },
+    {
+      label: "Bring to front",
+      icon: "bring-to-front",
+      kbd: "⌘]",
+      disabled: locked,
+    },
+    {
+      label: "Send to back",
+      icon: "send-to-back",
+      kbd: "⌘[",
+      disabled: locked,
+    },
     { label: "Duplicate", icon: "copy", kbd: "⌘D" },
     { label: "Lock", icon: "lock", check: locked },
-    { label: "Delete", icon: "trash-2", kbd: "⌫", danger: true, disabled: locked },
+    {
+      label: "Delete",
+      icon: "trash-2",
+      kbd: "⌫",
+      danger: true,
+      disabled: locked,
+    },
   ];
-  const shapeItems = derived(() => shapeItems_(shapes.find((s) => s.id === shapeId)?.locked ?? false));
+  const shapeItems = derived(() =>
+    shapeItems_(shapes.find((s) => s.id === shapeId)?.locked ?? false),
+  );
   const canvasItems: Item[] = [
     { label: "Add sticky note here", icon: "sticky-note" },
     { label: "Select all", icon: "mouse-pointer-2", kbd: "⌘A" },
@@ -216,7 +302,10 @@
   const openCanvas = (e: MouseEvent | KeyboardEvent) => {
     if (e instanceof MouseEvent) {
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      canvasAt = { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 };
+      canvasAt = {
+        x: ((e.clientX - r.left) / r.width) * 100,
+        y: ((e.clientY - r.top) / r.height) * 100,
+      };
     }
     openCtx(e, "canvas");
   };
@@ -224,25 +313,63 @@
     const top = Math.max(...shapes.map((s) => s.z));
     const low = Math.min(...shapes.map((s) => s.z));
     const s = shapes.find((x) => x.id === shapeId);
-    if (label === "Bring to front") shapes = shapes.map((x) => (x.id === shapeId ? { ...x, z: top + 1 } : x));
-    if (label === "Send to back") shapes = shapes.map((x) => (x.id === shapeId ? { ...x, z: low - 1 } : x));
-    if (label === "Duplicate" && s) shapes = [...shapes, { ...s, id: Date.now(), x: s.x + 4, y: s.y + 6, z: top + 1, locked: false }];
-    if (label === "Lock") shapes = shapes.map((x) => (x.id === shapeId ? { ...x, locked: !x.locked } : x));
+    if (label === "Bring to front")
+      shapes = shapes.map((x) => (x.id === shapeId ? { ...x, z: top + 1 } : x));
+    if (label === "Send to back")
+      shapes = shapes.map((x) => (x.id === shapeId ? { ...x, z: low - 1 } : x));
+    if (label === "Duplicate" && s)
+      shapes = [
+        ...shapes,
+        {
+          ...s,
+          id: Date.now(),
+          x: s.x + 4,
+          y: s.y + 6,
+          z: top + 1,
+          locked: false,
+        },
+      ];
+    if (label === "Lock")
+      shapes = shapes.map((x) =>
+        x.id === shapeId ? { ...x, locked: !x.locked } : x,
+      );
     if (label === "Delete") shapes = shapes.filter((x) => x.id !== shapeId);
-    if (label === "Add sticky note here") shapes = [...shapes, { id: Date.now(), kind: "note", x: Math.min(canvasAt.x, 75), y: Math.min(canvasAt.y, 70), z: top + 1, locked: false }];
+    if (label === "Add sticky note here")
+      shapes = [
+        ...shapes,
+        {
+          id: Date.now(),
+          kind: "note",
+          x: Math.min(canvasAt.x, 75),
+          y: Math.min(canvasAt.y, 70),
+          z: top + 1,
+          locked: false,
+        },
+      ];
     ctxLog = ctx?.target === "shape" ? `${label}: ${s?.kind}` : label;
     closeCtx(label !== "Delete");
   };
   const runItem = (it: Item) => {
     if (it.disabled) return;
-    name === "context-menu" && demo === 0 ? fileAct(it.label) : canvasAct(it.label);
+    name === "context-menu" && demo === 0
+      ? fileAct(it.label)
+      : canvasAct(it.label);
   };
 </script>
 
-<div [class]="'prim-demo relative grid w-full max-w-[640px] text-step-0 ' + (name === 'menu' && demo === 0 ? 'min-h-[32rem] content-start justify-items-center pt-4' : 'min-h-72 place-items-center')">
+<div
+  [class]="
+    'prim-demo text-step-0 relative grid w-full max-w-[640px] ' +
+    (name === 'menu' && demo === 0
+      ? 'min-h-[32rem] content-start justify-items-center pt-4'
+      : 'min-h-72 place-items-center')
+  "
+>
   @if (name === "menu" && demo === 0) {
     <div class="border-border bg-surface rounded-theme w-full max-w-lg border">
-      <div class="border-border flex items-center gap-1 border-b px-2 py-1.5 text-sm">
+      <div
+        class="border-border flex items-center gap-1 border-b px-2 py-1.5 text-sm"
+      >
         <span class="text-muted px-2">File</span>
         <div class="relative">
           <button
@@ -253,49 +380,183 @@
             [aria-expanded]="open"
             (click)="triggerClick($event)"
             (keydown)="triggerKey($event)"
-          >Edit<icon name="lucide:chevron-down" class="size-3.5" /></button>
+          >
+            Edit<icon name="lucide:chevron-down" class="size-3.5" />
+          </button>
           @if (open) {
             <div
               id="edit-menu"
               role="menu"
               aria-label="Edit"
-              [class]="panel + ' animate-fade-up absolute top-full left-0 z-20 mt-1 w-60 p-1 [animation-duration:120ms]'"
-              [use]="[openAtEnd ? lastItem : firstItem, dismissable(() => closeMenu(false))]"
+              [class]="
+                panel +
+                ' animate-fade-up absolute top-full left-0 z-20 mt-1 w-60 p-1 [animation-duration:120ms]'
+              "
+              [use]="[
+                openAtEnd ? lastItem : firstItem,
+                dismissable(() => closeMenu(false)),
+              ]"
               (keydown)="menuKey($event)"
             >
               <p class="{{ groupLabel }}" aria-hidden="true">History</p>
-              <button type="button" role="menuitem" [class]="mi" [aria-disabled]="!history" (click)="history && act('Undo')"><icon name="lucide:undo-2" class="text-muted size-4" /><span class="flex-1">Undo</span><kbd [class]="kbd">⌘Z</kbd></button>
-              <button type="button" role="menuitem" [class]="mi" [aria-disabled]="!redo" (click)="redo && act('Redo')"><icon name="lucide:redo-2" class="text-muted size-4" /><span class="flex-1">Redo</span><kbd [class]="kbd">⇧⌘Z</kbd></button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="mi"
+                [aria-disabled]="!history"
+                (click)="history && act('Undo')"
+              >
+                <icon name="lucide:undo-2" class="text-muted size-4" /><span
+                  class="flex-1"
+                  >Undo</span
+                ><kbd [class]="kbd">⌘Z</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="mi"
+                [aria-disabled]="!redo"
+                (click)="redo && act('Redo')"
+              >
+                <icon name="lucide:redo-2" class="text-muted size-4" /><span
+                  class="flex-1"
+                  >Redo</span
+                ><kbd [class]="kbd">⇧⌘Z</kbd>
+              </button>
               <div [class]="sep" role="separator"></div>
-              <button type="button" role="menuitem" [class]="mi" (click)="act('Cut')"><icon name="lucide:scissors" class="text-muted size-4" /><span class="flex-1">Cut</span><kbd [class]="kbd">⌘X</kbd></button>
-              <button type="button" role="menuitem" [class]="mi" (click)="act('Copy')"><icon name="lucide:copy" class="text-muted size-4" /><span class="flex-1">Copy</span><kbd [class]="kbd">⌘C</kbd></button>
-              <button type="button" role="menuitem" [class]="mi" (click)="act('Paste')"><icon name="lucide:clipboard" class="text-muted size-4" /><span class="flex-1">Paste</span><kbd [class]="kbd">⌘V</kbd></button>
-              <div class="relative" data-sub (mouseenter)="sub = true" (mouseleave)="sub = false">
-                <button type="button" role="menuitem" aria-haspopup="menu" aria-controls="edit-find" [aria-expanded]="sub" [class]="mi" (click)="sub = !sub">
-                  <icon name="lucide:search" class="text-muted size-4" /><span class="flex-1">Find</span><icon name="lucide:chevron-right" class="text-muted size-4" />
+              <button
+                type="button"
+                role="menuitem"
+                [class]="mi"
+                (click)="act('Cut')"
+              >
+                <icon name="lucide:scissors" class="text-muted size-4" /><span
+                  class="flex-1"
+                  >Cut</span
+                ><kbd [class]="kbd">⌘X</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="mi"
+                (click)="act('Copy')"
+              >
+                <icon name="lucide:copy" class="text-muted size-4" /><span
+                  class="flex-1"
+                  >Copy</span
+                ><kbd [class]="kbd">⌘C</kbd>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="mi"
+                (click)="act('Paste')"
+              >
+                <icon name="lucide:clipboard" class="text-muted size-4" /><span
+                  class="flex-1"
+                  >Paste</span
+                ><kbd [class]="kbd">⌘V</kbd>
+              </button>
+              <div
+                class="relative"
+                data-sub
+                (mouseenter)="sub = true"
+                (mouseleave)="sub = false"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-controls="edit-find"
+                  [aria-expanded]="sub"
+                  [class]="mi"
+                  (click)="sub = !sub"
+                >
+                  <icon name="lucide:search" class="text-muted size-4" /><span
+                    class="flex-1"
+                    >Find</span
+                  ><icon
+                    name="lucide:chevron-right"
+                    class="text-muted size-4"
+                  />
                 </button>
                 @if (sub) {
-                  <div id="edit-find" role="menu" aria-label="Find" [class]="panel + ' absolute top-0 left-full z-30 ml-1 w-48 p-1 max-sm:top-full max-sm:left-auto max-sm:right-0 max-sm:ml-0'" [use]="firstItem">
-                    <button type="button" role="menuitem" [class]="mi" (click)="act('Find…')"><span class="flex-1">Find…</span><kbd [class]="kbd">⌘F</kbd></button>
-                    <button type="button" role="menuitem" [class]="mi" (click)="act('Find next')"><span class="flex-1">Find next</span><kbd [class]="kbd">⌘G</kbd></button>
-                    <button type="button" role="menuitem" [class]="mi" (click)="act('Replace…')"><span class="flex-1">Replace…</span><kbd [class]="kbd">⌥⌘F</kbd></button>
+                  <div
+                    id="edit-find"
+                    role="menu"
+                    aria-label="Find"
+                    [class]="
+                      panel +
+                      ' absolute top-0 left-full z-30 ml-1 w-48 p-1 max-sm:top-full max-sm:right-0 max-sm:left-auto max-sm:ml-0'
+                    "
+                    [use]="firstItem"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      [class]="mi"
+                      (click)="act('Find…')"
+                    >
+                      <span class="flex-1">Find…</span
+                      ><kbd [class]="kbd">⌘F</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      [class]="mi"
+                      (click)="act('Find next')"
+                    >
+                      <span class="flex-1">Find next</span
+                      ><kbd [class]="kbd">⌘G</kbd>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      [class]="mi"
+                      (click)="act('Replace…')"
+                    >
+                      <span class="flex-1">Replace…</span
+                      ><kbd [class]="kbd">⌥⌘F</kbd>
+                    </button>
                   </div>
                 }
               </div>
               <div [class]="sep" role="separator"></div>
               <p class="{{ groupLabel }}" aria-hidden="true">View</p>
-              <button type="button" role="menuitemcheckbox" [aria-checked]="wrap" [class]="mi" (click)="wrap = !wrap">
-                <span class="grid size-4 place-items-center">@if (wrap) { <icon name="lucide:check" class="size-4" /> }</span><span class="flex-1">Wrap lines</span>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                [aria-checked]="wrap"
+                [class]="mi"
+                (click)="wrap = !wrap"
+              >
+                <span class="grid size-4 place-items-center">@if (wrap) { <icon name="lucide:check" class="size-4" /> }</span
+                ><span class="flex-1">Wrap lines</span>
               </button>
-              <button type="button" role="menuitemcheckbox" [aria-checked]="ruler" [class]="mi" (click)="ruler = !ruler">
-                <span class="grid size-4 place-items-center">@if (ruler) { <icon name="lucide:check" class="size-4" /> }</span><span class="flex-1">Show ruler</span>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                [aria-checked]="ruler"
+                [class]="mi"
+                (click)="ruler = !ruler"
+              >
+                <span class="grid size-4 place-items-center">@if (ruler) { <icon name="lucide:check" class="size-4" /> }</span
+                ><span class="flex-1">Show ruler</span>
               </button>
               <div [class]="sep" role="separator"></div>
               <div role="group" aria-label="Text size">
                 <p class="{{ groupLabel }}" aria-hidden="true">Text size</p>
                 @for (s of ["Small", "Default", "Large"]; track s) {
-                  <button type="button" role="menuitemradio" [aria-checked]="size === s" [class]="mi" (click)="size = s">
-                    <span class="grid size-4 place-items-center">@if (size === s) { <i class="bg-fg size-1.5 rounded-full"></i> }</span><span class="flex-1">{{ s }}</span>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    [aria-checked]="size === s"
+                    [class]="mi"
+                    (click)="size = s"
+                  >
+                    <span class="grid size-4 place-items-center"
+                      >@if (size === s) { <i class="bg-fg size-1.5 rounded-full"></i> }</span
+                    ><span class="flex-1">{{ s }}</span>
                   </button>
                 }
               </div>
@@ -303,21 +564,52 @@
           }
         </div>
         <span class="text-muted px-2">View</span>
-        <span class="text-muted ml-auto px-2 text-xs">{{ ran ? "Ran: " + ran : "" }}</span>
+        <span class="text-muted ml-auto px-2 text-xs">{{
+          ran ? "Ran: " + ran : ""
+        }}</span>
       </div>
-      @if (ruler) { <div class="border-border text-muted flex justify-between border-b px-4 font-mono text-[10px]">@for (n of [0, 1, 2, 3, 4, 5, 6]; track n) { <span>{{ n }}</span> }</div> }
-      <p [class]="'p-4 leading-relaxed ' + (wrap ? '' : 'overflow-x-auto whitespace-nowrap ') + (size === 'Small' ? 'text-xs' : size === 'Large' ? 'text-lg' : 'text-sm')">{{ doc }}</p>
+      @if (ruler) {
+        <div
+          class="border-border text-muted flex justify-between border-b px-4 font-mono text-[10px]"
+        >
+          @for (n of [0, 1, 2, 3, 4, 5, 6]; track n) {
+            <span>{{ n }}</span>
+          }
+        </div>
+      }
+      <p
+        [class]="
+          'p-4 leading-relaxed ' +
+          (wrap ? '' : 'overflow-x-auto whitespace-nowrap ') +
+          (size === 'Small'
+            ? 'text-xs'
+            : size === 'Large'
+              ? 'text-lg'
+              : 'text-sm')
+        "
+      >
+        {{ doc }}
+      </p>
     </div>
   } @else if (name === "menu") {
     <div class="grid w-full gap-2">
       <div class="border-border bg-surface rounded-theme w-full border">
         <table class="w-full text-left text-sm">
-          <thead class="text-muted border-border border-b text-xs"><tr><th class="px-3 py-2 font-medium">Customer</th><th class="px-3 py-2 font-medium max-sm:hidden">Contact</th><th class="px-3 py-2 font-medium">Plan</th><th class="w-10"><span class="sr-only">Actions</span></th></tr></thead>
+          <thead class="text-muted border-border border-b text-xs">
+            <tr>
+              <th class="px-3 py-2 font-medium">Customer</th>
+              <th class="px-3 py-2 font-medium max-sm:hidden">Contact</th>
+              <th class="px-3 py-2 font-medium">Plan</th>
+              <th class="w-10"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
           <tbody class="divide-border divide-y">
             @for (c of customers; track c.id) {
               <tr [class]="c.archived ? 'opacity-50' : ''">
                 <td class="px-3 py-2 font-medium">{{ c.name }}@if (c.archived) { <span class="text-muted ml-1 text-xs font-normal">archived</span> }</td>
-                <td class="text-muted px-3 py-2 max-sm:hidden">{{ c.contact }}</td>
+                <td class="text-muted px-3 py-2 max-sm:hidden">
+                  {{ c.contact }}
+                </td>
                 <td class="px-3 py-2">{{ c.plan }}</td>
                 <td class="px-1 py-1">
                   <div class="relative supports-[anchor-name:--a]:static">
@@ -330,21 +622,68 @@
                       [aria-expanded]="rowMenu === c.id"
                       (click)="openRow(c.id, $event)"
                       (keydown)="rowKey(c.id, $event)"
-                    ><icon name="lucide:ellipsis" class="size-4" /></button>
+                    >
+                      <icon name="lucide:ellipsis" class="size-4" />
+                    </button>
                     @if (rowMenu === c.id) {
                       <div
                         role="menu"
                         [aria-label]="'Actions for ' + c.name"
-                        [class]="panel + ' animate-fade-up absolute top-full right-0 z-20 mt-1 w-44 p-1 supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-1 [animation-duration:120ms] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block]'"
+                        [class]="
+                          panel +
+                          ' animate-fade-up absolute top-full right-0 z-20 mt-1 w-44 p-1 [animation-duration:120ms] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-1'
+                        "
                         [style]="'position-anchor:--row-' + c.id"
                         [use]="[firstItem, dismissable(() => closeRow(false))]"
                         (keydown)="rowMenuKey($event)"
                       >
-                        <button type="button" role="menuitem" [class]="mi" (click)="rowAct('Edit', c.id)"><icon name="lucide:pencil" class="text-muted size-4" /><span class="flex-1">Edit</span></button>
-                        <button type="button" role="menuitem" [class]="mi" (click)="rowAct('Duplicate', c.id)"><icon name="lucide:copy" class="text-muted size-4" /><span class="flex-1">Duplicate</span></button>
-                        <button type="button" role="menuitem" [class]="mi" (click)="rowAct('Archive', c.id)"><icon name="lucide:archive" class="text-muted size-4" /><span class="flex-1">{{ c.archived ? "Unarchive" : "Archive" }}</span></button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          [class]="mi"
+                          (click)="rowAct('Edit', c.id)"
+                        >
+                          <icon
+                            name="lucide:pencil"
+                            class="text-muted size-4"
+                          /><span class="flex-1">Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          [class]="mi"
+                          (click)="rowAct('Duplicate', c.id)"
+                        >
+                          <icon
+                            name="lucide:copy"
+                            class="text-muted size-4"
+                          /><span class="flex-1">Duplicate</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          [class]="mi"
+                          (click)="rowAct('Archive', c.id)"
+                        >
+                          <icon
+                            name="lucide:archive"
+                            class="text-muted size-4"
+                          /><span class="flex-1">{{
+                            c.archived ? "Unarchive" : "Archive"
+                          }}</span>
+                        </button>
                         <div [class]="sep" role="separator"></div>
-                        <button type="button" role="menuitem" [class]="mi + ' text-danger'" (click)="rowAct('Delete', c.id)"><icon name="lucide:trash-2" class="size-4" /><span class="flex-1">Delete</span></button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          [class]="mi + ' text-danger'"
+                          (click)="rowAct('Delete', c.id)"
+                        >
+                          <icon name="lucide:trash-2" class="size-4" /><span
+                            class="flex-1"
+                            >Delete</span
+                          >
+                        </button>
                       </div>
                     }
                   </div>
@@ -354,7 +693,9 @@
           </tbody>
         </table>
       </div>
-      <p class="text-muted text-xs" aria-live="polite">{{ rowLog || "Open a ⋯ menu; near the bottom it flips upward." }}</p>
+      <p class="text-muted text-xs" aria-live="polite">
+        {{ rowLog || "Open a ⋯ menu; near the bottom it flips upward." }}
+      </p>
     </div>
   } @else {
     <div class="grid w-full gap-2">
@@ -365,19 +706,45 @@
           aria-label="Files: right-click or press Shift+F10 for actions"
           (contextmenu)="openCtx($event, 'area')"
         >
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
+          <ul
+            class="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2"
+          >
             @for (f of files; track f.id) {
               <li>
                 <button
                   type="button"
-                  [class]="'hover:bg-surface-2 focus-visible:bg-surface-2 grid w-full justify-items-center gap-1.5 rounded-theme border p-2 text-center text-xs outline-none ' + (picked === f.id && ctx ? 'border-accent bg-accent-soft' : 'border-transparent')"
+                  [class]="
+                    'hover:bg-surface-2 focus-visible:bg-surface-2 rounded-theme grid w-full justify-items-center gap-1.5 border p-2 text-center text-xs outline-none ' +
+                    (picked === f.id && ctx
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-transparent')
+                  "
                   (click)="picked = f.id"
                   (contextmenu)="picked = f.id; openCtx($event, 'file')"
                   (keydown)="picked = f.id; openCtx($event, 'file')"
                 >
-                  <span class="bg-surface-2 text-muted grid size-10 place-items-center rounded-[calc(var(--radius)*0.6)] font-mono text-[10px] uppercase">{{ fileIcon(f.name) }}</span>
+                  <span
+                    class="bg-surface-2 text-muted grid size-10 place-items-center rounded-[calc(var(--radius)*0.6)] font-mono text-[10px] uppercase"
+                    >{{ fileIcon(f.name) }}</span
+                  >
                   @if (renaming === f.id) {
-                    <input class="input w-full px-1 py-0.5 text-xs" [value]="f.name" aria-label="New name" [use]="(el) => el.select()" (keydown.enter)="files = files.map((x) => (x.id === f.id ? { ...x, name: $event.target.value } : x)); renaming = -1" (keydown.esc)="renaming = -1" (blur)="renaming = -1" (click)="$event.stopPropagation()" />
+                    <input
+                      class="input w-full px-1 py-0.5 text-xs"
+                      [value]="f.name"
+                      aria-label="New name"
+                      [use]="(el) => el.select()"
+                      (keydown.enter)="
+                        files = files.map((x) =>
+                          x.id === f.id
+                            ? { ...x, name: $event.target.value }
+                            : x,
+                        );
+                        renaming = -1
+                      "
+                      (keydown.esc)="renaming = -1"
+                      (blur)="renaming = -1"
+                      (click)="$event.stopPropagation()"
+                    />
                   } @else {
                     <span class="w-full truncate">{{ f.name }}</span>
                   }
@@ -387,20 +754,53 @@
             }
           </ul>
           @if (ctx) {
-            <div role="menu" aria-label="File actions" [class]="panel + ' absolute z-20 w-52 p-1'" [style]="'left:' + ctx.x + 'px;top:' + ctx.y + 'px'" [use]="[fitCtx, dismissable(() => closeCtx(false), true)]" (keydown)="ctxKey($event)" (contextmenu)="$event.preventDefault()">
+            <div
+              role="menu"
+              aria-label="File actions"
+              [class]="panel + ' absolute z-20 w-52 p-1'"
+              [style]="'left:' + ctx.x + 'px;top:' + ctx.y + 'px'"
+              [use]="[fitCtx, dismissable(() => closeCtx(false), true)]"
+              (keydown)="ctxKey($event)"
+              (contextmenu)="$event.preventDefault()"
+            >
               @for (it of ctxItems; track it.label) {
-                @if (it.danger) { <div [class]="sep" role="separator"></div> }
-                <button type="button" [role]="it.check === undefined ? 'menuitem' : 'menuitemcheckbox'" [aria-checked]="it.check" [aria-disabled]="it.disabled" [class]="mi + (it.danger ? ' text-danger' : '')" (click)="runItem(it)">
-                  @if (it.icon === "external-link") { <icon name="lucide:external-link" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "pencil") { <icon name="lucide:pencil" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "copy") { <icon name="lucide:copy" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "download") { <icon name="lucide:download" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "trash-2") { <icon name="lucide:trash-2" class="size-4" /> }
-                  @else if (it.icon === "folder-plus") { <icon name="lucide:folder-plus" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "upload") { <icon name="lucide:upload" class="size-4 opacity-70" /> }
-                  @else { <icon name="lucide:clipboard" class="size-4 opacity-70" /> }
+                @if (it.danger) {
+                  <div [class]="sep" role="separator"></div>
+                }
+                <button
+                  type="button"
+                  [role]="
+                    it.check === undefined ? 'menuitem' : 'menuitemcheckbox'
+                  "
+                  [aria-checked]="it.check"
+                  [aria-disabled]="it.disabled"
+                  [class]="mi + (it.danger ? ' text-danger' : '')"
+                  (click)="runItem(it)"
+                >
+                  @if (it.icon === "external-link") {
+                    <icon
+                      name="lucide:external-link"
+                      class="size-4 opacity-70"
+                    />
+                  } @else if (it.icon === "pencil") {
+                    <icon name="lucide:pencil" class="size-4 opacity-70" />
+                  } @else if (it.icon === "copy") {
+                    <icon name="lucide:copy" class="size-4 opacity-70" />
+                  } @else if (it.icon === "download") {
+                    <icon name="lucide:download" class="size-4 opacity-70" />
+                  } @else if (it.icon === "trash-2") {
+                    <icon name="lucide:trash-2" class="size-4" />
+                  } @else if (it.icon === "folder-plus") {
+                    <icon name="lucide:folder-plus" class="size-4 opacity-70" />
+                  } @else if (it.icon === "upload") {
+                    <icon name="lucide:upload" class="size-4 opacity-70" />
+                  } @else {
+                    <icon name="lucide:clipboard" class="size-4 opacity-70" />
+                  }
                   <span class="flex-1">{{ it.label }}</span>
-                  @if (it.kbd) { <kbd [class]="kbd">{{ it.kbd }}</kbd> }
+                  @if (it.kbd) {
+                    <kbd [class]="kbd">{{ it.kbd }}</kbd>
+                  }
                 </button>
               }
             </div>
@@ -418,39 +818,106 @@
           @for (s of shapes; track s.id) {
             <button
               type="button"
-              [class]="'absolute grid place-items-center text-xs shadow-sm outline-offset-2 ' + (s.kind === 'rect' ? 'bg-accent-soft border-accent h-16 w-28 rounded-md border' : s.kind === 'circle' ? 'bg-accent text-on-accent size-20 rounded-full' : 'bg-warning-soft text-fg h-20 w-24 rotate-2 rounded-sm p-2 text-left') + (shapeId === s.id && ctx ? ' ring-accent ring-2' : '')"
+              [class]="
+                'absolute grid place-items-center text-xs shadow-sm outline-offset-2 ' +
+                (s.kind === 'rect'
+                  ? 'bg-accent-soft border-accent h-16 w-28 rounded-md border'
+                  : s.kind === 'circle'
+                    ? 'bg-accent text-on-accent size-20 rounded-full'
+                    : 'bg-warning-soft text-fg h-20 w-24 rotate-2 rounded-sm p-2 text-left') +
+                (shapeId === s.id && ctx ? ' ring-accent ring-2' : '')
+              "
               [style]="'left:' + s.x + '%;top:' + s.y + '%;z-index:' + s.z"
               [aria-label]="s.kind + (s.locked ? ', locked' : '')"
               (contextmenu)="openShape($event, s.id)"
               (keydown)="openShape($event, s.id)"
             >
-              @if (s.kind === "note") { <span>Sticky note</span> } @else if (s.kind === "rect") { <span>Card</span> } @else { <span>Badge</span> }
-              @if (s.locked) { <icon name="lucide:lock" class="absolute top-1 right-1 size-3 opacity-70" /> }
+              @if (s.kind === "note") {
+                <span>Sticky note</span>
+              } @else if (s.kind === "rect") {
+                <span>Card</span>
+              } @else {
+                <span>Badge</span>
+              }
+              @if (s.locked) {
+                <icon
+                  name="lucide:lock"
+                  class="absolute top-1 right-1 size-3 opacity-70"
+                />
+              }
             </button>
           }
           @if (ctx) {
-            <div role="menu" aria-label="Canvas actions" [class]="panel + ' absolute z-[999] w-52 p-1'" [style]="'left:' + ctx.x + 'px;top:' + ctx.y + 'px'" [use]="[fitCtx, dismissable(() => closeCtx(false), true)]" (keydown)="ctxKey($event)" (contextmenu)="$event.preventDefault()">
+            <div
+              role="menu"
+              aria-label="Canvas actions"
+              [class]="panel + ' absolute z-[999] w-52 p-1'"
+              [style]="'left:' + ctx.x + 'px;top:' + ctx.y + 'px'"
+              [use]="[fitCtx, dismissable(() => closeCtx(false), true)]"
+              (keydown)="ctxKey($event)"
+              (contextmenu)="$event.preventDefault()"
+            >
               @for (it of ctxItems; track it.label) {
-                @if (it.danger) { <div [class]="sep" role="separator"></div> }
-                <button type="button" [role]="it.check === undefined ? 'menuitem' : 'menuitemcheckbox'" [aria-checked]="it.check" [aria-disabled]="it.disabled" [class]="mi + (it.danger ? ' text-danger' : '')" (click)="runItem(it)">
-                  @if (it.icon === "bring-to-front") { <icon name="lucide:bring-to-front" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "send-to-back") { <icon name="lucide:send-to-back" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "copy") { <icon name="lucide:copy" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "lock") { <icon name="lucide:lock" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "trash-2") { <icon name="lucide:trash-2" class="size-4" /> }
-                  @else if (it.icon === "sticky-note") { <icon name="lucide:sticky-note" class="size-4 opacity-70" /> }
-                  @else if (it.icon === "mouse-pointer-2") { <icon name="lucide:mouse-pointer-2" class="size-4 opacity-70" /> }
-                  @else { <icon name="lucide:maximize" class="size-4 opacity-70" /> }
+                @if (it.danger) {
+                  <div [class]="sep" role="separator"></div>
+                }
+                <button
+                  type="button"
+                  [role]="
+                    it.check === undefined ? 'menuitem' : 'menuitemcheckbox'
+                  "
+                  [aria-checked]="it.check"
+                  [aria-disabled]="it.disabled"
+                  [class]="mi + (it.danger ? ' text-danger' : '')"
+                  (click)="runItem(it)"
+                >
+                  @if (it.icon === "bring-to-front") {
+                    <icon
+                      name="lucide:bring-to-front"
+                      class="size-4 opacity-70"
+                    />
+                  } @else if (it.icon === "send-to-back") {
+                    <icon
+                      name="lucide:send-to-back"
+                      class="size-4 opacity-70"
+                    />
+                  } @else if (it.icon === "copy") {
+                    <icon name="lucide:copy" class="size-4 opacity-70" />
+                  } @else if (it.icon === "lock") {
+                    <icon name="lucide:lock" class="size-4 opacity-70" />
+                  } @else if (it.icon === "trash-2") {
+                    <icon name="lucide:trash-2" class="size-4" />
+                  } @else if (it.icon === "sticky-note") {
+                    <icon name="lucide:sticky-note" class="size-4 opacity-70" />
+                  } @else if (it.icon === "mouse-pointer-2") {
+                    <icon
+                      name="lucide:mouse-pointer-2"
+                      class="size-4 opacity-70"
+                    />
+                  } @else {
+                    <icon name="lucide:maximize" class="size-4 opacity-70" />
+                  }
                   <span class="flex-1">{{ it.label }}</span>
-                  @if (it.check) { <icon name="lucide:check" class="size-4" /> }
-                  @else if (it.kbd) { <kbd [class]="kbd">{{ it.kbd }}</kbd> }
+                  @if (it.check) {
+                    <icon name="lucide:check" class="size-4" />
+                  } @else if (it.kbd) {
+                    <kbd [class]="kbd">{{ it.kbd }}</kbd>
+                  }
                 </button>
               }
             </div>
           }
         </div>
       }
-      <p class="text-muted text-xs" aria-live="polite">{{ ctxLog ? "Ran " + ctxLog : (demo === 0 ? "Right-click a file or the empty space, or focus a file and press Shift+F10." : "Right-click a shape or the canvas, or focus one and press Shift+F10.") }}</p>
+      <p class="text-muted text-xs" aria-live="polite">
+        {{
+          ctxLog
+            ? "Ran " + ctxLog
+            : demo === 0
+              ? "Right-click a file or the empty space, or focus a file and press Shift+F10."
+              : "Right-click a shape or the canvas, or focus one and press Shift+F10."
+        }}
+      </p>
     </div>
   }
 </div>

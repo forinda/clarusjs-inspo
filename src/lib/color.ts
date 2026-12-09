@@ -22,19 +22,44 @@ export function rgbToOklch(r: number, g: number, b: number): Lch {
 }
 
 export const harmonies = {
-  mono: { label: "Monochromatic", note: "One hue in several lightness steps. Calmest; hierarchy comes from lightness alone." },
-  analogous: { label: "Analogous", note: "Neighbours ±30°. Harmonious and low-risk; weak contrast between accents." },
-  complementary: { label: "Complementary", note: "Opposite hue (180°). Strongest contrast: keep the complement to the 10%." },
-  split: { label: "Split-complementary", note: "150° and 210°. Complement's contrast with less tension." },
-  triadic: { label: "Triadic", note: "120° apart. Vivid and playful; let one hue dominate." },
-  square: { label: "Square (tetradic)", note: "90° apart. Richest palette; best for data-viz categories, risky as UI chrome." },
+  mono: {
+    label: "Monochromatic",
+    note: "One hue in several lightness steps. Calmest; hierarchy comes from lightness alone.",
+  },
+  analogous: {
+    label: "Analogous",
+    note: "Neighbours ±30°. Harmonious and low-risk; weak contrast between accents.",
+  },
+  complementary: {
+    label: "Complementary",
+    note: "Opposite hue (180°). Strongest contrast: keep the complement to the 10%.",
+  },
+  split: {
+    label: "Split-complementary",
+    note: "150° and 210°. Complement's contrast with less tension.",
+  },
+  triadic: {
+    label: "Triadic",
+    note: "120° apart. Vivid and playful; let one hue dominate.",
+  },
+  square: {
+    label: "Square (tetradic)",
+    note: "90° apart. Richest palette; best for data-viz categories, risky as UI chrome.",
+  },
 } as const;
 
 export type Harmony = keyof typeof harmonies;
 
 /** Three supporting accents for a base hue: [hue, lightness, chroma factor]. */
-export function harmonyAccents(h: number, harmony: Harmony): [number, number, number][] {
-  const at = (deg: number, l = 0.62, k = 1): [number, number, number] => [(h + deg + 360) % 360, l, k];
+export function harmonyAccents(
+  h: number,
+  harmony: Harmony,
+): [number, number, number][] {
+  const at = (deg: number, l = 0.62, k = 1): [number, number, number] => [
+    (h + deg + 360) % 360,
+    l,
+    k,
+  ];
   switch (harmony) {
     case "mono":
       return [at(0, 0.42), at(0, 0.7, 0.8), at(0, 0.55, 0.45)]; // dark, light, muted: all usable as icon/text colour
@@ -61,7 +86,13 @@ export interface Extracted {
 
 /** Dominant accent from RGBA pixels: chroma-weighted hue histogram, 24 bins of 15°. */
 export function extractTheme(data: ArrayLike<number>): Extracted {
-  const bins = Array.from({ length: 24 }, () => ({ w: 0, x: 0, y: 0, chromas: [] as number[], l: 0 }));
+  const bins = Array.from({ length: 24 }, () => ({
+    w: 0,
+    x: 0,
+    y: 0,
+    chromas: [] as number[],
+    l: 0,
+  }));
   let lightSum = 0;
   let chromaSum = 0;
   let count = 0;
@@ -83,13 +114,21 @@ export function extractTheme(data: ArrayLike<number>): Extracted {
   }
 
   const ranked = bins.filter((b) => b.w > 0).sort((a, b) => b.w - a.w);
-  const hueOf = (b: (typeof bins)[number]) => ((Math.atan2(b.y, b.x) * 180) / Math.PI + 360) % 360;
-  const p75 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.75)] ?? 0;
+  const hueOf = (b: (typeof bins)[number]) =>
+    ((Math.atan2(b.y, b.x) * 180) / Math.PI + 360) % 360;
+  const p75 = (xs: number[]) =>
+    [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.75)] ?? 0;
   const round = (n: number, step: number) => Math.round(n / step) * step;
   const avgL = count ? lightSum / count : 0.9;
 
   if (!ranked.length) {
-    return { hue: 264, chroma: 0, tint: 0, dark: avgL < 0.45, palette: [[avgL, 0, 0]] };
+    return {
+      hue: 264,
+      chroma: 0,
+      tint: 0,
+      dark: avgL < 0.45,
+      palette: [[avgL, 0, 0]],
+    };
   }
 
   const top = ranked[0];
@@ -98,8 +137,11 @@ export function extractTheme(data: ArrayLike<number>): Extracted {
     chroma: round(Math.min(Math.max(p75(top.chromas), 0.06), 0.25), 0.01),
     tint: round(Math.min((chromaSum / count) * 0.25, 0.03), 0.002),
     dark: avgL < 0.45,
-    palette: ranked.slice(0, 5).map((b) => [b.l / b.w, p75(b.chromas), hueOf(b)] as Lch),
+    palette: ranked
+      .slice(0, 5)
+      .map((b) => [b.l / b.w, p75(b.chromas), hueOf(b)] as Lch),
   };
 }
 
-export const oklch = ([l, c, h]: Lch) => `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)})`;
+export const oklch = ([l, c, h]: Lch) =>
+  `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h.toFixed(1)})`;

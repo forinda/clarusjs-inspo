@@ -6,7 +6,8 @@ export const editors: Prim[] = [
     id: "rich-text",
     name: "RichTextEditor",
     group: "editors",
-    summary: "A rich text editor with a toolbar, a bubble menu on selection, markdown shortcuts and a / block menu.",
+    summary:
+      "A rich text editor with a toolbar, a bubble menu on selection, markdown shortcuts and a / block menu.",
     uses: [
       "Writing docs, wiki pages and release notes",
       "Formatted comments on tickets and pull requests",
@@ -32,7 +33,8 @@ export const editors: Prim[] = [
     id: "agentic-editor",
     name: "AgenticEditor",
     group: "editors",
-    summary: "An editor with AI ghost-text completion, @mentions and AI actions that stream in as an inline diff.",
+    summary:
+      "An editor with AI ghost-text completion, @mentions and AI actions that stream in as an inline diff.",
     uses: [
       "Drafting long-form text with inline completions",
       "Rewriting or shortening a paragraph without leaving the page",
@@ -56,7 +58,8 @@ export const editors: Prim[] = [
     id: "chat-composer",
     name: "ChatComposer",
     group: "editors",
-    summary: "A prompt box that grows as you type, with attachments, voice input, model controls and live status.",
+    summary:
+      "A prompt box that grows as you type, with attachments, voice input, model controls and live status.",
     uses: [
       "AI assistant chat with model and tool settings",
       "Customer support chat with screenshots and typing indicators",
@@ -79,7 +82,8 @@ export const editors: Prim[] = [
     id: "prompt-template",
     name: "PromptTemplate",
     group: "editors",
-    summary: "A template editor where {{variables}} become chips, with a form to fill them and a live preview.",
+    summary:
+      "A template editor where {{variables}} become chips, with a form to fill them and a live preview.",
     uses: [
       "Reusable AI prompts with inputs",
       "Email and notification templates with merge fields",
@@ -99,7 +103,8 @@ export const editors: Prim[] = [
     id: "block-editor",
     name: "BlockEditor",
     group: "editors",
-    summary: "A Notion-style page: cover, icon and title over blocks you insert with /, drag by a handle and turn into other kinds.",
+    summary:
+      "A Notion-style page: cover, icon and title over blocks you insert with /, drag by a handle and turn into other kinds.",
     uses: [
       "Meeting notes with to-dos and collapsible sections",
       "Project briefs and specs with callouts and images",
@@ -123,7 +128,8 @@ export const editors: Prim[] = [
     id: "message-composer",
     name: "MessageComposer",
     group: "editors",
-    summary: "A Slack-style message box: formatting toolbar, @mentions, #tags, emoji, attachments and send options.",
+    summary:
+      "A Slack-style message box: formatting toolbar, @mentions, #tags, emoji, attachments and send options.",
     uses: [
       "Team chat channels and direct messages",
       "Thread replies with an option to post to the channel",

@@ -13,16 +13,46 @@
   let listMode = state<"list" | "grid">("list");
   let left = state(true);
   let right = state(true);
+  // Below 860px the panels overlay the canvas: a scrim (tap) or Esc closes them.
+  const narrow = () => matchMedia("(max-width: 860px)").matches;
+  const closePanels = () => (left = right = false);
+  // Each group shows its first few items (plus the selected one); "Show N more" opens the rest. Search shows all.
+  const PEEK = 5;
+  let more = state<string[]>([]);
+  const isOpen = (id: string) => !!query.trim() || more.includes(id);
+  function shown<T extends { id: string }>(id: string, items: T[]): T[] {
+    if (isOpen(id) || items.length <= PEEK + 1) return items;
+    return items.filter((p, i) => i < PEEK || p.id === current.id);
+  }
+  const toggleMore = (id: string) =>
+    (more = more.includes(id) ? more.filter((x) => x !== id) : [...more, id]);
+  // On narrow screens only one overlay panel is open at a time.
+  function toggleLeft() {
+    left = !left;
+    if (left && narrow()) right = false;
+  }
+  function toggleRight() {
+    right = !right;
+    if (right && narrow()) left = false;
+  }
   let tab = state<"docs" | "theme">("docs");
   let selected = state("button");
   let demo = state(0);
   let viewport = state<"full" | "tablet" | "phone">("full");
 
   const widths = { full: "100%", tablet: "768px", phone: "390px" };
-  const current = derived<Prim>(() => prims.find((p) => p.id === selected) ?? prims[0]);
-  const filtered = derived(() => prims.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase())));
+  const current = derived<Prim>(
+    () => prims.find((p) => p.id === selected) ?? prims[0],
+  );
+  const filtered = derived(() =>
+    prims.filter((p) =>
+      p.name.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
   const groups = derived(() =>
-    primGroups.map((g) => ({ ...g, items: filtered.filter((p) => p.group === g.id) })).filter((g) => g.items.length),
+    primGroups
+      .map((g) => ({ ...g, items: filtered.filter((p) => p.group === g.id) }))
+      .filter((g) => g.items.length),
   );
   const index = derived(() => prims.findIndex((p) => p.id === current.id));
 
@@ -31,7 +61,9 @@
   async function copyBrief() {
     const frame = document.querySelector("#prim-frame");
     const markup = frame ? agentMarkup(frame) : undefined;
-    await navigator.clipboard.writeText(primBrief(current, theme, { origin: location.origin, kit, markup }, demo));
+    await navigator.clipboard.writeText(
+      primBrief(current, theme, { origin: location.origin, kit, markup }, demo),
+    );
     copied = true;
     setTimeout(() => (copied = false), 1500);
   }
@@ -39,11 +71,17 @@
   const select = (id: string) => {
     selected = id;
     demo = 0;
-    if (typeof location !== "undefined") history.replaceState(null, "", `#${id}`);
+    if (typeof location !== "undefined")
+      history.replaceState(null, "", `#${id}`);
     // Narrow screens: the list is an overlay, so close it after a pick.
-    if (typeof matchMedia !== "undefined" && matchMedia("(max-width: 860px)").matches) left = false;
+    if (
+      typeof matchMedia !== "undefined" &&
+      matchMedia("(max-width: 860px)").matches
+    )
+      left = false;
   };
-  const step = (d: number) => select(prims[(index + d + prims.length) % prims.length].id);
+  const step = (d: number) =>
+    select(prims[(index + d + prims.length) % prims.length].id);
   const onQuery = (e: Event) => (query = (e.target as HTMLInputElement).value);
 
   effect(() => {
@@ -52,59 +90,126 @@
     const id = location.hash.slice(1);
     // Deferred one tick: set during hydration, the server-rendered demo kept the default.
     if (prims.some((p) => p.id === id)) setTimeout(() => (selected = id));
+    // Same-page links (the Explore menu while already here) only change the hash.
+    const onHash = () => {
+      const id = location.hash.slice(1);
+      if (prims.some((p) => p.id === id)) selected = id;
+    };
+    addEventListener("hashchange", onHash);
     if (matchMedia("(max-width: 860px)").matches) left = right = false;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         const open = !(left || right);
         left = right = open;
-      }
+      } else if (e.key === "Escape" && narrow() && (left || right))
+        closePanels();
     };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("hashchange", onHash);
+    };
   });
 </script>
 
-<div class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-hidden bg-neutral-100">
+<cl-head>
+  <title>Components · clarusjs-inspo</title>
+  <meta
+    name="description"
+    content="UI components with live demos, when to use them, when to pick something else, and their keyboard models: forms, pickers, overlays, editors and more."
+  />
+</cl-head>
+
+<div
+  class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-clip bg-neutral-100"
+>
   <!-- Left: component list -->
+  @if (left || right) {
+    <button
+      type="button"
+      [class]="'ws-scrim ' + (left ? 'justify-end' : 'justify-start')"
+      aria-label="Close panels"
+      (click)="closePanels()"
+    >
+      <span class="ws-scrim-x"><icon name="lucide:x" class="size-4" /></span>
+    </button>
+  }
   @if (left) {
     <aside class="ws-panel left-0 w-60 border-r">
       <div class="flex items-center gap-1.5 border-b border-neutral-200 p-2">
         <div class="relative flex-1">
-          <icon name="lucide:search" class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-neutral-400" />
-          <input class="h-7 w-full rounded-md bg-neutral-100 pr-2 pl-7 text-xs outline-none focus:bg-white focus:ring-1 focus:ring-neutral-300" placeholder="Search components" [value]="query" (input)="onQuery($event)" />
+          <icon
+            name="lucide:search"
+            class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-neutral-400"
+          />
+          <input
+            class="h-7 w-full rounded-md bg-neutral-100 pr-2 pl-7 text-xs outline-none focus:bg-white focus:ring-1 focus:ring-neutral-300"
+            placeholder="Search components"
+            [value]="query"
+            (input)="onQuery($event)"
+          />
         </div>
         <div class="insp-seg" role="group" aria-label="List view">
-          <button type="button" title="List" [aria-pressed]="listMode === 'list' ? 'true' : 'false'" (click)="listMode = 'list'"><icon name="lucide:list" class="size-3.5" /></button>
-          <button type="button" title="Thumbnails" [aria-pressed]="listMode === 'grid' ? 'true' : 'false'" (click)="listMode = 'grid'"><icon name="lucide:layout-grid" class="size-3.5" /></button>
+          <button
+            type="button"
+            title="List"
+            [aria-pressed]="listMode === 'list' ? 'true' : 'false'"
+            (click)="listMode = 'list'"
+          >
+            <icon name="lucide:list" class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Thumbnails"
+            [aria-pressed]="listMode === 'grid' ? 'true' : 'false'"
+            (click)="listMode = 'grid'"
+          >
+            <icon name="lucide:layout-grid" class="size-3.5" />
+          </button>
         </div>
       </div>
       <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Components">
         @for (g of groups; track g.id) {
           <details class="mb-1" open>
-            <summary class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900">
+            <summary
+              class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900"
+            >
               {{ g.label }}<span class="font-normal">{{ g.items.length }}</span>
             </summary>
             @if (listMode === "list") {
               <ul class="grid gap-px">
-                @for (p of g.items; track p.id) {
+                @for (p of shown(g.id, g.items); track p.id) {
                   <li>
                     <button
                       type="button"
                       class="w-full truncate rounded-md px-2 py-1 text-left font-mono text-[12.5px] text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 aria-[current=true]:bg-neutral-900 aria-[current=true]:text-white"
                       [aria-current]="p.id === current.id ? 'true' : 'false'"
                       (click)="select(p.id)"
-                    >{{ p.name }}</button>
+                    >
+                      {{ p.name }}
+                    </button>
                   </li>
                 }
               </ul>
             } @else {
               <ul class="grid grid-cols-2 gap-1.5">
-                @for (p of g.items; track p.id) {
+                @for (p of shown(g.id, g.items); track p.id) {
                   <li>
-                    <button type="button" class="group grid w-full gap-1 text-left" [aria-current]="p.id === current.id ? 'true' : 'false'" (click)="select(p.id)">
-                      <span class="theme pointer-events-none grid aspect-[5/3] place-items-center overflow-hidden rounded-md border border-neutral-200 p-1.5 group-hover:border-neutral-400 group-aria-[current=true]:border-neutral-900 group-aria-[current=true]:ring-1 group-aria-[current=true]:ring-neutral-900" [style]="themeStyle(theme)" aria-hidden="true">
-                        <span class="grid w-[143%] origin-center scale-70 place-items-center">
+                    <button
+                      type="button"
+                      class="group grid w-full gap-1 text-left"
+                      [aria-current]="p.id === current.id ? 'true' : 'false'"
+                      (click)="select(p.id)"
+                    >
+                      <span
+                        class="theme pointer-events-none grid aspect-[5/3] place-items-center overflow-hidden rounded-md border border-neutral-200 p-1.5 group-hover:border-neutral-400 group-aria-[current=true]:border-neutral-900 group-aria-[current=true]:ring-1 group-aria-[current=true]:ring-neutral-900"
+                        [style]="themeStyle(theme)"
+                        aria-hidden="true"
+                      >
+                        <span
+                          class="grid w-[143%] origin-center scale-70 place-items-center"
+                        >
                           @if (p.group === "forms") {
                             <prim-forms [name]="p.id" [thumb]="true" />
                           } @else if (p.group === "pickers") {
@@ -118,49 +223,140 @@
                           }
                         </span>
                       </span>
-                      <span class="truncate font-mono text-[11px] text-neutral-600">{{ p.name }}</span>
+                      <span
+                        class="truncate font-mono text-[11px] text-neutral-600"
+                        >{{ p.name }}</span
+                      >
                     </button>
                   </li>
                 }
               </ul>
             }
+            @if (!query.trim() && g.items.length > PEEK + 1) {
+              <button
+                type="button"
+                class="ws-more"
+                [aria-expanded]="isOpen(g.id) ? 'true' : 'false'"
+                (click)="toggleMore(g.id)"
+              >
+                {{
+                  isOpen(g.id)
+                    ? "Show less"
+                    : "Show " +
+                      (g.items.length - shown(g.id, g.items).length) +
+                      " more"
+                }}
+              </button>
+            }
           </details>
         }
         @if (!filtered.length) {
-          <p class="px-2 py-4 text-xs text-neutral-500">No component matches “{{ query }}”.</p>
+          <p class="px-2 py-4 text-xs text-neutral-500">
+            No component matches “{{ query }}”.
+          </p>
         }
       </nav>
-      <p class="border-t border-neutral-200 px-3 py-2 text-[11px] text-neutral-400">{{ prims.length }} components · <kbd class="font-mono">Ctrl \</kbd> hides panels</p>
+      <p
+        class="border-t border-neutral-200 px-3 py-2 text-[11px] text-neutral-400"
+      >
+        {{ prims.length }} components ·
+        <kbd class="font-mono">Ctrl \</kbd> hides panels
+      </p>
     </aside>
   }
 
   <!-- Centre: canvas -->
-  <section class="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(var(--color-neutral-300)_1px,transparent_1px)] [background-size:16px_16px]">
+  <section
+    class="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(var(--color-neutral-300)_1px,transparent_1px)] [background-size:16px_16px]"
+  >
     <div class="flex flex-wrap items-center gap-2 p-3">
-      <button type="button" class="ws-tool" [aria-pressed]="left ? 'true' : 'false'" title="Toggle component list" (click)="left = !left"><icon name="lucide:panel-left" class="size-4" /></button>
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="left ? 'true' : 'false'"
+        title="Toggle component list"
+        (click)="toggleLeft()"
+      >
+        <icon name="lucide:panel-left" class="size-4" />
+      </button>
       <div class="ws-bar">
-        <button type="button" class="ws-tool" title="Previous" (click)="step(-1)"><icon name="lucide:chevron-left" class="size-4" /></button>
-        <b class="min-w-0 truncate px-1 font-mono text-[13px] font-semibold">{{ current.name }}</b>
-        <button type="button" class="ws-tool" title="Next" (click)="step(1)"><icon name="lucide:chevron-right" class="size-4" /></button>
+        <button
+          type="button"
+          class="ws-tool"
+          title="Previous"
+          (click)="step(-1)"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <b class="min-w-0 truncate px-1 font-mono text-[13px] font-semibold">{{
+          current.name
+        }}</b>
+        <button type="button" class="ws-tool" title="Next" (click)="step(1)">
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
       </div>
-      <div class="ws-bar min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Use cases">
+      <div
+        class="ws-bar min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto"
+        role="tablist"
+        aria-label="Use cases"
+      >
         @for (d of current.demos; track current.id + d) {
-          <button type="button" role="tab" class="shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap text-neutral-600 hover:text-neutral-900 aria-selected:bg-neutral-900 aria-selected:text-white" [aria-selected]="demo === $index ? 'true' : 'false'" (click)="demo = $index">{{ d }}</button>
+          <button
+            type="button"
+            role="tab"
+            class="shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap text-neutral-600 hover:text-neutral-900 aria-selected:bg-neutral-900 aria-selected:text-white"
+            [aria-selected]="demo === $index ? 'true' : 'false'"
+            (click)="demo = $index"
+          >
+            {{ d }}
+          </button>
         }
       </div>
       <div class="ws-bar max-md:hidden" role="group" aria-label="Viewport">
-        <button type="button" class="ws-tool" title="Full width" [aria-pressed]="viewport === 'full' ? 'true' : 'false'" (click)="viewport = 'full'"><icon name="lucide:monitor" class="size-4" /></button>
-        <button type="button" class="ws-tool" title="Tablet · 768" [aria-pressed]="viewport === 'tablet' ? 'true' : 'false'" (click)="viewport = 'tablet'"><icon name="lucide:tablet" class="size-4" /></button>
-        <button type="button" class="ws-tool" title="Phone · 390" [aria-pressed]="viewport === 'phone' ? 'true' : 'false'" (click)="viewport = 'phone'"><icon name="lucide:smartphone" class="size-4" /></button>
+        <button
+          type="button"
+          class="ws-tool"
+          title="Full width"
+          [aria-pressed]="viewport === 'full' ? 'true' : 'false'"
+          (click)="viewport = 'full'"
+        >
+          <icon name="lucide:monitor" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="ws-tool"
+          title="Tablet · 768"
+          [aria-pressed]="viewport === 'tablet' ? 'true' : 'false'"
+          (click)="viewport = 'tablet'"
+        >
+          <icon name="lucide:tablet" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="ws-tool"
+          title="Phone · 390"
+          [aria-pressed]="viewport === 'phone' ? 'true' : 'false'"
+          (click)="viewport = 'phone'"
+        >
+          <icon name="lucide:smartphone" class="size-4" />
+        </button>
       </div>
-      <button type="button" class="ws-tool" [aria-pressed]="right ? 'true' : 'false'" title="Toggle inspector" (click)="right = !right"><icon name="lucide:panel-right" class="size-4" /></button>
+      <button
+        type="button"
+        class="ws-tool"
+        [aria-pressed]="right ? 'true' : 'false'"
+        title="Toggle inspector"
+        (click)="toggleRight()"
+      >
+        <icon name="lucide:panel-right" class="size-4" />
+      </button>
     </div>
 
     <div class="min-h-0 flex-1 overflow-auto px-6 pb-10 max-md:px-3">
       <!-- The frame: everything inside follows the theme. -->
       <div
         id="prim-frame"
-        class="theme mx-auto grid min-h-[60%] place-items-center rounded-xl p-10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_12px_32px_-12px_rgb(0_0_0/0.2)] transition-[max-width] duration-300 max-md:p-4 [container-type:inline-size]"
+        class="theme [container-type:inline-size] mx-auto grid min-h-[60%] place-items-center rounded-xl p-10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_12px_32px_-12px_rgb(0_0_0/0.2)] transition-[max-width] duration-300 max-md:p-4"
         [style]="themeStyle(theme) + ';max-width:' + widths[viewport]"
       >
         <div class="grid w-full max-w-[720px] min-w-0 justify-items-center">
@@ -177,7 +373,11 @@
           }
         </div>
       </div>
-      <p class="mx-auto mt-3 max-w-[720px] text-center text-xs text-neutral-500">{{ current.summary }}</p>
+      <p
+        class="mx-auto mt-3 max-w-[720px] text-center text-xs text-neutral-500"
+      >
+        {{ current.summary }}
+      </p>
     </div>
   </section>
 
@@ -185,24 +385,52 @@
   @if (right) {
     <aside class="ws-panel right-0 w-72 border-l">
       <div class="flex gap-1 border-b border-neutral-200 p-2" role="tablist">
-        <button type="button" role="tab" class="ws-tab" [aria-selected]="tab === 'docs' ? 'true' : 'false'" (click)="tab = 'docs'">Docs</button>
-        <button type="button" role="tab" class="ws-tab" [aria-selected]="tab === 'theme' ? 'true' : 'false'" (click)="tab = 'theme'">Theme</button>
+        <button
+          type="button"
+          role="tab"
+          class="ws-tab"
+          [aria-selected]="tab === 'docs' ? 'true' : 'false'"
+          (click)="tab = 'docs'"
+        >
+          Docs
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ws-tab"
+          [aria-selected]="tab === 'theme' ? 'true' : 'false'"
+          (click)="tab = 'theme'"
+        >
+          Theme
+        </button>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         @if (tab === "docs") {
           <div class="insp">
             <header class="insp-head">
               <h2 class="font-mono">{{ current.name }}</h2>
-              <button type="button" class="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900" title="Copy a Markdown brief for an AI agent: docs, tokens and this demo's markup" (click)="copyBrief()">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900"
+                title="Copy a Markdown brief for an AI agent: docs, tokens and this demo's markup"
+                (click)="copyBrief()"
+              >
                 @if (copied) {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
               </button>
             </header>
-            <p class="px-3 pb-3 leading-relaxed text-neutral-600">{{ current.summary }}</p>
+            <p class="px-3 pb-3 leading-relaxed text-neutral-600">
+              {{ current.summary }}
+            </p>
             <details class="insp-sec" open>
               <summary>Use it for</summary>
               <ul class="insp-body">
                 @for (u of current.uses; track u) {
-                  <li class="flex gap-2 leading-snug"><icon name="lucide:check" class="mt-px size-3.5 shrink-0 text-emerald-600" />{{ u }}</li>
+                  <li class="flex gap-2 leading-snug">
+                    <icon
+                      name="lucide:check"
+                      class="mt-px size-3.5 shrink-0 text-emerald-600"
+                    />{{ u }}
+                  </li>
                 }
               </ul>
             </details>
@@ -210,7 +438,12 @@
               <summary>Pick something else when</summary>
               <ul class="insp-body">
                 @for (a of current.avoid; track a) {
-                  <li class="flex gap-2 leading-snug text-neutral-600"><icon name="lucide:arrow-right" class="mt-px size-3.5 shrink-0 text-neutral-400" />{{ a }}</li>
+                  <li class="flex gap-2 leading-snug text-neutral-600">
+                    <icon
+                      name="lucide:arrow-right"
+                      class="mt-px size-3.5 shrink-0 text-neutral-400"
+                    />{{ a }}
+                  </li>
                 }
               </ul>
             </details>
@@ -219,7 +452,12 @@
                 <summary>Keyboard</summary>
                 <dl class="insp-body grid-cols-[auto_1fr] gap-x-3">
                   @for (k of current.keys; track k[0]) {
-                    <dt><kbd class="rounded border border-neutral-200 bg-neutral-50 px-1.5 font-mono text-[11px]">{{ k[0] }}</kbd></dt>
+                    <dt>
+                      <kbd
+                        class="rounded border border-neutral-200 bg-neutral-50 px-1.5 font-mono text-[11px]"
+                        >{{ k[0] }}</kbd
+                      >
+                    </dt>
                     <dd class="text-neutral-600">{{ k[1] }}</dd>
                   }
                 </dl>

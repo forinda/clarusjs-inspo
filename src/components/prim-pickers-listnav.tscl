@@ -5,7 +5,12 @@
   // shared keyboard model: ↑↓ Home End, type-ahead (letters typed within 600 ms form a prefix), Enter opens
   let buf = "";
   let bufAt = 0;
-  const nav = (e: KeyboardEvent, n: number, cur: number, labels: string[]): number | "open" | null => {
+  const nav = (
+    e: KeyboardEvent,
+    n: number,
+    cur: number,
+    labels: string[],
+  ): number | "open" | null => {
     if (e.key.length !== 1) buf = "";
     if (e.key === "ArrowDown") return Math.min(n - 1, cur + 1);
     if (e.key === "ArrowUp") return Math.max(0, cur - 1);
@@ -35,7 +40,11 @@
   };
   const reveal = (e: Event) => {
     const list = (e.target as HTMLElement).closest("[role=listbox]");
-    requestAnimationFrame(() => list?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() =>
+      list
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest" }),
+    );
   };
 
   // ── inbox ──
@@ -44,9 +53,26 @@
     return {
       id: i,
       name,
-      subject: f.helpers.arrayElement(["Invoice", "Quick question about", "Re: Proposal for", "Meeting notes:", "Welcome to", "Feedback on"]) + " " + f.commerce.productName(),
+      subject:
+        f.helpers.arrayElement([
+          "Invoice",
+          "Quick question about",
+          "Re: Proposal for",
+          "Meeting notes:",
+          "Welcome to",
+          "Feedback on",
+        ]) +
+        " " +
+        f.commerce.productName(),
       body: f.lorem.sentences(3),
-      time: f.helpers.arrayElement(["09:14", "08:52", "Yesterday", "Mon", "Sun", "Dec 2"]),
+      time: f.helpers.arrayElement([
+        "09:14",
+        "08:52",
+        "Yesterday",
+        "Mon",
+        "Sun",
+        "Dec 2",
+      ]),
       unread: i < 3,
     };
   });
@@ -58,7 +84,12 @@
     if (!read.includes(i)) read = [...read, i];
   };
   const mailKey = (e: KeyboardEvent) => {
-    const r = nav(e, mail.length, active, mail.map((m) => m.name));
+    const r = nav(
+      e,
+      mail.length,
+      active,
+      mail.map((m) => m.name),
+    );
     if (r === null) return;
     e.preventDefault();
     if (r === "open") openMail(active);
@@ -67,24 +98,57 @@
   };
 
   // ── files ──
-  type Row = { name: string; kind: "folder" | "file"; size?: string; when: string; children?: Row[] };
+  type Row = {
+    name: string;
+    kind: "folder" | "file";
+    size?: string;
+    when: string;
+    children?: Row[];
+  };
   const fileRows = (seed: number, n: number, ext: string) =>
     fakeList(seed, n, (f) => ({
       name: f.system.commonFileName(ext),
       kind: "file" as const,
       size: f.number.int({ min: 12, max: 4800 }) + " KB",
-      when: f.date.recent({ days: 40, refDate: "2026-12-01" }).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      when: f.date
+        .recent({ days: 40, refDate: "2026-12-01" })
+        .toLocaleDateString("en-US", { month: "short", day: "numeric" }),
     }));
-  const tree = ([
-    { name: "Contracts", kind: "folder", when: "Nov 28", children: fileRows(281, 4, "pdf") },
-    { name: "Invoices", kind: "folder", when: "Dec 1", children: fileRows(282, 5, "pdf") },
-    { name: "Photos", kind: "folder", when: "Nov 12", children: fileRows(283, 4, "jpg") },
-    ...fileRows(284, 4, "docx"),
-  ] as Row[]).sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "folder" ? -1 : 1));
+  const tree = (
+    [
+      {
+        name: "Contracts",
+        kind: "folder",
+        when: "Nov 28",
+        children: fileRows(281, 4, "pdf"),
+      },
+      {
+        name: "Invoices",
+        kind: "folder",
+        when: "Dec 1",
+        children: fileRows(282, 5, "pdf"),
+      },
+      {
+        name: "Photos",
+        kind: "folder",
+        when: "Nov 12",
+        children: fileRows(283, 4, "jpg"),
+      },
+      ...fileRows(284, 4, "docx"),
+    ] as Row[]
+  ).sort((a, b) =>
+    a.kind === b.kind
+      ? a.name.localeCompare(b.name)
+      : a.kind === "folder"
+        ? -1
+        : 1,
+  );
   let path = state<string[]>([]);
   let fActive = state(0);
   let fOpened = state("");
-  const rows = derived<Row[]>(() => (path.length ? tree.find((t) => t.name === path[0])?.children ?? [] : tree));
+  const rows = derived<Row[]>(() =>
+    path.length ? (tree.find((t) => t.name === path[0])?.children ?? []) : tree,
+  );
   const fileKey = (e: KeyboardEvent) => {
     if (e.key === "Backspace" && path.length) {
       e.preventDefault();
@@ -92,7 +156,12 @@
       path = [];
       return;
     }
-    const r = nav(e, rows.length, fActive, rows.map((x) => x.name));
+    const r = nav(
+      e,
+      rows.length,
+      fActive,
+      rows.map((x) => x.name),
+    );
     if (r === null) return;
     e.preventDefault();
     if (r === "open") openRow(fActive);
@@ -111,18 +180,24 @@
 
 <div class="w-full max-w-2xl">
   @if (demo === 0) {
-    <div class="card grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] overflow-hidden p-0 @max-xl:grid-cols-1">
+    <div
+      class="card grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] overflow-hidden p-0 @max-xl:grid-cols-1"
+    >
       <div class="border-border border-r @max-xl:border-r-0 @max-xl:border-b">
-        <div class="border-border flex items-center justify-between border-b px-3 py-2 text-sm">
+        <div
+          class="border-border flex items-center justify-between border-b px-3 py-2 text-sm"
+        >
           <span class="font-semibold">Inbox</span>
-          <span class="text-muted text-xs">Click the list, then ↑↓ / Enter</span>
+          <span class="text-muted text-xs"
+            >Click the list, then ↑↓ / Enter</span
+          >
         </div>
         <ul
           role="listbox"
           tabindex="0"
           aria-label="Inbox"
           [aria-activedescendant]="'ln-mail-' + active"
-          class="max-h-72 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
+          class="focus-visible:ring-accent/40 max-h-72 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset"
           (keydown)="mailKey($event)"
         >
           @for (m of mail; track m.id) {
@@ -130,48 +205,91 @@
               role="option"
               [id]="'ln-mail-' + m.id"
               [aria-selected]="active === m.id ? 'true' : 'false'"
-              [class]="'border-border flex cursor-pointer gap-2.5 border-b border-l-2 px-3 py-2 text-sm last:border-b-0 ' + (active === m.id ? 'border-l-accent bg-accent-soft' : 'border-l-transparent hover:bg-surface-2')"
+              [class]="
+                'border-border flex cursor-pointer gap-2.5 border-b border-l-2 px-3 py-2 text-sm last:border-b-0 ' +
+                (active === m.id
+                  ? 'border-l-accent bg-accent-soft'
+                  : 'hover:bg-surface-2 border-l-transparent')
+              "
               (click)="active = m.id; openMail(m.id)"
             >
-              <span class="bg-surface-2 border-border grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-semibold">{{ initials(m.name) }}</span>
+              <span
+                class="bg-surface-2 border-border grid size-7 shrink-0 place-items-center rounded-full border text-[10px] font-semibold"
+                >{{ initials(m.name) }}</span
+              >
               <span class="grid min-w-0 flex-1">
                 <span class="flex items-center gap-2">
-                  <span [class]="'flex-1 truncate ' + (m.unread && !read.includes(m.id) ? 'font-semibold' : '')">{{ m.name }}</span>
+                  <span
+                    [class]="
+                      'flex-1 truncate ' +
+                      (m.unread && !read.includes(m.id) ? 'font-semibold' : '')
+                    "
+                    >{{ m.name }}</span
+                  >
                   <span class="text-muted shrink-0 text-xs">{{ m.time }}</span>
                 </span>
                 <span class="text-muted truncate text-xs">{{ m.subject }}</span>
               </span>
-              @if (m.unread && !read.includes(m.id)) { <i class="bg-accent mt-1.5 size-2 shrink-0 rounded-full" aria-label="Unread"></i> }
+              @if (m.unread && !read.includes(m.id)) {
+                <i
+                  class="bg-accent mt-1.5 size-2 shrink-0 rounded-full"
+                  aria-label="Unread"
+                ></i>
+              }
             </li>
           }
         </ul>
       </div>
       <div class="grid min-h-48 content-start gap-2 p-4 text-sm">
         @if (opened !== null) {
-          <p class="text-muted text-xs">From {{ mail[opened].name }} · {{ mail[opened].time }}</p>
+          <p class="text-muted text-xs">
+            From {{ mail[opened].name }} · {{ mail[opened].time }}
+          </p>
           <h4 class="font-semibold">{{ mail[opened].subject }}</h4>
           <p class="text-muted">{{ mail[opened].body }}</p>
-          <div class="mt-2 flex gap-2"><button type="button" class="btn btn-ghost text-xs"><icon name="lucide:reply" class="size-3.5" />Reply</button><button type="button" class="btn btn-ghost text-xs"><icon name="lucide:archive" class="size-3.5" />Archive</button></div>
+          <div class="mt-2 flex gap-2">
+            <button type="button" class="btn btn-ghost text-xs">
+              <icon name="lucide:reply" class="size-3.5" />Reply</button
+            ><button type="button" class="btn btn-ghost text-xs">
+              <icon name="lucide:archive" class="size-3.5" />Archive
+            </button>
+          </div>
         } @else {
-          <div class="text-muted grid place-items-center gap-2 py-10 text-center"><icon name="lucide:mail-open" class="size-6" />Press Enter to open the active message. Type a letter to jump by sender.</div>
+          <div
+            class="text-muted grid place-items-center gap-2 py-10 text-center"
+          >
+            <icon name="lucide:mail-open" class="size-6" />Press Enter to open
+            the active message. Type a letter to jump by sender.
+          </div>
         }
       </div>
     </div>
   } @else {
     <div class="card overflow-hidden p-0 text-sm">
       <div class="border-border flex items-center gap-1.5 border-b px-3 py-2">
-        <button type="button" class="hover:text-fg text-muted font-medium" (click)="path = []; fOpened = ''">Shared drive</button>
+        <button
+          type="button"
+          class="hover:text-fg text-muted font-medium"
+          (click)="path = []; fOpened = ''"
+        >
+          Shared drive
+        </button>
         @if (path.length) {
-          <icon name="lucide:chevron-right" class="text-muted size-3.5" /><span class="font-medium">{{ path[0] }}</span>
+          <icon name="lucide:chevron-right" class="text-muted size-3.5" /><span
+            class="font-medium"
+            >{{ path[0] }}</span
+          >
         }
-        <span class="text-muted ml-auto text-xs @max-md:hidden">Enter opens · Backspace goes up</span>
+        <span class="text-muted ml-auto text-xs @max-md:hidden"
+          >Enter opens · Backspace goes up</span
+        >
       </div>
       <ul
         role="listbox"
         tabindex="0"
         [aria-label]="path.length ? path[0] : 'Shared drive'"
         [aria-activedescendant]="'ln-file-' + fActive"
-        class="max-h-64 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
+        class="focus-visible:ring-accent/40 max-h-64 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset"
         (keydown)="fileKey($event)"
       >
         @for (r of rows; track r.name) {
@@ -179,21 +297,36 @@
             role="option"
             [id]="'ln-file-' + $index"
             [aria-selected]="fActive === $index ? 'true' : 'false'"
-            [class]="'grid cursor-default grid-cols-[1.25rem_minmax(0,1fr)_5rem_4rem] items-center gap-3 px-3 py-1.5 @max-md:grid-cols-[1.25rem_minmax(0,1fr)_4rem] ' + (fActive === $index ? 'bg-accent-soft' : 'hover:bg-surface-2')"
+            [class]="
+              'grid cursor-default grid-cols-[1.25rem_minmax(0,1fr)_5rem_4rem] items-center gap-3 px-3 py-1.5 @max-md:grid-cols-[1.25rem_minmax(0,1fr)_4rem] ' +
+              (fActive === $index ? 'bg-accent-soft' : 'hover:bg-surface-2')
+            "
             (click)="fActive = $index"
             (dblclick)="openRow($index)"
           >
-            @if (r.kind === "folder") { <icon name="lucide:folder" class="text-accent size-4" /> }
-            @else { <icon name="lucide:file-text" class="text-muted size-4" /> }
+            @if (r.kind === "folder") {
+              <icon name="lucide:folder" class="text-accent size-4" />
+            } @else {
+              <icon name="lucide:file-text" class="text-muted size-4" />
+            }
             <span class="truncate">{{ r.name }}</span>
-            <span class="text-muted num text-right text-xs @max-md:hidden">{{ r.size ?? '—' }}</span>
+            <span class="text-muted num text-right text-xs @max-md:hidden">{{
+              r.size ?? "—"
+            }}</span>
             <span class="text-muted text-right text-xs">{{ r.when }}</span>
           </li>
         }
       </ul>
-      <div class="border-border text-muted flex items-center gap-2 border-t px-3 py-2 text-xs" aria-live="polite">
-        @if (fOpened) { <icon name="lucide:external-link" class="size-3.5" />Opened <span class="text-fg font-medium">{{ fOpened }}</span> }
-        @else { {{ rows.length }} items · double-click or Enter to open }
+      <div
+        class="border-border text-muted flex items-center gap-2 border-t px-3 py-2 text-xs"
+        aria-live="polite"
+      >
+        @if (fOpened) {
+          <icon name="lucide:external-link" class="size-3.5" />Opened
+          <span class="text-fg font-medium">{{ fOpened }}</span>
+        } @else {
+          {{ rows.length }} items · double-click or Enter to open
+        }
       </div>
     </div>
   }
