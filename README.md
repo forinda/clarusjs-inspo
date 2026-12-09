@@ -20,7 +20,7 @@ and exports that both people and AI agents can use.
 ![Built with clarusjs](https://img.shields.io/badge/built_with-clarusjs-4f6bed?style=flat-square)
 ![Tailwind v4](https://img.shields.io/badge/tailwind-v4-38bdf8?style=flat-square)
 
-<img src=".github/assets/home.png" alt="clarusjs-inspo homepage" width="100%" />
+<a href="https://inspo.clarusjs.com"><img src=".github/assets/demo.gif" alt="Composing a page and re-theming it in clarusjs-inspo" width="100%" /></a>
 
 </div>
 
@@ -110,27 +110,7 @@ pnpm dev            # http://localhost:5173
 
 Self-checks for the core libraries live in `scripts/*.check.ts`. Run one with `node scripts/<name>.check.ts`. Set `NO_ANALYTICS=1` to build without analytics.
 
-## Project layout
-
-```text
-src/
-├── pages/           routes: index, gallery, composer, components, playground, learn/*.md
-├── layouts/         page shells (base, learn)
-├── components/      one <kind>-section.tscl per gallery category, prim-* demos, UI parts
-├── lib/
-│   ├── sections.ts  the catalogue: categories, variants, groups and presets
-│   ├── prims/       component docs (forms, pickers, overlays, display, editors)
-│   ├── theme.ts     OKLCH theme engine, CSS variables and DTCG export
-│   ├── agent-brief.ts  llms.txt and the Markdown files for agents
-│   ├── share.ts     design ⇄ URL encoding
-│   └── fake.ts, img.ts  seeded demo data and placeholder photos
-├── head.ts          analytics injection
-└── style.css        Tailwind entry and shared styles
-scripts/             self-checks and the hero video recorder
-public/              logo, favicon, OG image, hero video
-```
-
-### Adding a gallery category
+## Adding a gallery category
 
 1. Create `src/components/<kind>-section.tscl`, taking a `variant` prop.
 2. Register the kind, its label and its variants (`id`, `label`, `note`) in `catalog` in `src/lib/sections.ts`, and add it to a group.
