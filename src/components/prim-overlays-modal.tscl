@@ -1,0 +1,472 @@
+<script lang="ts">
+  // Dialog, AlertDialog and Drawer demos. Every layer is absolute inside the demo's relative root.
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  import { focusIn, trapTab } from "~/lib/prims/overlays.ts";
+  const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
+
+  const panel = "rounded-theme border-border bg-surface border shadow-xl";
+  const backdrop = "animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]";
+  const label = "grid gap-1 text-sm font-medium";
+  const err = "text-danger text-xs font-normal";
+  // focus goes back to whatever opened the layer
+  let back: HTMLElement | null = null;
+  const remember = () => (back = document.activeElement as HTMLElement | null);
+  const restore = () => requestAnimationFrame(() => back?.focus());
+
+  // ── Dialog: edit profile ──────────────────────────────────────────────
+  const me = fake(300, (f) => {
+    const first = f.person.firstName(), last = f.person.lastName();
+    return { name: `${first} ${last}`, email: f.internet.email({ firstName: first, lastName: last }).toLowerCase(), bio: f.person.jobTitle() };
+  });
+  let profile = state({ ...me });
+  let editing = state(false);
+  let dName = state("");
+  let dEmail = state("");
+  let dBio = state("");
+  let tried = state(false);
+  let saving = state(false);
+  let saved = state(false);
+  const nameErr = derived(() => (tried && !dName.trim() ? "Enter a display name." : ""));
+  const emailErr = derived(() => (tried && !/^\S+@\S+\.\S+$/.test(dEmail) ? "Enter an email like name@company.com." : ""));
+  const openEdit = () => {
+    remember();
+    dName = profile.name;
+    dEmail = profile.email;
+    dBio = profile.bio;
+    tried = false;
+    saved = false;
+    editing = true;
+  };
+  const closeEdit = () => {
+    if (saving) return;
+    editing = false;
+    restore();
+  };
+  const saveEdit = () => {
+    tried = true;
+    if (nameErr || emailErr) return;
+    saving = true;
+    setTimeout(() => {
+      profile = { name: dName.trim(), email: dEmail.trim(), bio: dBio.trim() };
+      saving = false;
+      saved = true;
+      closeEdit();
+    }, 700);
+  };
+
+  // ── Dialog: invite teammates ─────────────────────────────────────────
+  let team = state(
+    fakeList(301, 3, (f) => {
+      const n = `${f.person.firstName()} ${f.person.lastName()}`;
+      return { name: n, role: f.helpers.arrayElement(["Admin", "Editor", "Viewer"]) as string, pending: false };
+    }),
+  );
+  let inviting = state(false);
+  let rows = state<{ email: string; role: string }[]>([]);
+  let inviteTried = state(false);
+  const badRow = (r: { email: string }) => inviteTried && !/^\S+@\S+\.\S+$/.test(r.email);
+  const openInvite = () => {
+    remember();
+    rows = [{ email: "", role: "Editor" }, { email: "", role: "Editor" }];
+    inviteTried = false;
+    inviting = true;
+  };
+  const closeInvite = () => {
+    inviting = false;
+    restore();
+  };
+  const setRow = (i: number, k: "email" | "role", v: string) => (rows = rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const sendInvites = () => {
+    rows = rows.filter((r, i) => r.email.trim() || i === 0);
+    inviteTried = true;
+    if (rows.some((r) => badRow(r))) return;
+    team = [...team, ...rows.map((r) => ({ name: r.email.trim(), role: r.role, pending: true }))];
+    closeInvite();
+  };
+
+  // ── AlertDialog: delete project ──────────────────────────────────────
+  let projects = state(
+    fakeList(302, 4, (f) => ({
+      name: `${f.word.adjective()}-${f.word.noun()}`.toLowerCase(),
+      deploys: f.number.int({ min: 12, max: 480 }),
+      updated: f.date.recent({ days: 20, refDate: "2026-12-09" }).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    })),
+  );
+  let doomed = state("");
+  let deleting = state(false);
+  let deletedMsg = state("");
+  const askDelete = (p: string) => {
+    remember();
+    doomed = p;
+  };
+  const cancelDelete = () => {
+    if (deleting) return;
+    doomed = "";
+    restore();
+  };
+  const doDelete = () => {
+    deleting = true;
+    setTimeout(() => {
+      projects = projects.filter((p) => p.name !== doomed);
+      deletedMsg = doomed;
+      deleting = false;
+      doomed = "";
+    }, 700);
+  };
+  const doomedDeploys = derived(() => projects.find((p) => p.name === doomed)?.deploys ?? 0);
+
+  // ── AlertDialog: discard unsaved changes ─────────────────────────────
+  const draftStart = fake(303, (f) => `${f.commerce.productName()} now syncs across devices. We fixed a crash when exporting large reports, and invoices show the customer's tax ID.`);
+  let note = state(draftStart);
+  let savedNote = state(draftStart);
+  let editorOpen = state(true);
+  let confirmDiscard = state(false);
+  const dirty = derived(() => note !== savedNote);
+  const closeEditor = () => {
+    if (dirty) {
+      remember();
+      confirmDiscard = true;
+    } else editorOpen = false;
+  };
+  const keepEditing = () => {
+    confirmDiscard = false;
+    restore();
+  };
+  const discard = () => {
+    note = savedNote;
+    confirmDiscard = false;
+    editorOpen = false;
+  };
+
+  // ── Drawer: order details side sheet ─────────────────────────────────
+  const orders = fakeList(304, 5, (f) => ({
+    id: `#${f.number.int({ min: 1000, max: 9999 })}`,
+    customer: `${f.person.firstName()} ${f.person.lastName()}`,
+    email: f.internet.email().toLowerCase(),
+    item: f.commerce.productName(),
+    total: f.commerce.price({ min: 20, max: 900, symbol: "$" }),
+    status: f.helpers.arrayElement(["Paid", "Pending", "Refunded"]),
+    date: f.date.recent({ days: 14, refDate: "2026-12-09" }).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    city: f.location.city(),
+  }));
+  let sheet = state(-1);
+  let lastSheet = state(0);
+  const openSheet = (i: number, e: Event) => {
+    remember();
+    sheet = i;
+    lastSheet = i;
+    const root = (e.target as HTMLElement).closest(".prim-demo");
+    requestAnimationFrame(() => root?.querySelector<HTMLElement>("#order-sheet [data-autofocus]")?.focus());
+  };
+  const closeSheet = () => {
+    if (sheet < 0) return;
+    sheet = -1;
+    restore();
+  };
+  const statusCls = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "Paid" ? "bg-success-soft text-success" : s === "Pending" ? "bg-warning-soft text-fg" : "bg-surface-2 text-muted");
+
+  // ── Drawer: mobile filter bottom sheet ───────────────────────────────
+  const products = fakeList(305, 6, (f, i) => ({
+    name: f.commerce.productName().split(" ").slice(-2).join(" "),
+    price: f.number.int({ min: 18, max: 140 }),
+    size: f.helpers.arrayElement(["S", "M", "L"]),
+    img: pic(`prim-shop-${i}`, 240, 240),
+  }));
+  let filterOpen = state(false);
+  let sizes = state<string[]>([]);
+  let maxPrice = state(140);
+  const toggleSize = (s: string) => (sizes = sizes.includes(s) ? sizes.filter((x) => x !== s) : [...sizes, s]);
+  const shown = derived(() => products.filter((p) => (!sizes.length || sizes.includes(p.size)) && p.price <= maxPrice));
+  const openFilters = (e: Event) => {
+    remember();
+    filterOpen = true;
+    const root = (e.target as HTMLElement).closest(".prim-demo");
+    requestAnimationFrame(() => root?.querySelector<HTMLElement>("#filter-sheet [data-autofocus]")?.focus());
+  };
+  const closeFilters = () => {
+    if (!filterOpen) return;
+    filterOpen = false;
+    restore();
+  };
+</script>
+
+<div class="prim-demo relative grid min-h-[30rem] overflow-clip w-full max-w-[640px] place-items-center text-step-0">
+  @if (name === "dialog" && demo === 0) {
+    <div class="card grid w-full max-w-sm gap-4">
+      <div class="flex items-center gap-3">
+        <span class="bg-accent-soft grid size-12 place-items-center rounded-full font-semibold">{{ initials(profile.name) }}</span>
+        <div class="min-w-0 flex-1">
+          <p class="truncate font-semibold">{{ profile.name }}</p>
+          <p class="text-muted truncate text-sm">{{ profile.email }}</p>
+        </div>
+      </div>
+      <p class="text-muted text-sm">{{ profile.bio || "No bio yet." }}</p>
+      <div class="flex items-center gap-3">
+        <button type="button" class="btn btn-ghost text-sm" aria-haspopup="dialog" (click)="openEdit()"><icon name="lucide:pencil" class="size-4" />Edit profile</button>
+        @if (saved) { <span class="text-success flex items-center gap-1 text-sm"><icon name="lucide:circle-check" class="size-4" />Profile updated</span> }
+      </div>
+    </div>
+    @if (editing) {
+      <div [class]="backdrop" (click.self)="closeEdit()">
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-title"
+          [class]="panel + ' grid w-full max-w-md gap-4 p-5'"
+          [use]="focusIn"
+          (keydown)="trapTab($event)"
+          (keydown.esc)="closeEdit()"
+          (submit.prevent)="saveEdit()"
+          novalidate
+        >
+          <header class="flex items-start gap-3">
+            <div class="flex-1">
+              <h3 id="edit-title" class="font-semibold">Edit profile</h3>
+              <p class="text-muted text-sm">Shown to teammates on comments and mentions.</p>
+            </div>
+            <button type="button" class="text-muted hover:text-fg grid size-8 place-items-center" aria-label="Close" (click)="closeEdit()"><icon name="lucide:x" class="size-4" /></button>
+          </header>
+          <label [class]="label">Display name
+            <input class="input font-normal" [value]="dName" data-autofocus [aria-invalid]="nameErr ? 'true' : 'false'" (input)="dName = $event.target.value" />
+            @if (nameErr) { <span [class]="err">{{ nameErr }}</span> }
+          </label>
+          <label [class]="label">Email
+            <input class="input font-normal" type="email" [value]="dEmail" [aria-invalid]="emailErr ? 'true' : 'false'" (input)="dEmail = $event.target.value" />
+            @if (emailErr) { <span [class]="err">{{ emailErr }}</span> }
+          </label>
+          <label [class]="label">Bio <span class="text-muted text-xs font-normal">Optional</span>
+            <textarea class="input min-h-16 font-normal" rows="2" [value]="dBio" (input)="dBio = $event.target.value"></textarea>
+          </label>
+          <footer class="flex justify-end gap-2">
+            <button type="button" class="btn btn-ghost text-sm" (click)="closeEdit()">Cancel</button>
+            <button class="btn btn-primary text-sm disabled:opacity-70" [disabled]="saving">
+              @if (saving) { <icon name="lucide:loader-circle" class="size-4 animate-spin" />Saving… } @else { Save changes }
+            </button>
+          </footer>
+        </form>
+      </div>
+    }
+  } @else if (name === "dialog") {
+    <div class="card grid w-full max-w-md gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div><p class="font-semibold">Team</p><p class="text-muted text-sm">{{ team.length }} members</p></div>
+        <button type="button" class="btn btn-primary text-sm" aria-haspopup="dialog" (click)="openInvite()"><icon name="lucide:user-plus" class="size-4" />Invite</button>
+      </div>
+      <ul class="divide-border divide-y text-sm">
+        @for (m of team; track m.name) {
+          <li class="flex items-center gap-3 py-2">
+            <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ m.pending ? m.name.slice(0, 2).toUpperCase() : initials(m.name) }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ m.name }}</span>
+            @if (m.pending) { <span class="bg-warning-soft rounded-full px-2 py-0.5 text-xs">Invited</span> }
+            <span class="text-muted text-xs">{{ m.role }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+    @if (inviting) {
+      <div [class]="backdrop" (click.self)="closeInvite()">
+        <form
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invite-title"
+          [class]="panel + ' grid w-full max-w-md gap-4 p-5'"
+          [use]="focusIn"
+          (keydown)="trapTab($event)"
+          (keydown.esc)="closeInvite()"
+          (submit.prevent)="sendInvites()"
+          novalidate
+        >
+          <header class="flex items-start gap-3">
+            <div class="flex-1">
+              <h3 id="invite-title" class="font-semibold">Invite teammates</h3>
+              <p class="text-muted text-sm">They get an email with a link that expires in 7 days.</p>
+            </div>
+            <button type="button" class="text-muted hover:text-fg grid size-8 place-items-center" aria-label="Close" (click)="closeInvite()"><icon name="lucide:x" class="size-4" /></button>
+          </header>
+          <div class="grid gap-2">
+            @for (r of rows; track $index) {
+              <div class="grid gap-1">
+                <div class="flex gap-2">
+                  <input class="input text-sm" type="email" placeholder="name@company.com" [aria-label]="'Email ' + ($index + 1)" [value]="r.email" [aria-invalid]="badRow(r) ? 'true' : 'false'" [data-autofocus]="$index === 0 ? '' : null" (input)="setRow($index, 'email', $event.target.value)" />
+                  <select class="input flex-none text-sm" [aria-label]="'Role ' + ($index + 1)" (change)="setRow($index, 'role', $event.target.value)">
+                    <option>Editor</option><option>Viewer</option><option>Admin</option>
+                  </select>
+                </div>
+                @if (badRow(r)) { <span [class]="err">Enter a valid email address.</span> }
+              </div>
+            }
+            <button type="button" class="text-accent justify-self-start text-sm font-medium" (click)="rows = [...rows, { email: '', role: 'Editor' }]"><icon name="lucide:plus" class="inline size-4" /> Add another</button>
+          </div>
+          <footer class="flex justify-end gap-2">
+            <button type="button" class="btn btn-ghost text-sm" (click)="closeInvite()">Cancel</button>
+            <button class="btn btn-primary text-sm">Send invites</button>
+          </footer>
+        </form>
+      </div>
+    }
+  } @else if (name === "alert-dialog" && demo === 0) {
+    <div class="card grid w-full max-w-md gap-2">
+      <p class="font-semibold">Projects</p>
+      @if (deletedMsg) { <p class="bg-surface-2 rounded-theme px-3 py-2 text-sm">Deleted <span class="font-mono">{{ deletedMsg }}</span>.</p> }
+      <ul class="divide-border divide-y text-sm">
+        @for (p of projects; track p.name) {
+          <li class="flex items-center gap-3 py-2">
+            <icon name="lucide:folder" class="text-muted size-4" />
+            <span class="min-w-0 flex-1"><span class="block truncate font-mono">{{ p.name }}</span><span class="text-muted text-xs">{{ p.deploys }} deploys · updated {{ p.updated }}</span></span>
+            <button type="button" class="btn btn-ghost text-danger px-2.5 py-1 text-sm" aria-haspopup="dialog" [aria-label]="'Delete ' + p.name" (click)="askDelete(p.name)"><icon name="lucide:trash-2" class="size-4" /></button>
+          </li>
+        }
+      </ul>
+      @if (!projects.length) { <p class="text-muted py-4 text-center text-sm">No projects left.</p> }
+    </div>
+    @if (doomed) {
+      <!-- no (click.self): an alert dialog needs an explicit answer -->
+      <div [class]="backdrop">
+        <div role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-desc" [class]="panel + ' w-full max-w-sm p-5'" [use]="focusIn" (keydown)="trapTab($event)" (keydown.esc)="cancelDelete()">
+          <div class="bg-danger-soft text-danger mb-3 grid size-10 place-items-center rounded-full"><icon name="lucide:triangle-alert" class="size-5" /></div>
+          <h3 id="del-title" class="font-semibold">Delete <span class="font-mono">{{ doomed }}</span>?</h3>
+          <p id="del-desc" class="text-muted mt-1 text-sm">This permanently removes the project and its {{ doomedDeploys }} deploys. You can't undo this.</p>
+          <div class="mt-5 flex justify-end gap-2">
+            <button type="button" class="btn btn-ghost text-sm" data-autofocus (click)="cancelDelete()">Cancel</button>
+            <button type="button" class="btn bg-danger text-bg text-sm hover:opacity-90 disabled:opacity-70" [disabled]="deleting" (click)="doDelete()">
+              @if (deleting) { <icon name="lucide:loader-circle" class="size-4 animate-spin" />Deleting… } @else { Delete project }
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  } @else if (name === "alert-dialog") {
+    @if (editorOpen) {
+      <div class="card grid w-full max-w-md gap-3">
+        <div class="flex items-center gap-2">
+          <p class="flex-1 font-semibold">Release notes <span class="text-muted font-normal">draft</span></p>
+          @if (dirty) { <span class="text-muted flex items-center gap-1 text-xs"><i class="bg-warning size-2 rounded-full"></i>Unsaved</span> }
+          <button type="button" class="text-muted hover:text-fg grid size-8 place-items-center" aria-label="Close editor" (click)="closeEditor()"><icon name="lucide:x" class="size-4" /></button>
+        </div>
+        <textarea class="input min-h-28 text-sm" aria-label="Release notes" [value]="note" (input)="note = $event.target.value"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted text-xs">Type something, then close.</span>
+          <button type="button" class="btn btn-ghost text-sm" [disabled]="!dirty" (click)="savedNote = note">Save draft</button>
+        </div>
+      </div>
+    } @else {
+      <div class="grid justify-items-center gap-3 text-center">
+        <p class="text-muted text-sm">Editor closed.</p>
+        <button type="button" class="btn btn-ghost text-sm" (click)="editorOpen = true">Reopen editor</button>
+      </div>
+    }
+    @if (confirmDiscard) {
+      <div [class]="backdrop">
+        <div role="alertdialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-desc" [class]="panel + ' w-full max-w-sm p-5'" [use]="focusIn" (keydown)="trapTab($event)" (keydown.esc)="keepEditing()">
+          <h3 id="discard-title" class="font-semibold">Discard unsaved changes?</h3>
+          <p id="discard-desc" class="text-muted mt-1 text-sm">Your edits to the release notes since the last save will be lost.</p>
+          <div class="mt-5 flex justify-end gap-2">
+            <button type="button" class="btn btn-ghost text-sm" data-autofocus (click)="keepEditing()">Keep editing</button>
+            <button type="button" class="btn bg-danger text-bg text-sm hover:opacity-90" (click)="discard()">Discard</button>
+          </div>
+        </div>
+      </div>
+    }
+  } @else if (name === "drawer" && demo === 0) {
+    <div class="border-border bg-surface rounded-theme w-full overflow-hidden border">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-surface-2 text-muted text-xs"><tr><th class="px-3 py-2 font-medium">Order</th><th class="px-3 py-2 font-medium">Customer</th><th class="px-3 py-2 font-medium max-sm:hidden">Status</th><th class="px-3 py-2 text-right font-medium">Total</th></tr></thead>
+        <tbody class="divide-border divide-y">
+          @for (o of orders; track o.id) {
+            <tr [class]="'hover:bg-surface-2 cursor-pointer ' + (sheet === $index ? 'bg-surface-2' : '')" (click)="openSheet($index, $event)">
+              <td class="num text-muted px-3 py-2.5">{{ o.id }}</td>
+              <td class="px-3 py-2.5"><button type="button" class="text-left font-medium" aria-haspopup="dialog" aria-controls="order-sheet" [aria-expanded]="sheet === $index ? 'true' : 'false'">{{ o.customer }}</button></td>
+              <td class="px-3 py-2.5 max-sm:hidden"><span [class]="statusCls(o.status)">{{ o.status }}</span></td>
+              <td class="num px-3 py-2.5 text-right">{{ o.total }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div [class]="'absolute inset-0 z-10 bg-black/40 transition-opacity duration-300 ' + (sheet >= 0 ? 'opacity-100' : 'pointer-events-none opacity-0')" (click)="closeSheet()"></div>
+    <aside
+      id="order-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sheet-title"
+      [inert]="sheet < 0"
+      [class]="'border-border bg-surface absolute inset-y-0 right-0 z-20 flex w-[min(320px,90%)] flex-col border-l transition-transform duration-300 ease-out ' + (sheet >= 0 ? 'translate-x-0 shadow-2xl' : 'translate-x-[105%]')"
+      (keydown)="trapTab($event)"
+      (keydown.esc)="closeSheet()"
+    >
+      <header class="border-border flex items-center gap-3 border-b px-4 py-3">
+        <div class="min-w-0 flex-1"><p class="text-muted num text-xs">Order {{ orders[lastSheet].id }}</p><h3 id="sheet-title" class="truncate font-semibold">{{ orders[lastSheet].customer }}</h3></div>
+        <button type="button" class="text-muted hover:text-fg grid size-8 place-items-center" aria-label="Close" data-autofocus (click)="closeSheet()"><icon name="lucide:x" class="size-4" /></button>
+      </header>
+      <div class="grid flex-1 content-start gap-3 overflow-y-auto px-4 py-3 text-sm">
+        <span [class]="statusCls(orders[lastSheet].status) + ' justify-self-start'">{{ orders[lastSheet].status }}</span>
+        <dl class="grid grid-cols-[5rem_1fr] gap-y-1.5">
+          <dt class="text-muted">Item</dt><dd>{{ orders[lastSheet].item }}</dd>
+          <dt class="text-muted">Date</dt><dd>{{ orders[lastSheet].date }}, 2026</dd>
+          <dt class="text-muted">Ship to</dt><dd>{{ orders[lastSheet].city }}</dd>
+          <dt class="text-muted">Email</dt><dd class="truncate">{{ orders[lastSheet].email }}</dd>
+          <dt class="text-muted">Total</dt><dd class="num font-semibold">{{ orders[lastSheet].total }}</dd>
+        </dl>
+      </div>
+      <footer class="border-border flex gap-2 border-t px-4 py-3">
+        <button type="button" class="btn btn-ghost flex-1 text-sm">Refund</button>
+        <button type="button" class="btn btn-primary flex-1 text-sm">Send receipt</button>
+      </footer>
+    </aside>
+  } @else if (name === "drawer") {
+    <!-- phone frame: the bottom sheet is clipped to it -->
+    <div class="border-border bg-bg relative h-[22rem] w-[280px] overflow-hidden rounded-[1.5rem] border-4 shadow-lg">
+      <div [inert]="filterOpen" class="grid h-full grid-rows-[auto_1fr]">
+        <header class="border-border flex items-center gap-2 border-b px-3 py-2">
+          <span class="flex-1 text-sm font-semibold">Shop · {{ shown.length }} items</span>
+          <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" aria-haspopup="dialog" aria-controls="filter-sheet" (click)="openFilters($event)">
+            <icon name="lucide:sliders-horizontal" class="size-3.5" />Filters
+            @if (sizes.length || maxPrice < 140) { <span class="bg-accent text-on-accent grid size-4 place-items-center rounded-full text-[10px]">{{ sizes.length + (maxPrice < 140 ? 1 : 0) }}</span> }
+          </button>
+        </header>
+        <ul class="grid grid-cols-2 content-start gap-2 overflow-y-auto p-2">
+          @for (p of shown; track p.img) {
+            <li class="text-xs">
+              <img [src]="p.img" alt="" loading="lazy" class="bg-surface-2 aspect-square w-full rounded-[calc(var(--radius)*0.6)] object-cover" />
+              <p class="mt-1 truncate font-medium">{{ p.name }}</p>
+              <p class="text-muted num">${{ p.price }} · {{ p.size }}</p>
+            </li>
+          }
+          @if (!shown.length) { <li class="text-muted col-span-2 py-8 text-center text-xs">No items match these filters.</li> }
+        </ul>
+      </div>
+      <div [class]="'absolute inset-0 z-10 bg-black/40 transition-opacity duration-300 ' + (filterOpen ? 'opacity-100' : 'pointer-events-none opacity-0')" (click)="closeFilters()"></div>
+      <section
+        id="filter-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="filter-title"
+        [inert]="!filterOpen"
+        [class]="'bg-surface absolute inset-x-0 bottom-0 z-20 grid gap-3 rounded-t-2xl px-4 pt-2 pb-4 transition-transform duration-300 ease-out ' + (filterOpen ? 'translate-y-0 shadow-2xl' : 'translate-y-full')"
+        (keydown)="trapTab($event)"
+        (keydown.esc)="closeFilters()"
+      >
+        <button type="button" class="bg-muted/40 mx-auto block h-1.5 w-10 rounded-full" aria-label="Close filters" (click)="closeFilters()"></button>
+        <h3 id="filter-title" class="text-sm font-semibold">Filters</h3>
+        <fieldset class="grid gap-1.5">
+          <legend class="text-muted mb-1.5 text-xs">Size</legend>
+          <div class="flex gap-2">
+            @for (s of ["S", "M", "L"]; track s) {
+              <button type="button" class="border-border aria-pressed:border-accent aria-pressed:bg-accent-soft rounded-full border px-3 py-1 text-sm" [aria-pressed]="sizes.includes(s) ? 'true' : 'false'" [data-autofocus]="s === 'S' ? '' : null" (click)="toggleSize(s)">{{ s }}</button>
+            }
+          </div>
+        </fieldset>
+        <label class="grid gap-1 text-xs"><span class="text-muted flex justify-between">Max price <span class="num text-fg">${{ maxPrice }}</span></span>
+          <input type="range" min="20" max="140" step="10" class="accent-[var(--accent)]" [value]="maxPrice" (input)="maxPrice = +$event.target.value" />
+        </label>
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-ghost flex-1 text-sm" (click)="sizes = []; maxPrice = 140">Reset</button>
+          <button type="button" class="btn btn-primary flex-1 text-sm" (click)="closeFilters()">Show {{ shown.length }}</button>
+        </div>
+      </section>
+    </div>
+  }
+</div>

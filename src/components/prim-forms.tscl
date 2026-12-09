@@ -1,0 +1,1131 @@
+<script lang="ts">
+  // Renders one forms primitive: a small thumbnail (thumb) or the live use-case demo [demo] for [name].
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+
+  const { name, thumb = false, demo = 0 } = defProps<{ name: string; thumb?: boolean; demo?: number }>();
+
+  // ── shared styles ────────────────────────────────────────────────────
+  const cardBase = "card grid w-full min-w-0 max-w-md grid-cols-[minmax(0,1fr)] text-sm shadow-sm";
+  const card = cardBase + " gap-4";
+  const inpBase =
+    "rounded-theme border-border bg-surface border px-3 py-2 text-sm outline-none transition-shadow focus:border-accent focus:ring-2 focus:ring-accent/30 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger/30 disabled:cursor-not-allowed disabled:opacity-60";
+  const inp = inpBase + " w-full";
+  const wrapInp =
+    "rounded-theme border-border bg-surface flex w-full items-center gap-2 border px-3 text-sm transition-shadow focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30";
+  const bare = "w-0 min-w-0 flex-1 bg-transparent py-2 outline-none";
+  const box = "accent-accent size-4 shrink-0 cursor-pointer disabled:cursor-not-allowed";
+  const lbl = "text-sm font-medium";
+  const help = "text-muted text-xs";
+  const errCls = "text-danger flex items-center gap-1 text-xs";
+  const iconBtn =
+    "text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-[calc(var(--radius)*0.6)] outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+  const sk = "bg-muted/30 h-1.5 rounded";
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const track = (b: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 " +
+    (b ? "bg-accent" : "bg-border");
+  const knob = (b: boolean) =>
+    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " + (b ? "translate-x-4" : "translate-x-0");
+  const tgl = (on: boolean) =>
+    "inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-[calc(var(--radius)*0.6)] px-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 " +
+    (on ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2 hover:text-fg");
+  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+  const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+  // ── button ───────────────────────────────────────────────────────────
+  const project = fake(100, (f) => `${f.word.adjective()}-${f.word.noun()}`.toLowerCase());
+  let delTyped = state("");
+  let delDone = state(false);
+  let saveState = state<"idle" | "pending" | "saved">("idle");
+  let siteName = state("Acme Help Center");
+  const save = async () => {
+    saveState = "pending";
+    await wait(1200);
+    saveState = "saved";
+    await wait(1800);
+    saveState = "idle";
+  };
+  let tbNote = state("");
+  const mail = fake(101, (f) => ({ from: `${f.person.firstName()} ${f.person.lastName()}`, subject: f.company.catchPhrase() }));
+
+  // ── input ────────────────────────────────────────────────────────────
+  const contacts = fakeList(102, 8, (f) => {
+    const n = `${f.person.firstName()} ${f.person.lastName()}`;
+    return { name: n, email: f.internet.email({ firstName: n.split(" ")[0], lastName: n.split(" ")[1] }).toLowerCase() };
+  });
+  let q = state("");
+  const hits = derived(() => contacts.filter((c) => (c.name + c.email).toLowerCase().includes(q.trim().toLowerCase())));
+  const searchKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") q = "";
+  };
+  let slug = state("acme-support");
+  const slugOk = derived(() => /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/.test(slug));
+  let pw = state("correct horse");
+  let pwShow = state(false);
+  const pwScore = derived(() => [pw.length >= 8, /[A-Z]/.test(pw), /\d/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length);
+
+  // ── field ────────────────────────────────────────────────────────────
+  let fEmail = state("ada@acme");
+  let fEmailTouched = state(false);
+  const fEmailErr = derived(() =>
+    !fEmailTouched ? "" : !fEmail.trim() ? "Enter your email address." : !emailOk(fEmail) ? "Enter an email like name@company.com." : "",
+  );
+  const taken = ["admin", "support", "acme"];
+  let fUser = state("");
+  let fUserTouched = state(false);
+  const fUserErr = derived(() => {
+    if (!fUserTouched) return "";
+    if (fUser.length < 3) return "Use at least 3 characters.";
+    if (!/^[a-z0-9_]+$/.test(fUser)) return "Only lowercase letters, numbers and _.";
+    if (taken.includes(fUser)) return `@${fUser} is taken.`;
+    return "";
+  });
+  let bio = state(fake(103, (f) => f.person.bio()));
+  const bioLeft = derived(() => 160 - bio.length);
+
+  // ── fieldset ─────────────────────────────────────────────────────────
+  const billing = fake(104, (f) => ({ street: f.location.streetAddress(), city: f.location.city(), zip: f.location.zipCode("#####") }));
+  let sameAsBilling = state(true);
+  let ship = state({ street: "", city: "", zip: "" });
+  const shipView = derived(() => (sameAsBilling ? billing : ship));
+  const setShip = (k: "street" | "city" | "zip", v: string) => (ship = { ...ship, [k]: v });
+  let plan = state<"Team" | "Business">("Team");
+  let ssoUpgrading = state(false);
+  const upgrade = async () => {
+    ssoUpgrading = true;
+    await wait(900);
+    plan = "Business";
+    ssoUpgrading = false;
+  };
+
+  // ── form ─────────────────────────────────────────────────────────────
+  let cName = state("");
+  let cEmail = state("");
+  let cMsg = state("");
+  let cErrors = state<{ id: string; msg: string }[]>([]);
+  let cState = state<"idle" | "pending" | "sent">("idle");
+  const cErr = (id: string) => cErrors.find((e) => e.id === id)?.msg ?? "";
+  const cSubmit = async (e: SubmitEvent) => {
+    const errs = [
+      !cName.trim() && { id: "pf-c-name", msg: "Enter your name." },
+      !emailOk(cEmail) && { id: "pf-c-email", msg: "Enter a valid email address." },
+      cMsg.trim().length < 10 && { id: "pf-c-msg", msg: "Write at least 10 characters so we can help." },
+    ].filter(Boolean) as { id: string; msg: string }[];
+    cErrors = errs;
+    if (errs.length) {
+      requestAnimationFrame(() => (e.target as HTMLElement).querySelector<HTMLElement>("[data-summary]")?.focus());
+      return;
+    }
+    cState = "pending";
+    await wait(1300);
+    cState = "sent";
+  };
+  const cReset = () => {
+    cName = cEmail = cMsg = "";
+    cErrors = [];
+    cState = "idle";
+  };
+  let members = state(
+    fakeList(105, 3, (f) => {
+      const n = `${f.person.firstName()} ${f.person.lastName()}`;
+      return { name: n, email: `${n.split(" ")[0].toLowerCase()}@acme.com`, role: f.helpers.arrayElement(["Admin", "Member", "Viewer"]) as string };
+    }),
+  );
+  let iEmail = state("");
+  let iRole = state("Member");
+  let iErr = state("");
+  let iPending = state(false);
+  let iSent = state("");
+  const invite = async () => {
+    const em = iEmail.trim().toLowerCase();
+    iSent = "";
+    iErr = !emailOk(em) ? "Enter a valid email address." : members.some((m) => m.email === em) ? `${em} is already on the team.` : "";
+    if (iErr) return;
+    iPending = true;
+    await wait(1000);
+    const local = em.split("@")[0].replace(/[._-]+/g, " ");
+    members = [...members, { name: local.replace(/\b\w/g, (c) => c.toUpperCase()), email: em, role: iRole }];
+    iPending = false;
+    iSent = em;
+    iEmail = "";
+  };
+
+  // ── checkbox ─────────────────────────────────────────────────────────
+  let terms = state(false);
+  let termsTried = state(false);
+  let termsDone = state(false);
+  const prefs = [
+    { id: "security", label: "Security alerts", hint: "New sign-ins and password changes. Required.", locked: true },
+    { id: "product", label: "Product updates", hint: "Monthly, what's new in Acme." },
+    { id: "tips", label: "Tips and tutorials", hint: "Short guides, about twice a month." },
+    { id: "research", label: "Research invitations", hint: "Paid interviews about upcoming features." },
+  ];
+  let prefOn = state<string[]>(["security", "product"]);
+  const rows = fakeList(106, 5, (f) => ({
+    id: f.string.alphanumeric(6),
+    name: `${f.person.firstName()} ${f.person.lastName()}`,
+    company: f.company.name(),
+    amount: f.number.int({ min: 120, max: 9800 }),
+  }));
+  let picked = state<string[]>([rows[1].id, rows[3].id]);
+  const allPicked = derived(() => picked.length === rows.length);
+  const somePicked = derived(() => picked.length > 0 && !allPicked);
+
+  // ── checkbox-group ───────────────────────────────────────────────────
+  const perms = [
+    { group: "Billing", items: ["View invoices", "Update payment method", "Download receipts"] },
+    { group: "Projects", items: ["Create projects", "Archive projects", "Manage members"] },
+  ];
+  let permOn = state<string[]>(["View invoices", "Download receipts", "Create projects", "Archive projects", "Manage members"]);
+  const groupAll = (items: string[]) => items.every((i) => permOn.includes(i));
+  const groupSome = (items: string[]) => items.some((i) => permOn.includes(i)) && !groupAll(items);
+  const groupFlip = (items: string[]) =>
+    (permOn = groupAll(items) ? permOn.filter((p) => !items.includes(p)) : [...new Set([...permOn, ...items])]);
+  const cats = fake(107, (f) =>
+    ["Electronics", "Home", "Garden", "Sports", "Books"].map((c) => ({ c, n: f.number.int({ min: 8, max: 140 }) })),
+  );
+  let catOn = state<string[]>(["Home", "Garden"]);
+  const catAll = derived(() => catOn.length === cats.length);
+  const catTotal = derived(() => cats.filter((c) => catOn.includes(c.c)).reduce((s, c) => s + c.n, 0));
+
+  // ── radio-group ──────────────────────────────────────────────────────
+  const speeds = [
+    { id: "standard", label: "Standard", eta: "4–6 business days", price: 0 },
+    { id: "express", label: "Express", eta: "2 business days", price: 9 },
+    { id: "overnight", label: "Overnight", eta: "Not available for this address", price: 24, off: true },
+  ];
+  let speed = state("express");
+  const subtotal = 86;
+  const speedCost = derived(() => speeds.find((s) => s.id === speed)?.price ?? 0);
+  let interval = state("year");
+
+  // ── switch ───────────────────────────────────────────────────────────
+  const channels = [
+    { id: "push", label: "Push notifications", hint: "On your phone and desktop" },
+    { id: "email", label: "Email digest", hint: "A summary every morning" },
+    { id: "sms", label: "Text message", hint: "Only for urgent incidents" },
+  ];
+  let chOn = state<string[]>(["push", "email"]);
+  let chSaved = state("");
+  const chFlip = (id: string) => {
+    chOn = toggleIn(chOn, id);
+    const c = channels.find((x) => x.id === id)!;
+    chSaved = `${c.label} ${chOn.includes(id) ? "on" : "off"}. Saved.`;
+  };
+  const envs = [
+    { id: "dev", label: "Development" },
+    { id: "staging", label: "Staging" },
+    { id: "prod", label: "Production", locked: true },
+  ];
+  let flagOn = state<string[]>(["dev"]);
+  let flagBusy = state("");
+  const flagFlip = async (id: string) => {
+    flagBusy = id;
+    await wait(800);
+    flagOn = toggleIn(flagOn, id);
+    flagBusy = "";
+  };
+
+  // ── toggle ───────────────────────────────────────────────────────────
+  const notes = fakeList(108, 4, (f, i) => ({
+    id: i,
+    title: ["Q3 launch checklist", "Door code for the studio", "Vendor contacts", "Retro notes"][i],
+    by: `${f.person.firstName()} ${f.person.lastName()}`,
+    when: f.date.recent({ days: 20, refDate: "2026-12-01" }).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+  }));
+  let pinned = state<number[]>([1]);
+  const noteList = derived(() => [...notes].sort((a, b) => +pinned.includes(b.id) - +pinned.includes(a.id)));
+  const person = fake(109, (f) => ({
+    name: `${f.person.firstName()} ${f.person.lastName()}`,
+    job: f.person.jobTitle(),
+    city: f.location.city(),
+    followers: f.number.int({ min: 200, max: 4000 }),
+  }));
+  let following = state(false);
+  let starred = state(true);
+
+  // ── toggle-group ─────────────────────────────────────────────────────
+  const marks = [
+    { id: "bold", label: "Bold" },
+    { id: "italic", label: "Italic" },
+    { id: "underline", label: "Underline" },
+  ];
+  const aligns = ["left", "center", "right"];
+  const views = ["list", "grid", "board"];
+  let markOn = state<string[]>(["bold"]);
+  let align = state("left");
+  let view = state("grid");
+  // roving tabindex: one tab stop per group, arrows move it
+  let rove = state<Record<string, number>>({ marks: 0, align: 0, view: 1 });
+  const roveKey = (e: KeyboardEvent, g: string, n: number, pick?: (i: number) => void) => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    const i = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : d ? (rove[g] + d + n) % n : -1;
+    if (i < 0) return;
+    e.preventDefault();
+    rove = { ...rove, [g]: i };
+    ((e.currentTarget as HTMLElement).querySelectorAll("button")[i] as HTMLElement).focus();
+    pick?.(i);
+  };
+  const projects = fakeList(110, 6, (f) => ({
+    name: f.commerce.productName(),
+    owner: `${f.person.firstName()} ${f.person.lastName()}`,
+    status: f.helpers.arrayElement(["To do", "In progress", "Done"]),
+  }));
+  const statusCls = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "Done" ? "bg-success-soft text-success" : s === "In progress" ? "bg-warning-soft text-warning" : "bg-surface-2 text-muted");
+
+  // ── number-field ─────────────────────────────────────────────────────
+  type NK = "qty" | "price" | "temp";
+  const nfCfg: Record<NK, { min: number; max: number; step: number }> = {
+    qty: { min: 1, max: 10, step: 1 },
+    price: { min: 0, max: 10000, step: 1 },
+    temp: { min: 16, max: 28, step: 0.5 },
+  };
+  let nf = state<Record<NK, number>>({ qty: 2, price: 49, temp: 21.5 });
+  const nfSet = (k: NK, v: number) => {
+    const c = nfCfg[k];
+    const r = Math.round(v / c.step) * c.step;
+    nf = { ...nf, [k]: Math.min(c.max, Math.max(c.min, Number.isFinite(r) ? +r.toFixed(2) : nf[k])) };
+  };
+  const nfKey = (e: KeyboardEvent, k: NK) => {
+    const c = nfCfg[k];
+    const big = e.shiftKey ? 10 : 1;
+    const to =
+      e.key === "ArrowUp" ? nf[k] + c.step * big
+      : e.key === "ArrowDown" ? nf[k] - c.step * big
+      : e.key === "Home" ? c.min
+      : e.key === "End" ? c.max
+      : null;
+    if (to === null) return;
+    e.preventDefault();
+    nfSet(k, to);
+  };
+  // typed text commits on blur/Enter; invalid text snaps back
+  const nfCommit = (e: Event, k: NK) => {
+    const el = e.target as HTMLInputElement;
+    const v = parseFloat(el.value.replace(/[^\d.-]/g, ""));
+    nfSet(k, Number.isNaN(v) ? nf[k] : v);
+    el.value = nfShow(k);
+  };
+  const nfShow = (k: NK) => (k === "price" ? nf.price.toFixed(2) : k === "temp" ? nf.temp.toFixed(1) : String(nf[k]));
+  const item = fake(111, (f) => ({ name: f.commerce.productName(), price: +f.commerce.price({ min: 12, max: 90 }) }));
+  const stepBtn =
+    "text-muted hover:text-fg hover:bg-surface-2 grid h-full w-9 place-items-center outline-none disabled:cursor-not-allowed disabled:opacity-40";
+
+  // ── otp-field ────────────────────────────────────────────────────────
+  const codes = fake(112, (f) => [f.string.numeric(6), f.string.numeric(6)]);
+  const email = fake(113, (f) => f.internet.email({ provider: "northwind.io" }).toLowerCase());
+  let otp = state(["", "", "", "", "", ""]);
+  let otpState = state<"idle" | "checking" | "ok" | "bad">("idle");
+  let trust = state(true);
+  const otpBox = (e: Event, i: number) =>
+    (e.target as HTMLElement).parentElement!.children[Math.max(0, Math.min(5, i))] as HTMLInputElement;
+  const otpFill = async (e: Event, from: number, digits: string) => {
+    const next = [...otp];
+    for (let j = 0; j < digits.length && from + j < 6; j++) next[from + j] = digits[j];
+    otp = next;
+    otpBox(e, from + digits.length).focus();
+    if (next.every(Boolean)) {
+      otpState = "checking";
+      await wait(700);
+      otpState = next.join("") === codes[demo === 1 ? 1 : 0] ? "ok" : "bad";
+    } else otpState = "idle";
+  };
+  const otpIn = (e: Event, i: number) => {
+    const el = e.target as HTMLInputElement;
+    const d = el.value.replace(/\D/g, "");
+    if (!d) {
+      el.value = "";
+      otp = otp.map((v, j) => (j === i ? "" : v));
+      return;
+    }
+    // one key = last char; autofill may insert all six at once
+    otpFill(e, i, d.length > 1 && d.length >= 6 - i ? d : d.slice(-1));
+  };
+  const otpKey = (e: KeyboardEvent, i: number) => {
+    if (e.key === "Backspace" && !otp[i] && i > 0) {
+      e.preventDefault();
+      otp = otp.map((v, j) => (j === i - 1 ? "" : v));
+      otpBox(e, i - 1).focus();
+      otpState = "idle";
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      otpBox(e, i - 1).focus();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      otpBox(e, i + 1).focus();
+    }
+  };
+  const otpPaste = (e: ClipboardEvent) => {
+    const d = (e.clipboardData?.getData("text") ?? "").replace(/\D/g, "").slice(0, 6);
+    if (!d) return;
+    e.preventDefault();
+    otp = ["", "", "", "", "", ""];
+    otpFill(e, 0, d);
+  };
+  const otpReset = (e: Event) => {
+    otp = ["", "", "", "", "", ""];
+    otpState = "idle";
+    ((e.currentTarget as HTMLElement).closest("[data-otp]")?.querySelector("input") as HTMLInputElement | null)?.focus();
+  };
+  const otpCls = (v: string) =>
+    "rounded-theme border-border bg-surface num size-11 border text-center text-lg font-semibold outline-none transition-shadow focus:border-accent focus:ring-2 focus:ring-accent/30 max-sm:size-8 max-sm:text-base " +
+    (otpState === "bad" ? "border-danger" : otpState === "ok" ? "border-success" : v ? "border-fg/40" : "");
+</script>
+
+<div class="contents">
+  @if (thumb) {
+    @if (name === "button") {
+      <div class="flex items-center gap-1.5">
+        <span class="btn btn-ghost px-2.5 py-1 text-xs">Cancel</span>
+        <span class="btn btn-primary px-2.5 py-1 text-xs">Deploy</span>
+      </div>
+    } @else if (name === "input") {
+      <div class="w-full max-w-32 grid gap-1.5">
+        <span [class]="sk + ' w-10'"></span>
+        <span class="rounded-theme border-border bg-surface flex h-7 items-center gap-1.5 border px-2 text-[10px]">
+          <icon name="lucide:search" class="text-muted size-3" /><span class="text-muted">Search…</span>
+        </span>
+      </div>
+    } @else if (name === "field") {
+      <div class="w-full max-w-32 grid gap-1">
+        <span class="text-[10px] font-medium">Email</span>
+        <span class="rounded-theme border-danger bg-surface h-6 border"></span>
+        <span class="text-danger text-[9px]">Enter a valid email</span>
+      </div>
+    } @else if (name === "fieldset") {
+      <div class="rounded-theme border-border relative w-full max-w-32 grid gap-1.5 border p-2 pt-3">
+        <span class="bg-surface-2 text-muted absolute -top-2 left-2 px-1 text-[9px] font-medium">Shipping</span>
+        <span class="bg-surface border-border h-4 rounded border"></span>
+        <span class="flex gap-1"><span class="bg-surface border-border h-4 flex-1 rounded border"></span><span class="bg-surface border-border h-4 w-8 rounded border"></span></span>
+      </div>
+    } @else if (name === "form") {
+      <div class="bg-surface border-border rounded-theme grid w-full max-w-32 gap-1.5 border p-2">
+        <span class="bg-danger-soft h-3 rounded"></span>
+        <span [class]="sk + ' w-3/4'"></span>
+        <span class="border-border h-3.5 rounded border"></span>
+        <span class="bg-accent h-4 w-12 justify-self-end rounded"></span>
+      </div>
+    } @else if (name === "checkbox") {
+      <div class="grid gap-2">
+        <span class="flex items-center gap-1.5"><span class="bg-accent text-on-accent grid size-3.5 place-items-center rounded-[3px]"><icon name="lucide:check" class="size-2.5" /></span><span [class]="sk + ' w-14'"></span></span>
+        <span class="flex items-center gap-1.5"><span class="border-border bg-surface size-3.5 rounded-[3px] border"></span><span [class]="sk + ' w-10'"></span></span>
+      </div>
+    } @else if (name === "checkbox-group") {
+      <div class="grid gap-1.5">
+        <span class="flex items-center gap-1.5"><span class="bg-accent text-on-accent grid size-3.5 place-items-center rounded-[3px]"><icon name="lucide:minus" class="size-2.5" /></span><span class="text-[10px] font-medium">Select all</span></span>
+        <span class="flex items-center gap-1.5 pl-4"><span class="bg-accent text-on-accent grid size-3 place-items-center rounded-[3px]"><icon name="lucide:check" class="size-2" /></span><span [class]="sk + ' w-10'"></span></span>
+        <span class="flex items-center gap-1.5 pl-4"><span class="border-border bg-surface size-3 rounded-[3px] border"></span><span [class]="sk + ' w-8'"></span></span>
+      </div>
+    } @else if (name === "radio-group") {
+      <div class="grid gap-2">
+        <span class="flex items-center gap-1.5"><span class="border-accent grid size-3.5 place-items-center rounded-full border-2"><span class="bg-accent size-1.5 rounded-full"></span></span><span [class]="sk + ' w-14'"></span></span>
+        <span class="flex items-center gap-1.5"><span class="border-border bg-surface size-3.5 rounded-full border"></span><span [class]="sk + ' w-10'"></span></span>
+        <span class="flex items-center gap-1.5"><span class="border-border bg-surface size-3.5 rounded-full border"></span><span [class]="sk + ' w-12'"></span></span>
+      </div>
+    } @else if (name === "switch") {
+      <div class="grid gap-2">
+        <span class="flex items-center gap-2"><span [class]="sk + ' w-12'"></span><span class="bg-accent relative h-3.5 w-6 rounded-full"><span class="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-white"></span></span></span>
+        <span class="flex items-center gap-2"><span [class]="sk + ' w-12'"></span><span class="bg-border relative h-3.5 w-6 rounded-full"><span class="absolute top-0.5 left-0.5 size-2.5 rounded-full bg-white"></span></span></span>
+      </div>
+    } @else if (name === "toggle") {
+      <div class="flex items-center gap-1">
+        <span class="bg-accent-soft grid size-7 place-items-center rounded-md"><icon name="lucide:bold" class="size-3.5" /></span>
+        <span class="text-muted grid size-7 place-items-center rounded-md"><icon name="lucide:pin" class="size-3.5" /></span>
+      </div>
+    } @else if (name === "toggle-group") {
+      <div class="bg-surface border-border flex gap-0.5 rounded-md border p-0.5">
+        <span class="bg-accent-soft grid size-6 place-items-center rounded"><icon name="lucide:align-left" class="size-3" /></span>
+        <span class="text-muted grid size-6 place-items-center rounded"><icon name="lucide:align-center" class="size-3" /></span>
+        <span class="text-muted grid size-6 place-items-center rounded"><icon name="lucide:align-right" class="size-3" /></span>
+      </div>
+    } @else if (name === "number-field") {
+      <div class="rounded-theme border-border bg-surface flex h-7 items-center border text-[11px]">
+        <span class="text-muted grid w-6 place-items-center"><icon name="lucide:minus" class="size-3" /></span>
+        <span class="border-border num border-x px-3 font-medium">2</span>
+        <span class="text-muted grid w-6 place-items-center"><icon name="lucide:plus" class="size-3" /></span>
+      </div>
+    } @else if (name === "otp-field") {
+      <div class="flex gap-1">
+        <span class="border-border bg-surface num grid h-7 w-5 place-items-center rounded border text-[11px] font-semibold">4</span>
+        <span class="border-border bg-surface num grid h-7 w-5 place-items-center rounded border text-[11px] font-semibold">2</span>
+        <span class="border-accent bg-surface h-7 w-5 rounded border-2"></span>
+        <span class="border-border bg-surface h-7 w-5 rounded border"></span>
+      </div>
+    }
+  } @else if (name === "button") {
+    @if (demo === 0) {
+      <div [class]="card" role="group" aria-labelledby="pf-del-title">
+        @if (delDone) {
+          <p class="text-success flex items-center gap-2" role="status"><icon name="lucide:circle-check" class="size-4" />Project {{ project }} was deleted.</p>
+          <button type="button" class="btn btn-ghost justify-self-start" (click)="delDone = false; delTyped = ''">Undo</button>
+        } @else {
+          <div class="grid gap-1">
+            <h3 id="pf-del-title" class="text-step-1 font-semibold">Delete project?</h3>
+            <p class="text-muted">This removes <b class="text-fg font-mono">{{ project }}</b>, its deployments and its domains. Type the name to confirm.</p>
+          </div>
+          <input [class]="inp" [value]="delTyped" (input)="delTyped = $event.target.value" aria-label="Project name" [placeholder]="project" />
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" class="btn btn-ghost" (click)="delTyped = ''">Cancel</button>
+            <button type="button" class="btn bg-danger-soft text-danger border-danger/30 disabled:cursor-not-allowed disabled:opacity-50" [disabled]="delTyped !== project" (click)="delDone = true">
+              <icon name="lucide:trash-2" class="size-4" />Delete project
+            </button>
+          </div>
+        }
+      </div>
+    } @else if (demo === 1) {
+      <form [class]="card" (submit.prevent)="save()">
+        <h3 class="text-step-1 font-semibold">Help center</h3>
+        <label class="grid gap-1.5"><span [class]="lbl">Site name</span><input [class]="inp" [value]="siteName" (input)="siteName = $event.target.value" /></label>
+        <div class="flex items-center justify-end gap-3">
+          <span class="text-muted text-xs" role="status">{{ saveState === 'saved' ? 'All changes saved' : '' }}</span>
+          <button class="btn btn-primary min-w-32 disabled:opacity-70" [disabled]="saveState === 'pending'" [aria-busy]="saveState === 'pending' ? 'true' : 'false'">
+            @if (saveState === "pending") {
+              <icon name="lucide:loader-circle" class="size-4 animate-spin" />Saving…
+            } @else if (saveState === "saved") {
+              <icon name="lucide:check" class="size-4" />Saved
+            } @else {
+              Save changes
+            }
+          </button>
+        </div>
+      </form>
+    } @else {
+      <div [class]="cardBase + ' gap-3'">
+        <div class="border-border -mx-1 flex items-center gap-0.5 border-b pb-2" role="toolbar" aria-label="Message actions">
+          <button type="button" [class]="iconBtn" aria-label="Reply" title="Reply" (click)="tbNote = 'Replying…'"><icon name="lucide:reply" class="size-4" /></button>
+          <button type="button" [class]="iconBtn" aria-label="Forward" title="Forward" (click)="tbNote = 'Forwarding…'"><icon name="lucide:forward" class="size-4" /></button>
+          <button type="button" [class]="iconBtn" aria-label="Archive" title="Archive" (click)="tbNote = 'Archived.'"><icon name="lucide:archive" class="size-4" /></button>
+          <button type="button" [class]="iconBtn + ' hover:text-danger'" aria-label="Delete" title="Delete" (click)="tbNote = 'Moved to trash.'"><icon name="lucide:trash-2" class="size-4" /></button>
+          <span class="flex-1"></span>
+          <button type="button" [class]="iconBtn" aria-label="More actions" title="More actions" disabled><icon name="lucide:ellipsis" class="size-4" /></button>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="bg-accent-soft grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(mail.from) }}</span>
+          <div class="min-w-0">
+            <p class="font-medium">{{ mail.from }}</p>
+            <p class="text-muted truncate">{{ mail.subject }}</p>
+          </div>
+        </div>
+        <p class="text-muted h-4 text-xs" role="status">{{ tbNote }}</p>
+      </div>
+    }
+  } @else if (name === "input") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <label [class]="wrapInp">
+          <icon name="lucide:search" class="text-muted size-4" />
+          <input type="search" [class]="bare + ' [&::-webkit-search-cancel-button]:hidden'" placeholder="Search contacts" aria-label="Search contacts" [value]="q" (input)="q = $event.target.value" (keydown)="searchKey($event)" />
+          @if (q) {
+            <button type="button" [class]="iconBtn + ' -mr-2 size-7'" aria-label="Clear search" (click)="q = ''"><icon name="lucide:x" class="size-4" /></button>
+          }
+        </label>
+        <ul class="divide-border grid divide-y" aria-live="polite">
+          @for (c of hits.slice(0, 4); track c.email) {
+            <li class="flex items-center gap-3 py-2">
+              <span class="bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(c.name) }}</span>
+              <span class="min-w-0"><span class="block font-medium">{{ c.name }}</span><span class="text-muted block truncate text-xs">{{ c.email }}</span></span>
+            </li>
+          }
+          @if (!hits.length) {
+            <li class="text-muted py-4 text-center">No contacts match “{{ q }}”.</li>
+          }
+        </ul>
+        <p [class]="help">{{ hits.length }} of {{ contacts.length }} contacts</p>
+      </div>
+    } @else if (demo === 1) {
+      <div [class]="card">
+        <label class="grid gap-1.5">
+          <span [class]="lbl">Workspace URL</span>
+          <span [class]="wrapInp + ' pl-0' + (slugOk ? '' : ' border-danger')">
+            <span class="bg-surface-2 text-muted border-border self-stretch rounded-l-[var(--radius)] border-r px-3 py-2">acme.app/</span>
+            <input [class]="bare" [value]="slug" (input)="slug = $event.target.value.toLowerCase().replace(/\s+/g, '-')" [aria-invalid]="slugOk ? 'false' : 'true'" aria-describedby="pf-slug-help" spellcheck="false" />
+            @if (slugOk) {
+              <icon name="lucide:circle-check" class="text-success size-4" />
+            } @else {
+              <icon name="lucide:circle-alert" class="text-danger size-4" />
+            }
+          </span>
+        </label>
+        <p id="pf-slug-help" [class]="slugOk ? help : errCls">
+          {{ slugOk ? 'Your team signs in at acme.app/' + slug : '3–32 characters: lowercase letters, numbers and dashes.' }}
+        </p>
+      </div>
+    } @else {
+      <div [class]="card">
+        <label class="grid gap-1.5">
+          <span [class]="lbl">Password</span>
+          <span [class]="wrapInp + ' pr-1'">
+            <input [type]="pwShow ? 'text' : 'password'" [class]="bare" [value]="pw" (input)="pw = $event.target.value" autocomplete="new-password" aria-describedby="pf-pw-help" />
+            <button type="button" [class]="iconBtn" [aria-pressed]="pwShow ? 'true' : 'false'" [aria-label]="pwShow ? 'Hide password' : 'Show password'" (click)="pwShow = !pwShow">
+              @if (pwShow) {
+                <icon name="lucide:eye-off" class="size-4" />
+              } @else {
+                <icon name="lucide:eye" class="size-4" />
+              }
+            </button>
+          </span>
+        </label>
+        <div class="grid grid-cols-4 gap-1" aria-hidden="true">
+          @for (n of [1, 2, 3, 4]; track n) {
+            <span [class]="'h-1 rounded-full ' + (n <= pwScore ? (pwScore >= 3 ? 'bg-success' : 'bg-warning') : 'bg-border')"></span>
+          }
+        </div>
+        <p id="pf-pw-help" [class]="help">{{ ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][pwScore] }}. Use 8+ characters with a capital, a number and a symbol.</p>
+      </div>
+    }
+  } @else if (name === "field") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <div class="grid gap-1.5">
+          <label for="pf-f-email" [class]="lbl">Work email</label>
+          <input id="pf-f-email" type="email" [class]="inp" [value]="fEmail" (input)="fEmail = $event.target.value" (blur)="fEmailTouched = true" [aria-invalid]="fEmailErr ? 'true' : 'false'" aria-describedby="pf-f-email-d pf-f-email-e" autocomplete="email" />
+          <p id="pf-f-email-d" [class]="help">We'll send the sign-in link here.</p>
+          @if (fEmailErr) {
+            <p id="pf-f-email-e" [class]="errCls"><icon name="lucide:circle-alert" class="size-3.5" />{{ fEmailErr }}</p>
+          } @else if (fEmailTouched) {
+            <p id="pf-f-email-e" class="text-success flex items-center gap-1 text-xs"><icon name="lucide:circle-check" class="size-3.5" />Looks good.</p>
+          }
+        </div>
+        <p class="text-muted border-border border-t pt-3 text-xs">Tab out of the field to validate. Errors appear on blur, then update as you type.</p>
+      </div>
+    } @else if (demo === 1) {
+      <div [class]="card">
+        <div class="grid gap-1.5">
+          <label for="pf-f-user" [class]="lbl">Username</label>
+          <span [class]="wrapInp + (fUserErr ? ' border-danger' : '')">
+            <span class="text-muted">@</span>
+            <input id="pf-f-user" [class]="bare" [value]="fUser" (input)="fUser = $event.target.value" (blur)="fUserTouched = true" [aria-invalid]="fUserErr ? 'true' : 'false'" aria-describedby="pf-f-user-d pf-f-user-e" spellcheck="false" placeholder="ada_l" />
+          </span>
+          <p id="pf-f-user-d" [class]="help">3+ characters: lowercase letters, numbers and underscores. Try “admin”.</p>
+          @if (fUserErr) {
+            <p id="pf-f-user-e" [class]="errCls"><icon name="lucide:circle-alert" class="size-3.5" />{{ fUserErr }}</p>
+          } @else if (fUserTouched) {
+            <p id="pf-f-user-e" class="text-success flex items-center gap-1 text-xs"><icon name="lucide:circle-check" class="size-3.5" />@{{ fUser }} is available.</p>
+          }
+        </div>
+      </div>
+    } @else {
+      <div [class]="card">
+        <div class="grid gap-1.5">
+          <div class="flex items-baseline justify-between">
+            <label for="pf-f-bio" [class]="lbl">Bio</label>
+            <span [class]="'num text-xs ' + (bioLeft < 0 ? 'text-danger font-medium' : bioLeft < 20 ? 'text-warning' : 'text-muted')" aria-live="polite">{{ bioLeft }} left</span>
+          </div>
+          <textarea id="pf-f-bio" rows="3" [class]="inp + ' resize-none'" [value]="bio" (input)="bio = $event.target.value" [aria-invalid]="bioLeft < 0 ? 'true' : 'false'" aria-describedby="pf-f-bio-d"></textarea>
+          <p id="pf-f-bio-d" [class]="bioLeft < 0 ? errCls : help">{{ bioLeft < 0 ? 'Shorten your bio by ' + -bioLeft + ' characters.' : 'Shown on your public profile. Max 160 characters.' }}</p>
+        </div>
+      </div>
+    }
+  } @else if (name === "fieldset") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <label class="flex items-center gap-2 font-medium"><input type="checkbox" [class]="box" [checked]="sameAsBilling" (change)="sameAsBilling = $event.target.checked" />Ship to my billing address</label>
+        <fieldset class="rounded-theme border-border grid gap-3 border p-4 pt-2 transition-opacity disabled:opacity-60" [disabled]="sameAsBilling">
+          <legend class="px-1 text-sm font-semibold">Shipping address</legend>
+          <label class="grid gap-1"><span [class]="help">Street</span><input [class]="inp" [value]="shipView.street" (input)="setShip('street', $event.target.value)" autocomplete="shipping street-address" /></label>
+          <div class="grid grid-cols-[1fr_7rem] gap-3">
+            <label class="grid gap-1"><span [class]="help">City</span><input [class]="inp" [value]="shipView.city" (input)="setShip('city', $event.target.value)" /></label>
+            <label class="grid gap-1"><span [class]="help">ZIP</span><input [class]="inp" [value]="shipView.zip" (input)="setShip('zip', $event.target.value)" inputmode="numeric" /></label>
+          </div>
+        </fieldset>
+        <p [class]="help">{{ sameAsBilling ? 'The whole group is disabled and skipped by Tab.' : 'Enter where the order should go.' }}</p>
+      </div>
+    } @else {
+      <div [class]="card">
+        <fieldset class="grid gap-3 disabled:opacity-60" [disabled]="plan !== 'Business'">
+          <legend class="mb-2 flex w-full items-center justify-between gap-2">
+            <span class="text-step-1 font-semibold">Single sign-on</span>
+            <span [class]="'chip ' + (plan === 'Business' ? '' : 'bg-surface-2')">{{ plan }} plan</span>
+          </legend>
+          <label class="grid gap-1"><span [class]="lbl">Identity provider URL</span><input [class]="inp" placeholder="https://login.northwind.io/saml" /></label>
+          <label class="grid gap-1"><span [class]="lbl">Certificate fingerprint</span><input [class]="inp + ' font-mono'" placeholder="AB:12:…" /></label>
+          <label class="flex items-center gap-2"><input type="checkbox" [class]="box" checked />Require SSO for all members</label>
+        </fieldset>
+        @if (plan !== "Business") {
+          <div class="bg-accent-soft rounded-theme flex flex-wrap items-center justify-between gap-3 p-3">
+            <span class="flex items-center gap-2"><icon name="lucide:lock" class="size-4" />SSO needs the Business plan.</span>
+            <button type="button" class="btn btn-primary" [disabled]="ssoUpgrading" (click)="upgrade()">
+              @if (ssoUpgrading) {
+                <icon name="lucide:loader-circle" class="size-4 animate-spin" />Upgrading…
+              } @else {
+                Upgrade
+              }
+            </button>
+          </div>
+        } @else {
+          <p class="text-success flex items-center gap-1.5 text-xs" role="status"><icon name="lucide:circle-check" class="size-3.5" />Unlocked. <button type="button" class="text-muted underline" (click)="plan = 'Team'">Reset demo</button></p>
+        }
+      </div>
+    }
+  } @else if (name === "form") {
+    @if (demo === 0) {
+      @if (cState === "sent") {
+        <div [class]="card + ' justify-items-center py-8 text-center'" role="status">
+          <span class="bg-success-soft text-success grid size-11 place-items-center rounded-full"><icon name="lucide:check" class="size-5" /></span>
+          <h3 class="text-step-1 font-semibold">Message sent</h3>
+          <p class="text-muted">Thanks, {{ cName.split(' ')[0] }}. We reply to {{ cEmail }} within one business day.</p>
+          <button type="button" class="btn btn-ghost" (click)="cReset()">Send another</button>
+        </div>
+      } @else {
+        <form [class]="card" novalidate (submit.prevent)="cSubmit($event)">
+          <h3 class="text-step-1 font-semibold">Contact support</h3>
+          @if (cErrors.length) {
+            <div data-summary tabindex="-1" role="alert" class="bg-danger-soft rounded-theme grid gap-1 p-3 outline-none">
+              <p class="text-danger flex items-center gap-1.5 font-medium"><icon name="lucide:circle-alert" class="size-4" />Fix {{ cErrors.length }} {{ cErrors.length === 1 ? 'problem' : 'problems' }} to send:</p>
+              <ul class="list-disc pl-6">
+                @for (er of cErrors; track er.id) {
+                  <li><a [href]="'#' + er.id" class="underline">{{ er.msg }}</a></li>
+                }
+              </ul>
+            </div>
+          }
+          <fieldset class="grid gap-3" [disabled]="cState === 'pending'">
+            <label class="grid gap-1"><span [class]="lbl">Name</span><input id="pf-c-name" [class]="inp" [value]="cName" (input)="cName = $event.target.value" [aria-invalid]="cErr('pf-c-name') ? 'true' : 'false'" autocomplete="name" /></label>
+            <label class="grid gap-1"><span [class]="lbl">Email</span><input id="pf-c-email" type="email" [class]="inp" [value]="cEmail" (input)="cEmail = $event.target.value" [aria-invalid]="cErr('pf-c-email') ? 'true' : 'false'" autocomplete="email" /></label>
+            <label class="grid gap-1"><span [class]="lbl">How can we help?</span><textarea id="pf-c-msg" rows="3" [class]="inp + ' resize-none'" [value]="cMsg" (input)="cMsg = $event.target.value" [aria-invalid]="cErr('pf-c-msg') ? 'true' : 'false'"></textarea></label>
+          </fieldset>
+          <button class="btn btn-primary justify-self-end disabled:opacity-70" [disabled]="cState === 'pending'" [aria-busy]="cState === 'pending' ? 'true' : 'false'">
+            @if (cState === "pending") {
+              <icon name="lucide:loader-circle" class="size-4 animate-spin" />Sending…
+            } @else {
+              Send message
+            }
+          </button>
+        </form>
+      }
+    } @else {
+      <div [class]="card">
+        <form class="grid gap-2" novalidate (submit.prevent)="invite()">
+          <h3 class="text-step-1 font-semibold">Invite teammate</h3>
+          <div class="flex gap-2 max-sm:flex-wrap">
+            <input type="email" [class]="inpBase + ' min-w-40 flex-1'" placeholder="name@acme.com" aria-label="Email address" [value]="iEmail" (input)="iEmail = $event.target.value" [aria-invalid]="iErr ? 'true' : 'false'" aria-describedby="pf-i-err" [disabled]="iPending" />
+            <select [class]="inpBase + ' w-28 shrink-0'" aria-label="Role" [value]="iRole" (change)="iRole = $event.target.value" [disabled]="iPending">
+              <option>Admin</option><option>Member</option><option>Viewer</option>
+            </select>
+            <button class="btn btn-primary shrink-0 disabled:opacity-70" [disabled]="iPending" [aria-busy]="iPending ? 'true' : 'false'">
+              @if (iPending) {
+                <icon name="lucide:loader-circle" class="size-4 animate-spin" />
+              }
+              Invite
+            </button>
+          </div>
+          <div id="pf-i-err" aria-live="polite">
+            @if (iErr) {
+              <p [class]="errCls"><icon name="lucide:circle-alert" class="size-3.5" />{{ iErr }}</p>
+            } @else if (iSent) {
+              <p class="text-success flex items-center gap-1 text-xs"><icon name="lucide:send" class="size-3.5" />Invite sent to {{ iSent }}.</p>
+            }
+          </div>
+        </form>
+        <ul class="divide-border border-border divide-y border-t">
+          @for (m of members; track m.email) {
+            <li class="flex items-center gap-3 py-2">
+              <span class="bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(m.name) }}</span>
+              <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ m.name }}</span><span class="text-muted block truncate text-xs">{{ m.email }}</span></span>
+              <span class="text-muted text-xs">{{ m.role }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  } @else if (name === "checkbox") {
+    @if (demo === 0) {
+      @if (termsDone) {
+        <div [class]="card + ' justify-items-center py-8 text-center'" role="status">
+          <icon name="lucide:party-popper" class="text-accent size-7" />
+          <p class="font-medium">Account created.</p>
+          <button type="button" class="btn btn-ghost" (click)="termsDone = false; terms = false; termsTried = false">Reset</button>
+        </div>
+      } @else {
+        <form [class]="card" novalidate (submit.prevent)="termsTried = true; termsDone = terms">
+          <h3 class="text-step-1 font-semibold">Create your account</h3>
+          <label class="grid gap-1"><span [class]="lbl">Email</span><input [class]="inp" value="ada@northwind.io" /></label>
+          <div class="grid gap-1">
+            <label class="flex items-start gap-2">
+              <input type="checkbox" [class]="box + ' mt-0.5'" [checked]="terms" (change)="terms = $event.target.checked" [aria-invalid]="termsTried && !terms ? 'true' : 'false'" aria-describedby="pf-terms-e" />
+              <span>I agree to the <a href="#terms" class="text-accent underline">Terms</a> and <a href="#privacy" class="text-accent underline">Privacy Policy</a>.</span>
+            </label>
+            @if (termsTried && !terms) {
+              <p id="pf-terms-e" [class]="errCls + ' pl-6'"><icon name="lucide:circle-alert" class="size-3.5" />Accept the terms to continue.</p>
+            }
+          </div>
+          <button class="btn btn-primary">Create account</button>
+        </form>
+      }
+    } @else if (demo === 1) {
+      <fieldset [class]="cardBase + ' gap-0'">
+        <legend class="text-step-1 float-left mb-2 w-full font-semibold">Email me about</legend>
+        @for (p of prefs; track p.id) {
+          <label [class]="'border-border flex items-start gap-3 border-t py-3 ' + (p.locked ? 'cursor-not-allowed' : 'cursor-pointer')">
+            <input type="checkbox" [class]="box + ' mt-0.5'" [checked]="prefOn.includes(p.id)" [disabled]="!!p.locked" (change)="prefOn = toggleIn(prefOn, p.id)" />
+            <span><span class="block font-medium">{{ p.label }}</span><span [class]="help">{{ p.hint }}</span></span>
+          </label>
+        }
+      </fieldset>
+    } @else {
+      <div class="card grid w-full min-w-0 max-w-xl gap-0 overflow-x-auto p-0 text-sm shadow-sm">
+        <div class="bg-accent-soft flex h-11 items-center gap-3 px-4" aria-live="polite">
+          @if (picked.length) {
+            <span class="font-medium">{{ picked.length }} selected</span>
+            <button type="button" class="btn btn-ghost ml-auto px-2.5 py-1 text-xs">Export</button>
+            <button type="button" class="btn btn-ghost text-danger px-2.5 py-1 text-xs" (click)="picked = []">Clear</button>
+          } @else {
+            <span class="text-muted">Select invoices to act on them</span>
+          }
+        </div>
+        <table class="w-full text-left">
+          <thead class="text-muted border-border border-b text-xs">
+            <tr>
+              <th class="w-10 py-2 pl-4"><input type="checkbox" [class]="box" aria-label="Select all rows" [checked]="allPicked" [indeterminate]="somePicked" (change)="picked = allPicked ? [] : rows.map((r) => r.id)" /></th>
+              <th class="py-2 font-medium">Customer</th>
+              <th class="py-2 font-medium max-sm:hidden">Company</th>
+              <th class="py-2 pr-4 text-right font-medium">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows; track r.id) {
+              <tr [class]="'border-border border-b last:border-0 ' + (picked.includes(r.id) ? 'bg-surface-2' : '')">
+                <td class="py-2 pl-4"><input type="checkbox" [class]="box" [aria-label]="'Select ' + r.name" [checked]="picked.includes(r.id)" (change)="picked = toggleIn(picked, r.id)" /></td>
+                <td class="py-2 font-medium">{{ r.name }}</td>
+                <td class="text-muted max-w-40 truncate py-2 max-sm:hidden">{{ r.company }}</td>
+                <td class="num py-2 pr-4 text-right">{{ money(r.amount) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else if (name === "checkbox-group") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <h3 class="text-step-1 font-semibold">Role: Project lead</h3>
+        @for (g of perms; track g.group) {
+          <fieldset class="grid gap-2">
+            <legend class="sr-only">{{ g.group }}</legend>
+            <label class="flex items-center gap-2 font-medium">
+              <input type="checkbox" [class]="box" [checked]="groupAll(g.items)" [indeterminate]="groupSome(g.items)" (change)="groupFlip(g.items)" />
+              {{ g.group }}
+              <span class="text-muted ml-auto text-xs font-normal">{{ g.items.filter((i) => permOn.includes(i)).length }}/{{ g.items.length }}</span>
+            </label>
+            <div class="border-border ml-2 grid gap-2 border-l pl-4">
+              @for (it of g.items; track it) {
+                <label class="flex items-center gap-2"><input type="checkbox" [class]="box" [checked]="permOn.includes(it)" (change)="permOn = toggleIn(permOn, it)" />{{ it }}</label>
+              }
+            </div>
+          </fieldset>
+        }
+      </div>
+    } @else {
+      <div class="flex w-full max-w-lg gap-4 max-sm:flex-col">
+        <fieldset class="card grid w-48 shrink-0 content-start gap-2 text-sm shadow-sm max-sm:w-full">
+          <legend class="float-left mb-1 w-full font-semibold">Category</legend>
+          <label class="border-border flex items-center gap-2 border-b pb-2 font-medium">
+            <input type="checkbox" [class]="box" [checked]="catAll" [indeterminate]="catOn.length > 0 && !catAll" (change)="catOn = catAll ? [] : cats.map((c) => c.c)" />All
+          </label>
+          @for (c of cats; track c.c) {
+            <label class="flex items-center gap-2"><input type="checkbox" [class]="box" [checked]="catOn.includes(c.c)" (change)="catOn = toggleIn(catOn, c.c)" />{{ c.c }}<span class="text-muted num ml-auto text-xs">{{ c.n }}</span></label>
+          }
+        </fieldset>
+        <div class="card grid flex-1 content-start gap-2 text-sm" aria-live="polite">
+          <p class="text-step-2 num font-semibold">{{ catTotal }}</p>
+          <p class="text-muted">products in {{ catOn.length ? catOn.join(', ') : 'no category' }}</p>
+          <div class="mt-2 grid grid-cols-3 gap-2" aria-hidden="true">
+            @for (n of [1, 2, 3, 4, 5, 6].slice(0, Math.min(6, Math.ceil(catTotal / 40))); track n) {
+              <span class="bg-surface-2 aspect-square rounded"></span>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  } @else if (name === "radio-group") {
+    @if (demo === 0) {
+      <fieldset [class]="card">
+        <legend class="text-step-1 float-left mb-1 w-full font-semibold">Shipping speed</legend>
+        <div class="grid gap-2">
+          @for (s of speeds; track s.id) {
+            <label [class]="'rounded-theme border-border has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-accent/40 flex items-center gap-3 border p-3 has-[:focus-visible]:ring-2 ' + (s.off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')">
+              <input type="radio" name="pf-speed" [class]="box" [value]="s.id" [checked]="speed === s.id" [disabled]="!!s.off" (change)="speed = s.id" />
+              <span class="flex-1"><span class="block font-medium">{{ s.label }}</span><span [class]="help">{{ s.eta }}</span></span>
+              <span class="num font-medium">{{ s.price ? money(s.price) : 'Free' }}</span>
+            </label>
+          }
+        </div>
+        <p class="border-border flex justify-between border-t pt-3"><span class="text-muted">Total</span><span class="num font-semibold">{{ money(subtotal + speedCost) }}</span></p>
+      </fieldset>
+    } @else {
+      <fieldset [class]="card">
+        <legend class="text-step-1 float-left mb-1 w-full font-semibold">Billing interval</legend>
+        <label class="flex items-center gap-2"><input type="radio" name="pf-int" [class]="box" value="month" [checked]="interval === 'month'" (change)="interval = 'month'" />Monthly <span class="text-muted ml-auto num">$24 / seat</span></label>
+        <label class="flex items-center gap-2"><input type="radio" name="pf-int" [class]="box" value="year" [checked]="interval === 'year'" (change)="interval = 'year'" />Yearly <span class="chip bg-success-soft">Save 20%</span><span class="text-muted ml-auto num">$19 / seat</span></label>
+        <p class="text-muted border-border border-t pt-3 text-xs">Billed {{ interval === 'year' ? '$228 per seat once a year' : '$24 per seat every month' }}. Tab into the group, then use the arrow keys.</p>
+      </fieldset>
+    }
+  } @else if (name === "switch") {
+    @if (demo === 0) {
+      <div [class]="cardBase + ' gap-0'">
+        <h3 class="text-step-1 mb-2 font-semibold">Notifications</h3>
+        @for (c of channels; track c.id) {
+          <div class="border-border flex items-center justify-between gap-4 border-t py-3">
+            <span><span [id]="'pf-sw-' + c.id" class="block font-medium">{{ c.label }}</span><span [class]="help">{{ c.hint }}</span></span>
+            <button type="button" role="switch" [aria-labelledby]="'pf-sw-' + c.id" [aria-checked]="chOn.includes(c.id) ? 'true' : 'false'" [class]="track(chOn.includes(c.id))" (click)="chFlip(c.id)">
+              <span [class]="knob(chOn.includes(c.id))"></span>
+            </button>
+          </div>
+        }
+        <p class="text-muted h-4 pt-1 text-xs" role="status">{{ chSaved }}</p>
+      </div>
+    } @else {
+      <div [class]="cardBase + ' gap-0'">
+        <div class="mb-2 grid gap-0.5">
+          <h3 class="text-step-1 font-mono font-semibold">new-checkout-flow</h3>
+          <p [class]="help">Changes apply immediately to each environment.</p>
+        </div>
+        @for (env of envs; track env.id) {
+          <div class="border-border flex items-center justify-between gap-4 border-t py-3">
+            <span class="flex items-center gap-2">
+              <span [id]="'pf-env-' + env.id" class="font-medium">{{ env.label }}</span>
+              @if (env.locked) {
+                <span class="text-muted flex items-center gap-1 text-xs"><icon name="lucide:lock" class="size-3" />Needs approval</span>
+              }
+            </span>
+            <span class="flex items-center gap-2">
+              @if (flagBusy === env.id) {
+                <icon name="lucide:loader-circle" class="text-muted size-4 animate-spin" />
+              }
+              <button type="button" role="switch" [aria-labelledby]="'pf-env-' + env.id" [aria-checked]="flagOn.includes(env.id) ? 'true' : 'false'" [aria-busy]="flagBusy === env.id ? 'true' : 'false'" [disabled]="!!env.locked || flagBusy !== ''" [class]="track(flagOn.includes(env.id))" (click)="flagFlip(env.id)">
+                <span [class]="knob(flagOn.includes(env.id))"></span>
+              </button>
+            </span>
+          </div>
+        }
+      </div>
+    }
+  } @else if (name === "toggle") {
+    @if (demo === 0) {
+      <ul [class]="cardBase + ' gap-0 p-2'">
+        @for (n of noteList; track n.id) {
+          <li class="hover:bg-surface-2 flex items-center gap-3 rounded-[calc(var(--radius)*0.6)] px-2 py-2">
+            <icon name="lucide:sticky-note" class="text-muted size-4 shrink-0" />
+            <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ n.title }}</span><span [class]="help">{{ n.by }} · {{ n.when }}</span></span>
+            <button type="button" [class]="tgl(pinned.includes(n.id))" [aria-pressed]="pinned.includes(n.id) ? 'true' : 'false'" [aria-label]="'Pin ' + n.title" [title]="pinned.includes(n.id) ? 'Unpin' : 'Pin'" (click)="pinned = pinned.includes(n.id) ? pinned.filter((x) => x !== n.id) : [...pinned, n.id]">
+              @if (pinned.includes(n.id)) {
+                <icon name="lucide:pin" class="text-accent size-4" />
+              } @else {
+                <icon name="lucide:pin" class="size-4" />
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <div [class]="card">
+        <div class="flex items-center gap-3">
+          <span class="bg-accent-soft grid size-12 shrink-0 place-items-center rounded-full font-semibold">{{ initials(person.name) }}</span>
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold">{{ person.name }}</p>
+            <p class="text-muted truncate text-xs">{{ person.job }} · {{ person.city }}</p>
+          </div>
+          <button type="button" [class]="tgl(starred)" [aria-pressed]="starred ? 'true' : 'false'" aria-label="Add to favorites" (click)="starred = !starred">
+            @if (starred) {
+              <icon name="lucide:star" class="text-warning size-4 [&_path]:fill-current" />
+            } @else {
+              <icon name="lucide:star" class="size-4" />
+            }
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-muted num text-xs">{{ (person.followers + (following ? 1 : 0)).toLocaleString('en-US') }} followers</span>
+          <button type="button" [class]="'btn min-w-28 ' + (following ? 'btn-ghost' : 'btn-primary')" [aria-pressed]="following ? 'true' : 'false'" (click)="following = !following">
+            @if (following) {
+              <icon name="lucide:check" class="size-4" />Following
+            } @else {
+              <icon name="lucide:user-plus" class="size-4" />Follow
+            }
+          </button>
+        </div>
+      </div>
+    }
+  } @else if (name === "toggle-group") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <div class="border-border flex flex-wrap items-center gap-2 border-b pb-3" role="toolbar" aria-label="Formatting">
+          <div class="flex gap-0.5" role="group" aria-label="Text style" (keydown)="roveKey($event, 'marks', 3)">
+            @for (m of marks; track m.id) {
+              <button type="button" [class]="tgl(markOn.includes(m.id))" [aria-pressed]="markOn.includes(m.id) ? 'true' : 'false'" [aria-label]="m.label" [title]="m.label" [tabindex]="rove.marks === $index ? 0 : -1" (click)="markOn = toggleIn(markOn, m.id); rove = { ...rove, marks: $index }">
+                @if (m.id === "bold") {
+                  <icon name="lucide:bold" class="size-4" />
+                } @else if (m.id === "italic") {
+                  <icon name="lucide:italic" class="size-4" />
+                } @else {
+                  <icon name="lucide:underline" class="size-4" />
+                }
+              </button>
+            }
+          </div>
+          <span class="bg-border h-5 w-px"></span>
+          <div class="flex gap-0.5" role="radiogroup" aria-label="Alignment" (keydown)="roveKey($event, 'align', 3, (i) => (align = aligns[i]))">
+            @for (a of aligns; track a) {
+              <button type="button" role="radio" [class]="tgl(align === a)" [aria-checked]="align === a ? 'true' : 'false'" [aria-label]="'Align ' + a" [title]="'Align ' + a" [tabindex]="rove.align === $index ? 0 : -1" (click)="align = a; rove = { ...rove, align: $index }">
+                @if (a === "left") {
+                  <icon name="lucide:align-left" class="size-4" />
+                } @else if (a === "center") {
+                  <icon name="lucide:align-center" class="size-4" />
+                } @else {
+                  <icon name="lucide:align-right" class="size-4" />
+                }
+              </button>
+            }
+          </div>
+        </div>
+        <p [class]="(markOn.includes('bold') ? 'font-semibold ' : '') + (markOn.includes('italic') ? 'italic ' : '') + (markOn.includes('underline') ? 'underline ' : '') + 'text-' + align">
+          Ship notes go out every Friday. Keep them short, link the ticket, and credit whoever did the work.
+        </p>
+        <p [class]="help">Style is multiple (any can be on); alignment is single. ← → move inside a group, Tab jumps between groups.</p>
+      </div>
+    } @else {
+      <div class="card grid w-full min-w-0 max-w-xl grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="text-step-1 font-semibold">Projects</h3>
+          <div class="bg-surface-2 flex gap-0.5 rounded-[calc(var(--radius)*0.8)] p-0.5" role="radiogroup" aria-label="View" (keydown)="roveKey($event, 'view', 3, (i) => (view = views[i]))">
+            @for (v of views; track v) {
+              <button type="button" role="radio" [class]="'inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius)*0.6)] px-2.5 text-xs font-medium capitalize outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ' + (view === v ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')" [aria-checked]="view === v ? 'true' : 'false'" [tabindex]="rove.view === $index ? 0 : -1" (click)="view = v; rove = { ...rove, view: $index }">
+                @if (v === "list") {
+                  <icon name="lucide:list" class="size-3.5" />
+                } @else if (v === "grid") {
+                  <icon name="lucide:layout-grid" class="size-3.5" />
+                } @else {
+                  <icon name="lucide:columns-3" class="size-3.5" />
+                }
+                <span class="max-sm:sr-only">{{ v }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        @if (view === "list") {
+          <ul class="divide-border divide-y">
+            @for (p of projects; track p.name) {
+              <li class="flex items-center gap-3 py-2"><span class="min-w-0 flex-1 truncate font-medium">{{ p.name }}</span><span class="text-muted text-xs max-sm:hidden">{{ p.owner }}</span><span [class]="statusCls(p.status)">{{ p.status }}</span></li>
+            }
+          </ul>
+        } @else if (view === "grid") {
+          <div class="grid grid-cols-3 gap-2 max-sm:grid-cols-2">
+            @for (p of projects; track p.name) {
+              <div class="border-border rounded-theme grid gap-2 border p-2.5">
+                <span class="bg-surface-2 h-10 rounded"></span>
+                <span class="truncate text-xs font-medium">{{ p.name }}</span>
+                <span [class]="statusCls(p.status) + ' justify-self-start'">{{ p.status }}</span>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="grid grid-cols-3 gap-2">
+            @for (col of ["To do", "In progress", "Done"]; track col) {
+              <div class="bg-surface-2 rounded-theme grid content-start gap-1.5 p-2">
+                <span class="text-muted text-xs font-medium">{{ col }}</span>
+                @for (p of projects.filter((x) => x.status === col); track p.name) {
+                  <span class="bg-surface border-border truncate rounded border px-2 py-1.5 text-xs">{{ p.name }}</span>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  } @else if (name === "number-field") {
+    @if (demo === 0) {
+      <div [class]="card">
+        <div class="flex items-center gap-3">
+          <span class="bg-surface-2 grid size-14 shrink-0 place-items-center rounded"><icon name="lucide:package" class="text-muted size-6" /></span>
+          <div class="min-w-0 flex-1"><p class="truncate font-medium">{{ item.name }}</p><p class="text-muted num text-xs">{{ money(item.price) }} each</p></div>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="rounded-theme border-border bg-surface focus-within:border-accent focus-within:ring-accent/30 flex h-9 items-stretch overflow-hidden border focus-within:ring-2">
+            <button type="button" [class]="stepBtn" tabindex="-1" aria-label="Decrease quantity" [disabled]="nf.qty <= nfCfg.qty.min" (click)="nfSet('qty', nf.qty - 1)"><icon name="lucide:minus" class="size-4" /></button>
+            <input role="spinbutton" inputmode="numeric" aria-label="Quantity" class="num border-border w-12 border-x bg-transparent text-center font-medium outline-none" [value]="nfShow('qty')" [aria-valuenow]="nf.qty" aria-valuemin="1" aria-valuemax="10" (keydown)="nfKey($event, 'qty')" (keydown.enter)="nfCommit($event, 'qty')" (blur)="nfCommit($event, 'qty')" />
+            <button type="button" [class]="stepBtn" tabindex="-1" aria-label="Increase quantity" [disabled]="nf.qty >= nfCfg.qty.max" (click)="nfSet('qty', nf.qty + 1)"><icon name="lucide:plus" class="size-4" /></button>
+          </div>
+          <span class="num text-step-1 font-semibold">{{ money(item.price * nf.qty) }}</span>
+        </div>
+        <p [class]="help" aria-live="polite">{{ nf.qty >= 10 ? 'Limit 10 per order.' : 'Use ↑ ↓ in the field, Home/End for min/max.' }}</p>
+      </div>
+    } @else if (demo === 1) {
+      <div [class]="card">
+        <label class="grid gap-1.5">
+          <span [class]="lbl">Listing price</span>
+          <span [class]="wrapInp + ' pr-0'">
+            <span class="text-muted">$</span>
+            <input role="spinbutton" inputmode="decimal" [class]="bare + ' num'" [value]="nfShow('price')" [aria-valuenow]="nf.price" aria-valuemin="0" aria-valuemax="10000" (keydown)="nfKey($event, 'price')" (keydown.enter)="nfCommit($event, 'price')" (blur)="nfCommit($event, 'price')" />
+            <span class="text-muted text-xs">USD</span>
+            <span class="border-border ml-2 grid self-stretch border-l">
+              <button type="button" [class]="stepBtn + ' h-auto'" tabindex="-1" aria-label="Increase price" (click)="nfSet('price', nf.price + 1)"><icon name="lucide:chevron-up" class="size-3.5" /></button>
+              <button type="button" [class]="stepBtn + ' h-auto border-border border-t'" tabindex="-1" aria-label="Decrease price" [disabled]="nf.price <= 0" (click)="nfSet('price', nf.price - 1)"><icon name="lucide:chevron-down" class="size-3.5" /></button>
+            </span>
+          </span>
+        </label>
+        <div class="bg-surface-2 rounded-theme grid gap-1 p-3 text-xs">
+          <p class="flex justify-between"><span class="text-muted">Platform fee (5%)</span><span class="num">−{{ money(nf.price * 0.05) }}</span></p>
+          <p class="flex justify-between font-medium"><span>You receive</span><span class="num">{{ money(nf.price * 0.95) }}</span></p>
+        </div>
+        <p [class]="help">↑ ↓ step $1, Shift for $10. Type a value and press Enter.</p>
+      </div>
+    } @else {
+      <div [class]="card + ' justify-items-center text-center'">
+        <p class="text-muted text-xs font-medium tracking-wide uppercase">Living room</p>
+        <div class="flex items-center gap-4">
+          <button type="button" class="btn btn-ghost size-11 rounded-full p-0 disabled:opacity-40" aria-label="Cooler" [disabled]="nf.temp <= nfCfg.temp.min" (click)="nfSet('temp', nf.temp - 0.5)"><icon name="lucide:minus" class="size-5" /></button>
+          <span class="flex items-start">
+            <input role="spinbutton" inputmode="decimal" aria-label="Target temperature, degrees Celsius" class="num text-step-5 w-[4ch] bg-transparent text-center font-semibold outline-none focus-visible:underline" [value]="nfShow('temp')" [aria-valuenow]="nf.temp" [aria-valuetext]="nf.temp + ' degrees Celsius'" aria-valuemin="16" aria-valuemax="28" (keydown)="nfKey($event, 'temp')" (keydown.enter)="nfCommit($event, 'temp')" (blur)="nfCommit($event, 'temp')" />
+            <span class="text-muted text-step-1 mt-1">°C</span>
+          </span>
+          <button type="button" class="btn btn-ghost size-11 rounded-full p-0 disabled:opacity-40" aria-label="Warmer" [disabled]="nf.temp >= nfCfg.temp.max" (click)="nfSet('temp', nf.temp + 0.5)"><icon name="lucide:plus" class="size-5" /></button>
+        </div>
+        <p [class]="help">{{ nf.temp > 23 ? 'Heating' : nf.temp < 19 ? 'Cooling' : 'Holding' }} · range 16–28 °C in 0.5° steps</p>
+      </div>
+    }
+  } @else if (name === "otp-field") {
+    <div [class]="card + ' justify-items-center text-center'" data-otp>
+      @if (demo === 0) {
+        <span class="bg-accent-soft grid size-11 place-items-center rounded-full"><icon name="lucide:mail-check" class="size-5" /></span>
+        <h3 class="text-step-1 font-semibold">Check your email</h3>
+        <p class="text-muted">Enter the 6-digit code we sent to <b class="text-fg">{{ email }}</b>.</p>
+      } @else {
+        <span class="bg-accent-soft grid size-11 place-items-center rounded-full"><icon name="lucide:shield-check" class="size-5" /></span>
+        <h3 class="text-step-1 font-semibold">Two-factor authentication</h3>
+        <p class="text-muted">Open your authenticator app and enter the code for Acme.</p>
+      }
+      <div class="flex gap-2 max-sm:gap-1" role="group" aria-label="Verification code" (paste)="otpPaste($event)">
+        @for (d of otp; track $index) {
+          <input
+            [class]="otpCls(d)"
+            inputmode="numeric"
+            [autocomplete]="$index === 0 ? 'one-time-code' : 'off'"
+            [aria-label]="'Digit ' + ($index + 1) + ' of 6'"
+            [aria-invalid]="otpState === 'bad' ? 'true' : 'false'"
+            [value]="d"
+            [disabled]="otpState === 'checking' || otpState === 'ok'"
+            (input)="otpIn($event, $index)"
+            (keydown)="otpKey($event, $index)"
+            (focus)="$event.target.select()"
+          />
+        }
+      </div>
+      <div class="min-h-5 text-xs" aria-live="polite">
+        @if (otpState === "checking") {
+          <span class="text-muted flex items-center gap-1.5"><icon name="lucide:loader-circle" class="size-3.5 animate-spin" />Checking…</span>
+        } @else if (otpState === "ok") {
+          <span class="text-success flex items-center gap-1.5"><icon name="lucide:circle-check" class="size-3.5" />Verified. <button type="button" class="text-muted underline" (click)="otpReset($event)">Reset demo</button></span>
+        } @else if (otpState === "bad") {
+          <span class="text-danger flex items-center gap-1.5"><icon name="lucide:circle-alert" class="size-3.5" />That code didn't match. <button type="button" class="underline" (click)="otpReset($event)">Clear</button></span>
+        } @else {
+          <span class="text-muted">Demo code: <span class="num text-fg font-mono">{{ codes[demo === 1 ? 1 : 0] }}</span> (try pasting it)</span>
+        }
+      </div>
+      @if (demo === 1) {
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" [class]="box" [checked]="trust" (change)="trust = $event.target.checked" />Trust this device for 30 days</label>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,119 @@
+<script lang="ts">
+  import { fakeList } from "~/lib/fake.ts";
+  const { demo = 0 } = defProps<{ demo?: number }>();
+  // Native <input (keydown)="big($event)" type="range"> carries the keyboard model (arrows, PageUp/PageDown, Home/End) and the slider role.
+
+  const thumbs =
+    "[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[var(--accent)] [&::-webkit-slider-thumb]:bg-[var(--surface)] [&::-webkit-slider-thumb]:shadow " +
+    "[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:cursor-grab [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[var(--accent)] [&::-moz-range-thumb]:bg-[var(--surface)] " +
+    "focus-visible:[&::-webkit-slider-thumb]:ring-4 focus-visible:[&::-webkit-slider-thumb]:ring-[color-mix(in_oklab,var(--accent)_30%,transparent)] disabled:[&::-webkit-slider-thumb]:cursor-not-allowed disabled:[&::-webkit-slider-thumb]:border-[var(--muted)]";
+  // single slider: the filled part is a background gradient up to --p
+  const single =
+    "h-5 w-full cursor-pointer appearance-none rounded-full bg-transparent outline-none disabled:cursor-not-allowed disabled:opacity-50 " +
+    "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--accent)_var(--p),var(--border)_var(--p))] [&::-webkit-slider-thumb]:-mt-[7px] " +
+    "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[var(--border)] [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-[var(--accent)] " +
+    thumbs;
+  // range: two transparent inputs stacked over one track; only the thumbs take the pointer
+  const dual =
+    "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-moz-range-thumb]:pointer-events-auto " + thumbs;
+  const num = (e: Event) => +(e.target as HTMLInputElement).value;
+  // Chrome moves a range by one step on PageUp/PageDown; make it a big step (a tenth of the range) and fire input
+  const big = (e: KeyboardEvent) => {
+    if (e.key !== "PageUp" && e.key !== "PageDown") return;
+    e.preventDefault();
+    const el = e.target as HTMLInputElement;
+    const step = +el.step || 1;
+    const jump = Math.max(step, Math.round((+el.max - +el.min) / 10 / step) * step);
+    el.value = String(+el.value + (e.key === "PageUp" ? jump : -jump));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  // ── sound ──
+  let vol = state(64);
+  let bright = state(80);
+
+  // ── price filter ──
+  const prices = fakeList(260, 120, (f) => f.number.int({ min: 20, max: 480 }));
+  const MAX = 500;
+  let lo = state(80);
+  let hi = state(300);
+  const bins = Array.from({ length: 20 }, (_, i) => prices.filter((p) => p >= i * 25 && p < (i + 1) * 25).length);
+  const peak = Math.max(...bins);
+  const count = derived(() => prices.filter((p) => p >= lo && p <= hi).length);
+  const pct = (v: number) => (v / MAX) * 100 + "%";
+
+  // ── plan size ──
+  let seats = state(15);
+  const marks = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+  const perSeat = derived(() => (seats >= 30 ? 9 : seats >= 15 ? 11 : 12));
+</script>
+
+<div class="w-full max-w-md">
+  @if (demo === 0) {
+    <div class="card grid gap-5 p-5">
+      <h4 class="font-semibold">Sound & display</h4>
+      <label class="grid gap-2">
+        <span class="flex items-center justify-between text-sm font-medium">Volume<output class="num text-muted">{{ vol }}%</output></span>
+        <span class="flex items-center gap-3">
+          <icon name="lucide:volume-1" class="text-muted size-4" />
+          <input (keydown)="big($event)" type="range" min="0" max="100" [value]="vol" [class]="single" [style]="'--p:' + vol + '%'" (input)="vol = num($event)" [aria-valuetext]="vol + ' percent'" />
+          <icon name="lucide:volume-2" class="text-muted size-4" />
+        </span>
+      </label>
+      <label class="grid gap-2">
+        <span class="flex items-center justify-between text-sm font-medium">Brightness<output class="num text-muted">{{ bright }}%</output></span>
+        <span class="flex items-center gap-3">
+          <icon name="lucide:sun-dim" class="text-muted size-4" />
+          <input (keydown)="big($event)" type="range" min="10" max="100" step="5" [value]="bright" [class]="single" [style]="'--p:' + ((bright - 10) / 90) * 100 + '%'" (input)="bright = num($event)" />
+          <icon name="lucide:sun" class="text-muted size-4" />
+        </span>
+      </label>
+      <label class="grid gap-2">
+        <span class="text-muted flex items-center justify-between text-sm font-medium">Bass boost<span class="text-xs font-normal">Connect headphones</span></span>
+        <input (keydown)="big($event)" type="range" min="0" max="10" value="3" disabled [class]="single" style="--p: 30%" />
+      </label>
+    </div>
+  } @else if (demo === 1) {
+    <div class="card grid gap-4 p-5">
+      <div class="flex items-baseline justify-between">
+        <h4 class="font-semibold">Price</h4>
+        <span class="num text-sm">${{ lo }} – ${{ hi }}{{ hi === MAX ? '+' : '' }}</span>
+      </div>
+      <div>
+        <div class="flex h-16 items-end gap-0.5 px-2.5" aria-hidden="true">
+          @for (b of bins; track $index) {
+            <i [class]="'flex-1 rounded-t-sm transition-colors ' + (($index + 0.5) * 25 >= lo && ($index + 0.5) * 25 <= hi ? 'bg-accent/70' : 'bg-border')" [style.height]="(b / peak) * 100 + '%'"></i>
+          }
+        </div>
+        <div class="relative mx-2.5 h-5">
+          <div class="bg-border absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full"></div>
+          <div class="bg-accent absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full" [style.left]="pct(lo)" [style.right]="'calc(100% - ' + pct(hi) + ')'"></div>
+          <input (keydown)="big($event)" type="range" min="0" [max]="MAX" step="10" [value]="lo" aria-label="Minimum price" [aria-valuetext]="'$' + lo" [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + dual" (input)="lo = Math.min(num($event), hi - 20); $event.target.value = String(lo)" />
+          <input (keydown)="big($event)" type="range" min="0" [max]="MAX" step="10" [value]="hi" aria-label="Maximum price" [aria-valuetext]="'$' + hi" [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + dual" (input)="hi = Math.max(num($event), lo + 20); $event.target.value = String(hi)" />
+        </div>
+        <div class="text-muted num mt-1 flex justify-between text-xs"><span>$0</span><span>$500+</span></div>
+      </div>
+      <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm">Show {{ count }} products</button>
+    </div>
+  } @else {
+    <div class="card grid gap-4 p-5">
+      <div class="flex items-baseline justify-between">
+        <div><h4 class="font-semibold">Team plan</h4><p class="text-muted text-sm">Volume pricing from 15 seats</p></div>
+        <p class="num text-right"><span class="text-step-2 font-semibold">${{ seats * perSeat }}</span><span class="text-muted text-sm">/mo</span></p>
+      </div>
+      <div>
+        <label for="sl-seats" class="mb-2 flex justify-between text-sm font-medium">Seats<span class="num text-muted">{{ seats }} × ${{ perSeat }}</span></label>
+        <input id="sl-seats" (keydown)="big($event)" type="range" min="5" max="50" step="5" [value]="seats" [class]="single" [style]="'--p:' + ((seats - 5) / 45) * 100 + '%'" (input)="seats = num($event)" [aria-valuetext]="seats + ' seats'" />
+        <div class="relative mx-2.5 mt-1 h-6" aria-hidden="true">
+          @for (m of marks; track m) {
+            <span class="absolute top-0 grid -translate-x-1/2 justify-items-center gap-0.5" [style.left]="((m - 5) / 45) * 100 + '%'">
+              <i [class]="'h-1.5 w-px ' + (m <= seats ? 'bg-accent' : 'bg-border')"></i>
+              <span [class]="'num text-[10px] ' + (m === seats ? 'text-fg font-semibold' : 'text-muted')">{{ m }}</span>
+            </span>
+          }
+        </div>
+      </div>
+      <p class="text-muted bg-surface-2 rounded-theme px-3 py-2 text-xs">{{ seats >= 30 ? 'Best rate unlocked.' : seats >= 15 ? 'Add ' + (30 - seats) + ' more seats for $9/seat.' : 'Add ' + (15 - seats) + ' more seats for $11/seat.' }}</p>
+    </div>
+  }
+</div>

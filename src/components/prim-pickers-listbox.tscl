@@ -1,0 +1,138 @@
+<script lang="ts">
+  // Select-only combobox (APG pattern): focus stays on the trigger, the list is driven by aria-activedescendant.
+  type Opt = { value: string; label: string; hint?: string; disabled?: boolean };
+  const {
+    uid,
+    options,
+    placeholder = "Choose…",
+    disabled = false,
+    invalid = false,
+    up = false,
+    compact = false,
+    labelledby = "",
+  } = defProps<{
+    uid: string;
+    options: Opt[];
+    placeholder?: string;
+    disabled?: boolean;
+    invalid?: boolean;
+    up?: boolean;
+    compact?: boolean;
+    labelledby?: string;
+  }>();
+  let value = defModel<string>(() => "");
+
+  let open = state(false);
+  let hi = state(0);
+  const current = derived(() => options.find((o) => o.value === value));
+
+  const step = (from: number, by: number) => {
+    const n = options.length;
+    for (let i = 1; i <= n; i++) {
+      const j = (from + by * i + n * n) % n;
+      if (!options[j].disabled) return j;
+    }
+    return from;
+  };
+  const show = () => {
+    open = true;
+    const i = options.findIndex((o) => o.value === value);
+    hi = i >= 0 ? i : step(-1, 1);
+  };
+  const pick = (i: number) => {
+    if (options[i].disabled) return;
+    value = options[i].value;
+    open = false;
+  };
+  const reveal = (e: Event) => {
+    const box = (e.target as HTMLElement).parentElement;
+    requestAnimationFrame(() => box?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));
+  };
+  const key = (e: KeyboardEvent) => {
+    const k = e.key;
+    if (k.length === 1 && /\S/.test(k)) {
+      // type-ahead: next enabled option after the highlight whose label starts with the letter
+      if (!open) show();
+      const n = options.length;
+      for (let i = 1; i <= n; i++) {
+        const j = (hi + i) % n;
+        if (!options[j].disabled && options[j].label.toLowerCase().startsWith(k.toLowerCase())) {
+          hi = j;
+          break;
+        }
+      }
+      e.preventDefault();
+      return reveal(e);
+    }
+    if (!open) {
+      if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(k)) {
+        e.preventDefault();
+        show();
+        reveal(e);
+      }
+      return;
+    }
+    if (k === "ArrowDown" || k === "ArrowUp") hi = step(hi, k === "ArrowDown" ? 1 : -1);
+    else if (k === "Home") hi = step(-1, 1);
+    else if (k === "End") hi = step(options.length, -1);
+    else if (k === "Enter" || k === " ") pick(hi);
+    else if (k === "Escape") open = false;
+    else if (k === "Tab") return (open = false);
+    else return;
+    e.preventDefault();
+    reveal(e);
+  };
+</script>
+
+<div class="relative">
+  <button
+    type="button"
+    role="combobox"
+    aria-haspopup="listbox"
+    [id]="uid"
+    [aria-controls]="uid + '-list'"
+    [aria-expanded]="open ? 'true' : 'false'"
+    [aria-activedescendant]="open ? uid + '-' + hi : null"
+    [aria-labelledby]="labelledby || null"
+    [aria-invalid]="invalid ? 'true' : null"
+    [disabled]="disabled"
+    [class]="'rounded-theme bg-surface flex w-full items-center gap-2 border text-left outline-none transition-shadow focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-55 ' +
+      (compact ? 'h-8 px-2 text-sm ' : 'h-10 px-3 ') +
+      (invalid ? 'border-danger focus-visible:ring-danger/30' : 'border-border focus-visible:border-accent focus-visible:ring-accent/30')"
+    (click)="open ? (open = false) : show()"
+    (keydown)="key($event)"
+    (blur)="open = false"
+  >
+    <span [class]="'min-w-0 flex-1 truncate ' + (current ? '' : 'text-muted')">{{ current ? current.label : placeholder }}</span>
+    @if (current && current.hint && !compact) {
+      <span class="text-muted text-xs @max-md:hidden">{{ current.hint }}</span>
+    }
+    <icon name="lucide:chevrons-up-down" class="text-muted size-4 shrink-0" />
+  </button>
+  @if (open) {
+    <ul
+      role="listbox"
+      [id]="uid + '-list'"
+      [aria-labelledby]="labelledby || uid"
+      [class]="'rounded-theme border-border bg-surface absolute z-20 max-h-52 min-w-full overflow-y-auto border p-1 shadow-lg animate-fade-up [animation-duration:160ms] ' + (up ? 'bottom-full mb-1.5' : 'top-full mt-1.5')"
+    >
+      @for (o of options; track o.value) {
+        <li
+          role="option"
+          [id]="uid + '-' + $index"
+          [aria-selected]="$index === hi ? 'true' : 'false'"
+          [aria-disabled]="o.disabled ? 'true' : null"
+          [class]="'flex items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-sm whitespace-nowrap ' +
+            (o.disabled ? 'text-muted cursor-not-allowed opacity-60' : 'cursor-pointer ') +
+            ($index === hi ? 'bg-surface-2' : '')"
+          (mousedown.prevent)="pick($index)"
+          (mousemove)="o.disabled || (hi = $index)"
+        >
+          <span class="flex-1">{{ o.label }}</span>
+          @if (o.hint) { <span class="text-muted text-xs">{{ o.hint }}</span> }
+          <span [class]="o.value === value ? 'text-accent' : 'invisible'"><icon name="lucide:check" class="size-4" /></span>
+        </li>
+      }
+    </ul>
+  }
+</div>

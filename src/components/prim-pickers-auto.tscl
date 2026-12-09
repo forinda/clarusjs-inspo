@@ -1,0 +1,109 @@
+<script lang="ts">
+  // Free-text input with suggestions: the typed text is always a valid value, suggestions only help.
+  const { uid, items, mode = "contains", placeholder = "", search = false } = defProps<{
+    uid: string;
+    items: string[];
+    mode?: "contains" | "email";
+    placeholder?: string;
+    search?: boolean;
+  }>();
+  let value = defModel<string>(() => "");
+  const emit = defEvents<{ submit: string }>();
+
+  let open = state(false);
+  let hi = state(-1); // -1 = the typed text itself
+  const norm = (s: string) => s.trim().toLowerCase();
+  const list = derived(() => {
+    const q = norm(value);
+    if (mode === "email") {
+      const at = value.indexOf("@");
+      if (at < 1) return [];
+      const local = value.slice(0, at);
+      const dom = norm(value.slice(at + 1));
+      return items.filter((d) => d.startsWith(dom) && d !== dom).map((d) => local + "@" + d).slice(0, 5);
+    }
+    return (q ? items.filter((s) => norm(s).includes(q) && norm(s) !== q) : items).slice(0, 6);
+  });
+  // split a suggestion around the typed part so it can be bolded
+  const parts = (s: string) => {
+    const q = mode === "email" ? value : norm(value);
+    const i = mode === "email" ? (s.startsWith(value) ? 0 : -1) : s.toLowerCase().indexOf(q);
+    return i < 0 || !q ? ["", "", s] : [s.slice(0, i), s.slice(i, i + q.length), s.slice(i + q.length)];
+  };
+  const use = (s: string) => {
+    value = s;
+    open = false;
+    hi = -1;
+    emit("submit", s);
+  };
+  const reveal = (e: Event) =>
+    requestAnimationFrame(() =>
+      (e.target as HTMLElement).closest("[data-combo]")?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }),
+    );
+  const key = (e: KeyboardEvent) => {
+    const n = list.length;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && n) {
+      e.preventDefault();
+      open = true;
+      // cycle through the suggestions and back to the typed text
+      const next = hi + (e.key === "ArrowDown" ? 1 : -1);
+      hi = next >= n ? -1 : next < -1 ? n - 1 : next;
+      reveal(e);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      use(open && hi >= 0 ? list[hi] : value);
+    } else if (e.key === "Escape") {
+      open = false;
+      hi = -1;
+    }
+  };
+</script>
+
+<div class="relative" data-combo>
+  <div class="rounded-theme bg-surface border-border focus-within:border-accent focus-within:ring-accent/30 flex h-10 w-full items-center gap-2 border px-3 transition-shadow focus-within:ring-2">
+    @if (search) { <icon name="lucide:search" class="text-muted size-4 shrink-0" /> }
+    <input
+      [id]="uid"
+      class="w-full min-w-0 flex-1 bg-transparent py-2 outline-none"
+      role="combobox"
+      autocomplete="off"
+      aria-autocomplete="list"
+      [aria-controls]="uid + '-list'"
+      [aria-expanded]="open && list.length ? 'true' : 'false'"
+      [aria-activedescendant]="open && hi >= 0 ? uid + '-' + hi : null"
+      [value]="value"
+      [placeholder]="placeholder"
+      (input)="value = $event.target.value; open = true; hi = -1"
+      (keydown)="key($event)"
+      (focus)="open = true"
+      (blur)="open = false"
+    />
+    @if (value) {
+      <button type="button" tabindex="-1" class="text-muted hover:text-fg" aria-label="Clear" (mousedown.prevent)="value = ''; open = true">
+        <icon name="lucide:x" class="size-4" />
+      </button>
+    }
+  </div>
+  @if (open && list.length) {
+    <ul
+      role="listbox"
+      [id]="uid + '-list'"
+      class="rounded-theme border-border bg-surface absolute inset-x-0 top-full z-20 mt-1.5 max-h-52 overflow-y-auto border p-1 shadow-lg animate-fade-up [animation-duration:160ms]"
+    >
+      @for (s of list; track s) {
+        <li
+          role="option"
+          [id]="uid + '-' + $index"
+          [aria-selected]="$index === hi ? 'true' : 'false'"
+          [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-sm ' + ($index === hi ? 'bg-surface-2' : '')"
+          (mousedown.prevent)="use(s)"
+          (mousemove)="hi = $index"
+        >
+          @if (search) { <icon name="lucide:search" class="text-muted size-3.5" /> }
+          <span class="min-w-0 flex-1 truncate">{{ parts(s)[0] }}<strong class="font-semibold">{{ parts(s)[1] }}</strong>{{ parts(s)[2] }}</span>
+          @if ($index === hi) { <icon name="lucide:corner-down-left" class="text-muted size-3.5" /> }
+        </li>
+      }
+    </ul>
+  }
+</div>

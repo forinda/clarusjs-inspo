@@ -1,0 +1,161 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { fakeList } from "~/lib/fake.ts";
+  const { demo = 0 } = defProps<{ demo?: number }>();
+
+  type Up = { id: number; name: string; size: number; p: number; err?: string };
+  const LIMIT = 10 * 1024 * 1024;
+  const kb = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const iconFor = (n: string) => (/\.(png|jpe?g|gif|webp)$/i.test(n) ? "image" : /\.(pdf|docx?|txt)$/i.test(n) ? "doc" : "file");
+  let nextId = 100;
+
+  // ── attachments ──
+  let files = state<Up[]>(
+    fakeList(270, 2, (f, i) => ({
+      id: i,
+      name: f.system.commonFileName(i ? "png" : "pdf"),
+      size: f.number.int({ min: 90000, max: 2400000 }),
+      p: i ? 45 : 100,
+    })),
+  );
+  let over = state(false);
+  const add = (list: FileList | null | undefined) => {
+    if (!list) return;
+    files = [
+      ...files,
+      ...[...list].map((f) => ({ id: nextId++, name: f.name, size: f.size, p: 0, err: f.size > LIMIT ? "Over the 10 MB limit" : undefined })),
+    ];
+  };
+  // ponytail: fake upload progress on a timer; a real one reads XMLHttpRequest upload progress
+  effect(() => {
+    if (!browser || !files.some((f) => f.p < 100 && !f.err)) return;
+    const id = setInterval(() => {
+      files = files.map((f) => (f.p < 100 && !f.err ? { ...f, p: Math.min(100, f.p + 7 + (f.id % 5) * 3) } : f));
+    }, 220);
+    return () => clearInterval(id);
+  });
+  const uploading = derived(() => files.filter((f) => f.p < 100 && !f.err).length);
+
+  // ── csv import ──
+  let csv = state<{ name: string; size: number } | null>(null);
+  let csvErr = state("");
+  let csvOver = state(false);
+  const takeCsv = (list: FileList | null | undefined) => {
+    const f = list?.[0];
+    if (!f) return;
+    if (!/\.csv$/i.test(f.name)) {
+      csvErr = `“${f.name}” isn't a CSV. Export your sheet as .csv and try again.`;
+      csv = null;
+    } else {
+      csvErr = "";
+      csv = { name: f.name, size: f.size };
+    }
+  };
+  const columns = ["email", "first_name", "last_name", "company", "plan"];
+
+  const leave = (e: DragEvent) => !(e.target as HTMLElement).closest("button")?.contains(e.relatedTarget as Node);
+  const browse = (e: Event) => ((e.target as HTMLElement).closest("button")?.parentElement?.querySelector("input[type=file]") as HTMLInputElement | null)?.click();
+  const zone = (on: boolean, bad = false) =>
+    "rounded-theme grid w-full place-items-center gap-1.5 border-2 border-dashed px-4 py-7 text-center text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/40 " +
+    (on ? "border-accent bg-accent-soft" : bad ? "border-danger/60 hover:border-danger" : "border-border hover:border-muted hover:bg-surface-2/60");
+</script>
+
+<div class="w-full max-w-md">
+  @if (demo === 0) {
+    <div class="card grid gap-4 p-5">
+      <div>
+        <h4 class="font-semibold">Reply to ticket #2481</h4>
+        <p class="text-muted text-sm">Add screenshots or logs. Up to 10 MB each.</p>
+      </div>
+      <div>
+        <input type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="add($event.target.files); $event.target.value = ''" />
+        <button
+          type="button"
+          [class]="zone(over)"
+          (click)="browse($event)"
+          (dragenter.prevent)="over = true"
+          (dragover.prevent)="over = true"
+          (dragleave)="leave($event) && (over = false)"
+          (drop.prevent)="over = false; add($event.dataTransfer?.files)"
+        >
+          <icon name="lucide:upload-cloud" [class]="'size-6 ' + (over ? 'text-accent' : 'text-muted')" />
+          <span>{{ over ? 'Drop to attach' : 'Drag files here or ' }}@if (!over) {<span class="text-accent font-medium underline underline-offset-2">browse</span>}</span>
+        </button>
+      </div>
+      @if (files.length) {
+        <ul class="grid gap-2" aria-live="polite">
+          @for (f of files; track f.id) {
+            <li class="border-border rounded-theme flex min-w-0 items-center gap-3 border p-2.5">
+              <span [class]="'rounded-theme grid size-9 shrink-0 place-items-center ' + (f.err ? 'bg-danger-soft text-danger' : 'bg-surface-2 text-muted')">
+                @if (f.err) { <icon name="lucide:file-x" class="size-4" /> }
+                @else if (iconFor(f.name) === "image") { <icon name="lucide:file-image" class="size-4" /> }
+                @else if (iconFor(f.name) === "doc") { <icon name="lucide:file-text" class="size-4" /> }
+                @else { <icon name="lucide:file" class="size-4" /> }
+              </span>
+              <span class="grid min-w-0 flex-1 grid-cols-1 gap-1">
+                <span class="flex justify-between gap-2 text-sm"><span class="truncate font-medium">{{ f.name }}</span><span class="num text-muted shrink-0 text-xs">{{ kb(f.size) }}</span></span>
+                @if (f.err) {
+                  <span class="text-danger text-xs">{{ f.err }}</span>
+                } @else if (f.p < 100) {
+                  <span class="bg-border h-1 overflow-hidden rounded-full" role="progressbar" [aria-valuenow]="f.p" aria-valuemin="0" aria-valuemax="100" [aria-label]="'Uploading ' + f.name"><i class="bg-accent block h-full rounded-full transition-[width] duration-200" [style.width]="f.p + '%'"></i></span>
+                } @else {
+                  <span class="text-success flex items-center gap-1 text-xs"><icon name="lucide:check" class="size-3" />Uploaded</span>
+                }
+              </span>
+              <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 grid size-7 shrink-0 place-items-center rounded-full" [aria-label]="'Remove ' + f.name" (click)="files = files.filter((x) => x.id !== f.id)">
+                <icon name="lucide:x" class="size-4" />
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-muted text-xs">{{ uploading ? 'Uploading ' + uploading + '…' : files.length + ' attached' }}</span>
+        <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="uploading > 0">Send reply</button>
+      </div>
+    </div>
+  } @else {
+    <div class="card grid gap-4 p-5">
+      <div>
+        <h4 class="font-semibold">Import contacts</h4>
+        <p class="text-muted text-sm">One CSV with a header row.</p>
+      </div>
+      @if (csv) {
+        <div class="border-border rounded-theme grid gap-3 border p-3">
+          <div class="flex items-center gap-3">
+            <span class="bg-success-soft text-success rounded-theme grid size-9 place-items-center"><icon name="lucide:file-spreadsheet" class="size-4" /></span>
+            <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">{{ csv.name }}</span><span class="text-muted num text-xs">{{ kb(csv.size) }} · 5 columns matched</span></span>
+            <button type="button" class="btn btn-ghost text-xs" (click)="csv = null">Replace</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            @for (c of columns; track c) {
+              <span class="bg-surface-2 rounded-full px-2 py-0.5 font-mono text-[11px]">{{ c }}</span>
+            }
+          </div>
+        </div>
+      } @else {
+        <div>
+          <input type="file" accept=".csv,text/csv" class="sr-only" tabindex="-1" aria-hidden="true" (change)="takeCsv($event.target.files); $event.target.value = ''" />
+          <button
+            type="button"
+            [class]="zone(csvOver, !!csvErr)"
+            [aria-describedby]="csvErr ? 'fd-csv-err' : null"
+            (click)="browse($event)"
+            (dragenter.prevent)="csvOver = true"
+            (dragover.prevent)="csvOver = true"
+            (dragleave)="leave($event) && (csvOver = false)"
+            (drop.prevent)="csvOver = false; takeCsv($event.dataTransfer?.files)"
+          >
+            <icon name="lucide:sheet" [class]="'size-6 ' + (csvOver ? 'text-accent' : 'text-muted')" />
+            <span class="font-medium">{{ csvOver ? 'Drop the CSV' : 'Drop a .csv file or click to browse' }}</span>
+            <span class="text-muted text-xs">Up to 50,000 rows</span>
+          </button>
+          @if (csvErr) {
+            <p id="fd-csv-err" class="text-danger mt-2 flex items-start gap-1.5 text-xs"><icon name="lucide:circle-alert" class="mt-px size-3.5 shrink-0" />{{ csvErr }}</p>
+          }
+        </div>
+      }
+      <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="!csv">Import contacts</button>
+    </div>
+  }
+</div>

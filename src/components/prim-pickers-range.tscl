@@ -1,0 +1,73 @@
+<script lang="ts">
+  import { fake } from "~/lib/fake.ts";
+  const { demo = 0 } = defProps<{ demo?: number }>();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime();
+  const plus = (n: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + n).getTime();
+  const fmt = (t: number) => (t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "…");
+  const days = (a: number, b: number) => Math.round((b - a) / 86400000);
+
+  // ── hotel ──
+  const hotel = fake(240, (f) => ({ name: `${f.location.city()} ${f.helpers.arrayElement(["Garden Hotel", "Harbour Inn", "House"])}`, rate: f.number.int({ min: 89, max: 210 }) }));
+  let inn = state(plus(5));
+  let out = state(plus(8));
+  const nights = derived(() => (inn && out ? days(inn, out) : 0));
+
+  // ── report ──
+  let from = state(plus(-13));
+  let to = state(t0);
+  const presets = [
+    { label: "Last 7 days", s: plus(-6) },
+    { label: "Last 14 days", s: plus(-13) },
+    { label: "Last 30 days", s: plus(-29) },
+    { label: "This month", s: new Date(today.getFullYear(), today.getMonth(), 1).getTime() },
+  ];
+</script>
+
+<div class="w-full max-w-xl">
+  @if (demo === 0) {
+    <div class="card mx-auto grid w-full max-w-[21rem] gap-4 p-5">
+      <div>
+        <h4 class="font-semibold">{{ hotel.name }}</h4>
+        <p class="text-muted text-sm">${{ hotel.rate }} / night</p>
+      </div>
+      <div class="border-border rounded-theme grid grid-cols-2 border text-xs">
+        <span class="border-border border-r px-3 py-1.5"><span class="text-muted block">Check-in</span><span class="num font-medium">{{ fmt(inn) }}</span></span>
+        <span class="px-3 py-1.5"><span class="text-muted block">Check-out</span><span class="num font-medium">{{ fmt(out) }}</span></span>
+      </div>
+      <prim-pickers-cal label="Stay dates" [range]="true" [start]="inn" [end]="out" [min]="t0" (change)="inn = $event.start; out = $event.end" />
+      <div class="border-border flex items-center justify-between gap-3 border-t pt-3 text-sm">
+        @if (nights) {
+          <span><span class="num">{{ nights }}</span> {{ nights === 1 ? 'night' : 'nights' }} · <strong class="num">${{ (nights * hotel.rate).toLocaleString('en-US') }}</strong></span>
+          <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm">Reserve</button>
+        } @else {
+          <span class="text-muted">Now pick check-out. Hover to preview.</span>
+          <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" disabled>Reserve</button>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="card grid grid-cols-[9rem_18rem] gap-4 p-4 @max-xl:grid-cols-1">
+      <div class="border-border flex flex-col gap-1 border-r pr-3 text-sm @max-xl:flex-row @max-xl:flex-wrap @max-xl:border-r-0 @max-xl:border-b @max-xl:pr-0 @max-xl:pb-3">
+        <span class="text-muted px-2 pb-1 text-xs font-medium @max-xl:hidden">Presets</span>
+        @for (p of presets; track p.label) {
+          <button
+            type="button"
+            class="rounded-theme hover:bg-surface-2 aria-pressed:bg-accent-soft px-2 py-1 text-left whitespace-nowrap"
+            [aria-pressed]="from === p.s && to === t0 ? 'true' : 'false'"
+            (click)="from = p.s; to = t0"
+          >{{ p.label }}</button>
+        }
+      </div>
+      <div class="grid gap-3">
+        <prim-pickers-cal label="Report range" [range]="true" [start]="from" [end]="to" [max]="t0" (change)="from = $event.start; to = $event.end" />
+        <div class="flex items-center justify-between gap-3 text-sm">
+          <span class="num">{{ fmt(from) }} – {{ fmt(to) }}@if (to) {<span class="text-muted"> · {{ days(from, to) + 1 }} days</span>}</span>
+          <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="!to">Apply</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

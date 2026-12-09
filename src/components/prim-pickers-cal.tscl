@@ -1,0 +1,168 @@
+<script lang="ts">
+  // Month grid shared by Calendar, RangeCalendar and DatePicker. Dates are local-midnight timestamps; 0 = none.
+  const {
+    start = 0,
+    end = 0,
+    range = false,
+    min = 0,
+    max = 0,
+    noWeekends = false,
+    off = [],
+    label = "Choose a date",
+  } = defProps<{
+    start?: number;
+    end?: number;
+    range?: boolean;
+    min?: number;
+    max?: number;
+    noWeekends?: boolean;
+    off?: number[];
+    label?: string;
+  }>();
+  const emit = defEvents<{ change: { start: number; end: number } }>();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime();
+  const at = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+  const addDays = (t: number, n: number) => {
+    const d = new Date(t);
+    return at(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  };
+  const addMonths = (t: number, n: number) => {
+    const d = new Date(t);
+    const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+    return at(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+  };
+  const monthOf = (t: number) => at(new Date(t).getFullYear(), new Date(t).getMonth(), 1);
+
+  let focus = state(start || t0);
+  let month = state(monthOf(start || t0));
+  let hover = state(0);
+  // follow a date set from outside (typed into a DateField, a preset)
+  effect(() => {
+    if (start) {
+      month = monthOf(start);
+      focus = start;
+    }
+  });
+
+  const title = derived(() => new Date(month).toLocaleDateString("en-US", { month: "long", year: "numeric" }));
+  const cells = derived(() => {
+    const first = new Date(month);
+    const lead = (first.getDay() + 6) % 7; // Monday first
+    return Array.from({ length: 42 }, (_, i) => {
+      const t = at(first.getFullYear(), first.getMonth(), 1 - lead + i);
+      return { t, n: new Date(t).getDate(), out: new Date(t).getMonth() !== first.getMonth() };
+    });
+  });
+  const isOff = (t: number) => {
+    const wd = new Date(t).getDay();
+    return (min > 0 && t < min) || (max > 0 && t > max) || (noWeekends && (wd === 0 || wd === 6)) || off.includes(t);
+  };
+  const long = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
+  const pick = (t: number) => {
+    if (isOff(t)) return;
+    focus = t;
+    if (!range) return emit("change", { start: t, end: 0 });
+    if (!start || end || t < start) emit("change", { start: t, end: 0 });
+    else emit("change", { start, end: t });
+  };
+  const moveTo = (t: number, grid: HTMLElement) => {
+    focus = t;
+    if (monthOf(t) !== month) month = monthOf(t);
+    if (range && start && !end) hover = t;
+    const cell = grid.querySelector(`[data-t="${t}"]`) as HTMLElement | null;
+    // same month: the cell exists, focus it; new month: the cell focuses itself when rendered (see mount)
+    if (cell) cell.focus();
+    else pending = t;
+  };
+  let pending = 0;
+  const mount = (b: HTMLButtonElement) => {
+    if (pending && Number(b.dataset.t) === pending) {
+      pending = 0;
+      b.focus();
+    }
+  };
+  const key = (e: KeyboardEvent) => {
+    const grid = (e.target as HTMLElement).closest("[role=grid]") as HTMLElement;
+    const wd = (new Date(focus).getDay() + 6) % 7;
+    const to: Record<string, number> = {
+      ArrowLeft: addDays(focus, -1),
+      ArrowRight: addDays(focus, 1),
+      ArrowUp: addDays(focus, -7),
+      ArrowDown: addDays(focus, 7),
+      Home: addDays(focus, -wd),
+      End: addDays(focus, 6 - wd),
+      PageUp: addMonths(focus, e.shiftKey ? -12 : -1),
+      PageDown: addMonths(focus, e.shiftKey ? 12 : 1),
+    };
+    if (e.key in to) {
+      e.preventDefault();
+      moveTo(to[e.key], grid);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      pick(focus);
+    }
+  };
+  const shift = (n: number) => {
+    month = addMonths(month, n);
+    focus = month;
+  };
+  const goToday = (e: Event) =>
+    moveTo(t0, (e.target as HTMLElement).closest("[data-cal]")!.querySelector("[role=grid]") as HTMLElement);
+
+  const cls = (c: { t: number; out: boolean }) => {
+    const stop = range ? end || (hover > start && start && !end ? hover : 0) : 0;
+    const edge = c.t === start || (range && c.t === end);
+    const inside = range && start && stop && c.t > start && c.t < stop;
+    const preview = range && !end && start && c.t === stop;
+    const offDay = isOff(c.t);
+    return (
+      "num relative grid h-9 place-items-center text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:z-10 " +
+      (edge
+        ? "bg-accent text-on-accent rounded-[calc(var(--radius)*0.6)] font-semibold "
+        : inside
+          ? "bg-accent-soft text-fg "
+          : preview
+            ? "rounded-[calc(var(--radius)*0.6)] border border-dashed border-accent "
+            : offDay
+              ? "text-muted/50 cursor-not-allowed line-through decoration-muted/40 rounded-[calc(var(--radius)*0.6)] "
+              : "hover:bg-surface-2 rounded-[calc(var(--radius)*0.6)] cursor-pointer ") +
+      (c.t === t0 && !edge ? "font-semibold text-accent " : "") +
+      (c.out && !edge && !inside ? "opacity-45" : "")
+    );
+  };
+</script>
+
+<div class="w-full max-w-72 select-none" data-cal>
+  <div class="mb-2 flex items-center gap-1">
+    <span class="flex-1 text-sm font-semibold" aria-live="polite">{{ title }}</span>
+    <button type="button" class="btn btn-ghost h-7 px-2 text-xs" (click)="goToday($event)">Today</button>
+    <button type="button" class="hover:bg-surface-2 rounded-theme grid size-7 place-items-center" aria-label="Previous month" (click)="shift(-1)"><icon name="lucide:chevron-left" class="size-4" /></button>
+    <button type="button" class="hover:bg-surface-2 rounded-theme grid size-7 place-items-center" aria-label="Next month" (click)="shift(1)"><icon name="lucide:chevron-right" class="size-4" /></button>
+  </div>
+  <div class="text-muted grid grid-cols-7 pb-1 text-center text-xs font-medium" aria-hidden="true">
+    <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+  </div>
+  <div class="grid grid-cols-7 gap-y-0.5" role="grid" [aria-label]="label + ', ' + title" (keydown)="key($event)" (mouseleave)="hover = 0">
+    @for (c of cells; track c.t) {
+      <button
+        type="button"
+        role="gridcell"
+        [data-t]="c.t"
+        [use]="mount"
+        [tabindex]="c.t === focus ? 0 : -1"
+        [class]="cls(c)"
+        [aria-label]="long(c.t)"
+        [aria-selected]="c.t === start || (range && c.t === end) ? 'true' : 'false'"
+        [aria-disabled]="isOff(c.t) ? 'true' : null"
+        [aria-current]="c.t === t0 ? 'date' : null"
+        (click)="pick(c.t)"
+        (mouseenter)="hover = c.t"
+        (focus)="focus = c.t"
+      >{{ c.n }}</button>
+    }
+  </div>
+</div>

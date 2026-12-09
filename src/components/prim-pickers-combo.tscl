@@ -1,0 +1,117 @@
+<script lang="ts">
+  // Editable combobox with list autocomplete: typing filters, the value is always one of the options.
+  type Opt = { value: string; label: string; hint?: string; lead?: string };
+  const { uid, options, placeholder = "Search…", invalid = false } = defProps<{
+    uid: string;
+    options: Opt[];
+    placeholder?: string;
+    invalid?: boolean;
+  }>();
+  let value = defModel<string>(() => "");
+
+  let open = state(false);
+  let query = state<string | null>(null); // null = not typing, show the chosen label
+  let hi = state(0);
+  const current = derived(() => options.find((o) => o.value === value));
+  const norm = (s: string) => s.trim().toLowerCase();
+  const list = derived(() => {
+    const q = norm(query ?? "");
+    return q ? options.filter((o) => norm(o.label + " " + (o.hint ?? "")).includes(q)) : options;
+  });
+  const pick = (o: Opt) => {
+    value = o.value;
+    query = null;
+    open = false;
+  };
+  const reveal = (e: Event) =>
+    requestAnimationFrame(() =>
+      (e.target as HTMLElement).closest("[data-combo]")?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }),
+    );
+  const onInput = (e: Event) => {
+    query = (e.target as HTMLInputElement).value;
+    open = true;
+    hi = 0;
+  };
+  const key = (e: KeyboardEvent) => {
+    const n = list.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        open = true;
+        hi = Math.max(0, list.findIndex((o) => o.value === value));
+      } else hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(n, 1);
+      reveal(e);
+    } else if (e.key === "Enter" && open && n) {
+      e.preventDefault();
+      pick(list[hi]);
+    } else if (e.key === "Escape") {
+      open = false;
+      query = null;
+    }
+  };
+  // leaving without picking restores the last valid value: free text is not allowed
+  const blur = () => {
+    open = false;
+    query = null;
+  };
+</script>
+
+<div class="relative" data-combo>
+  <div
+    [class]="'rounded-theme bg-surface flex h-10 w-full items-center gap-2 border px-3 transition-shadow focus-within:ring-2 ' +
+      (invalid ? 'border-danger focus-within:ring-danger/30' : 'border-border focus-within:border-accent focus-within:ring-accent/30')"
+  >
+    @if (current && current.lead && query === null) {
+      <span class="bg-accent-soft grid size-6 shrink-0 place-items-center rounded-full text-[10px] font-semibold">{{ current.lead }}</span>
+    } @else {
+      <icon name="lucide:search" class="text-muted size-4 shrink-0" />
+    }
+    <input
+      [id]="uid"
+      class="w-full min-w-0 flex-1 bg-transparent py-2 outline-none"
+      role="combobox"
+      autocomplete="off"
+      aria-autocomplete="list"
+      [aria-controls]="uid + '-list'"
+      [aria-expanded]="open ? 'true' : 'false'"
+      [aria-activedescendant]="open && list.length ? uid + '-' + hi : null"
+      [aria-invalid]="invalid ? 'true' : null"
+      [value]="query ?? (current ? current.label : '')"
+      [placeholder]="placeholder"
+      (input)="onInput($event)"
+      (keydown)="key($event)"
+      (focus)="$event.target.select()"
+      (click)="open = true"
+      (blur)="blur()"
+    />
+    <button type="button" tabindex="-1" class="text-muted hover:text-fg" aria-label="Show options" (mousedown.prevent)="open = !open">
+      <icon name="lucide:chevrons-up-down" class="size-4" />
+    </button>
+  </div>
+  @if (open) {
+    <ul
+      role="listbox"
+      [id]="uid + '-list'"
+      class="rounded-theme border-border bg-surface absolute inset-x-0 top-full z-20 mt-1.5 max-h-52 overflow-y-auto border p-1 shadow-lg animate-fade-up [animation-duration:160ms]"
+    >
+      @for (o of list; track o.value) {
+        <li
+          role="option"
+          [id]="uid + '-' + $index"
+          [aria-selected]="$index === hi ? 'true' : 'false'"
+          [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-sm ' + ($index === hi ? 'bg-surface-2' : '')"
+          (mousedown.prevent)="pick(o)"
+          (mousemove)="hi = $index"
+        >
+          @if (o.lead) { <span class="bg-surface-2 border-border grid size-6 shrink-0 place-items-center rounded-full border text-[10px] font-semibold">{{ o.lead }}</span> }
+          <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
+          @if (o.hint) { <span class="text-muted truncate text-xs @max-md:hidden">{{ o.hint }}</span> }
+          <span [class]="o.value === value ? 'text-accent' : 'invisible'"><icon name="lucide:check" class="size-4" /></span>
+        </li>
+      }
+      @if (!list.length) {
+        <li class="text-muted px-3 py-5 text-center text-sm">No match for “{{ query }}”. Pick one from the list.</li>
+      }
+    </ul>
+  }
+</div>

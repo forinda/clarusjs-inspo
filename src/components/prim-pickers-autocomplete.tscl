@@ -1,0 +1,82 @@
+<script lang="ts">
+  import { fake } from "~/lib/fake.ts";
+  const { demo = 0 } = defProps<{ demo?: number }>();
+
+  // ── site search ──
+  const queries = [
+    "reset password", "pricing plans", "export to CSV", "cancel subscription", "invoice history",
+    "two-factor authentication", "API rate limits", "change billing email", "invite teammates", "delete account",
+  ];
+  let q = state("");
+  let searched = state("");
+
+  // ── shipping city ──
+  const cities = fake(220, (f) => [...new Set(Array.from({ length: 40 }, () => f.location.city()))].sort());
+  let city = state("");
+  const known = derived(() => cities.some((c) => c.toLowerCase() === city.trim().toLowerCase()));
+
+  // ── email ──
+  const domains = ["gmail.com", "outlook.com", "yahoo.com", "icloud.com", "hotmail.com", "proton.me", "fastmail.com"];
+  let email = state("ada@");
+  const emailOk = derived(() => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email));
+</script>
+
+<div class="w-full max-w-md">
+  @if (demo === 0) {
+    <div class="card grid gap-4 p-5">
+      <div>
+        <h4 class="font-semibold">How can we help?</h4>
+        <p class="text-muted text-sm">Search the help centre. Any words work; suggestions are popular searches.</p>
+      </div>
+      <prim-pickers-auto uid="ac-search" placeholder="Try “pass” or anything else" [search]="true" [items]="queries" [(value)]="q" (submit)="searched = $event.trim()" />
+      @if (searched) {
+        <div class="grid gap-2 text-sm">
+          <p class="text-muted">Results for <span class="text-fg font-medium">“{{ searched }}”</span></p>
+          @for (r of [0, 1, 2]; track r) {
+            <div class="border-border flex items-center gap-3 rounded-theme border p-2.5">
+              <icon name="lucide:file-text" class="text-muted size-4" />
+              <span class="grid flex-1 gap-1.5"><span class="bg-muted/30 h-2 w-3/5 rounded"></span><span class="bg-muted/20 h-1.5 w-4/5 rounded"></span></span>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="text-muted flex items-center gap-1.5 text-xs"><icon name="lucide:corner-down-left" class="size-3.5" />Enter searches exactly what you typed.</p>
+      }
+    </div>
+  } @else if (demo === 1) {
+    <form class="card grid gap-4 p-5" (submit.prevent)="">
+      <h4 class="font-semibold">Shipping address</h4>
+      <label class="grid gap-1.5 text-sm font-medium">Street<input class="input w-full" value="14 Harbour Lane" /></label>
+      <div class="grid grid-cols-[1fr_7rem] gap-3 @max-md:grid-cols-1">
+        <div class="grid gap-1.5">
+          <label for="ac-city" class="text-sm font-medium">City</label>
+          <prim-pickers-auto uid="ac-city" placeholder="Start typing…" [items]="cities" [(value)]="city" />
+        </div>
+        <label class="grid content-start gap-1.5 text-sm font-medium">Postcode<input class="input w-full num" value="10115" /></label>
+      </div>
+      @if (city.trim()) {
+        <p class="text-muted flex items-center gap-1.5 text-xs">
+          @if (known) { <icon name="lucide:check" class="text-success size-3.5" />We deliver to {{ city.trim() }} in 2–3 days. }
+          @else { <icon name="lucide:info" class="size-3.5" />Not in our list. That's fine: we'll ship to “{{ city.trim() }}” as typed. }
+        </p>
+      }
+    </form>
+  } @else {
+    <form class="card grid gap-4 p-5" (submit.prevent)="">
+      <div>
+        <h4 class="font-semibold">Create your account</h4>
+        <p class="text-muted text-sm">Type after the @ to complete the domain.</p>
+      </div>
+      <div class="grid gap-1.5">
+        <label for="ac-email" class="text-sm font-medium">Email</label>
+        <prim-pickers-auto uid="ac-email" mode="email" placeholder="you@example.com" [items]="domains" [(value)]="email" />
+        @if (emailOk) {
+          <p class="text-success flex items-center gap-1 text-xs"><icon name="lucide:check" class="size-3.5" />Looks good.</p>
+        } @else {
+          <p class="text-muted text-xs">Your work domain is fine too: suggestions are optional.</p>
+        }
+      </div>
+      <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm" [disabled]="!emailOk">Continue</button>
+    </form>
+  }
+</div>

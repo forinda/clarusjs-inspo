@@ -8,7 +8,7 @@
   } from "~/lib/theme.ts";
   import {
     catalog,
-    kinds,
+    groups,
     presets,
     fromPreset,
     makeSection,
@@ -22,13 +22,17 @@
   import * as store from "~/stores/design.ts";
 
   const presetKeys = Object.keys(presets);
+  const presetOpts = presetKeys.map((k) => ({ value: k, label: presets[k].label }));
+  const variantOpts = (k: SectionKind) => catalog[k].variants.map((v) => ({ value: v.id, label: v.label, hint: v.note }));
 
   let theme = shared(store.theme);
   let sections = shared(store.sections);
   let preset = state("saas");
-  let addKind = state<SectionKind>("features");
+  let left = state(true);
+  let right = state(true);
+  let leftTab = state<"page" | "add">("page");
   let device = state<"desktop" | "mobile">("desktop");
-  let tab = state<"checks" | "export">("checks");
+  let tab = state<"theme" | "checks" | "export">("theme");
   let pinned = state<{ sections: Section[]; theme: Theme } | null>(null);
   let copied = state("");
 
@@ -68,17 +72,14 @@
     ),
   );
 
-  const side = "sticky top-13 flex h-[calc(100vh-52px)] flex-col gap-7 overflow-y-auto bg-white p-5";
-  const iconBtn = "grid size-6 place-items-center rounded-[5px] text-neutral-600 enabled:hover:bg-neutral-200 disabled:opacity-30";
-  const note = "text-xs leading-snug text-neutral-500";
+  const iconBtn = "grid size-6 place-items-center rounded-[5px] text-neutral-500 enabled:hover:bg-neutral-200 enabled:hover:text-neutral-900 disabled:opacity-30";
   const code = "max-h-65 overflow-auto rounded-md border border-neutral-200 bg-neutral-50 p-2 font-mono text-[11px] whitespace-pre";
   const link = "inline-flex items-center gap-1 text-xs text-blue-600";
 
   const noteFor = (s: Section) =>
     catalog[s.kind].variants.find((v) => v.id === s.variant)?.note ?? "";
 
-  function setVariant(id: number, event: Event) {
-    const variant = (event.target as HTMLSelectElement).value;
+  function setVariant(id: number, variant: string) {
     sections = sections.map((x) => (x.id === id ? { ...x, variant } : x));
   }
   function downloadPage() {
@@ -106,240 +107,243 @@
   function remove(i: number) {
     sections = sections.filter((_, j) => j !== i);
   }
-  function add() {
+  /** Add a section; without a position it goes before the footer (or at the end). */
+  function add(kind: SectionKind, at?: number) {
     // Ids from the server-rendered list and this browser's counter can overlap: take the next free one.
-    const s = { ...makeSection(addKind), id: Math.max(0, ...sections.map((x) => x.id)) + 1 };
+    const s = { ...makeSection(kind), id: Math.max(0, ...sections.map((x) => x.id)) + 1 };
     const footer = sections.findIndex((x) => x.kind === "footer");
-    sections =
-      footer < 0
-        ? [...sections, s]
-        : [...sections.slice(0, footer), s, ...sections.slice(footer)];
+    const i = at ?? (footer < 0 ? sections.length : footer);
+    sections = [...sections.slice(0, i), s, ...sections.slice(i)];
+    leftTab = "page";
   }
+
+  // Drag and drop (native HTML5): reorder sections, or drag a kind in from the library.
+  // `dropAt` is the gap index the line shows at: 0 = before the first section, length = after the last.
+  let drag = state<{ from: number } | { kind: SectionKind } | null>(null);
+  let dropAt = state(-1);
+  function dragStart(e: DragEvent, item: { from: number } | { kind: SectionKind }) {
+    drag = item;
+    e.dataTransfer?.setData("text/plain", "from" in item ? String(item.from) : item.kind); // Firefox needs data
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "from" in item ? "move" : "copy";
+  }
+  function dragOver(e: DragEvent, i: number) {
+    if (!drag) return;
+    e.preventDefault();
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    dropAt = e.clientY < box.top + box.height / 2 ? i : i + 1;
+  }
+  // An empty page list still accepts a drop.
+  function dragOverEmpty(e: DragEvent) {
+    if (!drag || sections.length) return;
+    e.preventDefault();
+    dropAt = 0;
+  }
+  function drop(e: DragEvent) {
+    e.preventDefault();
+    if (drag && dropAt >= 0) {
+      if ("kind" in drag) add(drag.kind, dropAt);
+      else {
+        const from = drag.from;
+        const to = dropAt > from ? dropAt - 1 : dropAt;
+        if (to !== from) {
+          const next = [...sections];
+          const [moved] = next.splice(from, 1);
+          next.splice(to, 0, moved);
+          sections = next;
+        }
+      }
+    }
+    dragEnd();
+  }
+  function dragEnd() {
+    drag = null;
+    dropAt = -1;
+  }
+
+  effect(() => {
+    if (typeof window === "undefined") return;
+    if (matchMedia("(max-width: 860px)").matches) left = right = false;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        const open = !(left || right);
+        left = right = open;
+      }
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
 </script>
 
-<div class="grid min-h-0 flex-1 grid-cols-[280px_1fr_280px] max-[1100px]:grid-cols-[260px_1fr]">
-  <aside [class]="side + ' border-r border-neutral-200'">
-    <div class="tool-panel">
-      <h2>Start from</h2>
-      <div class="flex gap-2">
-        <select class="tool-select min-w-0 flex-1" [(value)]="preset">
-          @for (k of presetKeys; track k) {
-            <option [value]="k">{{ presets[k].label }}</option>
-          }
-        </select>
-        <button type="button" class="tool-btn" (click)="loadPreset()">
-          <icon name="lucide:folder-open" /> Load
-        </button>
+<div class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-hidden bg-neutral-100">
+  <!-- Left: page structure and section library -->
+  @if (left) {
+    <aside class="ws-panel left-0 w-72 border-r">
+      <div class="flex gap-1 border-b border-neutral-200 p-2" role="tablist">
+        <button type="button" role="tab" class="ws-tab" [aria-selected]="leftTab === 'page' ? 'true' : 'false'" (click)="leftTab = 'page'">Page · {{ sections.length }}</button>
+        <button type="button" role="tab" class="ws-tab" [aria-selected]="leftTab === 'add' ? 'true' : 'false'" (click)="leftTab = 'add'"><icon name="lucide:plus" class="mr-1 inline size-3.5 align-[-2px]" />Add section</button>
       </div>
-    </div>
 
-    <div class="tool-panel">
-      <h2>
-        Sections <span class="font-normal text-neutral-500">{{ sections.length }}</span>
-      </h2>
-      <ol class="flex flex-col gap-2">
-        @for (s of sections; track s.id) {
-          <li class="grid gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 p-2.5">
-            <div class="flex items-center justify-between">
-              <b>{{ catalog[s.kind].label }}</b>
-              <span class="flex gap-0.5">
-                <button
-                  type="button"
-                  [class]="iconBtn" title="Move up"
-                  [disabled]="$first"
-                  (click)="move($index, -1)"
-                >
-                  <icon name="lucide:arrow-up" />
-                </button>
-                <button
-                  type="button"
-                  [class]="iconBtn" title="Move down"
-                  [disabled]="$last"
-                  (click)="move($index, 1)"
-                >
-                  <icon name="lucide:arrow-down" />
-                </button>
-                <button type="button" [class]="iconBtn" title="Remove" (click)="remove($index)">
-                  <icon name="lucide:x" />
-                </button>
-              </span>
-            </div>
-            @if (catalog[s.kind].variants.length > 1) {
-              <select
-                class="tool-select"
-                [value]="s.variant"
-                (change)="setVariant(s.id, $event)"
-              >
-                @for (v of catalog[s.kind].variants; track v.id) {
-                  <option [value]="v.id">{{ v.label }}</option>
-                }
-              </select>
-            }
-            <p [class]="note">{{ noteFor(s) }}</p>
-          </li>
-        }
-      </ol>
-      <div class="flex gap-2">
-        <select class="tool-select min-w-0 flex-1" [(value)]="addKind">
-          @for (k of kinds; track k) {
-            <option [value]="k">{{ catalog[k].label }}</option>
-          }
-        </select>
-        <button type="button" class="tool-btn" (click)="add()"><icon name="lucide:plus" /> Add</button>
-      </div>
-    </div>
-  </aside>
-
-  <div class="flex min-w-0 flex-col">
-    <div class="sticky top-13 z-5 flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-5 py-3">
-      <div class="flex gap-1">
-        <button
-          type="button"
-          class="tool-btn"
-          [aria-pressed]="device === 'desktop' ? 'true' : 'false'"
-          (click)="device = 'desktop'"
-        >
-          <icon name="lucide:monitor" /> Desktop
-        </button>
-        <button
-          type="button"
-          class="tool-btn"
-          [aria-pressed]="device === 'mobile' ? 'true' : 'false'"
-          (click)="device = 'mobile'"
-        >
-          <icon name="lucide:smartphone" /> Mobile
-        </button>
-      </div>
-      <div class="flex gap-1">
-        <button type="button" class="tool-btn" (click)="copy('link', location.href)">
-          @if (copied === "link") {
-            <icon name="lucide:check" /> Link copied
-          } @else {
-            <icon name="lucide:link" /> Copy link
-          }
-        </button>
-        <button type="button" class="tool-btn" (click)="downloadPage()">
-          <icon name="lucide:download" /> Download HTML
-        </button>
-        <button type="button" class="tool-btn" (click)="pin()">
-          <icon name="lucide:pin" />
-          {{ pinned ? "Re-pin as B" : "Pin as B to compare" }}
-        </button>
-        @if (pinned) {
-          <button type="button" class="tool-btn" (click)="pinned = null">
-            <icon name="lucide:x" /> Clear B
-          </button>
-        }
-      </div>
-    </div>
-    <div class="flex items-start justify-center gap-6 p-6">
-      <div [class]="'grid min-w-0 gap-2 ' + (device === 'mobile' ? 'flex-[0_0_390px]' : 'flex-1')">
-        <p class="text-[13px] text-neutral-500">
-          <b>A</b> · live · {{ warnCount }} warning{{
-            warnCount === 1 ? "" : "s"
-          }}
-        </p>
-        <div id="preview-a">
-          <page-preview [sections]="sections" [tokens]="themeStyle(theme)" />
+      @if (leftTab === "page") {
+        <div class="flex gap-1.5 border-b border-neutral-200 p-2">
+          <div class="min-w-0 flex-1"><ui-combobox label="Start from preset" [options]="presetOpts" [(value)]="preset" /></div>
+          <button type="button" class="insp-select w-auto px-2.5 font-medium" (click)="loadPreset()">Load</button>
         </div>
-      </div>
-      @if (pinned) {
-        <div [class]="'grid min-w-0 gap-2 ' + (device === 'mobile' ? 'flex-[0_0_390px]' : 'flex-1')">
-          <p class="text-[13px] text-neutral-500">
-            <b>B</b> · pinned · {{ pinnedWarnings }} warning{{
-              pinnedWarnings === 1 ? "" : "s"
-            }}
-          </p>
-          <page-preview
-            [sections]="pinned.sections"
-            [tokens]="themeStyle(pinned.theme)"
-          />
-        </div>
-      }
-    </div>
-  </div>
-
-  <aside [class]="side + ' border-l border-neutral-200 max-[1100px]:static max-[1100px]:col-span-full max-[1100px]:h-auto max-[1100px]:border-t max-[1100px]:border-l-0'">
-    <theme-controls />
-
-    <div class="tool-panel">
-      <div class="flex gap-1">
-        <button
-          type="button"
-          class="tool-btn"
-          [aria-pressed]="tab === 'checks' ? 'true' : 'false'"
-          (click)="tab = 'checks'"
-        >
-          <icon name="lucide:list-checks" /> Checks
-        </button>
-        <button
-          type="button"
-          class="tool-btn"
-          [aria-pressed]="tab === 'export' ? 'true' : 'false'"
-          (click)="tab = 'export'"
-        >
-          <icon name="lucide:code" /> Export
-        </button>
-      </div>
-      @if (tab === "checks") {
-        @for (c of checks; track c.text) {
-          <p [class]="(c.level === 'warn' ? 'tool-warn' : 'tool-tip') + ' flex gap-2'">
-            @if (c.level === "warn") {
-              <icon name="lucide:triangle-alert" class="mt-0.5 shrink-0 text-amber-600" />
-            } @else {
-              <icon name="lucide:lightbulb" class="mt-0.5 shrink-0 text-blue-600" />
-            }
-            <span>
-              {{ c.text }}
-              @if (c.why) {
-                <a [href]="c.why" class="ml-1 font-medium whitespace-nowrap underline">Why?</a>
+        <ol class="min-h-0 flex-1 overflow-y-auto p-2" (dragover)="dragOverEmpty($event)" (drop)="drop($event)">
+          @for (s of sections; track s.id) {
+            <li
+              [class]="'group relative mb-1 grid gap-1 rounded-lg border bg-white p-2 text-xs transition ' + (drag && 'from' in drag && drag.from === $index ? 'border-dashed border-neutral-300 opacity-40' : 'border-neutral-200 hover:border-neutral-300')"
+              draggable="true"
+              (dragstart)="dragStart($event, { from: $index })"
+              (dragover)="dragOver($event, $index)"
+              (drop)="drop($event)"
+              (dragend)="dragEnd()"
+            >
+              @if (dropAt === $index) {<i class="pointer-events-none absolute inset-x-0 -top-[3px] h-0.5 rounded bg-blue-500"></i>}
+              @if (dropAt === sections.length && $last) {<i class="pointer-events-none absolute inset-x-0 -bottom-[3px] h-0.5 rounded bg-blue-500"></i>}
+              <div class="flex items-center gap-1">
+                <icon name="lucide:grip-vertical" class="size-3.5 shrink-0 cursor-grab text-neutral-300 group-hover:text-neutral-500" />
+                <b class="flex-1 truncate text-[12.5px] font-semibold text-neutral-900">{{ catalog[s.kind].label }}</b>
+                <span class="flex gap-px opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100">
+                  <button type="button" [class]="iconBtn" title="Move up" [disabled]="$first" (click)="move($index, -1)"><icon name="lucide:arrow-up" class="size-3.5" /></button>
+                  <button type="button" [class]="iconBtn" title="Move down" [disabled]="$last" (click)="move($index, 1)"><icon name="lucide:arrow-down" class="size-3.5" /></button>
+                  <button type="button" [class]="iconBtn" title="Remove" (click)="remove($index)"><icon name="lucide:x" class="size-3.5" /></button>
+                </span>
+              </div>
+              @if (catalog[s.kind].variants.length > 1) {
+                <ui-combobox label="Variant" [options]="variantOpts(s.kind)" [value]="s.variant" (pick)="setVariant(s.id, $event)" />
               }
-            </span>
-          </p>
-        } @empty {
-          <p class="tool-note">No issues found.</p>
-        }
+              <p class="text-[11px] leading-snug text-neutral-500">{{ noteFor(s) }}</p>
+            </li>
+          } @empty {
+            <li class="grid place-items-center rounded-lg border border-dashed border-neutral-300 p-6 text-center text-xs text-neutral-500">Drag a section here from “Add section”.</li>
+          }
+        </ol>
+        <p class="border-t border-neutral-200 px-3 py-2 text-[11px] text-neutral-400">Drag to reorder · <kbd class="font-mono">Ctrl \</kbd> hides panels</p>
       } @else {
-        <div class="tool-field">
-          <span
-            >CSS variables
-            <button type="button" [class]="link" (click)="copy('css', css)">
-              @if (copied === "css") {
-                <icon name="lucide:check" /> Copied
-              } @else {
-                <icon name="lucide:copy" /> Copy
-              }
-            </button></span
-          >
-          <pre [class]="code">{{ css }}</pre>
-        </div>
-        <div class="tool-field">
-          <span
-            >Design tokens (DTCG)
-            <button type="button" [class]="link" (click)="copy('dtcg', dtcg)">
-              @if (copied === "dtcg") {
-                <icon name="lucide:check" /> Copied
-              } @else {
-                <icon name="lucide:copy" /> Copy
-              }
-            </button></span
-          >
-          <pre [class]="code">{{ dtcg }}</pre>
-        </div>
-        <div class="tool-field">
-          <span
-            >Page structure (JSON)
-            <button type="button" [class]="link" (click)="copy('json', json)">
-              @if (copied === "json") {
-                <icon name="lucide:check" /> Copied
-              } @else {
-                <icon name="lucide:copy" /> Copy
-              }
-            </button></span
-          >
-          <pre [class]="code">{{ json }}</pre>
-        </div>
+        <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Section library">
+          <p class="px-2 pb-2 text-[11px] text-neutral-500">Drag into the page list, or click to add before the footer.</p>
+          @for (g of groups; track g.label) {
+            <details class="mb-1" open>
+              <summary class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900">{{ g.label }}<span class="font-normal">{{ g.kinds.length }}</span></summary>
+              <ul class="grid grid-cols-2 gap-1">
+                @for (k of g.kinds; track k) {
+                  <li>
+                    <button
+                      type="button"
+                      class="flex w-full cursor-grab items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-left text-xs text-neutral-700 hover:border-neutral-400 active:cursor-grabbing"
+                      draggable="true"
+                      (dragstart)="dragStart($event, { kind: k }); leftTab = 'page'"
+                      (dragend)="dragEnd()"
+                      (click)="add(k)"
+                    ><span class="min-w-0 flex-1 truncate">{{ catalog[k].label }}</span><span class="text-neutral-400">{{ catalog[k].variants.length }}</span></button>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+        </nav>
       }
+    </aside>
+  }
+
+  <!-- Centre: canvas -->
+  <section class="flex min-w-0 flex-1 flex-col">
+    <div class="flex flex-wrap items-center gap-2 p-3">
+      <button type="button" class="ws-tool" [aria-pressed]="left ? 'true' : 'false'" title="Toggle page panel" (click)="left = !left"><icon name="lucide:panel-left" class="size-4" /></button>
+      <div class="ws-bar" role="group" aria-label="Device">
+        <button type="button" class="ws-tool" title="Desktop" [aria-pressed]="device === 'desktop' ? 'true' : 'false'" (click)="device = 'desktop'"><icon name="lucide:monitor" class="size-4" /></button>
+        <button type="button" class="ws-tool" title="Mobile · 390" [aria-pressed]="device === 'mobile' ? 'true' : 'false'" (click)="device = 'mobile'"><icon name="lucide:smartphone" class="size-4" /></button>
+      </div>
+      <span [class]="'rounded-md px-2 py-1 text-xs ' + (warnCount ? 'bg-amber-100 text-amber-800' : 'text-neutral-500')">{{ warnCount }} warning{{ warnCount === 1 ? "" : "s" }}</span>
+      <span class="flex-1"></span>
+      <div class="ws-bar">
+        <button type="button" class="ws-tool" [title]="copied === 'link' ? 'Link copied' : 'Copy share link'" (click)="copy('link', location.href)">
+          @if (copied === "link") {<icon name="lucide:check" class="size-4" />} @else {<icon name="lucide:link" class="size-4" />}
+        </button>
+        <button type="button" class="ws-tool" title="Download HTML" (click)="downloadPage()"><icon name="lucide:download" class="size-4" /></button>
+        <button type="button" class="ws-tool" [aria-pressed]="pinned ? 'true' : 'false'" [title]="pinned ? 'Re-pin current as B' : 'Pin as B to compare'" (click)="pin()"><icon name="lucide:pin" class="size-4" /></button>
+        @if (pinned) {
+          <button type="button" class="ws-tool" title="Clear B" (click)="pinned = null"><icon name="lucide:x" class="size-4" /></button>
+        }
+      </div>
+      <button type="button" class="ws-tool" [aria-pressed]="right ? 'true' : 'false'" title="Toggle inspector" (click)="right = !right"><icon name="lucide:panel-right" class="size-4" /></button>
     </div>
-  </aside>
+    <div class="min-h-0 flex-1 overflow-auto px-6 pb-12 max-md:px-3">
+      <div class="flex items-start justify-center gap-6">
+        <div [class]="'grid min-w-0 gap-2 ' + (device === 'mobile' ? 'flex-[0_0_390px]' : 'flex-1 max-w-[1280px]')">
+          @if (pinned) {<p class="text-xs text-neutral-500"><b>A</b> · live · {{ warnCount }} warning{{ warnCount === 1 ? "" : "s" }}</p>}
+          <div id="preview-a">
+            <page-preview [sections]="sections" [tokens]="themeStyle(theme)" />
+          </div>
+        </div>
+        @if (pinned) {
+          <div [class]="'grid min-w-0 gap-2 ' + (device === 'mobile' ? 'flex-[0_0_390px]' : 'flex-1')">
+            <p class="text-xs text-neutral-500"><b>B</b> · pinned · {{ pinnedWarnings }} warning{{ pinnedWarnings === 1 ? "" : "s" }}</p>
+            <page-preview [sections]="pinned.sections" [tokens]="themeStyle(pinned.theme)" />
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Right: inspector -->
+  @if (right) {
+    <aside class="ws-panel right-0 w-72 border-l">
+      <div class="flex gap-1 border-b border-neutral-200 p-2" role="tablist">
+        <button type="button" role="tab" class="ws-tab" [aria-selected]="tab === 'theme' ? 'true' : 'false'" (click)="tab = 'theme'">Theme</button>
+        <button type="button" role="tab" class="ws-tab" [aria-selected]="tab === 'checks' ? 'true' : 'false'" (click)="tab = 'checks'">Checks{{ warnCount ? " · " + warnCount : "" }}</button>
+        <button type="button" role="tab" class="ws-tab" [aria-selected]="tab === 'export' ? 'true' : 'false'" (click)="tab = 'export'">Export</button>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        @if (tab === "theme") {
+          <theme-controls />
+        } @else if (tab === "checks") {
+          <div class="grid gap-2 p-3 text-xs">
+            @for (c of checks; track c.text) {
+              <p [class]="(c.level === 'warn' ? 'tool-warn' : 'tool-tip') + ' flex gap-2 leading-snug'">
+                @if (c.level === "warn") {
+                  <icon name="lucide:triangle-alert" class="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                } @else {
+                  <icon name="lucide:lightbulb" class="mt-0.5 size-3.5 shrink-0 text-blue-600" />
+                }
+                <span>
+                  {{ c.text }}
+                  @if (c.why) {
+                    <a [href]="c.why" class="ml-1 font-medium whitespace-nowrap underline">Why?</a>
+                  }
+                </span>
+              </p>
+            } @empty {
+              <p class="tool-note">No issues found.</p>
+            }
+          </div>
+        } @else {
+          <div class="grid gap-4 p-3 text-xs">
+            <div class="grid gap-1">
+              <span class="flex justify-between font-semibold">CSS variables
+                <button type="button" [class]="link" (click)="copy('css', css)">
+                  @if (copied === "css") {<icon name="lucide:check" /> Copied} @else {<icon name="lucide:copy" /> Copy}
+                </button></span>
+              <pre [class]="code">{{ css }}</pre>
+            </div>
+            <div class="grid gap-1">
+              <span class="flex justify-between font-semibold">Design tokens (DTCG)
+                <button type="button" [class]="link" (click)="copy('dtcg', dtcg)">
+                  @if (copied === "dtcg") {<icon name="lucide:check" /> Copied} @else {<icon name="lucide:copy" /> Copy}
+                </button></span>
+              <pre [class]="code">{{ dtcg }}</pre>
+            </div>
+            <div class="grid gap-1">
+              <span class="flex justify-between font-semibold">Page structure (JSON)
+                <button type="button" [class]="link" (click)="copy('json', json)">
+                  @if (copied === "json") {<icon name="lucide:check" /> Copied} @else {<icon name="lucide:copy" /> Copy}
+                </button></span>
+              <pre [class]="code">{{ json }}</pre>
+            </div>
+          </div>
+        }
+      </div>
+    </aside>
+  }
 </div>

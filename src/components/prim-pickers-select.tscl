@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const { demo = 0 } = defProps<{ demo?: number }>();
+
+  // ── deploy region ──
+  const regions = [
+    { value: "us-east-1", label: "us-east-1", hint: "N. Virginia · 92 ms" },
+    { value: "us-west-2", label: "us-west-2", hint: "Oregon · 141 ms" },
+    { value: "eu-west-1", label: "eu-west-1", hint: "Ireland · 24 ms" },
+    { value: "eu-central-1", label: "eu-central-1", hint: "Frankfurt · 31 ms" },
+    { value: "ap-east-1", label: "ap-east-1", hint: "At capacity", disabled: true },
+    { value: "ap-southeast-2", label: "ap-southeast-2", hint: "Sydney · 288 ms" },
+    { value: "sa-east-1", label: "sa-east-1", hint: "São Paulo · 196 ms" },
+  ];
+  let region = state("eu-west-1");
+  const regionHint = derived(() => regions.find((r) => r.value === region)?.hint ?? "");
+
+  // ── rows per page ──
+  const sizes = ["10", "25", "50", "100"].map((v) => ({ value: v, label: v }));
+  let size = state("10");
+  const TOTAL = 312;
+  const customers = fakeList(200, 4, (f) => ({
+    name: `${f.person.firstName()} ${f.person.lastName()}`,
+    company: f.company.name(),
+    spend: f.number.int({ min: 120, max: 9800 }),
+  }));
+
+  // ── required ──
+  const priorities = [
+    { value: "urgent", label: "Urgent", hint: "Blocks customers" },
+    { value: "high", label: "High" },
+    { value: "medium", label: "Medium" },
+    { value: "low", label: "Low" },
+  ];
+  let prio = state("");
+  let tried = state(false);
+  let filed = state(false);
+  const submit = () => {
+    tried = true;
+    filed = !!prio;
+  };
+</script>
+
+<div class="w-full max-w-md">
+  @if (demo === 0) {
+    <form class="card grid gap-4 p-5" (submit.prevent)="">
+      <div>
+        <h4 class="font-semibold">New service</h4>
+        <p class="text-muted text-sm">Pick where the containers run. You can't move it later.</p>
+      </div>
+      <label class="grid gap-1.5 text-sm font-medium">Name<input class="input w-full font-mono" value="api-gateway" /></label>
+      <div class="grid gap-1.5">
+        <span id="sel-region-l" class="text-sm font-medium">Region</span>
+        <prim-pickers-listbox uid="sel-region" labelledby="sel-region-l" [options]="regions" [(value)]="region" />
+        <p class="text-muted flex items-center gap-1.5 text-xs"><icon name="lucide:activity" class="size-3.5" />Latency from you: {{ regionHint }}</p>
+      </div>
+      <button type="button" class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 justify-self-end text-sm">Deploy</button>
+    </form>
+  } @else if (demo === 1) {
+    <div class="card overflow-visible p-0 text-sm">
+      <table class="w-full">
+        <thead class="text-muted border-border border-b text-left text-xs">
+          <tr><th class="px-4 py-2 font-medium">Customer</th><th class="px-4 py-2 font-medium @max-md:hidden">Company</th><th class="px-4 py-2 text-right font-medium">Spend</th></tr>
+        </thead>
+        <tbody class="divide-border divide-y">
+          @for (c of customers; track c.name) {
+            <tr>
+              <td class="px-4 py-2"><span class="flex items-center gap-2"><span class="bg-accent-soft grid size-6 place-items-center rounded-full text-[10px] font-semibold">{{ initials(c.name) }}</span>{{ c.name }}</span></td>
+              <td class="text-muted px-4 py-2 @max-md:hidden">{{ c.company }}</td>
+              <td class="num px-4 py-2 text-right">${{ c.spend.toLocaleString("en-US") }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="border-border text-muted flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5">
+        <span class="flex items-center gap-2"><span id="sel-size-l">Rows per page</span>
+          <span class="w-20"><prim-pickers-listbox uid="sel-size" labelledby="sel-size-l" [options]="sizes" [(value)]="size" [up]="true" [compact]="true" /></span>
+        </span>
+        <span class="num">1–{{ size }} of {{ TOTAL }}</span>
+        <span class="flex gap-1">
+          <button type="button" class="btn btn-ghost size-8 p-0 disabled:opacity-40" disabled aria-label="Previous page"><icon name="lucide:chevron-left" class="size-4" /></button>
+          <button type="button" class="btn btn-ghost size-8 p-0 disabled:opacity-40" aria-label="Next page"><icon name="lucide:chevron-right" class="size-4" /></button>
+        </span>
+      </div>
+    </div>
+  } @else {
+    <form class="card grid gap-4 p-5" (submit.prevent)="submit()">
+      <h4 class="font-semibold">Report a bug</h4>
+      <label class="grid gap-1.5 text-sm font-medium">Summary<input class="input w-full" value="Export button does nothing on Safari" /></label>
+      <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+        <div class="grid content-start gap-1.5">
+          <span id="sel-prio-l" class="text-sm font-medium">Priority <span class="text-danger">*</span></span>
+          <prim-pickers-listbox uid="sel-prio" labelledby="sel-prio-l" placeholder="Choose priority" [options]="priorities" [(value)]="prio" [invalid]="tried && !prio" />
+          @if (tried && !prio) {
+            <p class="text-danger flex items-center gap-1 text-xs"><icon name="lucide:circle-alert" class="size-3.5" />Choose a priority so we can triage it.</p>
+          }
+        </div>
+        <div class="grid content-start gap-1.5">
+          <span id="sel-status-l" class="text-muted text-sm font-medium">Status</span>
+          <prim-pickers-listbox uid="sel-status" labelledby="sel-status-l" [options]="[{ value: 'triage', label: 'Triage' }]" value="triage" [disabled]="true" />
+          <p class="text-muted text-xs">Set by the support team.</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-3">
+        @if (filed) { <span class="text-success flex items-center gap-1 text-sm"><icon name="lucide:check" class="size-4" />Filed as BUG-{{ 4120 }}</span> }
+        <button class="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50 text-sm">File bug</button>
+      </div>
+    </form>
+  }
+</div>

@@ -152,9 +152,11 @@ export function themeDtcg(t: Theme): string {
   );
 }
 
+// color-scheme makes native controls (checkbox, radio, select, scrollbars, date inputs) match the theme.
 export const themeStyle = (t: Theme, hue?: number) =>
   Object.entries(themeTokens(t, hue))
     .map(([k, v]) => `${k}:${v}`)
+    .concat(`color-scheme:${t.dark ? "dark" : "light"}`)
     .join(";");
 
 export const themeCss = (t: Theme) =>
