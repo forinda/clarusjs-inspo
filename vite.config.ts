@@ -43,6 +43,10 @@ export default defineConfig({
     // Remove this `apply` property to enable devtools for build as well
     apply: "serve",
   },
+  // @clarusjs/editor's dist imports @clarusjs/ui-primitives, which publishes .ts sources Node can't load when SSR
+  // externalizes them: bundle both for SSR.
+  // ponytail: remove when https://github.com/forinda/clarusjs/issues/1163 lands
+  ssr: { noExternal: ["@clarusjs/editor", "@clarusjs/ui-primitives"] },
   plugins: [
     agentFiles(),
     tailwind(),
