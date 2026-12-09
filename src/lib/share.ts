@@ -24,7 +24,7 @@ export function decodeState(hash: string): { theme: Theme; sections: Section[] }
   const sections = data.s
     .filter(
       (x): x is [SectionKind, string] =>
-        Array.isArray(x) && x[0] in catalog && catalog[x[0] as SectionKind].variants.some((v) => v.id === x[1]),
+        Array.isArray(x) && Object.hasOwn(catalog, x[0]) && catalog[x[0] as SectionKind].variants.some((v) => v.id === x[1]),
     )
     .map(([k, v]) => makeSection(k, v));
 
@@ -34,9 +34,9 @@ export function decodeState(hash: string): { theme: Theme; sections: Section[] }
     if (typeof t[key] === "string" && Number.isFinite(Number(t[key]))) theme[key] = t[key] as string;
   }
   if (typeof t.dark === "boolean") theme.dark = t.dark;
-  if (typeof t.harmony === "string" && t.harmony in harmonies) theme.harmony = t.harmony as Harmony;
-  if (typeof t.font === "string" && t.font in pairings) theme.font = t.font;
-  if (typeof t.scale === "string" && t.scale in scales) theme.scale = t.scale;
+  if (typeof t.harmony === "string" && Object.hasOwn(harmonies, t.harmony)) theme.harmony = t.harmony as Harmony;
+  if (typeof t.font === "string" && Object.hasOwn(pairings, t.font)) theme.font = t.font;
+  if (typeof t.scale === "string" && Object.hasOwn(scales, t.scale)) theme.scale = t.scale;
 
   return { theme, sections };
 }

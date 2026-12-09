@@ -17,4 +17,8 @@ const evil = btoa(JSON.stringify({ t: { hue: "<script>", radius: 4, harmony: "no
 const cleaned = decodeState(evil)!;
 assert.deepEqual(cleaned.theme, defaultTheme);
 assert.deepEqual(cleaned.sections.map((s) => [s.kind, s.variant]), [["hero", "split"]]);
+// Prototype keys must not pass the allowlists (would throw on catalog.toString.variants).
+const proto = decodeState(btoa(JSON.stringify({ t: { harmony: "toString", font: "constructor", scale: "__proto__" }, s: [["toString", "x"], ["hero", "split"]] })))!;
+assert.deepEqual(proto.theme, defaultTheme);
+assert.deepEqual(proto.sections.map((s) => [s.kind, s.variant]), [["hero", "split"]]);
 console.log("share ok");
