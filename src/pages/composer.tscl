@@ -18,7 +18,9 @@
   } from "~/lib/sections.ts";
 
   import { encodeState } from "~/lib/share.ts";
-  import { download, pageHtml } from "~/lib/export-page.ts";
+  import { agentMarkup, download, pageHtml } from "~/lib/export-page.ts";
+  import { designBrief } from "~/lib/agent-brief.ts";
+  import { kit } from "~/lib/kit.ts";
   import * as store from "~/stores/design.ts";
 
   const presetKeys = Object.keys(presets);
@@ -64,6 +66,10 @@
         themeWarnings(pinned.theme).length
       : 0,
   );
+  // ponytail: origin is empty during SSR, so the server-rendered preview shows site-relative links until hydration.
+  const origin = typeof location === "undefined" ? "" : location.origin;
+  const brief = derived(() => designBrief(theme, sections, { origin, kit }));
+  const specUrl = derived(() => `${origin}/spec.md?d=${encodeState(theme, sections)}`);
   const json = derived(() =>
     JSON.stringify(
       sections.map(({ kind, variant }) => ({ kind, variant })),
@@ -85,6 +91,11 @@
   function downloadPage() {
     const preview = document.querySelector("#preview-a .theme");
     if (preview) download("page.html", pageHtml(preview, "Composed page"));
+  }
+  /** DESIGN.md = the brief plus the rendered page markup as reference. */
+  function downloadBrief() {
+    const preview = document.querySelector("#preview-a .theme");
+    download("DESIGN.md", designBrief(theme, sections, { origin, kit, markup: preview ? agentMarkup(preview) : undefined }), "text/markdown");
   }
   function pin() {
     pinned = { sections: sections.map((x) => ({ ...x })), theme: { ...theme } };
@@ -320,6 +331,20 @@
           </div>
         } @else {
           <div class="grid gap-4 p-3 text-xs">
+            <div class="grid gap-1.5">
+              <span class="font-semibold">Hand to an AI agent</span>
+              <p class="text-neutral-500">A Markdown brief with tokens, fonts, section order, rules and checks for Claude Code, Cursor or any agent. DESIGN.md also includes the rendered page markup.</p>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" class="insp-select inline-flex w-auto items-center gap-1 px-2.5 font-medium" (click)="copy('agent', brief)">
+                  @if (copied === "agent") {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
+                </button>
+                <button type="button" class="insp-select inline-flex w-auto items-center gap-1 px-2.5" title="Brief plus the rendered page markup" (click)="downloadBrief()"><icon name="lucide:download" class="size-3.5" /> DESIGN.md</button>
+                <button type="button" class="insp-select inline-flex w-auto items-center gap-1 px-2.5" title="A URL an agent can fetch" (click)="copy('spec', specUrl)">
+                  @if (copied === "spec") {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:link" class="size-3.5" /> Spec URL}
+                </button>
+              </div>
+              <pre [class]="code">{{ brief }}</pre>
+            </div>
             <div class="grid gap-1">
               <span class="flex justify-between font-semibold">CSS variables
                 <button type="button" [class]="link" (click)="copy('css', css)">

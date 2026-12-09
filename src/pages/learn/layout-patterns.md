@@ -24,7 +24,7 @@ This decision guide is a synthesis. No controlled study compares task performanc
 
 ## How strong is the evidence?
 
-Not all of this guidance rests on the same footing. Design Builder labels it in three grades.
+Not all of this guidance rests on the same footing. clarusjs-inspo labels it in three grades.
 
 | Pattern | Evidence grade | Basis |
 |---|---|---|
@@ -92,7 +92,7 @@ Carousels have the strongest research of any pattern here, and most of it is cri
 **Rules:**
 
 - **5 frames or fewer**, with the count and current position shown. Dots are a weak cue.
-- **Never auto-advance.** This is Design Builder's rule. The research is slightly softer: NN/g says avoid it when frames cannot be timed for reading (about 3 words per second), when content looks like ads, and on mobile. Baymard allows desktop rotation every 5–7 s only with pause on hover and a permanent stop once the user interacts.
+- **Never auto-advance.** This is clarusjs-inspo's rule. The research is slightly softer: NN/g says avoid it when frames cannot be timed for reading (about 3 words per second), when content looks like ads, and on mobile. Baymard allows desktop rotation every 5–7 s only with pause on hover and a permanent stop once the user interacts.
 - Show part of the next frame ("bleed") to signal there is more.
 - Never make a slide the only route to content. Put the most general content on slide 1.
 
@@ -166,7 +166,7 @@ About 19 of the 100 products use tables (8 SaaS, 3 fintech, 8 AI/B2B). The stand
 
 </theme-frame>
 
-## In Design Builder
+## In clarusjs-inspo
 
 The [Playground](/playground) renders one theme across every pattern above, so you can switch a dataset between cards, list, table, bento and masonry and see which reads best. The [Composer](/composer) uses the dashboard and data-table patterns for app screens.
 
@@ -182,4 +182,4 @@ The [Playground](/playground) renders one theme across every pattern above, so y
 - [BI book, Dashboard Design Principles](https://ljkelly3141.github.io/bi-book/15.4-dashboard-design-principles.html)
 - [caniuse, CSS Grid Lanes](https://caniuse.com/css-grid-lanes) and [WebKit blog, Grid Lanes](https://webkit.org/blog/17758/when-will-css-grid-lanes-arrive-how-long-until-we-can-use-it/)
 - Mobbin captures: [Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1), [HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [Hinge](https://mobbin.com/screens/f5c4bea5-46cc-4e1f-8819-c6839a2c178c), [DoorDash](https://mobbin.com/screens/fbaa81bb-f914-4be7-ba07-03cfcbf5606c), [Apple Music](https://mobbin.com/screens/8c345080-d9bd-4ad5-a6c7-8e5b32445b20), [Medium](https://mobbin.com/screens/bd3a9570-4f3b-4727-a0cc-70c0422016ac)
-- Design Builder research report, "UI UX product design foundations" (100-product Mobbin review)
+- clarusjs-inspo research report, "UI UX product design foundations" (100-product Mobbin review)

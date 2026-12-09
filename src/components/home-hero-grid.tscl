@@ -1,0 +1,50 @@
+<script lang="ts">
+  // Hero backdrop: a faint layout grid that brightens under the pointer, plus one highlighted cell snapped to it.
+  // Only --mx/--my/--cx/--cy are set from script (rAF-throttled); the rest is CSS (.home-grid* in style.css).
+  // Skipped on touch screens and under reduced motion: the resting grid stays.
+  const CELL = 48;
+
+  function track(el: HTMLElement) {
+    const hero = el.closest("section"); // parentElement is the island wrapper
+    if (!hero || !matchMedia("(hover: hover)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let x = 0;
+    let y = 0;
+    const paint = () => {
+      frame = 0;
+      const box = el.getBoundingClientRect();
+      const mx = x - box.left;
+      const my = y - box.top;
+      // Tiles sit at background-position 50% 0, so columns start at ((width - cell) / 2) mod cell.
+      const ox = ((box.width - CELL) / 2) % CELL;
+      el.style.setProperty("--mx", `${mx}px`);
+      el.style.setProperty("--my", `${my}px`);
+      el.style.setProperty("--cx", `${Math.floor((mx - ox) / CELL) * CELL + ox}px`);
+      el.style.setProperty("--cy", `${Math.floor(my / CELL) * CELL}px`);
+      el.dataset.lit = "";
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      x = e.clientX;
+      y = e.clientY;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    const leave = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      delete el.dataset.lit;
+    };
+    hero.addEventListener("pointermove", move);
+    hero.addEventListener("pointerleave", leave);
+    return () => {
+      leave();
+      hero.removeEventListener("pointermove", move);
+      hero.removeEventListener("pointerleave", leave);
+    };
+  }
+</script>
+
+<div class="home-grid pointer-events-none absolute inset-0 -z-10" aria-hidden="true" [use]="track">
+  <div class="home-grid-lit absolute inset-0"></div>
+  <i class="home-grid-cell absolute top-0 left-0 size-12"></i>
+</div>

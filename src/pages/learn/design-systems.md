@@ -104,9 +104,9 @@ Systems decay in predictable ways: **drift** (hard-coded values, forked componen
 - **Gate new variants.** Every variant has to be designed, built, documented and versioned forever. Ask for two or three real product needs before adding one.
 - **Name an owner.** NN/g's maturity model counts governance as its own dimension: who approves new components and who reviews breaking changes. Sparkbox's maturity model shows teams cycling between growing adoption and "surviving the teenage years", which makes durability an organizational problem as much as a technical one ([Sparkbox](https://sparkbox.com/foundry/design_system_maturity_model)).
 
-## In Design Builder
+## In clarusjs-inspo
 
-Design Builder's theme is a small token system. A few inputs (accent hue and chroma, neutral tint, contrast, radius, density, light or dark, harmony) generate semantic color roles such as `bg`, `surface`, `fg`, `muted`, `accent` and `on-accent`, plus a base radius and spacing unit. Every component reads only those roles, which is why one change in the [Playground](/playground) restyles every layout at once.
+clarusjs-inspo's theme is a small token system. A few inputs (accent hue and chroma, neutral tint, contrast, radius, density, light or dark, harmony) generate semantic color roles such as `bg`, `surface`, `fg`, `muted`, `accent` and `on-accent`, plus a base radius and spacing unit. Every component reads only those roles, which is why one change in the [Playground](/playground) restyles every layout at once.
 
 Open the **Export** tab in the [Composer](/composer) to copy the current theme two ways: as CSS custom properties for a `:root` block, and as DTCG JSON with colors in OKLCH and dimensions in pixels, ready for Style Dictionary or a design tool.
 

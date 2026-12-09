@@ -1,0 +1,136 @@
+<script lang="ts">
+  // Prompt/template editor: typing {{name}} turns into a variable chip (an editor "atom"); a form fills the
+  // variables and a live preview shows the result. Variants: 0 AI prompt (with a test run), 1 notification email.
+  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
+  import { toMarkdown } from "~/lib/editor/serialize.ts";
+  import { mockProvider } from "~/lib/editor/provider.ts";
+  import { fake } from "~/lib/fake.ts";
+  const { variant = 0 } = defProps<{ variant?: number }>();
+
+  const ai = mockProvider({ seed: 21 });
+  const v = (n: string) => `<span data-var="${n}" contenteditable="false">${n}</span>`;
+  const seeds = [
+    `<p>You are a support agent for ${v("product")}. Write a reply to ${v("customer")} about ${v("issue")}.</p><p>Keep it under ${v("words")} words, in a ${v("tone")} tone, and end with one clear next step.</p>`,
+    `<p>Hi ${v("first_name")},</p><p>Your ${v("plan")} plan renews on ${v("renewal_date")}. We'll charge ${v("amount")} to the card ending ${v("card_last4")}.</p>`,
+  ];
+  const sample = fake(440, (f) => ({
+    product: "Acme Cloud",
+    customer: f.person.firstName(),
+    issue: "a double charge on their last invoice",
+    words: "120",
+    tone: "warm",
+    first_name: f.person.firstName(),
+    plan: "Team",
+    renewal_date: "March 3",
+    amount: "$48.00",
+    card_last4: String(f.number.int({ min: 1000, max: 9999 })),
+  }));
+
+  let ed: Editor | null = null;
+  let vars = state<string[]>([]);
+  let values = state<Record<string, string>>({ ...sample });
+  let source = state("");
+  let output = state("");
+  let running = state(false);
+  let ctrl: AbortController | null = null;
+
+  const chip = (name: string) => {
+    const s = document.createElement("span");
+    s.dataset.var = name;
+    s.contentEditable = "false";
+    s.textContent = name;
+    return s;
+  };
+  // `{{ name }}` typed: the closing brace turns the run into a chip.
+  const atom = (text: string) => {
+    const m = /\{\{\s*([A-Za-z_]\w{0,30})\s*\}\}$/.exec(text);
+    return m ? { len: m[0].length, node: chip(m[1]) } : null;
+  };
+  const changed = () => {
+    if (!ed) return;
+    vars = [...new Set([...ed.root.querySelectorAll<HTMLElement>("[data-var]")].map((e) => e.dataset.var!))];
+    source = toMarkdown(ed.root);
+  };
+  const mount = (el: HTMLElement) => {
+    ed = createEditor(el, { html: seeds[variant] ?? seeds[0], rules: false, atom, onChange: changed });
+    changed();
+    return () => (ctrl?.abort(), ed?.destroy());
+  };
+  const insert = (name: string) => {
+    if (!ed) return;
+    if (!ed.range()) ed.focus();
+    ed.insertNode(chip(name), "");
+  };
+  const hint = "{{name}}";
+  const keep = (e: MouseEvent) => e.preventDefault();
+  const setVal = (k: string, e: Event) => (values = { ...values, [k]: (e.target as HTMLInputElement).value });
+  /** Preview pieces: plain text, or a variable with its value (empty -> placeholder). */
+  const pieces = derived(() =>
+    source.split(/(\{\{\w+\}\})/).filter(Boolean).map((s) => {
+      const m = /^\{\{(\w+)\}\}$/.exec(s);
+      return m ? { k: m[1], text: values[m[1]] ?? "", v: true } : { k: "", text: s, v: false };
+    }),
+  );
+  const filled = derived(() => pieces.map((p) => (p.v ? p.text || `[${p.k}]` : p.text)).join(""));
+  const missing = derived(() => vars.filter((k) => !values[k]?.trim()));
+  async function testRun() {
+    if (running) return ctrl?.abort();
+    running = true;
+    output = "";
+    const c = (ctrl = new AbortController());
+    for await (const w of ai.chat([{ role: "user", text: filled }], { model: "swift-2", signal: c.signal })) output += w;
+    running = false;
+  }
+</script>
+
+<div class="prim-demo grid grid-cols-1 w-full max-w-[720px] min-w-0 gap-3 text-step-0 @min-[640px]:grid-cols-[minmax(0,1fr)_14rem]">
+  <div class="grid min-w-0 content-start gap-3">
+    <div class="card min-w-0 p-0">
+      <div class="border-border flex flex-wrap items-center gap-1.5 border-b px-3 py-2 text-xs">
+        <icon name="lucide:braces" class="text-muted size-3.5" />
+        <span class="font-medium">{{ variant === 1 ? "Renewal reminder" : "Support reply prompt" }}</span>
+        <span class="flex-1"></span>
+        <span class="text-muted">Insert</span>
+        @for (k of vars; track k) {
+          <button type="button" class="bg-accent-soft hover:bg-accent hover:text-on-accent rounded-full px-2 py-0.5 font-mono text-[11px]" (mousedown)="keep($event)" (click)="insert(k)">{{ k }}</button>
+        }
+      </div>
+      <div class="ed-prose relative min-h-36 px-4 py-3 leading-loose" aria-label="Template" [use]="mount"></div>
+      <p class="text-muted border-border border-t px-4 py-2 text-xs">Type <code>{{ hint }}</code> to add a variable; Backspace removes one.</p>
+    </div>
+    <div class="card grid min-w-0 gap-2">
+      <div class="flex items-center gap-2 text-xs">
+        <icon name="lucide:eye" class="text-muted size-3.5" /><span class="font-medium">Preview</span>
+        <span class="flex-1"></span>
+        @if (missing.length) {
+          <span class="bg-warning-soft rounded-full px-2 py-0.5">{{ missing.length }} empty</span>
+        } @else {
+          <span class="bg-success-soft rounded-full px-2 py-0.5">All filled</span>
+        }
+      </div>
+      <p class="text-sm whitespace-pre-wrap" data-preview>@for (p of pieces; track $index) {@if (p.v) {<mark [class]="'rounded px-0.5 text-fg ' + (p.text ? 'bg-accent-soft' : 'bg-warning-soft')">{{ p.text || "[" + p.k + "]" }}</mark>} @else {<span>{{ p.text }}</span>}}</p>
+      @if (variant === 0) {
+        <div class="border-border flex items-center gap-2 border-t pt-2">
+          <button type="button" class="btn btn-primary px-3 py-1 text-xs" (click)="testRun()">
+            @if (running) { <icon name="lucide:square" class="size-3" />Stop } @else { <icon name="lucide:play" class="size-3.5" />Test run }
+          </button>
+          <span class="text-muted text-xs">Swift 2 · simulated</span>
+        </div>
+        @if (output) {
+          <p class="bg-surface-2 rounded-theme p-3 text-sm whitespace-pre-wrap" data-run-output>{{ output }}</p>
+        }
+      }
+    </div>
+  </div>
+  <div class="card grid min-w-0 content-start gap-2.5" role="group" aria-label="Variables">
+    <p class="text-xs font-medium">Variables <span class="text-muted font-normal">({{ vars.length }})</span></p>
+    @for (k of vars; track k) {
+      <label class="grid gap-1 text-xs">
+        <span class="text-muted font-mono">{{ k }}</span>
+        <input class="input min-w-0 px-2 py-1 text-sm" [value]="values[k] ?? ''" (input)="setVal(k, $event)" />
+      </label>
+    } @empty {
+      <p class="text-muted text-xs">Type <code>{{ hint }}</code> in the template to add one.</p>
+    }
+  </div>
+</div>

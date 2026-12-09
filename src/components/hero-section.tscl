@@ -1,5 +1,16 @@
 <script lang="ts">
+  import { pic } from "~/lib/img.ts";
   const { variant = "screenshot" } = defProps<{ variant?: string }>();
+  // bgvideo: a still pic() sits under the <video>, so a missing clip or poster never shows a broken frame.
+  let videoOk = state(true);
+  let playing = state(true);
+  const togglePlay = (e: MouseEvent) => {
+    const v = (e.currentTarget as HTMLElement).closest("section")?.querySelector("video");
+    if (!v) return;
+    if (v.paused) void v.play().catch(() => {});
+    else v.pause();
+    playing = !v.paused;
+  };
   // Rotating word is user-driven (chips), never auto-advanced.
   const words = ["product teams", "founders", "marketers"];
   let word = state(0);
@@ -132,6 +143,49 @@
         </div>
       </div>
     </div>
+  } @else if (variant === "bgvideo") {
+    <div class="absolute inset-0 -z-10 bg-neutral-900" aria-hidden="true">
+      <img [src]="pic('hero-video-still', 1600, 900)" alt="" class="size-full object-cover" />
+      @if (videoOk) {
+        <video
+          class="hero-bgvideo absolute inset-0 size-full object-cover"
+          src="/media/hero.webm"
+          poster="/media/hero.jpg"
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          (error)="videoOk = false"
+          (play)="playing = true"
+          (pause)="playing = false"
+        ></video>
+      }
+      <div class="absolute inset-0 bg-linear-to-r from-black/85 via-black/60 to-black/25"></div>
+    </div>
+    <div class="wrap flex min-h-[520px] flex-col items-start justify-end gap-5 pb-4 text-white @max-md:min-h-[440px]">
+      <span class="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-step-xs font-medium backdrop-blur">See it in motion</span>
+      <h1 class="t-display max-w-[16ch]">Design, compare and ship pages in one place</h1>
+      <p class="max-w-[52ch] text-step-1 text-white/85">Mock up sections, swap themes and export clean HTML, without leaving the browser.</p>
+      <div class="flex flex-wrap gap-2.5">
+        <a href="#" class="btn btn-primary">Start building</a>
+        <a href="#" class="btn border-white/40 bg-white/10 text-white hover:bg-white/20">Watch the tour</a>
+      </div>
+    </div>
+    @if (videoOk) {
+      <button
+        type="button"
+        class="hero-bgvideo-btn absolute right-4 bottom-4 grid size-10 place-items-center rounded-full bg-black/45 text-white backdrop-blur hover:bg-black/60"
+        [aria-label]="playing ? 'Pause background video' : 'Play background video'"
+        (click)="togglePlay($event)"
+      >
+        @if (playing) {
+          <icon name="lucide:pause" class="size-4" />
+        } @else {
+          <icon name="lucide:play" class="size-4" />
+        }
+      </button>
+    }
   } @else if (variant === "stagger") {
     <div class="wrap flex flex-col items-center gap-5 text-center">
       <p class="eyebrow animate-fade-up">Product analytics</p>
@@ -201,3 +255,10 @@
     </div>
   }
 </section>
+
+<style>
+  /* bgvideo: reduced motion shows the still image underneath instead of the loop. */
+  @media (prefers-reduced-motion: reduce) {
+    .hero-bgvideo, .hero-bgvideo-btn { display: none; }
+  }
+</style>

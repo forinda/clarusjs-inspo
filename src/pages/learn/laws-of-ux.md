@@ -1,6 +1,6 @@
 ---
 title: Laws of UX
-description: The Laws of UX that matter most for layout and product UI, each with what it means for a screen, a real product example and how Design Builder applies it.
+description: The Laws of UX that matter most for layout and product UI, each with what it means for a screen, a real product example and how clarusjs-inspo applies it.
 ---
 
 # Laws of UX
@@ -26,7 +26,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** use established patterns. The logo top-left links home, search sits in the header, the cart sits top-right. Spend your originality where it differentiates.
 - **Example:** ChatGPT's sidebar-plus-composer layout set the convention other AI products copy. The review's top scorers all had a conventional navigation shell, while low scorers ran two navigation systems in parallel (Discord's rail plus tabs, Amplitude's top bar plus sidebar).
-- **In Design Builder:** the composer warns when a page has two navigation shells.
+- **In clarusjs-inspo:** the composer warns when a page has two navigation shells.
 
 <theme-frame caption="A conventional nav: logo left, links, one call to action on the right.">
 
@@ -40,7 +40,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** when speed matters, show fewer options, highlight a recommended one and break complex tasks into steps. Don't apply it to familiar menus: scanning known labels isn't a Hick's choice, and over-nesting slows experts.
 - **Example:** ChatGPT's home is a single input, with navigation pushed into the sidebar. Cash App's tab bar has three items.
-- **In Design Builder:** the composer suggests switching from top tabs to a sidebar past 5–6 destinations.
+- **In clarusjs-inspo:** the composer suggests switching from top tabs to a sidebar past 5–6 destinations.
 
 ## Fitts's Law
 
@@ -48,7 +48,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** make primary targets large and place them near where the user's pointer or thumb already is. Leave space between targets, and keep destructive actions away from the primary one. Making everything big flattens the hierarchy.
 - **Example:** Deel places its "Pay selected" button right next to the computed total in a sticky footer. Cash App uses two large pill buttons (Add money, Withdraw) under the balance.
-- **In Design Builder:** compare the [composer](/composer) in desktop and mobile view to see whether the primary action stays easy to reach.
+- **In clarusjs-inspo:** compare the [composer](/composer) in desktop and mobile view to see whether the primary action stays easy to reach.
 
 ## Miller's Law and chunking
 
@@ -56,7 +56,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** chunk content into visually distinct sections and format long strings (phone, card and account numbers). Lawsofux puts working memory at roughly 4–7 chunks and warns against using "7" as a hard limit for menus.
 - **Example:** Amplitude's home groups its headline numbers into four KPI tiles. Oura arranges detail metrics in 2×2 tiles.
-- **In Design Builder:** the KPI layout guidance says 4–6 tiles, with the tiles acting as selectors for one chart.
+- **In clarusjs-inspo:** the KPI layout guidance says 4–6 tiles, with the tiles acting as selectors for one chart.
 
 <theme-frame caption="A KPI row: a few chunked numbers you can take in at a glance.">
 
@@ -70,7 +70,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** spacing should encode relationships. A label sits closer to its own field than to the previous one. Use cards or tinted backgrounds when spacing isn't enough, and keep clickable styling consistent and distinct from static text. Uniform spacing everywhere erases structure, and boxes inside boxes add noise.
 - **Example:** Zendesk groups ticket properties in a left-hand form. Mercury's home uses a card per module. Monzo uses similarity, giving pence a consistent smaller style.
-- **In Design Builder:** see [UI principles](/learn/ui-principles) for a side-by-side of grouping by spacing versus by cards.
+- **In clarusjs-inspo:** see [UI principles](/learn/ui-principles) for a side-by-side of grouping by spacing versus by cards.
 
 <theme-frame caption="Sidebar dashboard: each card is a common region, and the nav is grouped apart from the content.">
 
@@ -84,7 +84,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** polish earns tolerance for small problems. The same polish can also hide usability problems during testing, so don't read positive reactions to a pretty prototype as proof it works.
 - **Example:** Claude's serif greeting and warm neutrals feel considered. Mercury's elegant display type and restrained palette scored top marks.
-- **In Design Builder:** theme warnings flag the usual ways a pretty theme goes wrong, such as an over-saturated accent or heavily tinted neutrals.
+- **In clarusjs-inspo:** theme warnings flag the usual ways a pretty theme goes wrong, such as an over-saturated accent or heavily tinted neutrals.
 
 ## Doherty Threshold
 
@@ -92,7 +92,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** every action needs feedback within 400 ms. For longer waits, NN/g's limits apply: show nothing under 1 s, a skeleton for full-page loads under 10 s, a spinner for a single module at 2–10 s, and a progress bar beyond 10 s.
 - **Example:** Mercury puts a command palette in its sidebar. Perplexity shows a live list of steps while an answer streams, and v0 reports "Thought for 3s / Worked for 12s".
-- **In Design Builder:** theme changes in the [playground](/playground) update every layout immediately, so you compare variants without waiting.
+- **In clarusjs-inspo:** theme changes in the [playground](/playground) update every layout immediately, so you compare variants without waiting.
 
 ## Peak-End Rule
 
@@ -100,7 +100,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** design the most intense moment and the final one. Negative moments are remembered more vividly, so a painful last step colors the whole flow.
 - **Example:** Wise's legacy hero made its peak the moment of truth, a fee calculator showing what the recipient gets and how much you could save. Plausible's celebration of a site's first event is another peak.
-- **In Design Builder:** the composer recommends ending a page with a final call to action before the footer.
+- **In clarusjs-inspo:** the composer recommends ending a page with a final call to action before the footer.
 
 ## Von Restorff Effect
 
@@ -108,7 +108,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** make the key action visually distinct, and use contrast sparingly so it keeps its power. Highlighting everything cancels the effect.
 - **Example:** Claude's only saturated element is the send button. Deel uses red only for overdue items. Highlighted "Most popular" pricing tiers apply the same idea.
-- **In Design Builder:** the theme warns when the accent is very saturated and asks that saturated color be spent once per view.
+- **In clarusjs-inspo:** the theme warns when the accent is very saturated and asks that saturated color be spent once per view.
 
 <theme-frame caption="One plan carries the accent and a badge; the others stay quiet.">
 
@@ -122,7 +122,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** the system or the designer should absorb that complexity, not the user. "Simplifying" by deleting needed controls only pushes the work onto people or support.
 - **Example:** Wise reduces a currency transfer to "recipient gets". Oura hides a complex picture behind a single score, with contributors one level down. ElevenLabs moves complexity into a settings panel with sensible defaults and "Reset values".
-- **In Design Builder:** presets give you a complete page to start from instead of an empty canvas.
+- **In clarusjs-inspo:** presets give you a complete page to start from instead of an empty canvas.
 
 ## Goal-Gradient Effect
 
@@ -130,7 +130,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** show clear progress. An artificial head start increases motivation.
 - **Example:** Vercel's "Production Checklist 4/6", Dropbox's "Get started" meter and Attio's "Getting started 4/6" all make the remaining steps visible.
-- **In Design Builder:** the composer's checks list works the same way: fix one warning and the count drops.
+- **In clarusjs-inspo:** the composer's checks list works the same way: fix one warning and the count drops.
 
 ## Serial Position Effect
 
@@ -138,7 +138,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 
 - **For layout:** put key items at the start and end of lists and navigation bars, and the least important ones in the middle.
 - **Example:** Netflix puts a hero, then a "Continue Watching" row with red progress bars, at the top. Apple Music leads with "Top Picks for You".
-- **In Design Builder:** the composer checks that the hero is the first content section and that the page ends with a call to action.
+- **In clarusjs-inspo:** the composer checks that the hero is the first content section and that the page ends with a call to action.
 
 ## Quick reference
 
@@ -157,7 +157,7 @@ The laws are guides, not formulas. Several pull against each other, and those te
 | Goal-Gradient | Show progress with a head start |
 | Serial Position | Key items first and last |
 
-## In Design Builder
+## In clarusjs-inspo
 
 Open the [playground](/playground) to see how one theme behaves across every layout, and the [composer](/composer) to build a page and read its checks. Each check traces back to one of the laws above, so when you fix one, ask which law it was protecting.
 

@@ -1,0 +1,382 @@
+<script lang="ts">
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "social" } = defProps<{ variant?: string }>();
+
+  // Avatars: a photo over an initials disc, so a failed photo still shows the initials.
+  const avatar = (seed: string) => pic(`avatar-${seed}`, 240, 240);
+  const tints = ["bg-accent-soft", "bg-accent-2/25", "bg-accent-3/25", "bg-accent-4/25"];
+  const disc = (i: number, size: string) =>
+    "relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold " + size + " " + tints[i % tints.length];
+  const compact = (n: number) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(n));
+
+  const me = fake(5201, (f) => ({
+    first: f.person.firstName("female"),
+    last: f.person.lastName(),
+    city: f.location.city(),
+  }));
+  const meName = me.first + " " + me.last;
+  const handle = "@" + (me.first + me.last.slice(0, 1)).toLowerCase();
+
+  // social
+  const tabs = ["Posts", "Replies", "Media", "Likes"];
+  let tab = state("Posts");
+  let following = state(false);
+  const followers = 12840;
+  const posts = fakeList(5202, 6, (f, i) => ({ img: pic(`profile-post-${i}`, 500, 500), likes: f.number.int({ min: 40, max: 2400 }) }));
+
+  // portfolio
+  const skills = ["Product design", "Design systems", "Prototyping", "User research", "Workshops", "Accessibility"];
+  const jobs = [
+    { role: "Lead product designer", co: "Northwind Health", when: "2023 – now", note: "Patient booking and records; grew the design team from 2 to 7." },
+    { role: "Senior designer", co: "Globex Freight", when: "2020 – 2023", note: "Shipper dashboard and a 60-component design system." },
+    { role: "Designer", co: "Initech Studio", when: "2017 – 2020", note: "Marketing sites and onboarding for early-stage clients." },
+  ];
+  const work = [0, 1, 2].map((i) => ({ img: pic(`profile-work-${i}`, 640, 420), title: ["Clinic booking app", "Freight dashboard", "Design system docs"][i] }));
+
+  // account
+  let first = state(me.first);
+  let last = state(me.last);
+  let user = state((me.first + me.last.slice(0, 1)).toLowerCase());
+  let bio = state("Product designer. Writing about systems, type and the craft of small details.");
+  let savedAt = state("");
+  const taken = ["admin", "acme", "support", "design"];
+  const dirty = derived(() => first !== me.first || last !== me.last || user !== (me.first + me.last.slice(0, 1)).toLowerCase() || bio !== "Product designer. Writing about systems, type and the craft of small details.");
+  const userState = derived(() => (user.length < 3 ? "short" : !/^[a-z0-9_]+$/.test(user) ? "bad" : taken.includes(user) ? "taken" : "ok"));
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const save = () => {
+    if (userState !== "ok") return;
+    savedAt = "Saved just now";
+  };
+
+  // team
+  const teamNames = ["All", "Design", "Engineering", "Sales"];
+  let team = state("All");
+  const people = fakeList(5203, 8, (f, i) => {
+    const t = teamNames[1 + (i % 3)];
+    const first = f.person.firstName();
+    const last = f.person.lastName();
+    return {
+      name: first + " " + last,
+      role: t === "Design" ? f.helpers.arrayElement(["Product designer", "Brand designer", "Design lead"]) : t === "Engineering" ? f.helpers.arrayElement(["Frontend engineer", "Platform engineer", "Engineering manager"]) : f.helpers.arrayElement(["Account executive", "Sales lead", "Solutions engineer"]),
+      team: t,
+      city: f.location.city(),
+      status: i % 4 === 1 ? "away" : i % 5 === 3 ? "off" : "on",
+      seed: `team-${i}`,
+    };
+  });
+  const shownPeople = derived(() => (team === "All" ? people : people.filter((p) => p.team === team)));
+  const dot = (s: string) => "absolute right-0 bottom-0 size-3 rounded-full ring-2 ring-[var(--surface)] " + (s === "on" ? "bg-success" : s === "away" ? "bg-warning" : "bg-border");
+  const statusText = (s: string) => (s === "on" ? "Online" : s === "away" ? "Away" : "Offline");
+
+  // creator
+  let cFollow = state(false);
+  let tier = state(1);
+  const tiers = [
+    { name: "Reader", price: 3, perks: "Early posts, monthly notes" },
+    { name: "Studio", price: 8, perks: "Process videos, source files" },
+    { name: "Patron", price: 20, perks: "Quarterly print, 1:1 critique" },
+  ];
+  const cPosts = [0, 1, 2].map((i) => ({ img: pic(`creator-${i}`, 600, 400), title: ["Rooftops of the old quarter", "Ink study: tram depot", "Night market in five lines"][i], locked: i === 1, ago: `${i * 3 + 2}d` }));
+
+  // hovercard
+  const minis = fakeList(5205, 4, (f, i) => {
+    const first = f.person.firstName();
+    const last = f.person.lastName();
+    return { name: first + " " + last, handle: "@" + first.toLowerCase(), role: f.person.jobTitle(), followers: f.number.int({ min: 200, max: 40000 }), mutual: f.number.int({ min: 0, max: 14 }), seed: `mini-${i}` };
+  });
+  let miniFollow = state<number[]>([]);
+  const toggleMini = (i: number) => (miniFollow = miniFollow.includes(i) ? miniFollow.filter((m) => m !== i) : [...miniFollow, i]);
+
+  // activity
+  const kinds = ["All", "Comments", "Commits", "Reviews"];
+  let kind = state("All");
+  const acts = fakeList(5206, 9, (f, i) => {
+    const k = kinds[1 + (i % 3)];
+    return {
+      day: i < 3 ? "Today" : i < 6 ? "Yesterday" : "Mon, Dec 7",
+      kind: k,
+      what: k === "Comments" ? "commented on" : k === "Commits" ? "pushed 3 commits to" : f.helpers.arrayElement(["approved", "requested changes on"]),
+      target: f.helpers.arrayElement(["Checkout redesign", "Design tokens v2", "Onboarding emails", "Search filters", "Billing settings"]),
+      detail: k === "Comments" ? f.helpers.arrayElement(["Can we keep the summary visible while the form scrolls?", "Love the empty state. Maybe one line shorter?", "This fixes the jump on mobile, nice.", "Should sale prices also show the percentage?"]) : "",
+      time: i < 3 ? `${(i + 1) * 17}m ago` : i < 6 ? `${10 + i}:${10 + i * 7}` : `${9 + i}:0${i}`,
+    };
+  });
+  const shownActs = derived(() => (kind === "All" ? acts : acts.filter((a) => a.kind === kind)));
+  const actDays = derived(() => [...new Set(shownActs.map((a) => a.day))]);
+  const inDay = (d: string) => shownActs.filter((a) => a.day === d);
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " + (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "social") {
+      <div class="rounded-theme border-border bg-surface mx-auto max-w-[760px] overflow-hidden border">
+        <img [src]="pic('profile-cover', 1200, 360)" alt="" class="bg-surface-2 aspect-[10/3] w-full object-cover" />
+        <div class="px-6 pb-2 @max-md:px-4">
+          <div class="-mt-12 flex items-end justify-between gap-3">
+            <span [class]="disc(0, 'size-24 text-2xl ring-4 ring-[var(--surface)]')">
+              {{ initials(meName) }}<img [src]="avatar('me')" [alt]="meName" class="absolute inset-0 size-full object-cover" />
+            </span>
+            <div class="flex gap-2 pb-1">
+              <button type="button" class="btn btn-ghost" aria-label="Message"><icon name="lucide:mail" class="size-4" /></button>
+              <follow-button [name]="meName" [confirm]="true" [(following)]="following" />
+            </div>
+          </div>
+          <h2 class="t-h3 mt-3">{{ meName }} <icon name="lucide:badge-check" class="text-accent inline size-5 align-[-3px]" /></h2>
+          <p class="text-muted text-sm">{{ handle }}</p>
+          <p class="mt-3 max-w-[56ch]">Product designer. Writing about systems, type and the craft of small details.</p>
+          <p class="text-muted mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span class="flex items-center gap-1"><icon name="lucide:map-pin" class="size-4" />{{ me.city }}</span>
+            <span class="flex items-center gap-1"><icon name="lucide:link" class="size-4" />studio.example</span>
+            <span class="flex items-center gap-1"><icon name="lucide:calendar" class="size-4" />Joined March 2019</span>
+          </p>
+          <dl class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+            <div class="flex gap-1"><dt class="text-muted order-2">Following</dt><dd class="num font-semibold">412</dd></div>
+            <div class="flex gap-1"><dt class="text-muted order-2">Followers</dt><dd class="num font-semibold">{{ compact(followers + (following ? 1 : 0)) }}</dd></div>
+            <div class="flex gap-1"><dt class="text-muted order-2">Posts</dt><dd class="num font-semibold">1,208</dd></div>
+          </dl>
+        </div>
+        <div class="border-border flex border-b" role="tablist" aria-label="Profile sections">
+          @for (t of tabs; track t) {
+            <button type="button" role="tab" [aria-selected]="tab === t ? 'true' : 'false'" [class]="'flex-1 border-b-2 py-3 text-sm transition-colors ' + (tab === t ? 'border-accent font-semibold' : 'text-muted hover:text-fg border-transparent')" (click)="tab = t">{{ t }}</button>
+          }
+        </div>
+        @if (tab === "Media" || tab === "Posts") {
+          <ul class="grid grid-cols-3 gap-0.5" role="tabpanel">
+            @for (p of posts; track p.img) {
+              <li class="group relative">
+                <img [src]="p.img" alt="" loading="lazy" class="bg-surface-2 aspect-square w-full object-cover" />
+                <span class="absolute inset-0 grid grid-cols-1 place-items-center bg-black/40 text-sm font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100"><span class="flex items-center gap-1"><icon name="lucide:heart" class="size-4 fill-current" />{{ compact(p.likes) }}</span></span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="text-muted p-10 text-center text-sm" role="tabpanel">No {{ tab.toLowerCase() }} yet.</p>
+        }
+      </div>
+    } @else if (variant === "portfolio") {
+      <div class="grid grid-cols-[300px_1fr] gap-10 @max-3xl:grid-cols-1">
+        <aside class="grid grid-cols-1 content-start gap-4">
+          <span [class]="disc(1, 'size-28 text-3xl')">{{ initials(meName) }}<img [src]="avatar('pro')" [alt]="meName" class="absolute inset-0 size-full object-cover" /></span>
+          <div>
+            <h2 class="t-h3">{{ meName }}</h2>
+            <p class="text-muted">Lead product designer · {{ me.city }}</p>
+          </div>
+          <p class="bg-success-soft text-success flex items-center gap-2 justify-self-start rounded-full px-3 py-1 text-sm font-medium"><span class="bg-success size-2 rounded-full"></span>Open to contract work from Jan</p>
+          <div class="flex gap-2">
+            <a href="#" class="btn btn-primary flex-1">Get in touch</a>
+            <a href="#" class="btn btn-ghost"><icon name="lucide:download" class="size-4" /> CV</a>
+          </div>
+          <div class="grid grid-cols-1 gap-2">
+            <h3 class="text-sm font-semibold">Skills</h3>
+            <ul class="flex flex-wrap gap-1.5">
+              @for (s of skills; track s) {
+                <li class="chip">{{ s }}</li>
+              }
+            </ul>
+          </div>
+        </aside>
+        <div class="grid grid-cols-1 content-start gap-8">
+          <div class="grid grid-cols-1 gap-3">
+            <h3 class="t-h3">Experience</h3>
+            <ol class="border-border grid grid-cols-1 gap-5 border-l pl-5">
+              @for (j of jobs; track j.co) {
+                <li class="relative grid grid-cols-1 gap-0.5">
+                  <span [class]="'absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-[var(--bg)] ' + ($first ? 'bg-accent' : 'bg-border')" aria-hidden="true"></span>
+                  <p class="flex flex-wrap justify-between gap-2"><b>{{ j.role }}</b><span class="text-muted num text-sm">{{ j.when }}</span></p>
+                  <p class="text-sm">{{ j.co }}</p>
+                  <p class="text-muted text-sm">{{ j.note }}</p>
+                </li>
+              }
+            </ol>
+          </div>
+          <div class="grid grid-cols-1 gap-3">
+            <h3 class="t-h3">Selected work</h3>
+            <ul class="grid grid-cols-3 gap-4 @max-2xl:grid-cols-1">
+              @for (w of work; track w.title) {
+                <li><a href="#" class="group grid grid-cols-1 gap-2"><img [src]="w.img" alt="" loading="lazy" class="bg-surface-2 aspect-[3/2] w-full rounded-theme object-cover transition group-hover:opacity-90" /><span class="text-sm font-medium group-hover:underline">{{ w.title }}</span></a></li>
+              }
+            </ul>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "account") {
+      <form class="rounded-theme border-border bg-surface mx-auto grid grid-cols-1 max-w-[720px] gap-6 border p-6 @max-md:p-4" (submit)="$event.preventDefault(); save()">
+        <div>
+          <h2 class="t-h3">Profile</h2>
+          <p class="text-muted text-sm">This is how others see you across the workspace.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <span [class]="disc(2, 'size-16 text-lg')">{{ initials(first + " " + last) }}<img [src]="avatar('me')" alt="" class="absolute inset-0 size-full object-cover" /></span>
+          <button type="button" class="btn btn-ghost"><icon name="lucide:upload" class="size-4" /> Change photo</button>
+          <button type="button" class="text-muted hover:text-danger text-sm">Remove</button>
+        </div>
+        <div class="grid grid-cols-2 gap-4 @max-md:grid-cols-1">
+          <label class="grid grid-cols-1 gap-1 text-sm font-medium">First name<input class="input font-normal" [value]="first" autocomplete="given-name" (input)="first = val($event)" /></label>
+          <label class="grid grid-cols-1 gap-1 text-sm font-medium">Last name<input class="input font-normal" [value]="last" autocomplete="family-name" (input)="last = val($event)" /></label>
+        </div>
+        <label class="grid grid-cols-1 gap-1 text-sm font-medium">Username
+          <span class="flex items-center gap-0">
+            <span class="border-border bg-surface-2 text-muted rounded-l-theme border border-r-0 px-3 py-[calc(8px*var(--density))] font-normal">acme.app/</span>
+            <input class="input rounded-l-none font-normal" [value]="user" aria-describedby="user-hint" (input)="user = val($event).toLowerCase()" />
+          </span>
+          <span id="user-hint" [class]="'flex items-center gap-1 text-xs font-normal ' + (userState === 'ok' ? 'text-success' : 'text-danger')" aria-live="polite">
+            @if (userState === "ok") {
+              <icon name="lucide:check" class="size-3.5" /> acme.app/{{ user }} is available
+            } @else if (userState === "taken") {
+              <icon name="lucide:x" class="size-3.5" /> That username is taken
+            } @else if (userState === "short") {
+              <icon name="lucide:x" class="size-3.5" /> At least 3 characters
+            } @else {
+              <icon name="lucide:x" class="size-3.5" /> Lowercase letters, numbers and _ only
+            }
+          </span>
+        </label>
+        <label class="grid grid-cols-1 gap-1 text-sm font-medium">Bio
+          <textarea class="input min-h-24 font-normal" maxlength="160" [value]="bio" (input)="bio = val($event)"></textarea>
+          <span [class]="'num text-right text-xs font-normal ' + (bio.length > 140 ? 'text-warning' : 'text-muted')">{{ bio.length }}/160</span>
+        </label>
+        <div class="border-border flex items-center justify-end gap-3 border-t pt-4">
+          @if (savedAt && !dirty) {
+            <span class="text-success mr-auto flex items-center gap-1 text-sm" role="status"><icon name="lucide:circle-check" class="size-4" />{{ savedAt }}</span>
+          }
+          <button type="button" class="btn btn-ghost" [disabled]="!dirty" (click)="first = me.first; last = me.last; user = (me.first + me.last.slice(0, 1)).toLowerCase(); bio = 'Product designer. Writing about systems, type and the craft of small details.'">Cancel</button>
+          <button type="submit" class="btn btn-primary" [disabled]="!dirty || userState !== 'ok'">Save changes</button>
+        </div>
+      </form>
+    } @else if (variant === "team") {
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="t-h2">Team</h2>
+          <p class="text-muted text-sm">{{ shownPeople.length }} people</p>
+        </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filter by team">
+          @for (t of teamNames; track t) {
+            <button type="button" [class]="chipCls(team === t)" [aria-pressed]="team === t ? 'true' : 'false'" (click)="team = t">{{ t }}</button>
+          }
+        </div>
+      </div>
+      <ul class="mt-6 grid grid-cols-4 gap-4 @max-4xl:grid-cols-3 @max-2xl:grid-cols-2 @max-md:grid-cols-1">
+        @for (p of shownPeople; track p.seed) {
+          <li class="card grid grid-cols-1 justify-items-center gap-3 p-5 text-center">
+            <span class="relative">
+              <span [class]="disc($index, 'size-20 text-xl')">{{ initials(p.name) }}<img [src]="avatar(p.seed)" [alt]="p.name" loading="lazy" class="absolute inset-0 size-full object-cover" /></span>
+              <span [class]="dot(p.status)" [title]="statusText(p.status)"></span>
+            </span>
+            <div>
+              <p class="font-semibold">{{ p.name }}</p>
+              <p class="text-muted text-sm">{{ p.role }}</p>
+            </div>
+            <p class="text-muted flex items-center gap-1 text-xs"><icon name="lucide:map-pin" class="size-3.5" />{{ p.city }} · {{ statusText(p.status) }}</p>
+            <div class="flex w-full gap-2">
+              <a href="#" class="btn btn-ghost flex-1 py-1.5"><icon name="lucide:mail" class="size-4" /> Email</a>
+              <a href="#" class="btn btn-ghost flex-1 py-1.5"><icon name="lucide:message-circle" class="size-4" /> Chat</a>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "creator") {
+      <div class="grid grid-cols-[1fr_340px] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid grid-cols-1 content-start gap-6">
+          <div class="flex flex-wrap items-center gap-5">
+            <span [class]="disc(3, 'size-28 text-3xl ring-accent ring-offset-[var(--bg)] ring-2 ring-offset-4')">{{ initials(meName) }}<img [src]="avatar('creator')" [alt]="meName" class="absolute inset-0 size-full object-cover" /></span>
+            <div class="grid grid-cols-1 gap-1">
+              <h2 class="t-h2">{{ me.first }} draws cities</h2>
+              <p class="text-muted">Ink-and-wash street scenes, process videos and the odd field guide.</p>
+              <p class="text-sm"><b class="num">{{ compact(8420 + (cFollow ? 1 : 0)) }}</b> <span class="text-muted">followers ·</span> <b class="num">612</b> <span class="text-muted">supporters</span></p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <follow-button [name]="me.first" [confirm]="true" [(following)]="cFollow" />
+            <button type="button" class="btn btn-ghost" aria-label="Share profile"><icon name="lucide:share-2" class="size-4" /></button>
+          </div>
+          <ul class="grid grid-cols-3 gap-4 @max-2xl:grid-cols-1">
+            @for (p of cPosts; track p.img) {
+              <li class="grid grid-cols-1 gap-2">
+                <span class="bg-surface-2 relative overflow-hidden rounded-theme">
+                  <img [src]="p.img" alt="" loading="lazy" [class]="'aspect-[3/2] w-full object-cover ' + (p.locked ? 'scale-110 blur-md' : '')" />
+                  @if (p.locked) {
+                    <span class="absolute inset-0 grid grid-cols-1 place-items-center text-white"><span class="flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-medium"><icon name="lucide:lock" class="size-3.5" />Studio tier</span></span>
+                  }
+                </span>
+                <span class="text-sm font-medium">{{ p.title }}</span>
+                <span class="text-muted text-xs">{{ p.ago }} ago</span>
+              </li>
+            }
+          </ul>
+        </div>
+        <aside class="grid grid-cols-1 content-start gap-3" aria-label="Support tiers">
+          <h3 class="font-semibold">Support {{ me.first }}</h3>
+          @for (t of tiers; track t.name) {
+            <label [class]="'flex cursor-pointer items-start gap-3 rounded-theme border p-4 transition-colors ' + (tier === $index ? 'border-accent bg-accent-soft' : 'border-border hover:border-muted')">
+              <input type="radio" name="tier" class="accent-[var(--accent)] mt-1 size-4" [checked]="tier === $index" (change)="tier = $index" />
+              <span class="flex-1"><b class="flex justify-between">{{ t.name }}<span class="num">${{ t.price }}/mo</span></b><span class="text-muted text-sm">{{ t.perks }}</span></span>
+            </label>
+          }
+          <button type="button" class="btn btn-primary py-2.5">Join for ${{ tiers[tier].price }}/month</button>
+          <p class="text-muted text-center text-xs">Cancel anytime.</p>
+        </aside>
+      </div>
+    } @else if (variant === "hovercard") {
+      <div class="mx-auto grid grid-cols-1 max-w-[760px] gap-6">
+        <p class="card leading-relaxed">
+          Reviewed by
+          @for (m of minis.slice(0, 3); track m.handle) {
+            <profile-peek [name]="m.name" [handle]="m.handle" [role]="m.role" [followers]="m.followers" [seed]="m.seed" [tint]="$index" />{{ $last ? "." : "," }}
+          }
+          Hover or focus a name to preview the profile.
+        </p>
+        <div class="grid grid-cols-2 gap-4 @max-2xl:grid-cols-1">
+          @for (m of minis; track m.handle) {
+            <div class="card flex items-center gap-3">
+              <span [class]="disc($index, 'size-11 text-sm')">{{ initials(m.name) }}<img [src]="avatar(m.seed)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" /></span>
+              <span class="grid grid-cols-1 min-w-0 flex-1"><b class="truncate text-sm">{{ m.name }}</b><span class="text-muted truncate text-xs">{{ m.role }}</span></span>
+              <button type="button" [class]="'btn py-1 text-xs ' + (miniFollow.includes($index) ? 'btn-ghost' : 'btn-primary')" [aria-pressed]="miniFollow.includes($index) ? 'true' : 'false'" (click)="toggleMini($index)">{{ miniFollow.includes($index) ? "Following" : "Follow" }}</button>
+            </div>
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="mx-auto grid grid-cols-1 max-w-[720px] gap-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span [class]="disc(0, 'size-10 text-sm')">{{ initials(meName) }}<img [src]="avatar('me')" alt="" class="absolute inset-0 size-full object-cover" /></span>
+            <div><h2 class="font-semibold">{{ meName }}'s activity</h2><p class="text-muted text-sm">Last 7 days</p></div>
+          </div>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Filter activity">
+            @for (k of kinds; track k) {
+              <button type="button" [class]="chipCls(kind === k)" [aria-pressed]="kind === k ? 'true' : 'false'" (click)="kind = k">{{ k }}</button>
+            }
+          </div>
+        </div>
+        @for (d of actDays; track d) {
+          <div class="grid grid-cols-1 gap-3">
+            <h3 class="text-muted text-xs font-semibold tracking-wide uppercase">{{ d }}</h3>
+            <ol class="border-border grid grid-cols-1 gap-4 border-l pl-6">
+              @for (a of inDay(d); track a.time + a.target) {
+                <li class="relative grid grid-cols-1 gap-1">
+                  <span class="bg-surface border-border text-muted absolute top-0 -left-[37px] grid grid-cols-1 size-6 place-items-center rounded-full border">
+                    @if (a.kind === "Comments") {
+                      <icon name="lucide:message-square" class="size-3.5" />
+                    } @else if (a.kind === "Commits") {
+                      <icon name="lucide:git-commit-horizontal" class="size-3.5" />
+                    } @else {
+                      <icon name="lucide:eye" class="size-3.5" />
+                    }
+                  </span>
+                  <p class="text-sm"><b>{{ me.first }}</b> {{ a.what }} <a href="#" class="font-medium hover:underline">{{ a.target }}</a> <span class="text-muted text-xs">· {{ a.time }}</span></p>
+                  @if (a.detail) {
+                    <p class="card text-muted py-2 text-sm">{{ a.detail }}</p>
+                  }
+                </li>
+              }
+            </ol>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+

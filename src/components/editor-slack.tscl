@@ -1,0 +1,331 @@
+<script lang="ts">
+  // Slack-style message composer: responsive formatting toolbar, @mentions and #tags as chips, emoji,
+  // attachments, Enter sends / Shift+Enter new line, send-with-options, thread reply with
+  // "Also send to channel", and typing indicators. Variants: 0 channel message, 1 thread reply.
+  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
+  import { matchTrigger, type BlockTag } from "~/lib/editor/rules.ts";
+  import { plainText, toHtml } from "~/lib/editor/serialize.ts";
+  import { filesFrom, release, tickUploads, toAttachment, uploading, type Attachment } from "~/lib/editor/attachments.ts";
+  import { dismissable, focusIn, roveMenu } from "~/lib/prims/overlays.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  import { browser } from "clarusjs/runtime";
+  const { variant = 0 } = defProps<{ variant?: number }>();
+
+  const thread = variant === 1;
+  const people = fakeList(450, 6, (f) => {
+    const first = f.person.firstName();
+    return { id: first.toLowerCase(), first, name: `${first} ${f.person.lastName()}`, role: f.person.jobTitle() };
+  });
+  people[0] = { ...people[0], id: "ana", first: "Ana", name: "Ana Reyes" };
+  const knownTags = ["launch", "bug", "design-review", "q3-planning", "customer-feedback", "infra"];
+  type Post = { id: number; who: string; html: string; time: string; files: string[]; also?: boolean };
+  let posts = state<Post[]>([
+    { id: 1, who: people[1].name, html: "<p>Pushed the new empty states to staging. Feedback welcome before Friday 🙏</p>", time: "9:41", files: [] },
+    { id: 2, who: people[0].name, html: `<p>Looks great! One question on the <strong>onboarding checklist</strong>: do we keep the skip link?</p>`, time: "9:58", files: [] },
+  ]);
+  let nextId = 10;
+
+  let ed: Editor | null = null;
+  let wrap: HTMLElement | null = null;
+  let lastBm: ReturnType<Editor["bookmark"]> = null;
+  let act = state({ strong: false, em: false, s: false, code: false, link: null as string | null, block: "P" as BlockTag, collapsed: true });
+  let empty = state(true);
+  let menu = state<{ kind: "@" | "#"; q: string; x: number; y: number } | null>(null);
+  let menuOff = "";
+  let hi = state(0);
+  let linking = state(false);
+  let href = state("");
+  let linkBm: ReturnType<Editor["bookmark"]> = null;
+  let atts = state<Attachment[]>([]);
+  let over = state(false);
+  let also = state(false);
+  let sendOpen = state(false);
+  let scheduled = state("");
+  let typing = state(false);
+  let remote = state(false);
+  let typingT = 0;
+
+  const items = [
+    { id: "STRONG", label: "Bold", icon: "bold", keys: "⌘B" },
+    { id: "EM", label: "Italic", icon: "italic", keys: "⌘I" },
+    { id: "S", label: "Strikethrough", icon: "strikethrough" },
+    { id: "link", label: "Link", icon: "link", keys: "⌘K" },
+    { id: "s1", label: "", icon: "", sep: true },
+    { id: "OL", label: "Numbered list", icon: "list-ordered" },
+    { id: "UL", label: "Bulleted list", icon: "list" },
+    { id: "s2", label: "", icon: "", sep: true },
+    { id: "CODE", label: "Code", icon: "code", keys: "⌘E" },
+    { id: "PRE", label: "Code block", icon: "square-code" },
+    { id: "BLOCKQUOTE", label: "Quote", icon: "text-quote" },
+  ];
+  const pressed = derived(() => [act.strong && "STRONG", act.em && "EM", act.s && "S", act.code && "CODE", act.link !== null && "link", act.block].filter((x): x is string => !!x));
+  const disabledIds = derived(() => (act.collapsed && act.link === null ? ["link"] : []));
+  const mentionItems = derived(() => {
+    const q = menu?.kind === "@" ? menu.q.toLowerCase() : "";
+    return people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5).map((p) => ({ id: p.id, label: p.name, hint: p.role }));
+  });
+  const tagItems = derived(() => {
+    const q = menu?.kind === "#" ? menu.q.toLowerCase() : "";
+    const found = knownTags.filter((t) => t.includes(q)).slice(0, 5).map((t) => ({ id: t, label: "#" + t, hint: "" }));
+    return q && !knownTags.includes(q) ? [...found, { id: q, label: "#" + q, hint: "Create tag" }] : found;
+  });
+  const list = derived(() => (menu?.kind === "#" ? tagItems : mentionItems));
+  const canSend = derived(() => !uploading(atts) && (!empty || atts.some((a) => !a.error)));
+
+  function sync() {
+    if (!ed || !wrap) return;
+    const a = ed.active();
+    act = { strong: a.strong, em: a.em, s: a.s, code: a.code, link: a.link, block: a.block, collapsed: a.collapsed };
+    lastBm = ed.bookmark() ?? lastBm;
+    const tb = ed.textBefore();
+    const at = tb === null || tb === menuOff ? null : matchTrigger(tb, "@");
+    const tg = tb === null || tb === menuOff || at !== null ? null : matchTrigger(tb, "#");
+    if (at === null && tg === null) return void (menu = null);
+    const q = (at ?? tg)!;
+    if (menu?.q !== q) hi = 0;
+    const box = wrap.getBoundingClientRect();
+    const c = ed.caretRect()!;
+    // Opens upward: the composer sits at the bottom of the screen.
+    menu = { kind: at !== null ? "@" : "#", q, x: Math.max(0, Math.min(box.width - 256, c.left - box.left)), y: box.bottom - c.top + 6 };
+  }
+  function changed() {
+    if (!ed) return;
+    empty = !plainText(ed.root);
+    typing = !empty;
+    clearTimeout(typingT);
+    typingT = setTimeout(() => (typing = false), 1500) as unknown as number;
+    sync();
+  }
+  const chip = (kind: "mention" | "tag", id: string, text: string) => {
+    const s = document.createElement("span");
+    s.dataset[kind] = id;
+    s.contentEditable = "false";
+    s.textContent = text;
+    return s;
+  };
+  const pick = (it: { id: string; label: string }) => {
+    if (!ed || !menu) return;
+    ed.deleteBefore(menu.q.length + 1);
+    const kind = menu.kind;
+    menu = null;
+    ed.insertNode(kind === "@" ? chip("mention", it.id, "@" + it.label.split(" ")[0]) : chip("tag", it.id, it.label), " ");
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (menu && list.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") return (hi = (hi + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length), true;
+      if (e.key === "Enter" || e.key === "Tab") return pick(list[hi]), true;
+    }
+    if (menu && e.key === "Escape") return (menuOff = ed?.textBefore() ?? ""), (menu = null), true;
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) return send(), true;
+    return false;
+  };
+  function onTool(id: string) {
+    if (!ed) return;
+    ed.focus();
+    if (id === "link") return startLink();
+    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE") return ed.toggleMark(id);
+    ed.setBlock(id as BlockTag);
+  }
+  function startLink() {
+    if (!ed || (act.collapsed && act.link === null)) return;
+    linkBm = ed.bookmark();
+    href = act.link ?? "https://";
+    linking = true;
+  }
+  const endLink = (save: boolean) => {
+    linking = false;
+    if (!ed) return;
+    if (save) ed.setLink(href.trim(), linkBm);
+    else ed.focus(), ed.restore(linkBm);
+  };
+  const linkKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") e.preventDefault(), endLink(true);
+    else if (e.key === "Escape") e.preventDefault(), endLink(false);
+  };
+  const selectSoon = (el: HTMLInputElement) => void requestAnimationFrame(() => el.select());
+  const insertAt = (text: string) => {
+    if (!ed) return;
+    ed.focus();
+    ed.restore(lastBm);
+    ed.insertText(text);
+  };
+  const emoji = (x: string) => insertAt(x);
+  const startMention = () => insertAt((ed?.textBefore() ?? "").match(/(^|\s)$/) ? "@" : " @");
+
+  // ── attachments ──
+  const addFiles = (files: File[]) => files.length && (atts = [...atts, ...files.map((f) => toAttachment(f))]);
+  const removeId = (id: number) => {
+    atts.filter((a) => a.id === id).forEach(release);
+    atts = atts.filter((a) => a.id !== id);
+  };
+  const picked = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    addFiles([...(input.files ?? [])]);
+    input.value = "";
+  };
+  const browse = () => wrap?.querySelector<HTMLInputElement>("[data-slack-file]")?.click();
+  const onDragOver = (e: DragEvent) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    over = true;
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    over = false;
+    addFiles(filesFrom(e.dataTransfer));
+  };
+  effect(() => {
+    if (!browser || !uploading(atts)) return;
+    const id = setInterval(() => (atts = tickUploads(atts)), 200);
+    return () => clearInterval(id);
+  });
+
+  // ── send ──
+  const now = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  function send(when = "") {
+    sendOpen = false;
+    if (!ed || !canSend) return;
+    const html = toHtml(ed.root);
+    posts = [...posts, { id: nextId++, who: "You", html, time: when || now(), files: atts.filter((a) => !a.error).map((a) => a.name), also: thread && also }];
+    scheduled = when;
+    atts.forEach(release);
+    atts = [];
+    ed.setHtml("<p><br></p>");
+    ed.focus();
+    typing = false;
+    if (!when) {
+      // Ana answers in a moment (simulated remote activity).
+      setTimeout(() => (remote = true), 900);
+      setTimeout(() => {
+        remote = false;
+        posts = [...posts, { id: nextId++, who: people[0].name, html: "<p>Thanks, on it 👍</p>", time: now(), files: [] }];
+      }, 3200);
+    }
+  }
+  const closeSend = () => (sendOpen = false);
+  const sendMenuKey = (e: KeyboardEvent) => (e.key === "Escape" ? (e.preventDefault(), (sendOpen = false)) : roveMenu(e));
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => {
+      if (remote) return;
+      remote = true;
+      setTimeout(() => (remote = false), 2500);
+    }, 11000);
+    return () => clearInterval(id);
+  });
+
+  const mount = (el: HTMLElement) => {
+    wrap = el.closest<HTMLElement>("[data-ed-wrap]");
+    ed = createEditor(el, { html: "<p><br></p>", onChange: changed, onSelect: sync, onKey, onLink: startLink, onFiles: addFiles });
+    return () => {
+      clearTimeout(typingT);
+      ed?.destroy();
+    };
+  };
+  const setHtml = (el: HTMLElement, h: string) => void (el.innerHTML = h);
+  const keep = (e: MouseEvent) => e.preventDefault();
+</script>
+
+<div class="prim-demo grid grid-cols-1 w-full max-w-[680px] min-w-0 gap-2 text-step-0">
+  <div class="border-border flex items-center gap-2 border-b pb-2 text-sm">
+    @if (thread) {
+      <icon name="lucide:messages-square" class="text-muted size-4" /><b>Thread</b><span class="text-muted">#design-review</span>
+    } @else {
+      <icon name="lucide:hash" class="text-muted size-4" /><b>design-review</b><span class="text-muted truncate text-xs">Feedback on work in progress</span>
+    }
+  </div>
+
+  <ul class="grid max-h-72 content-start gap-3 overflow-y-auto" aria-label="Messages" role="log">
+    @for (m of posts; track m.id) {
+      <li class="flex gap-2.5">
+        <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold">{{ m.who === "You" ? "YO" : initials(m.who) }}</span>
+        <div class="min-w-0">
+          <p class="text-sm"><b>{{ m.who }}</b> <span class="text-muted text-xs">{{ m.time }}</span>@if (m.also) { <span class="text-muted text-xs"> · also sent to #design-review</span> }</p>
+          <div class="ed-prose text-sm" [use]="(el) => setHtml(el, m.html)"></div>
+          @if (m.files.length) {
+            <div class="mt-1 flex flex-wrap gap-1">
+              @for (f of m.files; track f) {
+                <span class="border-border flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs"><icon name="lucide:paperclip" class="size-3" />{{ f }}</span>
+              }
+            </div>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+
+  <div
+    data-ed-wrap
+    [class]="'card relative min-w-0 p-0 focus-within:border-muted ' + (over ? 'ring-accent/40 ring-2' : '')"
+    (dragover)="onDragOver($event)"
+    (dragleave)="over = false"
+    (drop)="onDrop($event)"
+  >
+    <div class="border-border flex min-w-0 items-center gap-1 border-b p-1">
+      @if (linking) {
+        <icon name="lucide:link" class="text-muted mx-1 size-4 shrink-0" />
+        <input class="min-w-0 flex-1 bg-transparent px-1 py-1 text-sm outline-none" aria-label="Link URL" placeholder="Paste a link, empty removes" [value]="href" (input)="href = $event.target.value" (keydown)="linkKey($event)" [use]="selectSoon" />
+        <button type="button" class="btn btn-ghost px-2 py-1 text-xs" (click)="endLink(true)">Save</button>
+      } @else {
+        <editor-toolbar [items]="items" [pressed]="pressed" [disabled]="disabledIds" (run)="onTool($event)" />
+      }
+    </div>
+    <div class="ed-prose relative max-h-48 min-h-11 overflow-y-auto px-3 py-2 text-sm" aria-label="Message" [data-empty]="empty ? 'true' : 'false'" [data-placeholder]="thread ? 'Reply…' : 'Message #design-review'" [use]="mount"></div>
+    @if (atts.length) {
+      <div class="px-3 pb-2"><editor-chips [atts]="atts" (remove)="removeId($event)" /></div>
+    }
+    <div class="flex items-center gap-0.5 p-1">
+      <input type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="picked($event)" data-slack-file />
+      <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full" aria-label="Attach files" title="Attach (or drop / paste)" (mousedown)="keep($event)" (click)="browse()"><icon name="lucide:plus" class="size-4" /></button>
+      <editor-emoji (pick)="emoji($event)" />
+      <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full" aria-label="Mention someone" (mousedown)="keep($event)" (click)="startMention()"><icon name="lucide:at-sign" class="size-4" /></button>
+      @if (thread) {
+        <label class="text-muted ml-1 flex min-w-0 items-center gap-1.5 text-xs"><input type="checkbox" [checked]="also" (change)="also = $event.target.checked" class="accent-[var(--accent)]" /><span class="truncate">Also send to #design-review</span></label>
+      }
+      <span class="flex-1"></span>
+      <div class="relative flex">
+        <button type="button" class="bg-accent text-on-accent grid h-8 place-items-center rounded-l-theme px-2.5 disabled:opacity-40" aria-label="Send" title="Send (Enter)" [disabled]="!canSend" (mousedown)="keep($event)" (click)="send()" data-send><icon name="lucide:send-horizontal" class="size-4" /></button>
+        <button type="button" class="bg-accent text-on-accent border-on-accent/30 grid h-8 place-items-center rounded-r-theme border-l px-1 disabled:opacity-40" aria-label="Send options" aria-haspopup="menu" [aria-expanded]="sendOpen" [disabled]="!canSend" (click)="sendOpen = !sendOpen"><icon name="lucide:chevron-down" class="size-3.5" /></button>
+        @if (sendOpen) {
+          <div role="menu" aria-label="Send options" class="rounded-theme border-border bg-surface animate-fade-up absolute right-0 bottom-full z-30 mb-2 grid w-56 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]" [use]="[focusIn, dismissable(closeSend)]" (keydown)="sendMenuKey($event)">
+            <button type="button" role="menuitem" class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none" (click)="send()"><icon name="lucide:send-horizontal" class="text-muted size-4" />Send now</button>
+            <button type="button" role="menuitem" class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none" (click)="send('Tomorrow 9:00')"><icon name="lucide:clock" class="text-muted size-4" />Schedule for tomorrow 9:00</button>
+          </div>
+        }
+      </div>
+    </div>
+
+    @if (menu && list.length) {
+      <ul
+        class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid w-64 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]"
+        [style]="'left:' + menu.x + 'px;bottom:' + menu.y + 'px'"
+        role="listbox"
+        [aria-label]="menu.kind === '@' ? 'Mention someone' : 'Tags'"
+        (mousedown)="keep($event)"
+      >
+        @for (it of list; track it.id) {
+          <li role="option" [aria-selected]="$index === hi ? 'true' : 'false'" [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' + ($index === hi ? 'bg-surface-2' : '')" (mousemove)="hi = $index" (click)="pick(it)">
+            @if (menu.kind === "@") {
+              <span class="bg-accent-soft grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-semibold">{{ initials(it.label) }}</span>
+            } @else {
+              <span class="bg-accent-soft text-accent grid size-7 shrink-0 place-items-center rounded-md"><icon name="lucide:hash" class="size-3.5" /></span>
+            }
+            <span class="min-w-0"><span class="block truncate">{{ it.label }}</span>@if (it.hint) {<span class="text-muted block truncate text-xs">{{ it.hint }}</span>}</span>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <p class="text-muted flex min-h-5 items-center gap-2 text-xs" role="status" aria-live="polite" data-presence>
+    @if (remote) {
+      <span class="ed-dots flex gap-0.5" aria-hidden="true"><i class="bg-muted size-1.5 rounded-full"></i><i class="bg-muted size-1.5 rounded-full"></i><i class="bg-muted size-1.5 rounded-full"></i></span>Ana is typing…
+    } @else if (typing) {
+      <icon name="lucide:pencil" class="size-3" />You are typing
+    } @else if (scheduled) {
+      <icon name="lucide:clock" class="size-3" />Scheduled for {{ scheduled }}
+    } @else {
+      <span><b>Enter</b> to send · <b>Shift+Enter</b> for a new line · <b>@</b> mention · <b>#</b> tag</span>
+    }
+  </p>
+</div>

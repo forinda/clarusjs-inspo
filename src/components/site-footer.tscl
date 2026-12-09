@@ -1,5 +1,30 @@
 <script lang="ts">
+  import { pic } from "~/lib/img.ts";
   const { variant = "columns" } = defProps<{ variant?: string }>();
+  const shopCols = [
+    { title: "Shop", links: ["New arrivals", "Bestsellers", "Bags", "Home", "Gift cards", "Sale"] },
+    { title: "Help", links: ["Track an order", "Shipping", "Returns", "Size guide", "Contact us"] },
+    { title: "Company", links: ["Our story", "Stores", "Sustainability", "Careers", "Press"] },
+  ];
+  const pay = ["Visa", "Card", "Bank", "Wallet", "Pay later"];
+  // Deterministic fake QR: 21×21 cells, finder squares in three corners.
+  const qr = (() => {
+    const cells: string[] = [];
+    let n = 7;
+    for (let y = 0; y < 21; y++)
+      for (let x = 0; x < 21; x++) {
+        const finder = (x < 7 && y < 7) || (x > 13 && y < 7) || (x < 7 && y > 13);
+        n = (n * 73 + 41) % 997;
+        if (finder) {
+          const fx = x > 13 ? x - 14 : x;
+          const fy = y > 13 ? y - 14 : y;
+          const ring = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx > 1 && fx < 5 && fy > 1 && fy < 5);
+          if (ring) cells.push(`M${x} ${y}h1v1h-1z`);
+        } else if (n % 2) cells.push(`M${x} ${y}h1v1h-1z`);
+      }
+    return cells.join("");
+  })();
+  const social = [1, 2, 3, 4, 5, 6].map((i) => pic(`footer-social-${i}`, 320, 320));
   const cols = [
     {
       title: "Product",
@@ -11,7 +36,192 @@
 </script>
 
 <footer class="border-border bg-surface-2 border-t text-step-0">
-  @if (variant === "big") {
+  @if (variant === "mega") {
+    <div class="wrap grid grid-cols-[1.4fr_repeat(3,1fr)] gap-8 py-12 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+      <div class="grid content-start gap-4">
+        <brand-logo size="sm" />
+        <p class="t-small muted max-w-[34ch]">Everyday goods, made to last. Free returns within 30 days.</p>
+        <div class="grid max-w-[380px] grid-cols-[1.3fr_1fr] gap-2">
+          <label class="grid gap-1 text-step-xs font-medium">Region
+            <select class="input py-1.5"><option>United States</option><option>Canada</option><option>United Kingdom</option><option>Germany</option></select>
+          </label>
+          <label class="grid gap-1 text-step-xs font-medium">Currency
+            <select class="input py-1.5"><option>USD $</option><option>CAD $</option><option>GBP £</option><option>EUR €</option></select>
+          </label>
+        </div>
+      </div>
+      @for (c of shopCols; track c.title) {
+        <nav class="grid content-start gap-2" [aria-label]="c.title">
+          <h4 class="text-sm font-semibold">{{ c.title }}</h4>
+          @for (l of c.links; track l) {
+            <a href="#" class="muted hover:text-fg">{{ l }}</a>
+          }
+        </nav>
+      }
+    </div>
+    <div class="wrap border-border flex flex-wrap items-center justify-between gap-3 border-t py-4">
+      <span class="t-small muted">© 2026 Acme Goods · Terms · Privacy · Accessibility</span>
+      <ul class="flex flex-wrap gap-1.5" aria-label="Payment methods">
+        @for (p of pay; track p) {
+          <li class="border-border bg-surface rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold">{{ p }}</li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "app") {
+    <div class="wrap grid grid-cols-[1fr_auto] items-center gap-10 py-12 @max-3xl:grid-cols-1">
+      <div class="grid gap-6">
+        <div class="grid gap-2">
+          <brand-logo size="sm" />
+          <h3 class="t-h3 max-w-[22ch]">Your numbers, in your pocket</h3>
+          <p class="muted max-w-[46ch]">Alerts when a metric moves, dashboards that fit a phone. Free with every plan.</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <a href="#" class="flex items-center gap-2.5 rounded-[10px] bg-fg px-4 py-2 text-bg hover:opacity-90">
+            <icon name="lucide:smartphone" class="size-6" />
+            <span class="grid leading-tight"><small class="text-[10px] opacity-75">Download for</small><b class="text-sm">Phone</b></span>
+          </a>
+          <a href="#" class="flex items-center gap-2.5 rounded-[10px] bg-fg px-4 py-2 text-bg hover:opacity-90">
+            <icon name="lucide:play" class="size-6" />
+            <span class="grid leading-tight"><small class="text-[10px] opacity-75">Get it on the</small><b class="text-sm">App market</b></span>
+          </a>
+        </div>
+        <nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer">
+          @for (c of cols; track c.title) {
+            <a href="#" class="muted hover:text-fg">{{ c.links[0] }}</a>
+            <a href="#" class="muted hover:text-fg">{{ c.links[2] }}</a>
+          }
+        </nav>
+      </div>
+      <figure class="card grid justify-items-center gap-2 p-4 @max-3xl:hidden">
+        <svg viewBox="-1 -1 23 23" class="size-32" role="img" aria-label="QR code to download the app"><path [d]="qr" fill="currentColor" /></svg>
+        <figcaption class="t-small muted">Scan to install</figcaption>
+      </figure>
+    </div>
+    <div class="wrap border-border flex flex-wrap justify-between gap-2 border-t py-4">
+      <span class="t-small muted">© 2026 Acme Inc.</span>
+      <span class="t-small muted">Terms · Privacy</span>
+    </div>
+  } @else if (variant === "status") {
+    <div class="bg-[#0c0d10] text-white/60 [color-scheme:dark]">
+      <div class="wrap grid grid-cols-[1.5fr_repeat(3,1fr)] gap-8 py-12 font-mono text-[13px] @max-3xl:grid-cols-2">
+        <div class="grid content-start gap-4">
+          <span class="text-white"><brand-logo size="sm" /></span>
+          <a href="#" class="flex items-center gap-2 justify-self-start rounded-full border border-white/15 px-3 py-1 text-white/80 hover:border-white/30">
+            <span class="relative flex size-2"><span class="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60"></span><span class="relative size-2 rounded-full bg-success"></span></span>
+            All systems normal
+          </a>
+          <label class="flex items-center gap-2 text-white/60"><icon name="lucide:globe" class="size-4" />
+            <select class="bg-transparent text-white/80" aria-label="Language"><option>English</option><option>Deutsch</option><option>日本語</option></select>
+          </label>
+        </div>
+        @for (c of cols; track c.title) {
+          <nav class="grid content-start gap-2" [aria-label]="c.title">
+            <h4 class="text-[11px] tracking-[0.12em] text-white/40 uppercase">{{ c.title }}</h4>
+            @for (l of c.links; track l) {
+              <a href="#" class="hover:text-white">{{ l }}</a>
+            }
+          </nav>
+        }
+      </div>
+      <div class="wrap flex flex-wrap justify-between gap-2 border-t border-white/10 py-4 font-mono text-[11px] tracking-[0.08em] uppercase">
+        <span>© 2026 Acme Inc.</span>
+        <span>Cookie settings · Trust center · Legal</span>
+      </div>
+    </div>
+  } @else if (variant === "editorial") {
+    <div class="wrap grid grid-cols-[repeat(3,1fr)_1.1fr] gap-8 py-14 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+      @for (c of cols; track c.title) {
+        <nav class="grid content-start gap-1" [aria-label]="c.title">
+          <h4 class="text-step-2 muted font-normal">{{ c.title }}</h4>
+          @for (l of c.links; track l) {
+            <a href="#" class="text-step-2 font-heading hover:text-accent leading-snug">{{ l }}</a>
+          }
+        </nav>
+      }
+      <address class="card grid content-start gap-3 not-italic">
+        <p class="t-small font-semibold">Have a project in mind?</p>
+        <a href="#" class="btn btn-primary">Contact us</a>
+        <p class="t-small muted">hello@acme.example<br />+1 (555) 014-2290</p>
+        <p class="t-small muted">212 Harbour St, Suite 4<br />Portland, OR</p>
+      </address>
+    </div>
+    <div class="wrap border-border flex flex-wrap justify-between gap-2 border-t py-4">
+      <span class="t-small muted">© 2026 Acme Studio</span>
+      <span class="t-small muted">Privacy policy · Terms of service</span>
+    </div>
+  } @else if (variant === "card") {
+    <div class="wrap pt-12">
+      <div class="bg-accent text-on-accent rounded-[calc(var(--radius)*2)] relative isolate overflow-hidden px-10 py-14 text-center shadow-xl @max-md:px-5">
+        <div class="absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-white/10" aria-hidden="true"></div>
+        <div class="absolute -bottom-28 -left-10 -z-10 size-64 rounded-full bg-black/10" aria-hidden="true"></div>
+        <h2 class="t-h1 mx-auto max-w-[18ch]">Start measuring what matters today</h2>
+        <p class="mx-auto mt-3 max-w-[48ch] opacity-90">Set up in ten minutes. Your first dashboard is on us.</p>
+        <div class="mt-6 flex flex-wrap justify-center gap-3">
+          <a href="#" class="btn btn-on-accent">Start free trial</a>
+          <a href="#" class="btn border-white/40 bg-white/10 text-on-accent hover:bg-white/20">Book a demo</a>
+        </div>
+      </div>
+    </div>
+    <div class="wrap flex flex-wrap items-center justify-between gap-4 py-8">
+      <brand-logo size="sm" />
+      <nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer">
+        @for (c of cols; track c.title) {
+          <a href="#" class="muted hover:text-fg">{{ c.links[0] }}</a>
+          <a href="#" class="muted hover:text-fg">{{ c.links[1] }}</a>
+        }
+      </nav>
+      <span class="t-small muted">© 2026 Acme Inc.</span>
+    </div>
+  } @else if (variant === "social") {
+    <div class="grid grid-cols-6 @max-3xl:grid-cols-3">
+      @for (src of social; track src) {
+        <a href="#" class="group bg-surface relative block aspect-square overflow-hidden" [aria-label]="'Community photo ' + ($index + 1)">
+          <img [src]="src" alt="" loading="lazy" class="size-full object-cover transition-transform duration-500 group-hover:scale-105" />
+          @if ($index === 2) {
+            <span class="absolute inset-0 grid place-items-center bg-black/35 text-sm font-semibold text-white">@acmegoods</span>
+          }
+        </a>
+      }
+    </div>
+    <div class="wrap grid grid-cols-[1.3fr_repeat(3,1fr)] gap-8 py-12 @max-3xl:grid-cols-2">
+      <div class="grid content-start gap-3">
+        <h3 class="text-sm font-semibold uppercase tracking-wide">Sign up for updates</h3>
+        <form class="flex gap-2" (submit)="$event.preventDefault()">
+          <input class="input" type="email" placeholder="Email" aria-label="Email address" />
+          <button type="submit" class="btn btn-primary">Join</button>
+        </form>
+        <div class="flex gap-3 text-muted">
+          <a href="#" aria-label="Photos" class="hover:text-fg"><icon name="lucide:camera" class="size-5" /></a>
+          <a href="#" aria-label="Videos" class="hover:text-fg"><icon name="lucide:video" class="size-5" /></a>
+          <a href="#" aria-label="Pins" class="hover:text-fg"><icon name="lucide:pin" class="size-5" /></a>
+          <a href="#" aria-label="Community" class="hover:text-fg"><icon name="lucide:users" class="size-5" /></a>
+        </div>
+      </div>
+      @for (c of shopCols; track c.title) {
+        <nav class="grid content-start gap-1.5" [aria-label]="c.title">
+          @for (l of c.links.slice(0, 4); track l) {
+            <a href="#" class="t-small hover:text-accent">{{ l }}</a>
+          }
+        </nav>
+      }
+    </div>
+  } @else if (variant === "compact") {
+    <div class="wrap flex flex-wrap items-center gap-x-6 gap-y-3 py-5 @max-md:justify-center">
+      <brand-logo size="sm" />
+      <nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Footer">
+        @for (l of ["Docs", "Changelog", "Status", "Privacy"]; track l) {
+          <a href="#" class="t-small muted hover:text-fg">{{ l }}</a>
+        }
+      </nav>
+      <span class="flex-1 @max-md:hidden"></span>
+      <div class="flex gap-3 text-muted">
+        <a href="#" aria-label="Code repository" class="hover:text-fg"><icon name="lucide:git-branch" class="size-4" /></a>
+        <a href="#" aria-label="Community chat" class="hover:text-fg"><icon name="lucide:message-circle" class="size-4" /></a>
+        <a href="#" aria-label="RSS feed" class="hover:text-fg"><icon name="lucide:rss" class="size-4" /></a>
+      </div>
+      <span class="t-small muted">© 2026 Acme</span>
+    </div>
+  } @else if (variant === "big") {
     <div class="wrap flex flex-wrap items-center justify-between gap-6 pt-12 pb-6">
       <nav class="flex flex-wrap gap-x-6 gap-y-2" aria-label="Footer">
         @for (l of cols[0].links.concat(cols[1].links.slice(0, 3)); track l) {

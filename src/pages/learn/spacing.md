@@ -106,7 +106,7 @@ The defensible claim is this: **some margin around text measurably helps; beyond
 | Margins beat no margins | Study (small) |
 | "Whitespace boosts comprehension 20%" | No traceable source |
 
-## In Design Builder
+## In clarusjs-inspo
 
 **Spacing base.** The theme's density setting multiplies a 16px base space token, and Tailwind's spacing unit is a quarter of it, so the whole 4px-step scale stretches or shrinks together. Button and input padding and table row padding are multiplied by density directly, so row height and inner padding move as one, as the density section recommends. The slider runs from 0.5× to 1.5× in 0.25 steps.
 

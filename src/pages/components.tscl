@@ -4,6 +4,9 @@
   import { prims, primGroups, type Prim } from "~/lib/prims/index.ts";
   import { themeStyle } from "~/lib/theme.ts";
   import * as store from "~/stores/design.ts";
+  import { primBrief } from "~/lib/agent-brief.ts";
+  import { agentMarkup } from "~/lib/export-page.ts";
+  import { kit } from "~/lib/kit.ts";
 
   let theme = shared(store.theme);
   let query = state("");
@@ -22,6 +25,16 @@
     primGroups.map((g) => ({ ...g, items: filtered.filter((p) => p.group === g.id) })).filter((g) => g.items.length),
   );
   const index = derived(() => prims.findIndex((p) => p.id === current.id));
+
+  let copied = state(false);
+  /** Docs, tokens and the rendered markup of the demo on the canvas. */
+  async function copyBrief() {
+    const frame = document.querySelector("#prim-frame");
+    const markup = frame ? agentMarkup(frame) : undefined;
+    await navigator.clipboard.writeText(primBrief(current, theme, { origin: location.origin, kit, markup }, demo));
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
 
   const select = (id: string) => {
     selected = id;
@@ -98,6 +111,8 @@
                             <prim-pickers [name]="p.id" [thumb]="true" />
                           } @else if (p.group === "overlays") {
                             <prim-overlays [name]="p.id" [thumb]="true" />
+                          } @else if (p.group === "editors") {
+                            <prim-editors [name]="p.id" [thumb]="true" />
                           } @else {
                             <prim-display [name]="p.id" [thumb]="true" />
                           }
@@ -144,6 +159,7 @@
     <div class="min-h-0 flex-1 overflow-auto px-6 pb-10 max-md:px-3">
       <!-- The frame: everything inside follows the theme. -->
       <div
+        id="prim-frame"
         class="theme mx-auto grid min-h-[60%] place-items-center rounded-xl p-10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_12px_32px_-12px_rgb(0_0_0/0.2)] transition-[max-width] duration-300 max-md:p-4 [container-type:inline-size]"
         [style]="themeStyle(theme) + ';max-width:' + widths[viewport]"
       >
@@ -154,6 +170,8 @@
             <prim-pickers [name]="current.id" [demo]="demo" />
           } @else if (current.group === "overlays") {
             <prim-overlays [name]="current.id" [demo]="demo" />
+          } @else if (current.group === "editors") {
+            <prim-editors [name]="current.id" [demo]="demo" />
           } @else {
             <prim-display [name]="current.id" [demo]="demo" />
           }
@@ -173,7 +191,12 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         @if (tab === "docs") {
           <div class="insp">
-            <header class="insp-head"><h2 class="font-mono">{{ current.name }}</h2></header>
+            <header class="insp-head">
+              <h2 class="font-mono">{{ current.name }}</h2>
+              <button type="button" class="inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-900" title="Copy a Markdown brief for an AI agent: docs, tokens and this demo's markup" (click)="copyBrief()">
+                @if (copied) {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
+              </button>
+            </header>
             <p class="px-3 pb-3 leading-relaxed text-neutral-600">{{ current.summary }}</p>
             <details class="insp-sec" open>
               <summary>Use it for</summary>

@@ -1,12 +1,10 @@
 import { fontsHref } from "./type.ts";
 
-// Turn the live preview into a standalone HTML file: the page markup with its theme
-// variables inline, plus the stylesheet rules the app has loaded (Tailwind + primitives).
-export function pageHtml(preview: Element, title = "Page"): string {
+/** A rendered preview's markup without framework bookkeeping (hydration comments, data-cl-* attributes). */
+export function cleanMarkup(preview: Element): string {
   const page = preview.cloneNode(true) as Element;
   page.className = "theme"; // drop the preview frame (border, radius, shadow)
-
-  // Framework bookkeeping: hydration markers and data-cl-* attributes.
+  page.removeAttribute("style"); // theme tokens travel separately (CSS variables)
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_COMMENT);
   const comments: Node[] = [];
   while (walker.nextNode()) comments.push(walker.currentNode);
@@ -14,6 +12,22 @@ export function pageHtml(preview: Element, title = "Page"): string {
   for (const el of [page, ...page.querySelectorAll("*")]) {
     for (const a of [...el.attributes]) if (a.name.startsWith("data-cl")) el.removeAttribute(a.name);
   }
+  return page.outerHTML;
+}
+
+/** Markup for an agent brief: island wrappers unwrapped, framework class markers and blank lines dropped. */
+export function agentMarkup(preview: Element): string {
+  const box = document.createElement("div");
+  box.innerHTML = cleanMarkup(preview);
+  for (const island of [...box.querySelectorAll("cl-island")]) island.replaceWith(...island.childNodes);
+  return box.innerHTML.replace(/ ?\bcl-c-[\w-]+/g, "").replace(/ class=""/g, "").replace(/\n\s*\n/g, "\n");
+}
+
+// Turn the live preview into a standalone HTML file: the page markup with its theme
+// variables inline, plus the stylesheet rules the app has loaded (Tailwind + primitives).
+export function pageHtml(preview: Element, title = "Page"): string {
+  const style = preview.getAttribute("style") ?? "";
+  const markup = cleanMarkup(preview).replace('class="theme"', `class="theme" style="${style.replace(/"/g, "&quot;")}"`);
 
   // ponytail: ships every loaded rule (~tens of KB), not just the ones the page uses; prune if size matters.
   const css = [...document.styleSheets]
@@ -40,7 +54,7 @@ body { margin: 0; }
 </style>
 </head>
 <body>
-${page.outerHTML}
+${markup}
 </body>
 </html>
 `;

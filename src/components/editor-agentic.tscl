@@ -1,0 +1,278 @@
+<script lang="ts">
+  // Agentic editor: ghost-text completion (Tab accepts, Esc dismisses, typing through keeps it),
+  // @mentions, and AI actions (bubble on selection, or / on a paragraph) that stream in as an inline diff.
+  // All AI goes through an EditorProvider; here the local mock. Variants: 0 blog draft, 1 reply email.
+  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
+  import { matchTrigger } from "~/lib/editor/rules.ts";
+  import { wordDiff } from "~/lib/editor/diff.ts";
+  import { actions, mockProvider, type AiAction } from "~/lib/editor/provider.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const aiIcon: Record<AiAction, string> = { rewrite: "wand-sparkles", shorten: "minimize-2", grammar: "spell-check", translate: "languages" };
+  const aiItems = actions.map((a) => ({ id: a.id, label: a.label, icon: aiIcon[a.id] }));
+  const { variant = 0 } = defProps<{ variant?: number }>();
+
+  const ai = mockProvider({ seed: 7 });
+  const people = fakeList(420, 6, (f) => {
+    const first = f.person.firstName();
+    const name = `${first} ${f.person.lastName()}`;
+    return { id: name.toLowerCase().replace(/\W+/g, "-"), first, name, role: f.person.jobTitle() };
+  });
+  const seeds = [
+    `<h2>Why we rebuilt onboarding</h2><p>Last quarter i dont think teh first-run flow was really doing its job. People signed up, looked around, and then they just left without ever creating a project.</p><p>So we started over with one goal</p>`,
+    `<p>Hi ${people[0].first},</p><p>Thanks for flagging the invoice totals. We fixed the rounding bug yesterday and</p>`,
+  ];
+
+  type Status = "idle" | "suggesting" | "thinking" | "streaming" | "review";
+  let ed: Editor | null = null;
+  let wrap: HTMLElement | null = null;
+  let status = state<Status>("idle");
+  let doing = state("");
+  let bubble = state<{ x: number; y: number } | null>(null);
+  let menu = state<{ kind: "@" | "/"; q: string; x: number; y: number } | null>(null);
+  let menuOff = "";
+  let hi = state(0);
+  let bar = state<{ x: number; y: number } | null>(null);
+  let pending: ReturnType<Editor["beginReplace"]> = null;
+  let result = "";
+  let ctrl: AbortController | null = null;
+  let timer = 0;
+
+  const mentionItems = derived(() => {
+    const q = menu?.kind === "@" ? menu.q.toLowerCase() : "";
+    return people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
+  });
+  const actionItems = derived(() => {
+    const q = menu?.kind === "/" ? menu.q.toLowerCase() : "";
+    return actions.filter((a) => (a.label + " " + a.id).toLowerCase().includes(q));
+  });
+  const count = derived(() => (menu?.kind === "@" ? mentionItems.length : actionItems.length));
+  const icons: Record<AiAction, string> = { rewrite: "wand-sparkles", shorten: "minimize-2", grammar: "spell-check", translate: "languages" };
+
+  const rel = (r: DOMRect) => {
+    const box = wrap!.getBoundingClientRect();
+    return { x: r.left - box.left, y: r.top - box.top, b: r.bottom - box.top, w: box.width, cx: r.left + r.width / 2 - box.left };
+  };
+  function sync() {
+    if (!ed || !wrap || status === "thinking" || status === "streaming" || status === "review") return;
+    const r = ed.range();
+    if (r && !r.collapsed) {
+      const p = rel(r.getBoundingClientRect());
+      bubble = { x: Math.max(150, Math.min(p.w - 150, p.cx)), y: Math.max(4, p.y) };
+    } else bubble = null;
+    const tb = ed.textBefore();
+    const at = tb === null || tb === menuOff ? null : matchTrigger(tb, "@");
+    const sl = tb === null || tb === menuOff || at !== null ? null : matchTrigger(tb, "/");
+    if (at === null && sl === null) return void (menu = null);
+    const q = (at ?? sl)!;
+    if (menu?.q !== q) hi = 0;
+    const c = rel(ed.caretRect()!);
+    menu = { kind: at !== null ? "@" : "/", q, x: Math.max(0, Math.min(c.w - 256, c.x)), y: c.b + 6 };
+  }
+
+  // ── ghost text ──
+  async function suggest() {
+    if (!ed || status !== "idle" || menu) return;
+    const before = ed.textBefore();
+    if (!before?.trim() || ed.textAfter() || ed.ghostText() || ed.range()?.collapsed === false) return;
+    ctrl?.abort();
+    const c = (ctrl = new AbortController());
+    status = "suggesting";
+    let acc = "";
+    for await (const w of ai.suggest({ before, signal: c.signal })) {
+      if (c.signal.aborted) break;
+      acc += w;
+      ed.showGhost(acc);
+    }
+    if (status === "suggesting") status = "idle";
+  }
+  function changed() {
+    clearTimeout(timer);
+    if (status === "suggesting") {
+      ctrl?.abort();
+      status = "idle";
+    }
+    sync();
+    if (status === "idle" && ed && !ed.ghostText()) timer = setTimeout(suggest, 500) as unknown as number;
+  }
+
+  // ── AI actions with inline diff ──
+  const runAi = (id: string) => void run(id as AiAction, ed ? ed.range() : null);
+  async function run(a: AiAction, r: Range | null) {
+    if (!ed || !r || r.collapsed) return;
+    clearTimeout(timer);
+    ctrl?.abort();
+    ed.clearGhost();
+    menu = null;
+    bubble = null;
+    pending = ed.beginReplace(r);
+    if (!pending) return;
+    ed.setEditable(false);
+    const c = (ctrl = new AbortController());
+    doing = actions.find((x) => x.id === a)!.label;
+    status = "thinking";
+    place();
+    await new Promise((ok) => setTimeout(ok, 700));
+    if (c.signal.aborted) return finish(false);
+    status = "streaming";
+    result = "";
+    for await (const w of ai.transform(pending.orig, a, { signal: c.signal })) {
+      result += w;
+      pending.render(wordDiff(pending.orig, result));
+      place();
+    }
+    status = "review";
+    place();
+    requestAnimationFrame(() => wrap?.querySelector<HTMLElement>("[data-accept]")?.focus());
+  }
+  const place = () => {
+    const box = wrap?.querySelector("[data-diff]")?.getBoundingClientRect();
+    if (box) bar = { x: Math.max(0, Math.min(rel(box).w - 300, rel(box).x)), y: rel(box).b + 8 };
+  };
+  const stop = () => ctrl?.abort();
+  function finish(keep: boolean) {
+    if (!ed || !pending) return;
+    ctrl?.abort();
+    ed.setEditable(true);
+    if (keep && result) pending.accept(result);
+    else pending.reject();
+    pending = null;
+    bar = null;
+    status = "idle";
+  }
+  const barKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") e.preventDefault(), finish(false);
+    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.preventDefault(), finish(true);
+  };
+
+  // ── menus ──
+  function pickMention(p: { id: string; name: string }) {
+    if (!ed || !menu) return;
+    ed.deleteBefore(menu.q.length + 1);
+    menu = null;
+    const s = document.createElement("span");
+    s.dataset.mention = p.id;
+    s.contentEditable = "false";
+    s.textContent = "@" + p.name;
+    ed.insertNode(s, " ");
+  }
+  function pickAction(a: AiAction) {
+    if (!ed || !menu) return;
+    ed.deleteBefore(menu.q.length + 1);
+    menu = null;
+    void run(a, ed.selectBlock());
+  }
+  const pickHi = () => (menu?.kind === "@" ? pickMention(mentionItems[hi]) : pickAction(actionItems[hi].id));
+  const onKey = (e: KeyboardEvent) => {
+    if (!menu) return false;
+    if (e.key === "Escape") {
+      menuOff = ed?.textBefore() ?? "";
+      menu = null;
+      return true;
+    }
+    if (!count) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") hi = (hi + (e.key === "ArrowDown" ? 1 : count - 1)) % count;
+    else if (e.key === "Enter" || e.key === "Tab") pickHi();
+    else return false;
+    return true;
+  };
+
+  const mount = (el: HTMLElement) => {
+    wrap = el.closest<HTMLElement>("[data-ed-wrap]");
+    ed = createEditor(el, { html: seeds[variant] ?? seeds[0], rules: false, onChange: changed, onSelect: sync, onKey });
+    return () => {
+      ctrl?.abort();
+      clearTimeout(timer);
+      ed?.destroy();
+    };
+  };
+  const keepSel = (e: MouseEvent) => e.preventDefault();
+  const pill: Record<Status, string> = {
+    idle: "bg-surface-2 text-muted",
+    suggesting: "bg-surface-2 text-muted",
+    thinking: "bg-warning-soft text-fg",
+    streaming: "bg-accent-soft text-fg",
+    review: "bg-success-soft text-fg",
+  };
+</script>
+
+<div class="prim-demo grid grid-cols-1 w-full max-w-[680px] min-w-0 gap-3 text-step-0">
+  <div class="flex flex-wrap items-center gap-2 text-sm">
+    @if (variant === 1) {
+      <span class="text-muted">Reply to</span>
+      <span class="bg-accent-soft flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs font-medium"><span class="bg-surface grid size-5 place-items-center rounded-full text-[10px]">{{ initials(people[0].name) }}</span>{{ people[0].name }}</span>
+    } @else {
+      <span class="font-semibold">Draft</span>
+      <span class="text-muted text-xs">Blog · autosaved</span>
+    }
+    <span class="flex-1"></span>
+    <span [class]="'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ' + pill[status]" role="status" aria-live="polite" data-ai-status>
+      @if (status === "thinking") {
+        <icon name="lucide:loader-circle" class="size-3.5 animate-spin" />Thinking · {{ doing }}
+      } @else if (status === "streaming") {
+        <span class="ed-dots flex gap-0.5" aria-hidden="true"><i class="bg-accent size-1 rounded-full"></i><i class="bg-accent size-1 rounded-full"></i><i class="bg-accent size-1 rounded-full"></i></span>Writing · {{ doing }}
+      } @else if (status === "review") {
+        <icon name="lucide:eye" class="size-3.5" />Review the change
+      } @else if (status === "suggesting") {
+        <icon name="lucide:sparkles" class="size-3.5 animate-pulse" />Suggesting…
+      } @else {
+        <icon name="lucide:sparkles" class="size-3.5" />AI ready
+      }
+    </span>
+  </div>
+
+  <div data-ed-wrap class="card relative min-w-0 p-0">
+    <div class="ed-prose relative min-h-56 px-5 py-4" aria-label="Editor with AI suggestions" [use]="mount"></div>
+
+    @if (bubble) {
+      <div class="bg-fg text-bg animate-fade-up absolute z-20 flex w-max max-w-[calc(100%-8px)] -translate-x-1/2 -translate-y-[calc(100%+8px)] rounded-theme p-1 shadow-lg [animation-duration:120ms]" [style]="'left:' + bubble.x + 'px;top:' + bubble.y + 'px'" (mousedown)="keepSel($event)">
+        <editor-toolbar label="AI actions" tone="bubble" [items]="aiItems" (run)="runAi($event)" />
+      </div>
+    }
+
+    @if (menu && count) {
+      <ul
+        class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid w-64 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]"
+        [style]="'left:' + menu.x + 'px;top:' + menu.y + 'px'"
+        role="listbox"
+        [aria-label]="menu.kind === '@' ? 'Mention someone' : 'AI actions'"
+        (mousedown)="keepSel($event)"
+      >
+        <li class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase" role="presentation">{{ menu.kind === "@" ? "People" : "Ask AI about this paragraph" }}</li>
+        @if (menu.kind === "@") {
+          @for (p of mentionItems; track p.id) {
+            <li role="option" [aria-selected]="$index === hi ? 'true' : 'false'" [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' + ($index === hi ? 'bg-surface-2' : '')" (mousemove)="hi = $index" (click)="pickMention(p)">
+              <span class="bg-accent-soft grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold">{{ initials(p.name) }}</span>
+              <span class="min-w-0"><span class="block truncate">{{ p.name }}</span><span class="text-muted block truncate text-xs">{{ p.role }}</span></span>
+            </li>
+          }
+        } @else {
+          @for (a of actionItems; track a.id) {
+            <li role="option" [aria-selected]="$index === hi ? 'true' : 'false'" [class]="'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' + ($index === hi ? 'bg-surface-2' : '')" (mousemove)="hi = $index" (click)="pickAction(a.id)">
+              <span class="bg-accent-soft text-accent grid size-7 shrink-0 place-items-center rounded-md"><editor-icon [name]="icons[a.id]" /></span>
+              <span class="min-w-0"><span class="block">{{ a.label }}</span><span class="text-muted block truncate text-xs">{{ a.hint }}</span></span>
+            </li>
+          }
+        }
+      </ul>
+    }
+
+    @if (bar && status !== "idle") {
+      <div
+        class="rounded-theme border-border bg-surface absolute z-20 flex items-center gap-1.5 border p-1.5 text-xs shadow-xl"
+        [style]="'left:' + bar.x + 'px;top:' + bar.y + 'px'"
+        role="group"
+        aria-label="AI change"
+        (keydown)="barKey($event)"
+      >
+        @if (status === "review") {
+          <button type="button" data-accept class="btn btn-primary px-2.5 py-1 text-xs" (click)="finish(true)"><icon name="lucide:check" class="size-3.5" />Accept <kbd class="opacity-70">⌘↵</kbd></button>
+          <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" (click)="finish(false)"><icon name="lucide:x" class="size-3.5" />Reject <kbd class="text-muted">Esc</kbd></button>
+        } @else {
+          <span class="text-muted px-1">{{ status === "thinking" ? "Thinking…" : "Writing…" }}</span>
+          <button type="button" class="btn btn-ghost px-2.5 py-1 text-xs" (click)="stop()"><icon name="lucide:square" class="size-3" />Stop</button>
+        }
+      </div>
+    }
+  </div>
+  <p class="text-muted text-xs">Pause after a word for a suggestion: <kbd>Tab</kbd> accepts, <kbd>Esc</kbd> dismisses, matching keystrokes keep it. Select text for AI actions, type <kbd>/</kbd> on a paragraph, or <kbd>@</kbd> to mention.</p>
+</div>

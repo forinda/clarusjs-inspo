@@ -150,7 +150,7 @@ Show the most important options first and reveal specialized ones on request. An
 | Type scale | Ratio 1.2–1.25 for UI; 45–90 characters per line |
 | Disclosure | At most 2 levels |
 
-## In Design Builder
+## In clarusjs-inspo
 
 The [playground](/playground) renders one theme across every layout, so you can see these principles at work. Change the hue or harmony and check whether the primary action still wins, or switch a section between variants and run the squint test on each. The [composer](/composer) lets you stack sections into a full page and see whether its hierarchy holds from top to bottom.
 

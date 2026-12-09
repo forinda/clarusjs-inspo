@@ -1,0 +1,75 @@
+<script lang="ts">
+  // Responsive editor toolbar: renders the items that fit (lib/editor/overflow.ts measures with a
+  // ResizeObserver) and lists the rest in a "More" menu that runs the same actions.
+  // Buttons never take focus from the editor on mouse down, so the selection survives.
+  import { watchOverflow } from "~/lib/editor/overflow.ts";
+  import { dismissable, roveMenu } from "~/lib/prims/overlays.ts";
+  type Item = { id: string; label: string; icon: string; keys?: string; sep?: boolean };
+  const { items, label = "Formatting", pressed = [], disabled = [], tone = "bar" } = defProps<{
+    items: Item[];
+    label?: string;
+    pressed?: string[];
+    disabled?: string[];
+    tone?: "bar" | "bubble";
+  }>();
+  const emit = defEvents<{ run: string }>();
+
+  let fit = state(999);
+  let open = state(false);
+  let moreBtn: HTMLElement | null = null;
+  const hidden = derived(() => items.filter((it, i) => i >= fit && !it.sep));
+  const watch = (el: HTMLElement) => watchOverflow(el, (n) => (fit = n));
+  const keep = (e: MouseEvent) => (e.target as HTMLElement).closest("button") && e.preventDefault();
+  const run = (id: string) => {
+    open = false;
+    emit("run", id);
+  };
+  const toggle = (e: Event) => {
+    moreBtn = e.currentTarget as HTMLElement;
+    open = !open;
+  };
+  const close = (why = "") => {
+    open = false;
+    if (why === "esc") moreBtn?.focus();
+  };
+  const menuKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), close("esc");
+    else roveMenu(e);
+  };
+  // Keyboard-opened menu: focus the first item (mouse users keep the editor focus).
+  const focusFirst = (el: HTMLElement) => {
+    if (document.activeElement === moreBtn) requestAnimationFrame(() => el.querySelector<HTMLElement>("[role=menuitem]")?.focus());
+  };
+  const btn = derived(() =>
+    tone === "bubble"
+      ? "grid size-7 shrink-0 place-items-center rounded-[calc(var(--radius)*0.5)] hover:bg-bg/15 aria-pressed:bg-bg/25 disabled:opacity-40"
+      : "text-muted hover:text-fg hover:bg-surface-2 aria-pressed:bg-accent-soft aria-pressed:text-fg grid size-8 shrink-0 place-items-center rounded-[calc(var(--radius)*0.6)] disabled:opacity-40",
+  );
+</script>
+
+<div role="toolbar" [aria-label]="label" class="flex min-w-0 flex-1 flex-nowrap items-center gap-0.5" [use]="watch" (mousedown)="keep($event)" data-toolbar>
+  @for (it of items; track it.id) {
+    @if (it.sep) {
+      <span data-ov [hidden]="$index >= fit" [class]="'mx-1 h-5 w-px shrink-0 ' + (tone === 'bubble' ? 'bg-bg/25' : 'bg-border')"></span>
+    } @else {
+      <button type="button" data-ov [hidden]="$index >= fit" [class]="btn" [aria-label]="it.label" [title]="it.keys ? it.label + ' ' + it.keys : it.label" [aria-pressed]="pressed.includes(it.id) ? 'true' : 'false'" [disabled]="disabled.includes(it.id)" (click)="run(it.id)"><editor-icon [name]="it.icon" /></button>
+    }
+  }
+  @if (hidden.length) {
+    <div class="relative shrink-0">
+      <button type="button" [class]="btn" aria-label="More formatting" aria-haspopup="menu" [aria-expanded]="open" (click)="toggle($event)" data-more><icon name="lucide:ellipsis" class="size-4" /></button>
+      @if (open) {
+        <div role="menu" aria-label="More formatting" class="rounded-theme border-border bg-surface text-fg animate-fade-up absolute top-full right-0 z-30 mt-1 grid w-52 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]" [use]="[focusFirst, dismissable(close)]" (keydown)="menuKey($event)">
+          @for (it of hidden; track it.id) {
+            <button type="button" role="menuitem" [aria-disabled]="disabled.includes(it.id) ? 'true' : null" class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none aria-disabled:opacity-40" (click)="disabled.includes(it.id) || run(it.id)">
+              <span class="text-muted"><editor-icon [name]="it.icon" /></span>
+              <span class="flex-1">{{ it.label }}</span>
+              @if (pressed.includes(it.id)) { <icon name="lucide:check" class="text-accent size-3.5" /> }
+              @if (it.keys) { <kbd class="text-muted text-[11px]">{{ it.keys }}</kbd> }
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

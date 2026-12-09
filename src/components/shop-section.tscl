@@ -1,0 +1,643 @@
+<script lang="ts">
+  import { fakeList } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "grid" } = defProps<{ variant?: string }>();
+
+  // Catalogue: seeded Faker adjectives + hand-picked nouns per category, so names read like real products.
+  const nouns: Record<string, string[]> = {
+    Bags: ["Tote", "Backpack", "Crossbody", "Duffel"],
+    Home: ["Mug set", "Throw", "Vase", "Table lamp"],
+    Apparel: ["Overshirt", "Crewneck", "Field jacket", "Tee"],
+    Accessories: ["Cap", "Scarf", "Wallet", "Belt"],
+  };
+  const catNames = Object.keys(nouns);
+  type Product = { id: number; name: string; cat: string; price: number; was: number; stock: number; rating: number; reviews: number; img: string; color: string };
+  const products: Product[] = fakeList(4101, 12, (f, i) => {
+    const cat = catNames[i % 4];
+    const price = f.number.int({ min: 24, max: 220 });
+    return {
+      id: i,
+      name: f.commerce.productAdjective() + " " + nouns[cat][Math.floor(i / 4) % 4].toLowerCase(),
+      cat,
+      price: i % 5 === 1 ? Math.round(price * 0.7) : price,
+      was: i % 5 === 1 ? price : 0,
+      stock: i % 6 === 4 ? 0 : i % 4 === 2 ? 3 : 24,
+      rating: f.number.float({ min: 3.7, max: 5, fractionDigits: 1 }),
+      reviews: f.number.int({ min: 8, max: 940 }),
+      img: pic(`shop-p-${i}`, 480, 600),
+      color: f.color.human(),
+    };
+  }).map((p) => ({ ...p, name: p.name[0].toUpperCase() + p.name.slice(1) }));
+
+  const money = (n: number) => "$" + n.toFixed(2);
+  const short = (n: number) => "$" + (Number.isInteger(n) ? n : n.toFixed(2));
+  const stockText = (p: Product) => (p.stock === 0 ? "Sold out" : p.stock <= 5 ? `Only ${p.stock} left` : "In stock");
+  const stockCls = (p: Product) =>
+    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium " +
+    (p.stock === 0 ? "bg-surface-2 text-muted" : p.stock <= 5 ? "bg-warning-soft text-warning" : "bg-success-soft text-success");
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " + (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+
+  // Shared bag count: quick add, add to bag and move-to-bag all bump it.
+  let bag = state(2);
+  let bump = state(0);
+  const addToBag = (n = 1) => {
+    bag = bag + n;
+    bump = bump + 1;
+  };
+  const bumpAnim = () => (bump === 0 ? "none" : bump % 2 ? "shop-bump" : "shop-bump2");
+  let saved = state<number[]>([3, 7]);
+  const toggleSave = (id: number) => (saved = saved.includes(id) ? saved.filter((s) => s !== id) : [...saved, id]);
+
+  // grid
+  let cat = state("All");
+  let sort = state("featured");
+  let maxPrice = state(250);
+  let inStock = state(false);
+  const shown = derived(() => {
+    const list = products.filter((p) => (cat === "All" || p.cat === cat) && p.price <= maxPrice && (!inStock || p.stock > 0));
+    if (sort === "low") return [...list].sort((a, b) => a.price - b.price);
+    if (sort === "high") return [...list].sort((a, b) => b.price - a.price);
+    if (sort === "rating") return [...list].sort((a, b) => b.rating - a.rating);
+    return list;
+  });
+  const onSort = (e: Event) => (sort = (e.target as HTMLSelectElement).value);
+  const onMax = (e: Event) => (maxPrice = Number((e.target as HTMLInputElement).value));
+  const onStock = (e: Event) => (inStock = (e.target as HTMLInputElement).checked);
+  const resetFilters = () => {
+    cat = "All";
+    maxPrice = 250;
+    inStock = false;
+  };
+
+  // product
+  const swatches = [
+    { name: "Clay", hex: "#b4664a" },
+    { name: "Moss", hex: "#5f6b48" },
+    { name: "Ink", hex: "#26303f" },
+  ];
+  const sizes = [
+    { s: "XS", out: false },
+    { s: "S", out: false },
+    { s: "M", out: false },
+    { s: "L", out: true },
+    { s: "XL", out: false },
+  ];
+  let sw = state(0);
+  let view = state(0);
+  let size = state("M");
+  let qty = state(1);
+  let added = state("");
+  const shot = (c: number, v: number, w = 900, h = 1100) => pic(`shop-pdp-${swatches[c].name}-${v}`, w, h);
+  const pickSwatch = (i: number) => {
+    sw = i;
+    view = 0;
+  };
+  const addPdp = () => {
+    addToBag(qty);
+    added = `Added ${qty} × Field jacket (${swatches[sw].name}, ${size}) to your bag.`;
+  };
+  const reviewBars = [
+    { s: 5, n: 312 },
+    { s: 4, n: 96 },
+    { s: 3, n: 21 },
+    { s: 2, n: 6 },
+    { s: 1, n: 4 },
+  ];
+  const reviewTotal = reviewBars.reduce((s, r) => s + r.n, 0);
+
+  // cart
+  // ponytail: the drawer is drawn open over a static page mock; no open/close or focus trap.
+  const startLines = [0, 5, 9].map((i) => ({ p: products[i], qty: i === 5 ? 2 : 1 }));
+  let lines = state(startLines);
+  const setQty = (id: number, d: number) =>
+    (lines = lines.map((l) => (l.p.id === id ? { ...l, qty: Math.max(1, Math.min(9, l.qty + d)) } : l)));
+  const removeLine = (id: number) => (lines = lines.filter((l) => l.p.id !== id));
+  const subtotal = derived(() => lines.reduce((s, l) => s + l.p.price * l.qty, 0));
+  const savings = derived(() => lines.reduce((s, l) => s + (l.p.was ? (l.p.was - l.p.price) * l.qty : 0), 0));
+  const freeAt = 150;
+  const shipCost = derived(() => (subtotal >= freeAt || subtotal === 0 ? 0 : 8));
+  const tax = derived(() => Math.round(subtotal * 0.08 * 100) / 100);
+  const itemCount = derived(() => lines.reduce((s, l) => s + l.qty, 0));
+
+  // checkout
+  // ponytail: fields are prefilled and unvalidated; Continue just advances the step.
+  const steps = ["Bag", "Details", "Shipping", "Payment"];
+  let step = state(1);
+  const ship = [
+    { id: "std", name: "Standard", when: "Dec 16 – Dec 18", cost: 0 },
+    { id: "exp", name: "Express", when: "Dec 12 – Dec 13", cost: 12 },
+    { id: "next", name: "Next day", when: "Tomorrow, Dec 10", cost: 24 },
+  ];
+  let shipId = state("std");
+  let payWith = state("card");
+  const coLines = startLines;
+  const coSub = coLines.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const coShip = derived(() => ship.find((s) => s.id === shipId)?.cost ?? 0);
+  const coTotal = derived(() => coSub + coShip + Math.round(coSub * 0.08 * 100) / 100);
+  const stepCls = (i: number) =>
+    "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold " +
+    (i < step ? "bg-accent text-on-accent" : i === step ? "border-accent text-accent border-2" : "border-border text-muted border");
+  const radioCard = (on: boolean) =>
+    "flex cursor-pointer items-center gap-3 rounded-theme border p-3 transition-colors " + (on ? "border-accent bg-accent-soft" : "border-border hover:border-muted");
+
+  // order tracking
+  const track = [
+    { t: "Order placed", d: "Dec 7, 10:14", icon: "placed" },
+    { t: "Packed", d: "Dec 8, 08:02", icon: "packed" },
+    { t: "Shipped", d: "Dec 8, 17:45 · Portland hub", icon: "shipped" },
+    { t: "Out for delivery", d: "Expected Dec 10", icon: "out" },
+    { t: "Delivered", d: "", icon: "done" },
+  ];
+  const trackAt = 2;
+
+  // collection
+  const tiles = catNames.map((c, i) => ({ c, img: pic(`shop-tile-${c}`, 600, 700), n: 18 + i * 7 }));
+
+  // wishlist
+  let wish = state([1, 2, 4, 6, 11].map((i) => products[i]));
+  let moved = state("");
+  const moveToBag = (p: Product) => {
+    wish = wish.filter((w) => w.id !== p.id);
+    addToBag(1);
+    moved = `${p.name} moved to your bag.`;
+  };
+  const removeWish = (id: number) => (wish = wish.filter((w) => w.id !== id));
+  let notified = state<number[]>([]);
+
+  const frame = "rounded-theme border-border bg-bg overflow-hidden border text-step-0";
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "grid") {
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="eyebrow">Shop all</p>
+          <h2 class="t-h2">New season essentials</h2>
+        </div>
+        <span class="relative inline-flex items-center gap-2 text-sm" aria-live="polite">
+          <icon name="lucide:shopping-bag" class="size-5" /> Bag
+          <span class="shop-badge bg-accent text-on-accent grid grid-cols-1 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold" [style.animation-name]="bumpAnim()">{{ bag }}</span>
+        </span>
+      </div>
+      <div class="border-border mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-y py-3">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Category">
+          @for (c of ["All"].concat(catNames); track c) {
+            <button type="button" [class]="chipCls(cat === c)" [aria-pressed]="cat === c ? 'true' : 'false'" (click)="cat = c">{{ c }}</button>
+          }
+        </div>
+        <label class="flex items-center gap-2 text-sm">
+          <span class="text-muted">Under</span>
+          <input type="range" min="30" max="250" step="10" [value]="maxPrice" class="accent-[var(--accent)] w-28" aria-label="Maximum price" (input)="onMax($event)" />
+          <span class="num w-10 font-medium">${{ maxPrice }}</span>
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" class="accent-[var(--accent)] size-4" [checked]="inStock" (change)="onStock($event)" /> In stock only
+        </label>
+        <label class="ml-auto flex items-center gap-2 text-sm @max-md:ml-0">
+          <span class="text-muted">Sort</span>
+          <select class="input py-1.5" [value]="sort" (change)="onSort($event)">
+            <option value="featured">Featured</option>
+            <option value="low">Price: low to high</option>
+            <option value="high">Price: high to low</option>
+            <option value="rating">Top rated</option>
+          </select>
+        </label>
+      </div>
+      <p class="text-muted mt-3 text-sm" role="status">{{ shown.length }} of {{ products.length }} products</p>
+      @if (shown.length) {
+        <ul class="mt-4 grid grid-cols-4 gap-x-5 gap-y-8 @max-4xl:grid-cols-3 @max-2xl:grid-cols-2">
+          @for (p of shown; track p.id) {
+            <li class="group grid grid-cols-1 content-start gap-2">
+              <div class="bg-surface-2 relative overflow-hidden rounded-theme">
+                <img [src]="p.img" [alt]="p.name" loading="lazy" [class]="'aspect-[4/5] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] ' + (p.stock === 0 ? 'opacity-60 grayscale' : '')" />
+                @if (p.was) {
+                  <span class="bg-danger absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white">−{{ Math.round((1 - p.price / p.was) * 100) }}%</span>
+                }
+                <button type="button" class="bg-surface/90 absolute top-2 right-2 grid grid-cols-1 size-8 place-items-center rounded-full shadow-sm backdrop-blur hover:scale-105" [aria-pressed]="saved.includes(p.id) ? 'true' : 'false'" [aria-label]="'Save ' + p.name" (click)="toggleSave(p.id)">
+                  @if (saved.includes(p.id)) {
+                    <icon name="lucide:heart" class="text-danger size-4 fill-current" />
+                  } @else {
+                    <icon name="lucide:heart" class="size-4" />
+                  }
+                </button>
+                @if (p.stock > 0) {
+                  <button type="button" class="btn btn-primary absolute inset-x-2 bottom-2 translate-y-2 opacity-0 transition group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100 @max-2xl:translate-y-0 @max-2xl:opacity-100" (click)="addToBag(1)">
+                    <icon name="lucide:plus" class="size-4" /> Quick add
+                  </button>
+                }
+              </div>
+              <div class="flex items-start justify-between gap-2">
+                <a href="#" class="text-sm font-medium hover:underline">{{ p.name }}</a>
+                <span class="num shrink-0 text-sm">
+                  @if (p.was) {
+                    <b class="text-danger font-semibold">{{ short(p.price) }}</b> <s class="text-muted text-xs">{{ short(p.was) }}</s>
+                  } @else {
+                    <b class="font-semibold">{{ short(p.price) }}</b>
+                  }
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-muted"><span class="text-warning" aria-hidden="true">★</span> {{ p.rating }} ({{ p.reviews }})</span>
+                <span [class]="stockCls(p)">{{ stockText(p) }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="card mt-4 grid grid-cols-1 justify-items-center gap-2 py-12 text-center">
+          <icon name="lucide:search-x" class="text-muted size-6" />
+          <p class="font-medium">No products match these filters</p>
+          <button type="button" class="btn btn-ghost" (click)="resetFilters()">Reset filters</button>
+        </div>
+      }
+    } @else if (variant === "product") {
+      <div class="grid grid-cols-[1.15fr_1fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid grid-cols-[72px_1fr] gap-3 @max-md:grid-cols-1">
+          <div class="grid content-start gap-2 @max-md:order-2 @max-md:grid-cols-4" role="group" aria-label="Product photos">
+            @for (v of [0, 1, 2, 3]; track v) {
+              <button type="button" [class]="'overflow-hidden rounded-[calc(var(--radius)/1.5)] border-2 transition-colors ' + (view === v ? 'border-fg' : 'border-transparent hover:border-border')" [aria-pressed]="view === v ? 'true' : 'false'" [aria-label]="'Photo ' + (v + 1)" (click)="view = v">
+                <img [src]="shot(sw, v, 160, 200)" alt="" class="bg-surface-2 aspect-[4/5] w-full object-cover" />
+              </button>
+            }
+          </div>
+          <div class="bg-surface-2 overflow-hidden rounded-theme">
+            <img [src]="shot(sw, view)" [alt]="'Field jacket in ' + swatches[sw].name + ', photo ' + (view + 1)" class="aspect-[4/5] w-full object-cover" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 content-start gap-5">
+          <div class="flex items-center justify-between gap-3">
+            <a href="#" class="text-muted text-sm hover:underline">Apparel / Outerwear</a>
+            <span class="flex items-center gap-1.5 text-sm" aria-live="polite"><icon name="lucide:shopping-bag" class="size-4" /> <span class="shop-badge num font-semibold" [style.animation-name]="bumpAnim()">{{ bag }}</span></span>
+          </div>
+          <div class="grid grid-cols-1 gap-2">
+            <h2 class="t-h2">Field jacket</h2>
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+              <span class="num text-step-2 font-semibold">$148.00</span>
+              <a href="#reviews" class="text-muted hover:text-fg"><span class="text-warning" aria-hidden="true">★★★★★</span> 4.7 · {{ reviewTotal }} reviews</a>
+            </div>
+          </div>
+          <fieldset class="grid grid-cols-1 gap-2">
+            <legend class="mb-2 text-sm">Colour: <b>{{ swatches[sw].name }}</b></legend>
+            <div class="flex gap-2.5">
+              @for (s of swatches; track s.name) {
+                <button type="button" [class]="'size-9 rounded-full border-2 ring-offset-2 ring-offset-[var(--bg)] transition ' + (sw === $index ? 'ring-fg border-transparent ring-2' : 'border-border hover:scale-105')" [style.background]="s.hex" [aria-pressed]="sw === $index ? 'true' : 'false'" [aria-label]="s.name" (click)="pickSwatch($index)"></button>
+              }
+            </div>
+          </fieldset>
+          <fieldset class="grid grid-cols-1 gap-2">
+            <legend class="mb-2 flex w-full justify-between text-sm"><span>Size: <b>{{ size }}</b></span></legend>
+            <div class="grid grid-cols-5 gap-2">
+              @for (z of sizes; track z.s) {
+                <button type="button" [disabled]="z.out" [class]="'rounded-theme border py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:line-through disabled:opacity-40 ' + (size === z.s ? 'border-fg bg-fg text-bg' : 'border-border hover:border-fg')" [aria-pressed]="size === z.s ? 'true' : 'false'" [aria-label]="z.out ? z.s + ', sold out' : z.s" (click)="size = z.s">{{ z.s }}</button>
+              }
+            </div>
+            <p class="text-muted text-xs">L is sold out. <a href="#" class="underline">Email me when it's back</a></p>
+          </fieldset>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="border-border flex items-center rounded-theme border" role="group" aria-label="Quantity">
+              <button type="button" class="grid grid-cols-1 size-10 place-items-center disabled:opacity-40" [disabled]="qty <= 1" aria-label="Decrease quantity" (click)="qty = qty - 1"><icon name="lucide:minus" class="size-4" /></button>
+              <output class="num w-8 text-center font-medium" aria-live="polite">{{ qty }}</output>
+              <button type="button" class="grid grid-cols-1 size-10 place-items-center disabled:opacity-40" [disabled]="qty >= 9" aria-label="Increase quantity" (click)="qty = qty + 1"><icon name="lucide:plus" class="size-4" /></button>
+            </div>
+            <button type="button" class="btn btn-primary flex-1 py-3" (click)="addPdp()"><icon name="lucide:shopping-bag" class="size-4" /> Add to bag · {{ money(148 * qty) }}</button>
+          </div>
+          @if (added) {
+            <p class="bg-success-soft text-success flex items-center gap-2 rounded-theme px-3 py-2 text-sm" role="status"><icon name="lucide:circle-check" class="size-4" /> {{ added }}</p>
+          }
+          <p class="text-success flex items-center gap-2 text-sm"><icon name="lucide:package-check" class="size-4" /> In stock · ships in 1–2 days · free returns</p>
+          <div id="reviews" class="border-border grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-1 border-t pt-5">
+            <div class="row-span-5 grid grid-cols-1 justify-items-center gap-0.5 pr-2">
+              <span class="num text-step-4 font-semibold">4.7</span>
+              <span class="text-warning text-sm" aria-hidden="true">★★★★★</span>
+              <span class="text-muted text-xs">{{ reviewTotal }} reviews</span>
+            </div>
+            @for (r of reviewBars; track r.s) {
+              <div class="flex items-center gap-2 text-xs">
+                <span class="w-3">{{ r.s }}</span>
+                <span class="bg-surface-2 h-1.5 flex-1 overflow-hidden rounded-full"><span class="bg-warning block h-full rounded-full" [style.width]="(r.n / reviewTotal) * 100 + '%'"></span></span>
+                <span class="text-muted num w-8 text-right">{{ r.n }}</span>
+              </div>
+            }
+          </div>
+          <details class="border-border border-t pt-3">
+            <summary class="cursor-pointer text-sm font-medium">Materials and care</summary>
+            <p class="text-muted mt-2 text-sm">Waxed organic cotton, recycled poly lining. Wipe clean; re-wax yearly.</p>
+          </details>
+        </div>
+      </div>
+    } @else if (variant === "cart") {
+      <div class="bg-surface-2 relative overflow-hidden rounded-theme border border-border @min-2xl:min-h-[780px]">
+        <div class="grid grid-cols-3 gap-4 p-6 opacity-50 blur-[2px] @max-2xl:hidden" aria-hidden="true">
+          @for (p of products.slice(0, 6); track p.id) {
+            <img [src]="p.img" alt="" loading="lazy" class="bg-surface aspect-[4/5] w-full rounded-theme object-cover" />
+          }
+        </div>
+        <div class="absolute inset-0 bg-black/30 @max-2xl:hidden" aria-hidden="true"></div>
+        <aside class="bg-bg relative ml-auto flex w-[420px] max-w-full flex-col shadow-2xl @min-2xl:absolute @min-2xl:inset-y-0 @min-2xl:right-0" aria-label="Shopping bag">
+          <header class="border-border flex items-center justify-between border-b px-5 py-4">
+            <h3 class="font-semibold">Your bag <span class="text-muted font-normal">({{ itemCount }})</span></h3>
+            <button type="button" class="text-muted hover:text-fg" aria-label="Close bag"><icon name="lucide:x" class="size-5" /></button>
+          </header>
+          @if (lines.length) {
+            <div class="border-border border-b px-5 py-3 text-sm">
+              @if (subtotal >= freeAt) {
+                <p class="text-success flex items-center gap-1.5"><icon name="lucide:truck" class="size-4" /> You've unlocked free shipping</p>
+              } @else {
+                <p>Add <b>{{ money(freeAt - subtotal) }}</b> for free shipping</p>
+              }
+              <span class="bg-surface-2 mt-2 block h-1.5 overflow-hidden rounded-full"><span class="bg-accent block h-full rounded-full transition-[width] duration-500" [style.width]="Math.min(100, (subtotal / freeAt) * 100) + '%'"></span></span>
+            </div>
+            <ul class="divide-border min-h-0 flex-1 divide-y overflow-y-auto px-5">
+              @for (l of lines; track l.p.id) {
+                <li class="flex gap-3 py-4">
+                  <img [src]="l.p.img" [alt]="l.p.name" class="bg-surface-2 h-24 w-20 shrink-0 rounded-[calc(var(--radius)/1.5)] object-cover" />
+                  <div class="grid grid-cols-1 min-w-0 flex-1 content-between gap-2">
+                    <div class="flex justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-medium">{{ l.p.name }}</p>
+                        <p class="text-muted text-xs capitalize">{{ l.p.color }} · One size</p>
+                      </div>
+                      <span class="num text-right text-sm">
+                        @if (l.p.was) {
+                          <b class="text-danger block">{{ money(l.p.price * l.qty) }}</b><s class="text-muted text-xs">{{ money(l.p.was * l.qty) }}</s>
+                        } @else {
+                          <b>{{ money(l.p.price * l.qty) }}</b>
+                        }
+                      </span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                      <div class="border-border flex items-center rounded-full border" role="group" [aria-label]="'Quantity of ' + l.p.name">
+                        <button type="button" class="grid grid-cols-1 size-7 place-items-center disabled:opacity-40" [disabled]="l.qty <= 1" aria-label="Decrease" (click)="setQty(l.p.id, -1)"><icon name="lucide:minus" class="size-3.5" /></button>
+                        <span class="num w-6 text-center text-sm">{{ l.qty }}</span>
+                        <button type="button" class="grid grid-cols-1 size-7 place-items-center" aria-label="Increase" (click)="setQty(l.p.id, 1)"><icon name="lucide:plus" class="size-3.5" /></button>
+                      </div>
+                      <button type="button" class="text-muted hover:text-danger text-xs underline" (click)="removeLine(l.p.id)">Remove</button>
+                    </div>
+                  </div>
+                </li>
+              }
+            </ul>
+            <dl class="border-border grid grid-cols-[1fr_auto] gap-y-1.5 border-t px-5 py-4 text-sm">
+              <dt class="text-muted">Subtotal</dt><dd class="num">{{ money(subtotal) }}</dd>
+              @if (savings) {
+                <dt class="text-muted">You save</dt><dd class="num text-danger">−{{ money(savings) }}</dd>
+              }
+              <dt class="text-muted">Shipping</dt><dd class="num">{{ shipCost ? money(shipCost) : "Free" }}</dd>
+              <dt class="text-muted">Estimated tax</dt><dd class="num">{{ money(tax) }}</dd>
+              <dt class="border-border mt-1 border-t pt-2 font-semibold">Total</dt><dd class="num border-border mt-1 border-t pt-2 font-semibold">{{ money(subtotal + shipCost + tax) }}</dd>
+            </dl>
+            <div class="grid grid-cols-1 gap-2 px-5 pb-5">
+              <button type="button" class="btn btn-primary py-3">Checkout</button>
+              <button type="button" class="text-muted hover:text-fg text-sm">Continue shopping</button>
+            </div>
+          } @else {
+            <div class="grid grid-cols-1 flex-1 place-items-center gap-3 px-5 py-16 text-center">
+              <icon name="lucide:shopping-bag" class="text-muted size-8" />
+              <p class="font-medium">Your bag is empty</p>
+              <button type="button" class="btn btn-ghost" (click)="lines = startLines">Restore items</button>
+            </div>
+          }
+        </aside>
+      </div>
+    } @else if (variant === "checkout") {
+      <div [class]="frame">
+        <ol class="border-border flex items-center gap-2 overflow-x-auto border-b px-6 py-4 @max-md:px-4" aria-label="Checkout steps">
+          @for (s of steps; track s) {
+            <li class="flex shrink-0 items-center gap-2" [aria-current]="step === $index ? 'step' : null">
+              <span [class]="stepCls($index)">
+                @if ($index < step) {
+                  <icon name="lucide:check" class="size-3.5" />
+                } @else {
+                  {{ $index + 1 }}
+                }
+              </span>
+              <span [class]="'text-sm ' + ($index === step ? 'font-semibold' : 'text-muted @max-md:sr-only')">{{ s }}</span>
+              @if (!$last) {
+                <span class="bg-border mx-1 h-px w-8 @max-md:w-3" aria-hidden="true"></span>
+              }
+            </li>
+          }
+        </ol>
+        <div class="grid grid-cols-[1.4fr_1fr] @max-3xl:grid-cols-1">
+          <form class="grid grid-cols-1 content-start gap-5 p-6 @max-md:p-4" (submit)="$event.preventDefault(); step = Math.min(3, step + 1)">
+            @if (step === 1) {
+              <h3 class="t-h3">Contact and address</h3>
+              <label class="grid grid-cols-1 gap-1 text-sm">Email<input class="input" type="email" value="jordan@example.com" autocomplete="email" /></label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="grid grid-cols-1 gap-1 text-sm">First name<input class="input" value="Jordan" autocomplete="given-name" /></label>
+                <label class="grid grid-cols-1 gap-1 text-sm">Last name<input class="input" value="Ellis" autocomplete="family-name" /></label>
+              </div>
+              <label class="grid grid-cols-1 gap-1 text-sm">Address<input class="input" value="48 Larch Street, Apt 3" autocomplete="street-address" /></label>
+              <div class="grid grid-cols-[1.4fr_1fr_1fr] gap-3 @max-md:grid-cols-2">
+                <label class="grid grid-cols-1 gap-1 text-sm">City<input class="input" value="Portland" /></label>
+                <label class="grid grid-cols-1 gap-1 text-sm">State<select class="input"><option>OR</option><option>WA</option><option>CA</option></select></label>
+                <label class="grid grid-cols-1 gap-1 text-sm">ZIP<input class="input" value="97205" inputmode="numeric" /></label>
+              </div>
+            } @else if (step === 2) {
+              <h3 class="t-h3">Shipping speed</h3>
+              <div class="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Shipping speed">
+                @for (o of ship; track o.id) {
+                  <label [class]="radioCard(shipId === o.id)">
+                    <input type="radio" name="ship" class="accent-[var(--accent)] size-4" [checked]="shipId === o.id" (change)="shipId = o.id" />
+                    <span class="flex-1"><b class="block text-sm">{{ o.name }}</b><span class="text-muted text-xs">Arrives {{ o.when }}</span></span>
+                    <span class="num text-sm font-medium">{{ o.cost ? money(o.cost) : "Free" }}</span>
+                  </label>
+                }
+              </div>
+            } @else {
+              <h3 class="t-h3">Payment</h3>
+              <div class="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Payment method">
+                <label [class]="radioCard(payWith === 'card')"><input type="radio" name="pay" class="accent-[var(--accent)] size-4" [checked]="payWith === 'card'" (change)="payWith = 'card'" /><icon name="lucide:credit-card" class="size-4" /><span class="flex-1 text-sm font-medium">Card</span></label>
+                @if (payWith === "card") {
+                  <div class="grid grid-cols-[2fr_1fr_1fr] gap-3 pl-1 @max-md:grid-cols-2">
+                    <label class="grid grid-cols-1 gap-1 text-sm @max-md:col-span-2">Card number<input class="input num" value="4242 4242 4242 4242" inputmode="numeric" autocomplete="cc-number" /></label>
+                    <label class="grid grid-cols-1 gap-1 text-sm">Expiry<input class="input num" value="09 / 29" autocomplete="cc-exp" /></label>
+                    <label class="grid grid-cols-1 gap-1 text-sm">CVC<input class="input num" value="123" autocomplete="cc-csc" /></label>
+                  </div>
+                }
+                <label [class]="radioCard(payWith === 'wallet')"><input type="radio" name="pay" class="accent-[var(--accent)] size-4" [checked]="payWith === 'wallet'" (change)="payWith = 'wallet'" /><icon name="lucide:wallet" class="size-4" /><span class="flex-1 text-sm font-medium">Digital wallet</span></label>
+                <label [class]="radioCard(payWith === 'later')"><input type="radio" name="pay" class="accent-[var(--accent)] size-4" [checked]="payWith === 'later'" (change)="payWith = 'later'" /><icon name="lucide:calendar-clock" class="size-4" /><span class="flex-1 text-sm font-medium">Pay in 4 <span class="text-muted font-normal">· {{ money(coTotal / 4) }} every 2 weeks</span></span></label>
+              </div>
+            }
+            <div class="flex items-center justify-between gap-3">
+              @if (step > 1) {
+                <button type="button" class="text-muted hover:text-fg flex items-center gap-1 text-sm" (click)="step = step - 1"><icon name="lucide:chevron-left" class="size-4" /> Back</button>
+              } @else {
+                <span></span>
+              }
+              <button type="submit" class="btn btn-primary py-2.5">
+                @if (step === 3) {
+                  <icon name="lucide:lock" class="size-4" /> Pay {{ money(coTotal) }}
+                } @else {
+                  Continue to {{ steps[step + 1].toLowerCase() }}
+                }
+              </button>
+            </div>
+          </form>
+          <aside class="border-border bg-surface grid grid-cols-1 content-start gap-4 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4" aria-label="Order summary">
+            <h3 class="font-semibold">Order summary</h3>
+            <ul class="grid grid-cols-1 gap-3">
+              @for (l of coLines; track l.p.id) {
+                <li class="flex items-center gap-3">
+                  <span class="relative shrink-0">
+                    <img [src]="l.p.img" alt="" class="bg-surface-2 h-14 w-12 rounded-[calc(var(--radius)/1.5)] object-cover" />
+                    <span class="bg-fg text-bg absolute -top-1.5 -right-1.5 grid grid-cols-1 size-5 place-items-center rounded-full text-[10px] font-semibold">{{ l.qty }}</span>
+                  </span>
+                  <span class="min-w-0 flex-1 truncate text-sm">{{ l.p.name }}</span>
+                  <span class="num text-sm">{{ money(l.p.price * l.qty) }}</span>
+                </li>
+              }
+            </ul>
+            <div class="flex gap-2"><input class="input" placeholder="Discount code" aria-label="Discount code" /><button type="button" class="btn btn-ghost">Apply</button></div>
+            <dl class="border-border grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm">
+              <dt class="text-muted">Subtotal</dt><dd class="num">{{ money(coSub) }}</dd>
+              <dt class="text-muted">Shipping</dt><dd class="num">{{ coShip ? money(coShip) : "Free" }}</dd>
+              <dt class="text-muted">Tax</dt><dd class="num">{{ money(Math.round(coSub * 0.08 * 100) / 100) }}</dd>
+              <dt class="border-border mt-1 border-t pt-2 font-semibold">Total</dt><dd class="num border-border mt-1 border-t pt-2 text-step-1 font-semibold">{{ money(coTotal) }}</dd>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    } @else if (variant === "order") {
+      <div class="mx-auto grid grid-cols-1 max-w-[880px] gap-6">
+        <div class="grid grid-cols-1 justify-items-center gap-2 text-center">
+          <span class="bg-success-soft text-success grid grid-cols-1 size-12 place-items-center rounded-full"><icon name="lucide:check" class="size-6" /></span>
+          <h2 class="t-h2">Thanks, Jordan. Your order is on its way.</h2>
+          <p class="text-muted">Order <b class="text-fg num">#AC-20418</b> · confirmation sent to jordan@example.com</p>
+        </div>
+        <div [class]="frame">
+          <div class="border-border flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4 @max-md:px-4">
+            <div><p class="text-muted text-sm">Estimated delivery</p><p class="text-step-2 font-semibold">Thursday, Dec 10</p></div>
+            <a href="#" class="btn btn-ghost"><icon name="lucide:map-pin" class="size-4" /> Track package</a>
+          </div>
+          <ol class="grid grid-cols-5 gap-2 px-6 py-6 @max-2xl:grid-cols-1 @max-2xl:gap-4 @max-md:px-4">
+            @for (t of track; track t.t) {
+              <li class="relative grid content-start justify-items-center gap-2 text-center @max-2xl:grid-cols-[auto_1fr] @max-2xl:justify-items-start @max-2xl:text-left" [aria-current]="$index === trackAt ? 'step' : null">
+                @if (!$last) {
+                  <span [class]="'absolute top-4 left-1/2 h-0.5 w-full @max-2xl:hidden ' + ($index < trackAt ? 'bg-accent' : 'bg-border')" aria-hidden="true"></span>
+                }
+                <span [class]="'relative z-10 grid size-8 place-items-center rounded-full ' + ($index < trackAt ? 'bg-accent text-on-accent' : $index === trackAt ? 'bg-accent text-on-accent ring-accent-soft ring-4' : 'bg-surface-2 text-muted')">
+                  @if ($index < trackAt) {
+                    <icon name="lucide:check" class="size-4" />
+                  } @else if ($index === trackAt) {
+                    <icon name="lucide:truck" class="size-4" />
+                  } @else {
+                    <icon name="lucide:circle" class="size-2.5" />
+                  }
+                </span>
+                <span class="grid grid-cols-1 gap-0.5">
+                  <b [class]="'text-sm ' + ($index > trackAt ? 'text-muted font-medium' : '')">{{ t.t }}</b>
+                  <span class="text-muted text-xs">{{ t.d }}</span>
+                </span>
+              </li>
+            }
+          </ol>
+          <div class="border-border grid grid-cols-[1.4fr_1fr] border-t @max-2xl:grid-cols-1">
+            <ul class="divide-border grid grid-cols-1 divide-y px-6 @max-md:px-4">
+              @for (l of startLines; track l.p.id) {
+                <li class="flex items-center gap-3 py-3">
+                  <img [src]="l.p.img" [alt]="l.p.name" class="bg-surface-2 h-16 w-13 rounded-[calc(var(--radius)/1.5)] object-cover" />
+                  <span class="min-w-0 flex-1"><b class="block truncate text-sm font-medium">{{ l.p.name }}</b><span class="text-muted text-xs">Qty {{ l.qty }}</span></span>
+                  <span class="num text-sm">{{ money(l.p.price * l.qty) }}</span>
+                </li>
+              }
+            </ul>
+            <div class="border-border grid grid-cols-1 content-start gap-4 border-l p-6 text-sm @max-2xl:border-t @max-2xl:border-l-0 @max-md:p-4">
+              <div><p class="font-semibold">Shipping to</p><address class="text-muted not-italic">Jordan Ellis<br />48 Larch Street, Apt 3<br />Portland, OR 97205</address></div>
+              <div><p class="font-semibold">Paid with</p><p class="text-muted">Card ending 4242</p></div>
+              <a href="#" class="text-accent hover:underline">Need to change something?</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "collection") {
+      <div class="relative isolate overflow-hidden rounded-[calc(var(--radius)*1.5)]">
+        <img [src]="pic('shop-collection-hero', 1600, 800)" alt="Models in autumn layers on a hillside" class="bg-surface-2 absolute inset-0 -z-10 size-full object-cover" />
+        <div class="absolute inset-0 -z-10 bg-linear-to-r from-black/70 via-black/35 to-transparent"></div>
+        <div class="grid grid-cols-1 min-h-[440px] max-w-[520px] content-end gap-4 p-10 text-white @max-md:min-h-[360px] @max-md:p-6">
+          <p class="text-step-xs font-semibold tracking-[0.14em] uppercase opacity-85">Collection · 42 pieces</p>
+          <h2 class="t-display">The Field Edit</h2>
+          <p class="text-step-1 text-white/85">Waxed cotton, brushed wool and bags built for the walk home. Made in small runs.</p>
+          <div class="flex flex-wrap gap-2.5">
+            <a href="#" class="btn btn-primary">Shop the collection</a>
+            <a href="#" class="btn border-white/40 bg-white/10 text-white hover:bg-white/20">Lookbook</a>
+          </div>
+        </div>
+      </div>
+      <ul class="mt-5 grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+        @for (t of tiles; track t.c) {
+          <li>
+            <a href="#" class="group bg-surface-2 relative block overflow-hidden rounded-theme">
+              <img [src]="t.img" [alt]="t.c" loading="lazy" class="aspect-[6/7] w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              <span class="absolute inset-x-0 bottom-0 flex items-end justify-between bg-linear-to-t from-black/65 to-transparent p-4 pt-12 text-white">
+                <b>{{ t.c }}</b><span class="text-xs opacity-85">{{ t.n }} items</span>
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="t-h2">Saved for later</h2>
+          <p class="text-muted text-sm">{{ wish.length }} items · we'll email you when prices drop</p>
+        </div>
+        <span class="flex items-center gap-1.5 text-sm" aria-live="polite"><icon name="lucide:shopping-bag" class="size-4" /> Bag <span class="shop-badge bg-accent text-on-accent grid grid-cols-1 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold" [style.animation-name]="bumpAnim()">{{ bag }}</span></span>
+      </div>
+      @if (moved) {
+        <p class="bg-success-soft text-success mt-4 flex items-center gap-2 rounded-theme px-3 py-2 text-sm" role="status"><icon name="lucide:circle-check" class="size-4" /> {{ moved }}</p>
+      }
+      @if (wish.length) {
+        <ul class="divide-border border-border mt-4 divide-y border-y">
+          @for (p of wish; track p.id) {
+            <li class="grid grid-cols-[88px_1fr_auto] items-center gap-4 py-4 @max-md:grid-cols-[72px_1fr]">
+              <img [src]="p.img" [alt]="p.name" loading="lazy" [class]="'bg-surface-2 aspect-[4/5] w-full rounded-theme object-cover ' + (p.stock === 0 ? 'opacity-60 grayscale' : '')" />
+              <div class="grid grid-cols-1 min-w-0 gap-1">
+                <a href="#" class="truncate font-medium hover:underline">{{ p.name }}</a>
+                <p class="text-muted text-xs capitalize">{{ p.color }} · {{ p.cat }}</p>
+                <p class="num text-sm">
+                  @if (p.was) {
+                    <b class="text-danger">{{ money(p.price) }}</b> <s class="text-muted text-xs">{{ money(p.was) }}</s>
+                    <span class="text-danger ml-1 text-xs">Price dropped {{ money(p.was - p.price) }}</span>
+                  } @else {
+                    <b>{{ money(p.price) }}</b>
+                  }
+                </p>
+                <span [class]="stockCls(p) + ' justify-self-start'">{{ stockText(p) }}</span>
+              </div>
+              <div class="flex items-center gap-2 @max-md:col-span-2 @max-md:justify-end">
+                @if (p.stock === 0) {
+                  <button type="button" class="btn btn-ghost" [disabled]="notified.includes(p.id)" (click)="notified = [...notified, p.id]">
+                    @if (notified.includes(p.id)) {
+                      <icon name="lucide:bell-ring" class="size-4" /> We'll email you
+                    } @else {
+                      <icon name="lucide:bell" class="size-4" /> Notify me
+                    }
+                  </button>
+                } @else {
+                  <button type="button" class="btn btn-primary" (click)="moveToBag(p)"><icon name="lucide:shopping-bag" class="size-4" /> Move to bag</button>
+                }
+                <button type="button" class="text-muted hover:text-danger grid grid-cols-1 size-9 place-items-center" [aria-label]="'Remove ' + p.name" (click)="removeWish(p.id)"><icon name="lucide:trash-2" class="size-4" /></button>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="card mt-4 grid grid-cols-1 justify-items-center gap-2 py-12 text-center">
+          <icon name="lucide:heart" class="text-muted size-7" />
+          <p class="font-medium">Nothing saved yet</p>
+          <p class="text-muted text-sm">Tap the heart on any product to keep it here.</p>
+        </div>
+      }
+    }
+  </div>
+</section>
+
+<style scoped>
+  /* Badge bump: the animation-name flips between two identical keyframes so each add replays it. */
+  .shop-badge { animation-duration: 0.35s; animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); display: inline-grid; }
+  @keyframes shop-bump { 40% { transform: scale(1.35); } }
+  @keyframes shop-bump2 { 40% { transform: scale(1.35); } }
+</style>

@@ -180,7 +180,7 @@ The [Composer](/composer) checks the page you build and shows these warnings and
 - **Top tabs only scale to 5–6 destinations.** Switch to a sidebar as the product grows.
 - **Keep 4–6 KPIs and use the accent once per view.** The top B2B scorers kept their chrome neutral.
 
-## In Design Builder
+## In clarusjs-inspo
 
 Start from a preset in the [Composer](/composer) (SaaS homepage, campaign page, service page, pricing page or app dashboard), swap section variants, and watch the checks update. Use the [Playground](/playground) to test the same theme across layouts.
 
@@ -195,4 +195,4 @@ Start from a preset in the [Composer](/composer) (SaaS homepage, campaign page, 
 - [LowCode Agency, B2B trust signals](https://www.lowcode.agency/blog/b2b-website-trust-signals)
 - [PostHog pricing](https://posthog.com/pricing)
 - Mobbin captures: [Linear hero](https://mobbin.com/sites/sections/40a46191-a57a-4bab-9a92-94fc14cad817), [Attio hero](https://mobbin.com/sites/sections/0bd5c4b3-a434-4be5-a20a-bf97cf821a24), [Wise hero](https://mobbin.com/sites/sections/ed4009c4-f3a6-4228-9287-548135488099), [Mercury hero](https://mobbin.com/sites/sections/36860ef7-69eb-4cac-9ad4-cf2c5c097dba), [Intercom pricing](https://mobbin.com/sites/sections/55afbb9b-9f7c-42c0-97ad-957cc7d30896), [Vercel](https://mobbin.com/screens/ee9c9ca1-d199-4d29-8532-eec6ed7b5ca0), [HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954)
-- Design Builder research report, "UI UX product design foundations", and `src/lib/sections.ts`
+- clarusjs-inspo research report, "UI UX product design foundations", and `src/lib/sections.ts`

@@ -1,0 +1,71 @@
+<script lang="ts">
+  // Homepage playground teaser: three of the theme engine's inputs driving a real gallery hero.
+  // The link carries the theme into the Composer through the share hash.
+  import { defaultTheme, themeColors, themeStyle, type Theme } from "~/lib/theme.ts";
+  import { pairings, type PairingKey } from "~/lib/type.ts";
+  import { fromPreset } from "~/lib/sections.ts";
+  import { encodeState } from "~/lib/share.ts";
+
+  let theme = state<Theme>({ ...defaultTheme });
+  const page = fromPreset("saas");
+  const fonts: PairingKey[] = ["inter", "editorial", "grotesk", "plex"];
+  const hues = [264, 150, 28, 330];
+
+  const style = derived(() => themeStyle(theme));
+  const href = derived(() => "/composer#" + encodeState(theme, page));
+  const swatches = derived(() => {
+    const c = themeColors(theme);
+    return ["bg", "surface-2", "fg", "accent", "accent-soft", "accent-2"].map((n) => `oklch(${c[n].join(" ")})`);
+  });
+  const setHue = (e: Event) => (theme = { ...theme, hue: (e.target as HTMLInputElement).value });
+  const setFont = (k: PairingKey) => (theme = { ...theme, font: k, weight: String(pairings[k].weight) });
+  const dot = (h: number) => `background:oklch(0.6 0.16 ${h})`;
+</script>
+
+<div class="grid grid-cols-[280px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-neutral-200 bg-white max-[900px]:grid-cols-1">
+  <div class="grid content-start gap-6 border-r border-neutral-200 p-6 max-[900px]:border-r-0 max-[900px]:border-b">
+    <div class="grid gap-2">
+      <label for="home-hue" class="flex justify-between text-sm font-medium">Accent hue <output class="font-normal text-neutral-500 tabular-nums">{{ theme.hue }}°</output></label>
+      <input id="home-hue" type="range" min="0" max="360" class="w-full accent-neutral-900" [value]="theme.hue" (input)="setHue($event)" />
+      <div class="flex gap-1.5">
+        @for (h of hues; track h) {
+          <button type="button" class="size-6 rounded-full ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-neutral-900" [style]="dot(h)" [aria-label]="'Hue ' + h" [aria-pressed]="theme.hue === String(h) ? 'true' : 'false'" (click)="theme = { ...theme, hue: String(h) }"></button>
+        }
+      </div>
+    </div>
+    <div class="grid gap-2">
+      <span class="text-sm font-medium">Font pairing</span>
+      <div class="grid gap-1" role="group" aria-label="Font pairing">
+        @for (k of fonts; track k) {
+          <button
+            type="button"
+            class="flex items-baseline justify-between rounded-lg px-3 py-2 text-left text-sm text-neutral-600 hover:bg-neutral-100 aria-pressed:bg-neutral-900 aria-pressed:text-white"
+            [aria-pressed]="theme.font === k ? 'true' : 'false'"
+            (click)="setFont(k)"
+          >
+            <span>{{ pairings[k].label }}</span><span class="text-lg leading-none" [style.font-family]="pairings[k].heading">Aa</span>
+          </button>
+        }
+      </div>
+    </div>
+    <div class="grid gap-2">
+      <span class="text-sm font-medium">Mode</span>
+      <div class="grid grid-cols-2 gap-0.5 rounded-lg bg-neutral-100 p-0.5 text-sm" role="group" aria-label="Colour mode">
+        <button type="button" class="flex items-center justify-center gap-1.5 rounded-md py-1.5 text-neutral-500 aria-pressed:bg-white aria-pressed:text-neutral-900 aria-pressed:shadow-sm" [aria-pressed]="theme.dark ? 'false' : 'true'" (click)="theme = { ...theme, dark: false }"><icon name="lucide:sun" class="size-3.5" />Light</button>
+        <button type="button" class="flex items-center justify-center gap-1.5 rounded-md py-1.5 text-neutral-500 aria-pressed:bg-white aria-pressed:text-neutral-900 aria-pressed:shadow-sm" [aria-pressed]="theme.dark ? 'true' : 'false'" (click)="theme = { ...theme, dark: true }"><icon name="lucide:moon" class="size-3.5" />Dark</button>
+      </div>
+    </div>
+    <div class="grid gap-2">
+      <span class="text-sm font-medium">Tokens it produced</span>
+      <div class="flex h-6 overflow-hidden rounded-md ring-1 ring-black/8">
+        @for (s of swatches; track $index) {<i class="flex-1" [style.background]="s"></i>}
+      </div>
+    </div>
+    <a [href]="href" class="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700">Open this theme in Composer</a>
+  </div>
+  <div class="theme relative max-h-[560px] overflow-hidden max-[900px]:max-h-[440px]" [style]="style">
+    <div class="pointer-events-none [zoom:0.8] max-[900px]:[zoom:0.6]" inert>
+      <hero-section variant="screenshot" />
+    </div>
+  </div>
+</div>

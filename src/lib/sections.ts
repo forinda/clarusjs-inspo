@@ -35,6 +35,11 @@ export type SectionKind =
   | "overlays"
   | "effects"
   | "effects2"
+  | "shop"
+  | "profile"
+  | "social"
+  | "motion"
+  | "parallax"
   | "footer"
   | "dashboard"
   | "table";
@@ -73,6 +78,7 @@ export const catalog: Record<SectionKind, { label: string; variants: Variant[] }
       { id: "rotating", label: "Rotating audience word", note: "One headline for several audiences; visitors pick theirs. Never auto-cycles." },
       { id: "form", label: "Email capture", note: "Inline signup for campaign pages where signing up is the only goal (73% of paid-traffic pages have a single CTA)." },
       { id: "video", label: "Video tour frame", note: "Play button over a tilted product shot that flattens on hover. When a walkthrough explains better than a still." },
+      { id: "bgvideo", label: "Background video", note: "Muted looping clip behind the headline with a scrim for contrast. Poster first, pause control, still image when motion is reduced." },
       { id: "stagger", label: "Staggered entrance", note: "Eyebrow, headline, copy and buttons fade up in sequence, then a logo row." },
     ],
   },
@@ -472,6 +478,64 @@ export const catalog: Record<SectionKind, { label: string; variants: Variant[] }
       { id: "cards", label: "Card fallback", note: "Tables suit comparison; on small screens, rows become cards." },
     ],
   },
+  shop: {
+    label: "Shop",
+    variants: [
+      { id: "grid", label: "Product grid + filters", note: "Category chips, price cap, in-stock toggle and sort, with a live result count. Sale price in danger, never colour alone." },
+      { id: "product", label: "Product detail", note: "Thumbnails, colour swatches, size picker with sold-out sizes, quantity stepper; add to cart bumps the bag count." },
+      { id: "cart", label: "Cart drawer", note: "Line items with steppers and remove, free-shipping progress, order summary with totals that update." },
+      { id: "checkout", label: "Checkout", note: "Step indicator, address, shipping speeds with dates and prices, payment summary kept in view." },
+      { id: "order", label: "Order tracking", note: "Confirmation number, progress timeline with the current step, items and delivery address." },
+      { id: "collection", label: "Collection hero", note: "Full-bleed photo with collection copy, then category tiles. The editorial entry to a catalogue." },
+      { id: "wishlist", label: "Wishlist", note: "Saved items with stock state, price-drop note, move to bag and remove." },
+    ],
+  },
+  profile: {
+    label: "User profiles",
+    variants: [
+      { id: "social", label: "Social profile", note: "Cover, overlapping avatar, bio, stats and tabs. Follow is the one primary action." },
+      { id: "portfolio", label: "Professional profile", note: "Headline, availability, skills, experience timeline and selected work." },
+      { id: "account", label: "Account edit form", note: "Photo, name, handle with live availability, bio counter; save only enables on change." },
+      { id: "team", label: "Team member grid", note: "Photo cards with role, location and status; filter by team." },
+      { id: "creator", label: "Creator profile", note: "Big avatar, follow → following, supporter tiers and recent posts." },
+      { id: "hovercard", label: "Mini profile cards", note: "Hover or focus a name for a preview card; compact inline and list variants." },
+      { id: "activity", label: "Activity timeline", note: "Day-grouped actions with icons, filters by type and relative times." },
+    ],
+  },
+  social: {
+    label: "Social media",
+    variants: [
+      { id: "post", label: "Post card", note: "Like burst, repost, share, Show more, photo lightbox (native dialog) and an expandable reply thread." },
+      { id: "follow", label: "Subscribe and follow", note: "Subscribe → bell menu (All / Personalised / None) with live count; unfollow asks first." },
+      { id: "explore", label: "Profile exploration", note: "Hover/tap profile card, followers sheet with search, Posts/Reels/Tagged grid, dismissable suggestions carousel." },
+      { id: "menus", label: "Drill-down menus and share sheet", note: "Settings panels slide left/right with height animating to fit; bottom share sheet with a contact row. Cross-fades with reduced motion." },
+      { id: "stories", label: "Stories", note: "Ring row (seen goes grey) and a viewer: progress bars, tap left/right, hold to pause, arrow keys." },
+      { id: "email", label: "Email and digests", note: "Share-by-email with address chips, a likes digest with mute and undo, newsletter signup." },
+    ],
+  },
+  motion: {
+    label: "Animated actions",
+    variants: [
+      { id: "social", label: "Like, save, follow", note: "Heart burst, bookmark fill and follow → following. The state changes at once; the flourish is extra." },
+      { id: "cart", label: "Add to cart fly", note: "A thumbnail flies to the bag and the badge bumps. The count is the real feedback." },
+      { id: "copy", label: "Copy tick", note: "The copy icon morphs into a tick for 1.5s and a status line says what was copied." },
+      { id: "async", label: "Loading → success", note: "Button keeps its width through spinner and tick, then resets; send flies a paper plane." },
+      { id: "toggles", label: "Toggle and checkbox morph", note: "Knob squash on the switch, check stroke drawn on the checkbox." },
+      { id: "undo", label: "Delete with undo", note: "Row collapses, a toast counts down 5s with Undo. Undo beats a confirm dialog." },
+      { id: "refresh", label: "Pull to refresh", note: "Drag the list down (or press Refresh): the arrow turns to a spinner, then new rows slide in." },
+    ],
+  },
+  parallax: {
+    label: "Parallax",
+    variants: [
+      { id: "layers", label: "Layered depth hero", note: "Background, mid and foreground layers move at different rates on a view() timeline. Static where unsupported." },
+      { id: "reveal", label: "Scroll reveal", note: "Cards fade and rise as they enter the scroller; no observer, no JS." },
+      { id: "sticky", label: "Sticky image, scrolling text", note: "The photo pins while chapters scroll over it; the image darkens as you read on." },
+      { id: "horizontal", label: "Horizontal gallery", note: "Vertical scroll drives a sideways track inside a pinned frame. Falls back to a swipeable row." },
+      { id: "tilt", label: "Pointer depth card", note: "Layers inside the card shift by depth under the pointer; flat on touch and reduced motion." },
+      { id: "zoom", label: "Zoom on scroll", note: "An inset photo grows to full width as it crosses the view, then the caption fades in." },
+    ],
+  },
   footer: {
     label: "Footer",
     variants: [
@@ -480,6 +544,13 @@ export const catalog: Record<SectionKind, { label: string; variants: Variant[] }
       { id: "big", label: "Oversized wordmark", note: "Giant clipped brand wordmark under the links: personality on the marketing site." },
       { id: "newsletter", label: "Newsletter footer", note: "Signup row above link columns, for visitors who reach the bottom without converting." },
       { id: "cta", label: "Footer with CTA band", note: "Final CTA band merged into the footer." },
+      { id: "mega", label: "Store mega footer", note: "Shop, help and company columns, region and currency selectors, payment badges. Retail sites with many exits." },
+      { id: "app", label: "App download footer", note: "Store badges and a QR code beside the links, for products that live on the phone." },
+      { id: "status", label: "Dark status footer", note: "Mono links, live system-status pill and locale picker. Developer tools and infrastructure." },
+      { id: "editorial", label: "Editorial with contact", note: "Large-type link groups and a contact block. Studios and premium brands." },
+      { id: "card", label: "CTA card footer", note: "The footer is mostly one raised call-to-action card; links shrink to a row beneath." },
+      { id: "social", label: "Social photo grid", note: "A strip of community photos with the handle, then signup and links. Lifestyle and retail." },
+      { id: "compact", label: "Compact single row", note: "Logo, a few links, socials and copyright on one line. Docs and app shells." },
     ],
   },
 };
@@ -489,10 +560,10 @@ export const kinds = Object.keys(catalog) as SectionKind[];
 /** Gallery grouping. Kinds not yet in the catalogue are skipped, so new ones can be listed ahead of time. */
 const groupList: [string, string[]][] = [
   ["Marketing", ["nav", "hero", "banner", "logos", "features", "stats", "integrations", "process", "comparison", "pricing", "testimonials", "cases", "portfolio", "team", "blog", "faq", "newsletter", "contact", "cta", "footer"]],
-  ["App screens", ["dashboard", "table", "auth", "settings", "onboarding", "changelog"]],
-  ["Domain apps", ["pm", "work", "transport", "maps", "finance", "investing"]],
+  ["App screens", ["dashboard", "table", "auth", "settings", "onboarding", "profile", "changelog"]],
+  ["Domain apps", ["shop", "social", "pm", "work", "transport", "maps", "finance", "investing"]],
   ["Components", ["inputs", "overlays"]],
-  ["Effects", ["effects", "effects2"]],
+  ["Effects", ["effects", "effects2", "motion", "parallax"]],
 ];
 export const groups = groupList
   .map(([label, list]) => ({ label, kinds: list.filter((k): k is SectionKind => k in catalog) }))
@@ -569,6 +640,13 @@ export const presets: Record<string, Preset> = {
     label: "App first run",
     sections: [["auth", "split"], ["onboarding", "checklist"], ["onboarding", "templates"]],
   },
+  store: {
+    label: "Online store",
+    sections: [
+      ["banner", "strip"], ["nav", "simple"], ["shop", "collection"], ["shop", "grid"], ["shop", "product"],
+      ["testimonials", "grid"], ["newsletter", "inline"], ["footer", "mega"],
+    ],
+  },
   pricing: {
     label: "Pricing page",
     sections: [["nav", "simple"], ["pricing", "compare"], ["logos", "row"], ["faq", "accordion"], ["cta", "banner"], ["footer", "columns"]],
@@ -593,7 +671,7 @@ export function pageLints(sections: Section[]): Lint[] {
 
   if (!sections.length) return [{ level: "tip", text: "Start from a preset or add a section." }];
 
-  const appKinds: SectionKind[] = ["dashboard", "table", "auth", "settings", "onboarding", "pm", "work", "transport", "maps", "finance", "investing"];
+  const appKinds: SectionKind[] = ["dashboard", "table", "auth", "settings", "onboarding", "pm", "work", "transport", "maps", "finance", "investing", "shop", "profile", "social"];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1) out.push({ level: "warn", text: "Two navigation shells on one screen. Low scorers ran parallel navigation systems.", why: "/learn/page-anatomy#app-screens" });
     if (sections.some((s) => s.kind === "dashboard" && s.variant === "tabs"))

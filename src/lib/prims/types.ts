@@ -1,5 +1,5 @@
 // Contract for the /components catalogue. Each group file exports `Prim[]`; components/prim-<group>.tscl renders them.
-export type PrimGroup = "forms" | "pickers" | "overlays" | "display";
+export type PrimGroup = "forms" | "pickers" | "overlays" | "display" | "editors";
 
 export interface Prim {
   /** kebab-case id, also the [name] passed to prim-<group>.tscl. */

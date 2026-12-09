@@ -1,0 +1,43 @@
+<script lang="ts">
+  // Heart with a burst. Shared by motion/social and social/post. The parent owns `liked` ([(liked)]),
+  // so a double-tap elsewhere can like too; the count shown is `count` plus one while liked.
+  const { count = 0, label = "Like" } = defProps<{ count?: number; label?: string }>();
+  let liked = defModel<boolean>(() => false);
+  const sparks = [0, 1, 2, 3, 4, 5, 6, 7];
+</script>
+
+<span class="inline-flex items-center gap-0.5">
+  <button
+    type="button"
+    [class]="'lb relative grid size-10 place-items-center rounded-full hover:bg-surface-2 ' + (liked ? 'text-danger' : '')"
+    [aria-pressed]="liked ? 'true' : 'false'"
+    [aria-label]="label"
+    (click)="liked = !liked"
+  >
+    @if (liked) {
+      <icon name="lucide:heart" class="lb-pop size-6 fill-current" />
+      <span class="lb-ring" aria-hidden="true"></span>
+      @for (s of sparks; track s) {
+        <span class="lb-spark" [style]="'--a:' + s * 45 + 'deg'" aria-hidden="true"></span>
+      }
+    } @else {
+      <icon name="lucide:heart" class="size-6" />
+    }
+  </button>
+  <span class="num text-sm font-semibold" aria-live="polite">{{ (count + (liked ? 1 : 0)).toLocaleString("en-US") }}</span>
+</span>
+
+<style scoped>
+  .lb-pop { animation: lb-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1); }
+  @keyframes lb-pop { 0% { transform: scale(0.2); } 60% { transform: scale(1.2); } }
+  /* Ring and sparks are invisible at rest, so with reduced motion (animations off) nothing lingers. */
+  .lb-ring, .lb-spark { position: absolute; inset: 0; margin: auto; pointer-events: none; opacity: 0; }
+  .lb-ring { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--danger); animation: lb-ring 0.5s ease-out; }
+  @keyframes lb-ring { from { opacity: 1; transform: scale(0.3); } to { opacity: 0; transform: scale(1.3); } }
+  .lb-spark { width: 5px; height: 5px; border-radius: 50%; background: var(--danger); animation: lb-spark 0.6s ease-out; }
+  .lb-spark:nth-of-type(even) { background: var(--accent); }
+  @keyframes lb-spark {
+    from { opacity: 1; transform: rotate(var(--a)) translateY(-8px) scale(1); }
+    to { opacity: 0; transform: rotate(var(--a)) translateY(-26px) scale(0.3); }
+  }
+</style>

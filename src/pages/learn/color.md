@@ -5,13 +5,13 @@ description: How to spend one accent on neutral chrome, pick a harmony scheme, b
 
 # Color and accent
 
-Good product color is mostly restraint: neutral surfaces, one saturated accent, and color used to carry meaning. This page covers the rules, the harmony schemes, why perceptual color spaces matter, and how Design Builder's theme engine turns a few inputs into a full palette.
+Good product color is mostly restraint: neutral surfaces, one saturated accent, and color used to carry meaning. This page covers the rules, the harmony schemes, why perceptual color spaces matter, and how clarusjs-inspo's theme engine turns a few inputs into a full palette.
 
 ## Spend color once
 
 Figma's UI principles give the **60-30-10 rule**: about 60% dominant surfaces, 30% secondary areas such as cards and sidebars, and 10% accent ([Figma](https://www.figma.com/resource-library/ui-design-principles/)). Realtime Colors makes the same point another way: background, text and one accent are usually enough, and a whole platform rarely needs more than about six colors ([Realtime Colors](https://www.realtimecolors.com/)).
 
-The 100-product Mobbin review behind Design Builder found the same thing in practice. The top scorers spend saturated color on a single element per view: Vercel's black "Add New" button, Attio's blue "New Person", Claude's terracotta send button, Deel's red used only for overdue items. That isolation is what makes the element stand out. The low scorers do the opposite. Salesforce runs one brand hue through the nav, charts and links at once, ClickUp gives a separate hue to every tab, tag and status, and Discord loads one accent with four meanings ([Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83)).
+The 100-product Mobbin review behind clarusjs-inspo found the same thing in practice. The top scorers spend saturated color on a single element per view: Vercel's black "Add New" button, Attio's blue "New Person", Claude's terracotta send button, Deel's red used only for overdue items. That isolation is what makes the element stand out. The low scorers do the opposite. Salesforce runs one brand hue through the nav, charts and links at once, ClickUp gives a separate hue to every tab, tag and status, and Discord loads one accent with four meanings ([Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83)).
 
 Three habits follow:
 
@@ -88,7 +88,7 @@ Material 2 used #121212 rather than black, made higher surfaces lighter, and swi
 
 Products that put photos or artwork first often take color from the content. Spotify's playback views extract the background from the album artwork, with a dark fallback ([Spotify for Developers](https://developer.spotify.com/documentation/design)). Material's dynamic color builds a whole scheme from one source color ([Android: Dynamic colors](https://developer.android.com/develop/ui/views/theming/dynamic-colors)). The hard part is choosing which color in an image should become the accent: the most common color is usually a background gray or sky, not the color people notice.
 
-## In Design Builder
+## In clarusjs-inspo
 
 The theme engine follows the rules above. It works in OKLCH and takes a handful of inputs: accent hue, accent chroma, neutral tint, contrast, light or dark, and a harmony scheme.
 

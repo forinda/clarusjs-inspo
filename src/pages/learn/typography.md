@@ -5,7 +5,7 @@ description: Hand-tuned type scales, leading and tracking that fall with size, t
 
 # Typography
 
-UI typography comes down to a few rules that nearly every major design system follows: a small hand-tuned scale, line-height and letter-spacing that fall as size rises, two or three weights, and one sans family doing most of the work. Much of this is convention or platform spec rather than reading research, so this page labels each rule by its evidence: a **study**, a **design-system spec**, or **convention**. It then shows how Design Builder turns those rules into controls.
+UI typography comes down to a few rules that nearly every major design system follows: a small hand-tuned scale, line-height and letter-spacing that fall as size rises, two or three weights, and one sans family doing most of the work. Much of this is convention or platform spec rather than reading research, so this page labels each rule by its evidence: a **study**, a **design-system spec**, or **convention**. It then shows how clarusjs-inspo turns those rules into controls.
 
 ## Type scales
 
@@ -160,7 +160,7 @@ The **"expressive marketing, restrained app"** rule from color holds for type to
 
 </theme-frame>
 
-## In Design Builder
+## In clarusjs-inspo
 
 The type engine follows these rules and keeps every value derived from a few inputs: pairing, scale, base size and heading weight.
 

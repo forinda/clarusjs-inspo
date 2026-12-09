@@ -1,0 +1,466 @@
+<script lang="ts">
+  // Chat / prompt composer: growing textarea, attachments (picker, drop, paste), dictation and voice notes,
+  // model picker + settings popover, send / stop / regenerate, presence and activity indicators.
+  // Variants: 0 AI assistant, 1 support chat (human agent), 2 code assistant. AI is the local mock provider.
+  import { mockProvider, mockReply, type ChatMessage } from "~/lib/editor/provider.ts";
+  import { filesFrom, release, tickUploads, toAttachment, uploading, type Attachment } from "~/lib/editor/attachments.ts";
+  import { canDictate, canRecord, dictate, record, voiceMessage, type VoiceError } from "~/lib/editor/voice.ts";
+  import { dismissable, focusIn, roveMenu } from "~/lib/prims/overlays.ts";
+  import { fakeList } from "~/lib/fake.ts";
+  import { browser } from "clarusjs/runtime";
+  const { variant = 0 } = defProps<{ variant?: number }>();
+
+  const ai = mockProvider({ seed: 11 });
+  const models = [
+    { id: "swift-2", label: "Swift 2", hint: "Fast answers for everyday tasks" },
+    { id: "atlas-pro", label: "Atlas Pro", hint: "Balanced quality and speed" },
+    { id: "atlas-deep", label: "Atlas Deep (reasoning)", hint: "Thinks before it answers" },
+    { id: "atlas-code", label: "Atlas Code", hint: "Tuned for code and tools" },
+  ];
+  const support = variant === 1;
+  const code = variant === 2;
+  type Msg = { id: number; role: "user" | "assistant" | "agent"; text: string; files?: string[]; stopped?: boolean };
+  let nextId = 10;
+  const agentLines = fakeList(430, 4, (f) => f.helpers.arrayElement([
+    `Thanks, I can see that. I've updated the record and sent a corrected copy to your inbox.`,
+    `Got it. Could you share the order number? It starts with ${f.string.alpha({ length: 2, casing: "upper" })}-.`,
+    `That's fixed on our side now. It can take up to ${f.number.int({ min: 5, max: 20 })} minutes to show.`,
+    `I've passed this to our ${f.commerce.department().toLowerCase()} team and will follow up by email today.`,
+  ]));
+  const seedQ = ["Can you outline a launch plan for the new pricing page?", "", "Why does my cart hook render twice on every update?"][variant] ?? "";
+  let msgs = state<Msg[]>(
+    support
+      ? [
+          { id: 1, role: "agent", text: "Hi, I'm Ana from billing support. How can I help today?" },
+          { id: 2, role: "user", text: "My last invoice shows the wrong VAT number." },
+          { id: 3, role: "agent", text: "Sorry about that! Could you send a screenshot of the invoice header?" },
+        ]
+      : [
+          { id: 1, role: "user", text: seedQ, files: code ? ["use-cart.ts"] : undefined },
+          { id: 2, role: "assistant", text: mockReply([{ role: "user", text: seedQ }], { tools: code ? ["code"] : [] }, 11) },
+        ],
+  );
+
+  // ── composer state ──
+  let text = state("");
+  let atts = state<Attachment[]>([]);
+  let over = state(false);
+  let phase = state<"idle" | "thinking" | "streaming">("idle");
+  let model = state(code ? "atlas-code" : "atlas-pro");
+  let temp = state(0.7);
+  let effort = state<"low" | "medium" | "high">(code ? "high" : "medium");
+  let tools = state<Record<string, boolean>>({ web: !code, code });
+  let modelOpen = state(false);
+  let setOpen = state(false);
+  let typing = state(false);
+  let remote = state(false);
+  let listening = state(false);
+  let interim = state("");
+  let rec = state<{ ms: number } | null>(null);
+  let levels = state<number[]>(Array(28).fill(0.05));
+  let voiceErr = state("");
+  let ctrl: AbortController | null = null;
+  let ta: HTMLTextAreaElement | null = null;
+  let thread: HTMLElement | null = null;
+  let back: HTMLElement | null = null;
+  let typingT = 0;
+  let stopDictation: (() => void) | null = null;
+  let note: Awaited<ReturnType<typeof record>> | null = null;
+
+  const current = derived(() => models.find((m) => m.id === model)!);
+  const busy = derived(() => phase !== "idle");
+  const canSend = derived(() => !busy && !uploading(atts) && (!!text.trim() || atts.some((a) => !a.error)));
+  const lastAssistant = derived(() => [...msgs].reverse().find((m) => m.role !== "user"));
+  const dictateOk = browser && canDictate();
+  const recordOk = browser && canRecord();
+
+  // ── textarea ──
+  const fit = () => {
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 200) + "px";
+  };
+  const grow = (el: HTMLTextAreaElement) => {
+    ta = el;
+    fit();
+  };
+  const onInput = (e: Event) => {
+    text = (e.target as HTMLTextAreaElement).value;
+    fit();
+    typing = true;
+    clearTimeout(typingT);
+    typingT = setTimeout(() => (typing = false), 1200) as unknown as number;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      void send();
+    } else if (e.key === "Escape" && busy) {
+      e.preventDefault();
+      stop();
+    }
+  };
+  const scrollDown = () => requestAnimationFrame(() => thread?.scrollTo({ top: thread.scrollHeight }));
+  const setThread = (el: HTMLElement) => {
+    thread = el;
+    scrollDown();
+  };
+
+  // ── attachments ──
+  const add = (files: File[]) => (atts = [...atts, ...files.map((f) => toAttachment(f))]);
+  const removeId = (id: number) => {
+    atts.filter((x) => x.id === id).forEach(release);
+    atts = atts.filter((x) => x.id !== id);
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    const files = filesFrom(e.clipboardData);
+    if (files.length) e.preventDefault(), add(files);
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    over = false;
+    add(filesFrom(e.dataTransfer));
+  };
+  const onDragLeave = (e: DragEvent) => {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) over = false;
+  };
+  const browse = (e: Event) => (e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLInputElement>("input[type=file]")?.click();
+  const picked = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    add([...(input.files ?? [])]);
+    input.value = "";
+  };
+  effect(() => {
+    if (!browser || !uploading(atts)) return;
+    const id = setInterval(() => (atts = tickUploads(atts)), 200);
+    return () => clearInterval(id);
+  });
+
+  // ── send / stop / regenerate ──
+  const wait = (ms: number, s: AbortSignal) => new Promise<boolean>((ok) => {
+    const t = setTimeout(() => ok(true), ms);
+    s.addEventListener("abort", () => (clearTimeout(t), ok(false)), { once: true });
+  });
+  async function send() {
+    if (!canSend) return;
+    stopDictation?.();
+    msgs = [...msgs, { id: nextId++, role: "user", text: text.trim(), files: atts.filter((a) => !a.error).map((a) => a.name) }];
+    atts.forEach(release);
+    atts = [];
+    text = "";
+    typing = false;
+    requestAnimationFrame(fit);
+    scrollDown();
+    await reply();
+  }
+  async function reply() {
+    const c = (ctrl = new AbortController());
+    if (support) {
+      if (!(await wait(700, c.signal))) return;
+      remote = true;
+      const ok = await wait(1800, c.signal);
+      remote = false;
+      if (ok) msgs = [...msgs, { id: nextId++, role: "agent", text: agentLines[nextId % agentLines.length] }];
+      return scrollDown();
+    }
+    phase = "thinking";
+    if (!(await wait(effort === "high" ? 1500 : 700, c.signal))) return void (phase = "idle");
+    phase = "streaming";
+    const id = nextId++;
+    msgs = [...msgs, { id, role: "assistant", text: "" }];
+    const history: ChatMessage[] = msgs.filter((m) => m.role !== "agent").map((m) => ({ role: m.role === "user" ? "user" : "assistant", text: m.text }));
+    const on = Object.keys(tools).filter((k) => tools[k]);
+    for await (const w of ai.chat(history, { model, temperature: temp, effort, tools: on, signal: c.signal })) {
+      msgs = msgs.map((m) => (m.id === id ? { ...m, text: m.text + w } : m));
+      scrollDown();
+    }
+    if (c.signal.aborted) msgs = msgs.map((m) => (m.id === id ? { ...m, stopped: true } : m));
+    phase = "idle";
+  }
+  const stop = () => ctrl?.abort();
+  const regenerate = () => {
+    if (busy || !lastAssistant || lastAssistant.role !== "assistant") return;
+    msgs = msgs.filter((m) => m.id !== lastAssistant!.id);
+    void reply();
+  };
+  // Simulated remote presence: the agent "types" now and then (support chat only).
+  effect(() => {
+    if (!browser || !support) return;
+    let off = 0;
+    const id = setInterval(() => {
+      if (remote || busy) return;
+      remote = true;
+      off = setTimeout(() => (remote = false), 2600) as unknown as number;
+    }, 9000);
+    return () => (clearInterval(id), clearTimeout(off));
+  });
+
+  // ── voice ──
+  function toggleDictation() {
+    voiceErr = "";
+    if (listening) return stopDictation?.();
+    if (!dictateOk) return void (voiceErr = voiceMessage.unsupported);
+    const base = text ? text.replace(/\s*$/, " ") : "";
+    listening = true;
+    stopDictation = dictate(
+      (fin, int) => {
+        text = base + fin;
+        interim = int;
+        requestAnimationFrame(fit);
+      },
+      (err?: VoiceError) => {
+        listening = false;
+        interim = "";
+        stopDictation = null;
+        if (err) voiceErr = voiceMessage[err];
+      },
+    );
+  }
+  async function startNote() {
+    voiceErr = "";
+    if (!recordOk) return void (voiceErr = voiceMessage.unsupported);
+    let last = 0;
+    try {
+      const started = Date.now();
+      rec = { ms: 0 };
+      note = await record((lv) => {
+        const now = Date.now();
+        if (now - last < 70) return;
+        last = now;
+        levels = [...levels.slice(1), Math.max(0.05, lv)];
+        rec = { ms: now - started };
+      });
+    } catch (err) {
+      rec = null;
+      voiceErr = voiceMessage[(typeof err === "string" ? err : "error") as VoiceError] ?? voiceMessage.error;
+    }
+  }
+  async function endNote(keep: boolean) {
+    if (!note) return void (rec = null);
+    const n = note;
+    note = null;
+    rec = null;
+    levels = levels.map(() => 0.05);
+    if (!keep) return n.cancel();
+    const { blob, ms } = await n.stop();
+    atts = [...atts, toAttachment(blob, `Voice note ${clock(ms)}.webm`)];
+  }
+  const pct = (l: number) => Math.round(l * 100);
+  const copy = (t: string) => void navigator.clipboard?.writeText(t);
+  const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+  // ── menus ──
+  const openModel = (e: Event) => {
+    back = e.currentTarget as HTMLElement;
+    setOpen = false;
+    modelOpen = !modelOpen;
+  };
+  const closeModel = (why = "") => {
+    modelOpen = false;
+    if (why === "esc" || why === "pick") back?.focus();
+  };
+  const pickModel = (id: string) => {
+    model = id;
+    if (id === "atlas-deep") effort = "high";
+    closeModel("pick");
+  };
+  const modelKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") e.preventDefault(), closeModel("esc");
+    else roveMenu(e);
+  };
+  const openSet = (e: Event) => {
+    back = e.currentTarget as HTMLElement;
+    modelOpen = false;
+    setOpen = !setOpen;
+  };
+  const closeSet = (why = "") => {
+    setOpen = false;
+    if (why === "esc") back?.focus();
+  };
+  const setKey = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), closeSet("esc"));
+  const flip = (k: string) => (tools = { ...tools, [k]: !tools[k] });
+  const onTemp = (e: Event) => (temp = Number((e.target as HTMLInputElement).value));
+
+  const icon = "text-muted hover:text-fg hover:bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full disabled:opacity-40 aria-pressed:bg-danger-soft aria-pressed:text-danger";
+  const seg = "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs capitalize aria-pressed:bg-surface aria-pressed:shadow-sm";
+  const placeholder = support ? "Write a message…" : code ? "Ask about your code, paste a file or a stack trace…" : "Ask anything, attach files or use your voice…";
+</script>
+
+<div class="prim-demo grid grid-cols-1 w-full max-w-[680px] min-w-0 gap-2 text-step-0">
+  <!-- thread -->
+  <div class="grid max-h-80 content-start gap-3 overflow-y-auto pr-1" [use]="setThread" aria-label="Conversation" role="log">
+    @for (m of msgs; track m.id) {
+      @if (m.role === "user") {
+        <div class="grid justify-items-end gap-1">
+          @if (m.files && m.files.length) {
+            <div class="flex flex-wrap justify-end gap-1">
+              @for (f of m.files; track f) {
+                <span class="border-border bg-surface flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"><icon name="lucide:paperclip" class="size-3" />{{ f }}</span>
+              }
+            </div>
+          }
+          @if (m.text) {
+            <p class="bg-accent-soft max-w-[85%] rounded-theme rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap">{{ m.text }}</p>
+          }
+        </div>
+      } @else {
+        <div class="flex max-w-[92%] gap-2.5">
+          @if (m.role === "agent") {
+            <span class="bg-accent-soft grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold">AN</span>
+          } @else {
+            <span class="bg-accent text-on-accent grid size-7 shrink-0 place-items-center rounded-full"><icon name="lucide:sparkles" class="size-3.5" /></span>
+          }
+          <div class="min-w-0">
+            <p class="text-muted mb-0.5 text-xs">{{ m.role === "agent" ? "Ana · Support" : current.label }}</p>
+            <p [class]="'text-sm whitespace-pre-wrap ' + (code ? 'font-mono text-[13px]' : '')">{{ m.text }}@if (phase === "streaming" && m.id === lastAssistant?.id) {<span class="bg-accent ml-0.5 inline-block h-3.5 w-1.5 animate-pulse align-middle"></span>}</p>
+            @if (m.stopped) {
+              <p class="text-muted mt-1 text-xs italic">Stopped</p>
+            }
+            @if (m.role === "assistant" && m.id === lastAssistant?.id && !busy) {
+              <div class="mt-1 flex gap-1">
+                <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-xs" (click)="regenerate()"><icon name="lucide:refresh-cw" class="size-3" />Regenerate</button>
+                <button type="button" class="text-muted hover:text-fg hover:bg-surface-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-xs" (click)="copy(m.text)"><icon name="lucide:copy" class="size-3" />Copy</button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  </div>
+
+  <!-- presence / activity -->
+  <div class="text-muted flex min-h-6 items-center gap-2 text-xs" role="status" aria-live="polite" data-presence>
+    @if (listening) {
+      <span class="flex h-4 items-end gap-0.5" aria-hidden="true">
+        @for (i of [0, 1, 2, 3, 4]; track i) {
+          <i class="bg-danger w-0.5 animate-pulse rounded-full" [style]="'height:' + (6 + ((i * 7) % 10)) + 'px;animation-delay:' + i * 120 + 'ms'"></i>
+        }
+      </span>
+      <span class="text-fg">Listening…</span>
+      @if (interim) {
+        <span class="truncate italic">“{{ interim }}”</span>
+      }
+    } @else if (rec) {
+      <i class="bg-danger size-2 animate-pulse rounded-full"></i><span class="text-fg">Recording voice note…</span>
+    } @else if (phase === "thinking") {
+      <icon name="lucide:loader-circle" class="size-3.5 animate-spin" />{{ current.label }} is thinking{{ effort === "high" ? " (reasoning)" : "" }}…
+    } @else if (phase === "streaming") {
+      <span class="ed-dots flex gap-0.5" aria-hidden="true"><i class="bg-accent size-1.5 rounded-full"></i><i class="bg-accent size-1.5 rounded-full"></i><i class="bg-accent size-1.5 rounded-full"></i></span>Assistant is writing · Esc to stop
+    } @else if (remote) {
+      <span class="ed-dots flex gap-0.5" aria-hidden="true"><i class="bg-muted size-1.5 rounded-full"></i><i class="bg-muted size-1.5 rounded-full"></i><i class="bg-muted size-1.5 rounded-full"></i></span>Ana is typing…
+    } @else if (typing) {
+      <icon name="lucide:pencil" class="size-3" />You are typing
+    }
+  </div>
+
+  <!-- composer -->
+  <div
+    [class]="'card relative grid gap-2 p-2 transition-colors ' + (over ? 'border-accent bg-accent-soft/40 ring-accent/30 ring-2' : 'focus-within:border-muted')"
+    (dragenter.prevent)="over = true"
+    (dragover.prevent)="over = true"
+    (dragleave)="onDragLeave($event)"
+    (drop)="onDrop($event)"
+    data-composer
+  >
+    @if (over) {
+      <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-theme text-sm font-medium"><span class="bg-surface flex items-center gap-2 rounded-full px-3 py-1.5 shadow"><icon name="lucide:paperclip" class="size-4" />Drop to attach</span></div>
+    }
+    @if (atts.length) {
+      <div class="px-1 pt-1"><editor-chips [atts]="atts" (remove)="removeId($event)" /></div>
+    }
+
+    @if (rec) {
+      <div class="bg-danger-soft/60 flex items-center gap-3 rounded-theme px-3 py-2" data-recording>
+        <i class="bg-danger size-2 shrink-0 animate-pulse rounded-full"></i>
+        <span class="flex h-8 min-w-0 flex-1 items-center gap-[3px]" aria-label="Input level">
+          @for (l of levels; track $index) {
+            <i class="bg-danger w-[3px] shrink-0 rounded-full transition-[height] duration-75" [style]="'height:' + pct(l) + '%'"></i>
+          }
+        </span>
+        <span class="num text-xs">{{ clock(rec.ms) }}</span>
+        <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center rounded-full" aria-label="Discard voice note" (click)="endNote(false)"><icon name="lucide:x" class="size-4" /></button>
+        <button type="button" class="bg-danger text-bg grid size-7 place-items-center rounded-full" aria-label="Attach voice note" (click)="endNote(true)"><icon name="lucide:check" class="size-4" /></button>
+      </div>
+    } @else {
+      <textarea
+        rows="1"
+        [class]="'max-h-[200px] min-h-10 w-full resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted ' + (code ? 'font-mono text-[13px]' : '')"
+        [placeholder]="listening ? 'Listening… speak now' : placeholder"
+        aria-label="Message"
+        [value]="text"
+        (input)="onInput($event)"
+        (keydown)="onKey($event)"
+        (paste)="onPaste($event)"
+        [use]="grow"
+      ></textarea>
+    }
+
+    <div class="flex items-center gap-1">
+      <input type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" (change)="picked($event)" />
+      <button type="button" [class]="icon" aria-label="Attach files" title="Attach files (or drop / paste)" (click)="browse($event)"><icon name="lucide:paperclip" class="size-4" /></button>
+
+      @if (!support) {
+        <div class="relative">
+          <button type="button" class="hover:bg-surface-2 flex max-w-44 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium" aria-haspopup="menu" [aria-expanded]="modelOpen" (click)="openModel($event)" data-model>
+            <span class="truncate">{{ current.label }}</span><icon name="lucide:chevron-down" class="size-3.5 shrink-0" />
+          </button>
+          @if (modelOpen) {
+            <div role="menu" aria-label="Model" class="rounded-theme border-border bg-surface animate-fade-up absolute bottom-full left-0 z-30 mb-2 grid w-64 gap-0.5 border p-1 shadow-xl [animation-duration:120ms]" [use]="[focusIn, dismissable(closeModel)]" (keydown)="modelKey($event)">
+              @for (m of models; track m.id) {
+                <button type="button" role="menuitemradio" [aria-checked]="m.id === model ? 'true' : 'false'" [data-autofocus]="m.id === model ? '' : null" class="hover:bg-surface-2 focus-visible:bg-surface-2 flex items-start gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left outline-none" (click)="pickModel(m.id)">
+                  <icon name="lucide:check" [class]="'mt-0.5 size-3.5 shrink-0 ' + (m.id === model ? 'text-accent' : 'invisible')" />
+                  <span class="min-w-0"><span class="block text-sm">{{ m.label }}</span><span class="text-muted block text-xs">{{ m.hint }}</span></span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+        <div class="relative">
+          <button type="button" [class]="icon" aria-label="Model settings" aria-haspopup="dialog" [aria-expanded]="setOpen" (click)="openSet($event)"><icon name="lucide:settings-2" class="size-4" /></button>
+          @if (setOpen) {
+            <div role="dialog" aria-label="Model settings" class="rounded-theme border-border bg-surface animate-fade-up absolute bottom-full left-0 z-30 mb-2 grid w-72 max-w-[80vw] gap-3 border p-3 text-sm shadow-xl [animation-duration:120ms] max-sm:-left-24" [use]="[focusIn, dismissable(closeSet)]" (keydown)="setKey($event)">
+              <label class="grid gap-1">
+                <span class="flex justify-between text-xs font-medium">Temperature<output class="num text-muted">{{ temp.toFixed(1) }}</output></span>
+                <input type="range" min="0" max="2" step="0.1" [value]="temp" (input)="onTemp($event)" class="accent-[var(--accent)]" data-autofocus />
+                <span class="text-muted flex justify-between text-[11px]"><span>Precise</span><span>Creative</span></span>
+              </label>
+              <div class="grid gap-1">
+                <span class="text-xs font-medium">Reasoning effort</span>
+                <div class="bg-surface-2 border-border flex gap-0.5 rounded-theme border p-0.5" role="group" aria-label="Reasoning effort">
+                  @for (x of ["low", "medium", "high"]; track x) {
+                    <button type="button" [class]="seg + ' flex-1'" [aria-pressed]="effort === x" (click)="effort = x === 'low' ? 'low' : x === 'high' ? 'high' : 'medium'">{{ x }}</button>
+                  }
+                </div>
+              </div>
+              <div class="grid gap-1.5">
+                <span class="text-xs font-medium">Tools</span>
+                <button type="button" role="switch" [aria-checked]="tools.web ? 'true' : 'false'" class="flex items-center gap-2 text-left" (click)="flip('web')">
+                  <icon name="lucide:globe" class="text-muted size-4" /><span class="flex-1">Web search</span>
+                  <span [class]="'relative h-5 w-9 rounded-full transition-colors ' + (tools.web ? 'bg-accent' : 'bg-border')"><i [class]="'bg-surface absolute top-0.5 size-4 rounded-full shadow transition-[left] ' + (tools.web ? 'left-4.5' : 'left-0.5')"></i></span>
+                </button>
+                <button type="button" role="switch" [aria-checked]="tools.code ? 'true' : 'false'" class="flex items-center gap-2 text-left" (click)="flip('code')">
+                  <icon name="lucide:terminal" class="text-muted size-4" /><span class="flex-1">Code execution</span>
+                  <span [class]="'relative h-5 w-9 rounded-full transition-colors ' + (tools.code ? 'bg-accent' : 'bg-border')"><i [class]="'bg-surface absolute top-0.5 size-4 rounded-full shadow transition-[left] ' + (tools.code ? 'left-4.5' : 'left-0.5')"></i></span>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <span class="flex-1"></span>
+      <button type="button" [class]="icon" [aria-pressed]="listening" [aria-disabled]="!dictateOk" [aria-label]="listening ? 'Stop dictation' : 'Dictate'" [title]="dictateOk ? 'Dictate (speech to text)' : 'Dictation is not supported in this browser'" (click)="toggleDictation()" data-dictate><icon name="lucide:mic" class="size-4" /></button>
+      <button type="button" [class]="icon" [aria-disabled]="!recordOk" aria-label="Record a voice note" [title]="recordOk ? 'Record a voice note' : 'Recording is not supported in this browser'" [disabled]="!!rec" (click)="startNote()" data-record><icon name="lucide:audio-lines" class="size-4" /></button>
+      @if (busy) {
+        <button type="button" class="bg-fg text-bg grid size-8 place-items-center rounded-full" aria-label="Stop generating" (click)="stop()" data-stop><icon name="lucide:square" class="size-3.5" /></button>
+      } @else {
+        <button type="button" class="bg-accent text-on-accent grid size-8 place-items-center rounded-full disabled:opacity-40" aria-label="Send" [disabled]="!canSend" (click)="send()" data-send><icon name="lucide:arrow-up" class="size-4" /></button>
+      }
+    </div>
+  </div>
+  @if (voiceErr) {
+    <p class="text-danger flex items-start gap-1.5 text-xs" role="alert" data-voice-error><icon name="lucide:circle-alert" class="mt-px size-3.5 shrink-0" />{{ voiceErr }}<button type="button" class="text-muted hover:text-fg ml-auto" aria-label="Dismiss" (click)="voiceErr = ''"><icon name="lucide:x" class="size-3.5" /></button></p>
+  } @else if (!support) {
+    <p class="text-muted text-[11px]">Enter to send · Shift+Enter for a new line · simulated locally, no model is called</p>
+  }
+</div>

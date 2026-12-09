@@ -3,12 +3,25 @@
   import { catalog, groups, kinds, type SectionKind } from "~/lib/sections.ts";
   import { themeStyle } from "~/lib/theme.ts";
   import * as store from "~/stores/design.ts";
+  import { sectionBrief } from "~/lib/agent-brief.ts";
+  import { agentMarkup } from "~/lib/export-page.ts";
+  import { kit } from "~/lib/kit.ts";
 
   let theme = shared(store.theme);
   let kind = state<SectionKind>("testimonials");
   let left = state(true);
   let right = state(true);
   const total = kinds.reduce((n, k) => n + catalog[k].variants.length, 0);
+
+  let copied = state("");
+  /** Brief for one variant, with its rendered markup (the preview inside the same article). */
+  async function copyBrief(e: Event, variant: string) {
+    const preview = (e.currentTarget as HTMLElement).closest("article")?.querySelector(".theme");
+    const markup = preview ? agentMarkup(preview) : undefined;
+    await navigator.clipboard.writeText(sectionBrief(kind, variant, theme, { origin: location.origin, kit, markup }));
+    copied = variant;
+    setTimeout(() => (copied = ""), 1500);
+  }
 
   const pick = (k: SectionKind) => {
     kind = k;
@@ -83,6 +96,9 @@
             <header class="flex flex-wrap items-baseline gap-x-3">
               <h2 class="text-sm font-semibold">{{ v.label }}</h2>
               <code class="text-xs text-neutral-500">{{ kind }}/{{ v.id }}</code>
+              <button type="button" class="ml-auto inline-flex items-center gap-1 self-center text-xs text-neutral-500 hover:text-neutral-900" title="Copy a Markdown brief for an AI agent: tokens, intent and this variant's markup" (click)="copyBrief($event, v.id)">
+                @if (copied === v.id) {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
+              </button>
               <p class="w-full text-[13px] text-neutral-500">{{ v.note }}</p>
             </header>
             <page-preview [sections]="[{ id: 1, kind, variant: v.id }]" [tokens]="themeStyle(theme)" />

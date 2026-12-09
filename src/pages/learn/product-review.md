@@ -5,7 +5,7 @@ description: How 100 products on Mobbin were scored, which ones led and trailed 
 
 # The 100-product review
 
-Design Builder's defaults come from a review of 100 products captured on Mobbin. The main finding: the highest scorers are not the most original, they are the most restrained and the most systematic.
+clarusjs-inspo's defaults come from a review of 100 products captured on Mobbin. The main finding: the highest scorers are not the most original, they are the most restrained and the most systematic.
 
 ## Method
 
@@ -111,11 +111,11 @@ The review is broad but uneven. Read the numbers above with these limits in mind
 
 Use the review to learn which habits separate polished products from messy ones. Don't quote a score as a fact about a product.
 
-## In Design Builder
+## In clarusjs-inspo
 
 The [Composer](/composer) turns these failure modes into checks: one navigation shell, one hero, 4–6 KPIs, and the accent used once per view. The [Playground](/playground) lets you push accent color into the chrome and see how quickly a restrained layout starts to look like a low scorer.
 
 ## Sources
 
-- Design Builder research report, "UI UX product design foundations", and its research notes on SaaS, fintech and commerce, consumer mobile, and AI/B2B dashboards (Mobbin review, December 2026)
+- clarusjs-inspo research report, "UI UX product design foundations", and its research notes on SaaS, fintech and commerce, consumer mobile, and AI/B2B dashboards (Mobbin review, December 2026)
 - [Mobbin](https://mobbin.com/) captures linked in the tables and text above, including: [Linear](https://mobbin.com/screens/fd1b4d88-f021-49a3-98af-4cd3a87e1d29), [Attio](https://mobbin.com/screens/875fe7d7-a2e0-4521-bfc8-78a654b163d9), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83), [monday.com](https://mobbin.com/screens/f5231b65-037b-4900-9993-2baf335d0b68), [Wise](https://mobbin.com/screens/f1c8f9a2-3a9c-48ff-8e2c-51c0d8b03850), [Mercury](https://mobbin.com/screens/d575358b-679b-4d52-aa98-5026970291b3), [Amazon](https://mobbin.com/screens/fa8d7588-c90b-4320-bf5a-9967ef338180), [Booking](https://mobbin.com/screens/f0d2d587-2d6b-4885-a303-58ef70afe8cf), [Oura](https://mobbin.com/screens/121db3f0-43f9-4642-830e-d82d26190ba9), [Netflix](https://mobbin.com/screens/599382a7-1baa-4c8c-aaf6-88a02601cb8e), [Snapchat](https://mobbin.com/screens/2bd916ef-8f93-42b8-a973-aa3ad049f17e), [Discord](https://mobbin.com/screens/64d1c1ea-6abb-4d93-8da1-6765cb45e3cf), [Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [Employment Hero](https://mobbin.com/screens/0c75ae7e-70ad-44e1-94b7-03df88c4cf90), [Arc](https://mobbin.com/sites/sections/93e6a6cd-ac70-457d-a0ce-633db04621ab), [Retool app](https://mobbin.com/screens/ec759300-4f7d-4849-ade7-8dbd4a60da8a)
