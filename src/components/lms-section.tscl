@@ -235,8 +235,6 @@
     if (t >= dur) t = 0;
     playing = !playing;
   };
-  const seek = (e: Event) =>
-    (t = Number((e.currentTarget as HTMLInputElement).value));
   const jump = (s: number) => (t = s);
   const chapterNow = derived(
     () => chapters.filter((c) => c.at <= t).length - 1,
@@ -254,6 +252,8 @@
     }
   };
   const playerKey = (e: KeyboardEvent) => {
+    // The Seek slider handles its own arrows; don't add the 5s jump on top.
+    if ((e.target as HTMLElement).closest("input")) return;
     if (e.key === " " || e.key === "k") {
       e.preventDefault();
       togglePlay();
@@ -797,16 +797,14 @@
             }
           </button>
           <div
-            class="absolute inset-x-0 bottom-0 grid gap-1 bg-gradient-to-t from-black/80 to-transparent px-3 pt-8 pb-2 text-white"
+            class="absolute inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)] gap-1 bg-gradient-to-t from-black/80 to-transparent px-3 pt-8 pb-2 text-white"
           >
-            <input
-              type="range"
-              min="0"
+            <ui-slider
+              size="sm"
+              label="Seek"
+              [min]="0"
               [max]="dur"
-              [value]="t"
-              class="w-full accent-[var(--accent)]"
-              aria-label="Seek"
-              (input)="seek($event)"
+              [(value)]="t"
             />
             <div class="flex items-center gap-3 text-xs">
               <button
@@ -1206,8 +1204,10 @@
           @for (c of enrolled; track c.title) {
             <div class="grid gap-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="truncate">{{ c.title }}</span
-                ><span class="num text-muted text-xs">{{ c.pct }}%</span>
+                <span class="truncate">{{ c.title }}</span><span
+                  class="num text-muted text-xs"
+                  >{{ c.pct }}%</span
+                >
               </div>
               <span class="bg-border h-1.5 overflow-hidden rounded-full"
                 ><i
@@ -1336,8 +1336,8 @@
           @for (f of st.funnel; track $index) {
             <div class="grid gap-1">
               <div class="flex justify-between text-xs">
-                <span>{{ funnelSteps[$index] }}</span
-                ><span class="num text-muted"
+                <span>{{ funnelSteps[$index] }}</span><span
+                  class="num text-muted"
                   >{{ f.toLocaleString("en-US") }} ·
                   {{ Math.round((f / st.funnel[0]) * 100) }}%</span
                 >
@@ -1422,8 +1422,7 @@
           <div class="grid gap-1">
             <span
               class="font-display border-border border-b pb-1 text-lg italic"
-              >{{ tutors[1] }}</span
-            ><span class="text-muted">Instructor</span>
+              >{{ tutors[1] }}</span><span class="text-muted">Instructor</span>
           </div>
           <div class="grid gap-1">
             <span class="num border-border border-b pb-1 text-lg"

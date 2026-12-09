@@ -13,6 +13,7 @@ import {
   defaultTheme,
   themeCss,
   themeDtcg,
+  spaceScale,
   themeWarnings,
   type Theme,
 } from "./theme.ts";
@@ -128,8 +129,12 @@ Headings use \`var(--ff-heading)\` at \`var(--heading-weight)\`; body uses \`var
 
 ### Layout and colour rules
 
-- Container \`.wrap\`: max-width 1120px, inline padding 1.5 × --space (${Number(t.density) * 24}px). Sections: \`.section\`, block padding --section (${t.section}px).
-- Spacing unit: --space = ${16 * Number(t.density)}px. In Tailwind, \`--spacing: calc(var(--space) / 4)\`, so \`p-4\` = one --space.
+- Spacing scale (density ${t.density}): ${spaceScale(Number(t.density))
+    .map((px, i) => `--space-${i + 1} ${px}px`)
+    .join(
+      " · ",
+    )}. Steps are the 4/8/12/16/24/32/40/48/64px core × density; --space (base) = --space-4. Use small steps inside a group and larger ones between groups. In Tailwind, \`--spacing: calc(var(--space) / 4)\`, so \`p-4\` = one --space.
+- Container \`.wrap\`: max-width 1120px, inline padding --space-5. Sections: \`.section\`, block padding --section (${t.section}px).
 - Radius ${t.radius}px on buttons, cards and inputs (--radius). Larger panels use --radius + 8px.
 - Neutrals carry the page: --bg (page), --surface (cards), --surface-2 (wells), --border, --fg, --muted. Spend --accent once per view (primary button, one highlight). --accent-2…4 only for charts and tags. --success/--warning/--danger only for status.
 - One primary action per view: \`.btn.btn-primary\`; secondary is \`.btn.btn-ghost\`.

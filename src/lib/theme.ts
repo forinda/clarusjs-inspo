@@ -113,6 +113,11 @@ export function themeColors(
   return base;
 }
 
+/** Spacing scale at density 1: the 4/8 core from src/pages/learn/spacing.md. Step 4 is the 16px base (--space). */
+export const spaceSteps = [4, 8, 12, 16, 24, 32, 40, 48, 64];
+export const spaceScale = (density: number) =>
+  spaceSteps.map((px) => r(px * density));
+
 export function themeTokens(
   t: Theme,
   hue = Number(t.hue),
@@ -128,6 +133,9 @@ export function themeTokens(
     ...colors,
     "--radius": `${t.radius}px`,
     "--space": `${r(16 * d)}px`,
+    ...Object.fromEntries(
+      spaceScale(d).map((px, i) => [`--space-${i + 1}`, `${px}px`]),
+    ),
     "--density": String(d),
     "--section": `${t.section}px`,
     ...typeTokens(t),
@@ -185,6 +193,9 @@ export function themeDtcg(t: Theme): string {
       space: {
         base: dimension(r(16 * Number(t.density))),
         section: dimension(Number(t.section)),
+        ...Object.fromEntries(
+          spaceScale(Number(t.density)).map((px, i) => [i + 1, dimension(px)]),
+        ),
       },
     },
     null,

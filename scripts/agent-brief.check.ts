@@ -13,6 +13,7 @@ const brief = designBrief(theme, sections, { origin: "https://x.test", kit: ".bt
 
 // Exact token values and the font link.
 for (const [k, v] of Object.entries(themeTokens(theme))) assert.ok(brief.includes(`${k}: ${v};`), `missing token ${k}`);
+assert.ok(brief.includes("Spacing scale (density 1): --space-1 4px · --space-2 8px") && brief.includes("--space-9 64px"), "spacing scale line");
 assert.ok(brief.includes("family=Fraunces:wght@400..800") && brief.includes("family=Inter:wght@400..800"), "font link");
 // Every section id with its catalogue note, in order.
 let at = 0;

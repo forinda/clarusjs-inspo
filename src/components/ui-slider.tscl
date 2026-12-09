@@ -1,0 +1,241 @@
+{{-- ponytail: replace with @clarusjs/ui-primitives slider when https://github.com/forinda/clarusjs/issues/1216 ships --}}
+
+<script lang="ts">
+  // Styled slider over native <input type="range"> (it keeps the slider role and arrows/Home/End);
+  // PageUp/PageDown move a tenth of the range. Single: [(value)], or [value] + (slide) when the value
+  // lives in a store. Range: [(range)] with a [lo, hi] pair; two stacked inputs, both focusable, that
+  // stay at least `gap` (default: one step) apart. Colours are theme tokens with neutral fallbacks
+  // for the app chrome, which sits outside the themed preview.
+  const {
+    min = 0,
+    max = 100,
+    step = 1,
+    gap = 0,
+    label = "",
+    format = "",
+    readout = false,
+    disabled = false,
+    size = "md",
+  } = defProps<{
+    min?: number;
+    max?: number;
+    step?: number;
+    gap?: number;
+    label?: string;
+    format?: string;
+    readout?: boolean;
+    disabled?: boolean;
+    size?: "sm" | "md";
+  }>();
+  const emit = defEvents<{ slide: number }>();
+  let value = defModel<number>(() => 0);
+  // Unbound range = [NaN, NaN] = single mode (a nullable model won't bind to a parent's plain pair).
+  let range = defModel<[number, number]>(() => [NaN, NaN]);
+  const dual = derived(() => !Number.isNaN(range[0]));
+
+  const lo = derived(() => (dual ? range[0] : min));
+  const hi = derived(() => (dual ? range[1] : value));
+  const pct = (v: number) =>
+    Math.min(100, Math.max(0, ((v - min) / (max - min || 1)) * 100));
+  const fill = derived(
+    () => "left:" + pct(lo) + "%;right:" + (100 - pct(hi)) + "%",
+  );
+  const minGap = derived(() => gap || step);
+
+  // Write v (clamped for range thumbs) back to the input so it shows what the model holds.
+  function put(el: HTMLInputElement, v: number, which: "one" | "lo" | "hi") {
+    if (dual && which === "lo") v = Math.min(v, range[1] - minGap);
+    if (dual && which === "hi") v = Math.max(v, range[0] + minGap);
+    el.value = String(v);
+    v = +el.value; // the browser snaps to min/max/step
+    if (which === "one") {
+      value = v;
+      emit("slide", v);
+    } else range = which === "lo" ? [v, range[1]] : [range[0], v];
+  }
+  const onInput = (e: Event, which: "one" | "lo" | "hi") => {
+    const el = e.target as HTMLInputElement;
+    put(el, +el.value, which);
+  };
+  const onKey = (e: KeyboardEvent, which: "one" | "lo" | "hi") => {
+    if (e.key !== "PageUp" && e.key !== "PageDown") return;
+    e.preventDefault();
+    const el = e.target as HTMLInputElement;
+    const jump = Math.max(step, Math.round((max - min) / 10 / step) * step);
+    put(el, +el.value + (e.key === "PageUp" ? jump : -jump), which);
+  };
+  const text = (v: number) => v + format;
+</script>
+
+<span
+  [class]="
+    'sl-wrap ' + (size === 'sm' ? 'sl-sm ' : '') + (disabled ? 'sl-off' : '')
+  "
+>
+  <span [class]="'sl ' + (dual ? 'sl-dual' : '')">
+    <span class="sl-track" aria-hidden="true"
+      ><span class="sl-fill" [style]="fill"></span
+    ></span>
+    @if (dual) {
+      <input
+        type="range"
+        [min]="min"
+        [max]="max"
+        [step]="step"
+        [value]="lo"
+        [disabled]="disabled"
+        [aria-label]="label + ' minimum'"
+        [aria-valuetext]="text(lo)"
+        (input)="onInput($event, 'lo')"
+        (keydown)="onKey($event, 'lo')"
+      />
+      <input
+        type="range"
+        [min]="min"
+        [max]="max"
+        [step]="step"
+        [value]="hi"
+        [disabled]="disabled"
+        [aria-label]="label + ' maximum'"
+        [aria-valuetext]="text(hi)"
+        (input)="onInput($event, 'hi')"
+        (keydown)="onKey($event, 'hi')"
+      />
+    } @else {
+      <input
+        type="range"
+        [min]="min"
+        [max]="max"
+        [step]="step"
+        [value]="value"
+        [disabled]="disabled"
+        [aria-label]="label || null"
+        [aria-valuetext]="format ? text(value) : null"
+        (input)="onInput($event, 'one')"
+        (keydown)="onKey($event, 'one')"
+      />
+    }
+  </span>
+  @if (readout) {
+    <output class="sl-out num">{{
+      dual ? text(lo) + " – " + text(hi) : text(value)
+    }}</output>
+  }
+</span>
+
+<style scoped>
+  .sl-wrap {
+    --sl-t: 18px;
+    --sl-h: 6px;
+    --sl-accent: var(--accent, #171717);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-width: 0;
+  }
+  .sl-sm {
+    --sl-t: 14px;
+    --sl-h: 4px;
+  }
+  .sl-off {
+    opacity: 0.5;
+  }
+  .sl {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: var(--sl-t);
+  }
+  /* inset by half a thumb so the fill ends under the thumb centre */
+  .sl-track {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--sl-t) / 2);
+    right: calc(var(--sl-t) / 2);
+    height: var(--sl-h);
+    translate: 0 -50%;
+    border-radius: 999px;
+    background: var(--border, #e5e5e5);
+  }
+  .sl-fill {
+    position: absolute;
+    inset-block: 0;
+    border-radius: inherit;
+    background: var(--sl-accent);
+  }
+  .sl input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+  .sl input:disabled {
+    cursor: not-allowed;
+  }
+  .sl input::-webkit-slider-runnable-track {
+    height: 100%;
+    background: transparent;
+  }
+  .sl input::-moz-range-track {
+    background: transparent;
+  }
+  .sl input::-webkit-slider-thumb {
+    appearance: none;
+    box-sizing: border-box;
+    width: var(--sl-t);
+    height: var(--sl-t);
+    border: 2px solid var(--sl-accent);
+    border-radius: 50%;
+    background: var(--surface, #fff);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    cursor: grab;
+  }
+  .sl input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: var(--sl-t);
+    height: var(--sl-t);
+    border: 2px solid var(--sl-accent);
+    border-radius: 50%;
+    background: var(--surface, #fff);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    cursor: grab;
+  }
+  .sl input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--sl-accent) 30%, transparent);
+  }
+  .sl input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--sl-accent) 30%, transparent);
+  }
+  .sl input:disabled::-webkit-slider-thumb {
+    border-color: var(--muted, #737373);
+    cursor: not-allowed;
+  }
+  .sl input:disabled::-moz-range-thumb {
+    border-color: var(--muted, #737373);
+    cursor: not-allowed;
+  }
+  /* range: only the thumbs take the pointer, so either can be grabbed */
+  .sl-dual input {
+    pointer-events: none;
+  }
+  .sl-dual input::-webkit-slider-thumb {
+    pointer-events: auto;
+  }
+  .sl-dual input::-moz-range-thumb {
+    pointer-events: auto;
+  }
+  .sl-out {
+    flex: none;
+    min-width: 3ch;
+    text-align: right;
+    font-size: 0.875em;
+    color: var(--muted, #737373);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

@@ -306,12 +306,9 @@
 
   // ── range slider ─────────────────────────────────────────────────────
   const MAX = 10000;
-  let lo = state(2500);
-  let hi = state(7500);
-  const onLo = (e: Event) =>
-    (lo = Math.min(+(e.target as HTMLInputElement).value, hi - 500));
-  const onHi = (e: Event) =>
-    (hi = Math.max(+(e.target as HTMLInputElement).value, lo + 500));
+  let budget = state<[number, number]>([2500, 7500]);
+  const lo = derived(() => budget[0]);
+  const hi = derived(() => budget[1]);
   const pct = (v: number) => (v / MAX) * 100 + "%";
   const money = (v: number) => "$" + v.toLocaleString("en-US");
   const hist = [
@@ -326,10 +323,6 @@
       ) * 3.1,
     ),
   );
-  const thumb =
-    "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent " +
-    "[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[var(--accent)] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow " +
-    "[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:cursor-grab [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[var(--accent)] [&::-moz-range-thumb]:bg-white";
 
   // ── segmented + stepper + switches ───────────────────────────────────
   const freqs = ["Daily", "Weekly", "Monthly"];
@@ -1005,44 +998,26 @@ Asked about renewing early.</textarea>
                 ></i>
               }
             </div>
-            <div class="relative mx-2.5 h-5">
-              <div
-                class="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"
-              ></div>
-              <div
-                class="bg-accent absolute top-1/2 h-1 -translate-y-1/2 rounded-full"
-                [style.left]="pct(lo)"
-                [style.right]="'calc(100% - ' + pct(hi) + ')'"
-              ></div>
-              <span
-                class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                [style.left]="pct(lo)"
-                >{{ money(lo) }}</span
-              >
-              <span
-                class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                [style.left]="pct(hi)"
-                >{{ money(hi) }}</span
-              >
-              <input
-                type="range"
-                min="0"
+            <div class="relative">
+              <div class="absolute inset-x-[9px] top-0">
+                <span
+                  class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                  [style.left]="pct(lo)"
+                  >{{ money(lo) }}</span
+                >
+                <span
+                  class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                  [style.left]="pct(hi)"
+                  >{{ money(hi) }}</span
+                >
+              </div>
+              <ui-slider
+                label="Budget"
+                [min]="0"
                 [max]="MAX"
-                step="250"
-                [value]="lo"
-                aria-label="Minimum budget"
-                [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + thumb"
-                (input)="onLo($event)"
-              />
-              <input
-                type="range"
-                min="0"
-                [max]="MAX"
-                step="250"
-                [value]="hi"
-                aria-label="Maximum budget"
-                [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + thumb"
-                (input)="onHi($event)"
+                [step]="250"
+                [gap]="500"
+                [(range)]="budget"
               />
             </div>
             <div class="text-muted num mt-1 flex justify-between text-xs">

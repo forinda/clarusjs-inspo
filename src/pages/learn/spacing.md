@@ -114,7 +114,7 @@ The defensible claim is this: **some margin around text measurably helps; beyond
 
 **Section heads.** A section heading block is capped at 640px wide with a gap of half the base space between its lines, and sits 2.5× the base space above the content it introduces.
 
-**Tokens.** The Composer's Export tab includes a `space` group in the DTCG tokens: the density-scaled base and the section padding.
+**Tokens.** The theme exposes the core as `--space-1` … `--space-9` (4, 8, 12, 16, 24, 32, 40, 48, 64 px at density 1), each multiplied by density; `--space` is `--space-4`. The Composer's Export tab carries the same scale in the CSS variables and in the DTCG `space` group, along with the base and the section padding.
 
 Try it in the [Playground](/playground) to see one spacing setting across every layout, or in the [Composer](/composer) to check a whole page's rhythm. Type sizes and leading are covered in [Typography](/learn/typography).
 
