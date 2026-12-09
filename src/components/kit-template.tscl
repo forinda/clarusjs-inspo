@@ -1,15 +1,14 @@
 <script lang="ts">
   // Prompt/template editor: typing {{name}} turns into a variable chip (an editor "atom"); a form fills the
   // variables and a live preview shows the result. Variants: 0 AI prompt (with a test run), 1 notification email.
-  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
-  import { toMarkdown } from "~/lib/editor/serialize.ts";
+  import { editor, editorOf, type Editor } from "@clarusjs/editor";
+  import { kit, option, suggest, toMarkdown, watch } from "~/lib/editor/kit.ts";
   import { mockProvider } from "~/lib/editor/provider.ts";
   import { fake } from "~/lib/fake.ts";
   const { variant = 0 } = defProps<{ variant?: number }>();
 
   const ai = mockProvider({ seed: 21 });
-  const v = (n: string) =>
-    `<span data-var="${n}" contenteditable="false">${n}</span>`;
+  const v = (n: string) => `<span data-var="${n}">${n}</span>`;
   const seeds = [
     `<p>You are a support agent for ${v("product")}. Write a reply to ${v("customer")} about ${v("issue")}.</p><p>Keep it under ${v("words")} words, in a ${v("tone")} tone, and end with one clear next step.</p>`,
     `<p>Hi ${v("first_name")},</p><p>Your ${v("plan")} plan renews on ${v("renewal_date")}. We'll charge ${v("amount")} to the card ending ${v("card_last4")}.</p>`,
@@ -35,45 +34,66 @@
   let running = state(false);
   let ctrl: AbortController | null = null;
 
-  const chip = (name: string) => {
-    const s = document.createElement("span");
-    s.dataset.var = name;
-    s.contentEditable = "false";
-    s.textContent = name;
-    return s;
-  };
-  // `{{ name }}` typed: the closing brace turns the run into a chip.
-  const atom = (text: string) => {
-    const m = /\{\{\s*([A-Za-z_]\w{0,30})\s*\}\}$/.exec(text);
-    return m ? { len: m[0].length, node: chip(m[1]) } : null;
-  };
   const changed = () => {
     if (!ed) return;
-    vars = [
-      ...new Set(
-        [...ed.root.querySelectorAll<HTMLElement>("[data-var]")].map(
-          (e) => e.dataset.var!,
-        ),
-      ),
-    ];
-    source = toMarkdown(ed.root);
-  };
-  const mount = (el: HTMLElement) => {
-    ed = createEditor(el, {
-      html: seeds[variant] ?? seeds[0],
-      rules: false,
-      atom,
-      onChange: changed,
+    const found: string[] = [];
+    ed.view.state.doc.descendants((n) => {
+      if (n.type.name === "variable") found.push(n.attrs.name);
     });
+    vars = [...new Set(found)];
+    source = toMarkdown(ed.view.state.doc);
+  };
+  // {{ opens the known variables (and "create" for a new name); typing {{name}} in full also makes a chip (an input rule).
+  const known = Object.keys(sample);
+  const mount = (el: HTMLElement) => {
+    const stop = editor(el, {
+      extensions: kit("template"),
+      format: "html",
+      value: seeds[variant] ?? seeds[0],
+      label: "Template",
+      enterSends: false,
+      // ponytail: remove when https://github.com/forinda/clarusjs/issues/1164 lands
+      onSend: () => false,
+    });
+    const e = (ed = editorOf(el)!);
+    const list = el.parentElement?.querySelector<HTMLElement>("[data-vars]");
+    const offs = [
+      e.addPlugin({
+        props: {
+          attributes: {
+            class:
+              "ed-prose relative min-h-36 px-4 py-3 leading-loose outline-none",
+          },
+        },
+      }),
+      watch(e, changed, () => {}),
+    ];
+    if (list)
+      offs.push(
+        suggest(list, el, {
+          char: "{{",
+          search: (q) => {
+            const hits = known
+              .filter((k) => k.includes(q.toLowerCase()))
+              .map((k) => ({ id: k, label: k, hint: "" }));
+            return /^[A-Za-z_]\w{0,30}$/.test(q) && !known.includes(q)
+              ? [...hits, { id: q, label: q, hint: "New variable" }]
+              : hits;
+          },
+          pick: (it, range, x) => x.run("variable", it.id, range),
+          decorate: (li, it) => option(li, it.label, String(it.hint)),
+        }),
+      );
     changed();
-    return () => (ctrl?.abort(), ed?.destroy());
+    return () => (ctrl?.abort(), offs.forEach((f) => f()), stop(), (ed = null));
   };
   const insert = (name: string) => {
     if (!ed) return;
-    if (!ed.range()) ed.focus();
-    ed.insertNode(chip(name), "");
+    if (!ed.view.hasFocus()) ed.focus();
+    ed.run("variable", name);
   };
   const hint = "{{name}}";
+  const open = "{{";
   const keep = (e: MouseEvent) => e.preventDefault();
   const setVal = (k: string, e: Event) =>
     (values = { ...values, [k]: (e.target as HTMLInputElement).value });
@@ -132,13 +152,15 @@
           </button>
         }
       </div>
-      <div
-        class="ed-prose relative min-h-36 px-4 py-3 leading-loose"
-        aria-label="Template"
-        [use]="mount"
-      ></div>
+      <ul
+        data-vars
+        aria-label="Variables"
+        class="rounded-theme border-border bg-surface z-30 grid max-h-60 w-56 gap-0.5 overflow-y-auto border p-1 font-mono text-xs shadow-xl"
+      ></ul>
+      <div [use]="mount"></div>
       <p class="text-muted border-border border-t px-4 py-2 text-xs">
-        Type <code>{{ hint }}</code> to add a variable; Backspace removes one.
+        Type <code>{{ open }}</code> to pick a variable or
+        <code>{{ hint }}</code> in full; Backspace removes one.
       </p>
     </div>
     <div class="card grid min-w-0 gap-2">
