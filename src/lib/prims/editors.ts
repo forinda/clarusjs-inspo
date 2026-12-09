@@ -1,6 +1,6 @@
 import type { Prim } from "./types.ts";
 
-// Editor kit varieties; demos in components/prim-editors.tscl, core in lib/editor/.
+// Editor varieties; demos in components/prim-editors.tscl, built on @clarusjs/editor + lib/editor/kit.ts.
 export const editors: Prim[] = [
   {
     id: "rich-text",
