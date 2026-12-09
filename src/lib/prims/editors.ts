@@ -4,6 +4,7 @@ import type { Prim } from "./types.ts";
 export const editors: Prim[] = [
   {
     id: "rich-text",
+    ui: "https://ui.clarusjs.com/components/editor/",
     name: "RichTextEditor",
     group: "editors",
     summary:
@@ -56,6 +57,7 @@ export const editors: Prim[] = [
   },
   {
     id: "chat-composer",
+    ui: "https://ui.clarusjs.com/blocks/chat-composer/",
     name: "ChatComposer",
     group: "editors",
     summary:
