@@ -1,0 +1,292 @@
+<script lang="ts">
+  import { themeColors, type Theme } from "~/lib/theme.ts";
+  import { theme as themeStore } from "~/stores/design.ts";
+  import { extractTheme, harmonies, oklch, type Harmony } from "~/lib/color.ts";
+  import { pairings, scales, sizes, type PairingKey } from "~/lib/type.ts";
+
+  // Reads and writes the app-wide theme store directly: no binding needed from the page.
+  let value = shared(themeStore);
+  let image = state<{ url: string; palette: string[] } | null>(null);
+
+  type Field = Exclude<keyof Theme, "dark" | "harmony">;
+  const pairingKeys = Object.keys(pairings) as PairingKey[];
+  const scaleKeys = Object.keys(scales) as (keyof typeof scales)[];
+  const pairing = derived(() => pairings[value.font as PairingKey] ?? pairings.inter);
+  const steps = derived(() => sizes(Number(value.base), value.scale));
+  function pick(key: "font" | "scale" | "base" | "weight" | "section", event: Event) {
+    const v = (event.target as HTMLSelectElement).value;
+    // A new pairing brings its own recommended heading weight.
+    value = key === "font" ? { ...value, font: v, weight: String(pairings[v as PairingKey].weight) } : { ...value, [key]: v };
+  }
+  const harmonyKeys = Object.keys(harmonies) as Harmony[];
+  const wheel = `conic-gradient(${Array.from({ length: 13 }, (_, i) => `oklch(0.72 0.15 ${i * 30}) ${i * 30}deg`).join(", ")})`;
+
+  const colors = derived(() => themeColors(value));
+  const css = (name: string) => {
+    const [l, c, h] = colors[name];
+    return `oklch(${l} ${c} ${h})`;
+  };
+  const swatches = [
+    "bg",
+    "surface-2",
+    "fg",
+    "muted",
+    "accent",
+    "accent-2",
+    "accent-3",
+    "accent-4",
+  ];
+  const dots = derived(() =>
+    ["accent", "accent-2", "accent-3", "accent-4"].map((name, i) => {
+      const rad = (colors[name][2] * Math.PI) / 180;
+      return {
+        name,
+        main: i === 0,
+        style: `left:${50 + 40 * Math.sin(rad)}%;top:${50 - 40 * Math.cos(rad)}%;background:${css(name)}`,
+      };
+    }),
+  );
+
+  function set(key: Field, event: Event) {
+    value = { ...value, [key]: (event.target as HTMLInputElement).value };
+  }
+  function setHarmony(event: Event) {
+    value = {
+      ...value,
+      harmony: (event.target as HTMLSelectElement).value as Harmony,
+    };
+  }
+
+  async function fromImage(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const bitmap = await createImageBitmap(file);
+    const w = 96;
+    const h = Math.max(1, Math.round((w * bitmap.height) / bitmap.width));
+    const ctx = new OffscreenCanvas(w, h).getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    const found = extractTheme(ctx.getImageData(0, 0, w, h).data);
+    if (image) URL.revokeObjectURL(image.url);
+    image = {
+      url: URL.createObjectURL(file),
+      palette: found.palette.map(oklch),
+    };
+    value = {
+      ...value,
+      hue: String(found.hue),
+      chroma: String(found.chroma),
+      tint: String(found.tint),
+      dark: found.dark,
+    };
+  }
+</script>
+
+<div class="tool-panel">
+  <h2>Theme</h2>
+
+  <label class="tool-field">
+    <span>From an image</span>
+    <input
+      type="file"
+      accept="image/*"
+      class="text-xs"
+      (change)="fromImage($event)"
+    />
+  </label>
+  @if (image) {
+    <div class="flex items-center gap-2">
+      <img class="size-14 rounded-md border border-neutral-200 object-cover" [src]="image.url" alt="Uploaded source image" />
+      <div class="flex h-7 flex-1 overflow-hidden rounded-md">
+        @for (p of image.palette; track $index) {
+          <i class="flex-1" [style.background]="p" [title]="p"></i>
+        }
+      </div>
+    </div>
+  }
+
+  <label class="tool-field">
+    <span
+      >Accent hue <b>{{ value.hue }}</b></span
+    >
+    <input
+      type="range"
+      min="0"
+      max="360"
+      [value]="value.hue"
+      (input)="set('hue', $event)"
+    />
+  </label>
+  <label class="tool-field">
+    <span
+      >Accent chroma <b>{{ value.chroma }}</b></span
+    >
+    <input
+      type="range"
+      min="0"
+      max="0.32"
+      step="0.01"
+      [value]="value.chroma"
+      (input)="set('chroma', $event)"
+    />
+  </label>
+
+  <label class="tool-field">
+    <span>Harmony</span>
+    <select [value]="value.harmony" (change)="setHarmony($event)">
+      @for (k of harmonyKeys; track k) {
+        <option [value]="k">{{ harmonies[k].label }}</option>
+      }
+    </select>
+  </label>
+  <div class="flex items-center gap-3">
+    <div class="relative size-22 flex-none rounded-full" [style.background]="wheel">
+      <span class="absolute inset-[22%] rounded-full bg-white"></span>
+      @for (d of dots; track d.name) {
+        <i
+          [class]="(d.main ? 'size-4.5' : 'size-3') + ' absolute -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.25)]'"
+          [style]="d.style"
+          [title]="d.name"
+        ></i>
+      }
+    </div>
+    <p class="text-xs leading-snug text-neutral-500">{{ harmonies[value.harmony].note }}</p>
+  </div>
+
+  <div class="tool-field">
+    <span>60 · 30 · 10</span>
+    <div class="flex h-5.5 overflow-hidden rounded-md border border-neutral-200">
+      <i [style.background]="css('bg')" style="flex:60" title="60% base"></i>
+      <i
+        [style.background]="css('fg')"
+        style="flex:30"
+        title="30% secondary"
+      ></i>
+      <i
+        [style.background]="css('accent')"
+        style="flex:10"
+        title="10% accent"
+      ></i>
+    </div>
+    <div class="mt-1 grid grid-cols-8 gap-1">
+      @for (s of swatches; track s) {
+        <i class="aspect-square rounded border border-black/8" [style.background]="css(s)" [title]="s"></i>
+      }
+    </div>
+  </div>
+
+  <label class="tool-field">
+    <span
+      >Neutral tint <b>{{ value.tint }}</b></span
+    >
+    <input
+      type="range"
+      min="0"
+      max="0.06"
+      step="0.002"
+      [value]="value.tint"
+      (input)="set('tint', $event)"
+    />
+  </label>
+  <label class="tool-field">
+    <span
+      >Contrast <b>{{ value.contrast }}</b></span
+    >
+    <input
+      type="range"
+      min="0.5"
+      max="1.5"
+      step="0.05"
+      [value]="value.contrast"
+      (input)="set('contrast', $event)"
+    />
+  </label>
+  <label class="tool-field">
+    <span
+      >Radius <b>{{ value.radius }}px</b></span
+    >
+    <input
+      type="range"
+      min="0"
+      max="32"
+      [value]="value.radius"
+      (input)="set('radius', $event)"
+    />
+  </label>
+  <label class="tool-field">
+    <span
+      >Density <b>{{ value.density }}×</b></span
+    >
+    <input
+      type="range"
+      min="0.5"
+      max="1.5"
+      step="0.25"
+      [value]="value.density"
+      (input)="set('density', $event)"
+    />
+  </label>
+  <h2 class="mt-2">Typography</h2>
+  <label class="tool-field">
+    <span>Font pairing</span>
+    <select [value]="value.font" (change)="pick('font', $event)">
+      @for (k of pairingKeys; track k) {
+        <option [value]="k">{{ pairings[k].label }}</option>
+      }
+    </select>
+  </label>
+  <p class="text-xs leading-snug text-neutral-500" [style.font-family]="pairing.heading">
+    <span class="text-base text-neutral-900">Aa Bb 0123</span> · {{ pairing.note }}
+  </p>
+  <label class="tool-field">
+    <span>Scale</span>
+    <select [value]="value.scale" (change)="pick('scale', $event)">
+      @for (k of scaleKeys; track k) {
+        <option [value]="k">{{ scales[k] }}</option>
+      }
+    </select>
+  </label>
+  <p class="font-mono text-[11px] leading-snug text-neutral-500">{{ steps.join(" · ") }}</p>
+  <div class="grid grid-cols-2 gap-2">
+    <label class="tool-field">
+      <span>Body size</span>
+      <select [value]="value.base" (change)="pick('base', $event)">
+        <option value="14">14 · dense app</option>
+        <option value="16">16 · web default</option>
+        <option value="18">18 · reading</option>
+      </select>
+    </label>
+    <label class="tool-field">
+      <span>Heading weight</span>
+      <select [value]="value.weight" [disabled]="!!pairing.single" (change)="pick('weight', $event)">
+        <option value="400">400</option>
+        <option value="500">500</option>
+        <option value="600">600</option>
+        <option value="650">650</option>
+        <option value="700">700</option>
+        <option value="800">800</option>
+      </select>
+    </label>
+  </div>
+
+  <h2 class="mt-2">Spacing</h2>
+  <label class="tool-field">
+    <span>Section padding</span>
+    <select [value]="value.section" (change)="pick('section', $event)">
+      <option value="64">64 · compact</option>
+      <option value="96">96 · default</option>
+      <option value="128">128 · airy (Linear)</option>
+    </select>
+  </label>
+  <button
+    type="button"
+    class="tool-btn"
+    [aria-pressed]="value.dark ? 'true' : 'false'"
+    (click)="value = { ...value, dark: !value.dark }"
+  >
+    @if (value.dark) {
+      <icon name="lucide:sun" /> Light mode
+    } @else {
+      <icon name="lucide:moon" /> Dark mode
+    }
+  </button>
+</div>

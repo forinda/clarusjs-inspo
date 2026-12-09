@@ -1,0 +1,43 @@
+<script lang="ts">
+  import { catalog, groups, kinds, type SectionKind } from "~/lib/sections.ts";
+  import { themeStyle } from "~/lib/theme.ts";
+  import * as store from "~/stores/design.ts";
+
+  let theme = shared(store.theme);
+  let kind = state<SectionKind>("testimonials");
+  const total = kinds.reduce((n, k) => n + catalog[k].variants.length, 0);
+</script>
+
+<div class="mx-auto grid max-w-[1320px] grid-cols-[200px_minmax(0,1fr)] gap-10 px-6 py-10 max-[860px]:grid-cols-1">
+  <aside class="sticky top-[76px] flex max-h-[calc(100vh-96px)] flex-col gap-1 self-start overflow-y-auto max-[860px]:static max-[860px]:max-h-none">
+    <h1 class="mb-1 text-lg font-semibold">Gallery</h1>
+    <p class="mb-3 text-[13px] text-neutral-500">{{ total }} variants. Theme from the Playground.</p>
+    @for (g of groups; track g.label) {
+      <h2 class="mt-3 mb-0.5 px-2.5 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">{{ g.label }}</h2>
+      @for (k of g.kinds; track k) {
+      <button
+        class="flex justify-between rounded-md px-2.5 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100 aria-pressed:bg-neutral-900 aria-pressed:text-white"
+        [aria-pressed]="kind === k ? 'true' : 'false'"
+        (click)="kind = k"
+      >
+        <span>{{ catalog[k].label }}</span>
+        <span class="opacity-60">{{ catalog[k].variants.length }}</span>
+      </button>
+      }
+    }
+  </aside>
+
+  <div class="flex min-w-0 flex-col gap-12">
+    <theme-controls />
+    @for (v of catalog[kind].variants; track kind + v.id) {
+      <article class="grid gap-3">
+        <header class="flex flex-wrap items-baseline gap-x-3">
+          <h2 class="font-semibold">{{ v.label }}</h2>
+          <code class="text-xs text-neutral-500">{{ kind }}/{{ v.id }}</code>
+          <p class="w-full text-sm text-neutral-500">{{ v.note }}</p>
+        </header>
+        <page-preview [sections]="[{ id: 1, kind, variant: v.id }]" [tokens]="themeStyle(theme)" />
+      </article>
+    }
+  </div>
+</div>

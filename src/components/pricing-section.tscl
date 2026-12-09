@@ -1,0 +1,430 @@
+<script lang="ts">
+  const { variant = "three" } = defProps<{ variant?: string }>();
+
+  const plans = [
+    {
+      name: "Free",
+      price: "$0",
+      unit: "forever",
+      blurb: "For side projects.",
+      cta: "Start free",
+      points: ["1 project", "10k events / month", "7-day history"],
+    },
+    {
+      name: "Pro",
+      price: "$29",
+      unit: "per seat / month",
+      blurb: "For growing teams.",
+      cta: "Start trial",
+      points: [
+        "Unlimited projects",
+        "1M events / month",
+        "Funnels & retention",
+        "Alerts",
+      ],
+    },
+    {
+      name: "Business",
+      price: "$79",
+      unit: "per seat / month",
+      blurb: "For teams at scale.",
+      cta: "Start trial",
+      points: [
+        "Everything in Pro",
+        "10M events / month",
+        "SSO",
+        "Warehouse export",
+      ],
+    },
+    {
+      name: "Enterprise",
+      price: "Custom",
+      unit: "annual contract",
+      blurb: "For complex orgs.",
+      cta: "Contact sales",
+      points: [
+        "Everything in Business",
+        "Unlimited events",
+        "Dedicated support",
+        "Custom contract",
+      ],
+    },
+  ];
+
+  const groups = [
+    {
+      name: "Usage",
+      rows: [
+        ["Projects", "1", "Unlimited", "Unlimited", "Unlimited"],
+        ["Events / month", "10k", "1M", "10M", "Unlimited"],
+        ["History", "7 days", "1 year", "3 years", "Custom"],
+      ],
+    },
+    {
+      name: "Analysis",
+      rows: [
+        ["Dashboards", "✓", "✓", "✓", "✓"],
+        ["Funnels & retention", "—", "✓", "✓", "✓"],
+        ["Alerts", "—", "✓", "✓", "✓"],
+      ],
+    },
+    {
+      name: "Admin",
+      rows: [
+        ["SSO", "—", "—", "✓", "✓"],
+        ["Warehouse export", "—", "—", "✓", "✓"],
+        ["Dedicated support", "—", "—", "—", "✓"],
+      ],
+    },
+  ];
+
+  const featured = (name: string) => name === "Pro";
+  const cell = (i: number) =>
+    "border-b border-border px-4 py-3 " +
+    (i === 0 ? "text-left" : "text-center") +
+    (i === 2 ? " bg-accent-soft" : "");
+
+  // Toggle: annual billing is 20% off the monthly seat price.
+  let annual = state(true);
+  const monthly: Record<string, number> = { Free: 0, Pro: 29, Business: 79 };
+  const priceFor = (name: string, yearly: boolean) =>
+    "$" + Math.round(monthly[name] * (yearly ? 0.8 : 1));
+
+  // Slider: usage-based, the value metric is tracked events per month.
+  const steps = [
+    { events: "10k", price: 0 },
+    { events: "100k", price: 19 },
+    { events: "250k", price: 29 },
+    { events: "500k", price: 49 },
+    { events: "1M", price: 79 },
+    { events: "2.5M", price: 149 },
+    { events: "5M", price: 249 },
+    { events: "10M", price: 399 },
+    { events: "25M+", price: -1 },
+  ];
+  let step = state(4);
+  const usage = derived(() => {
+    const s = steps[step];
+    const plan = step === 0 ? plans[0] : step < 5 ? plans[1] : step < 8 ? plans[2] : plans[3];
+    return { ...s, plan, label: s.price < 0 ? "Custom" : "$" + s.price };
+  });
+  function setStep(event: Event) {
+    step = Number((event.target as HTMLInputElement).value);
+  }
+
+  const included = [
+    "Unlimited projects & dashboards",
+    "Funnels, retention & paths",
+    "Alerts to Slack and email",
+    "3-year history",
+    "Warehouse export",
+    "SSO and roles",
+    "Unlimited seats",
+    "Priority support",
+  ];
+</script>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Pricing</p>
+      <h2 class="t-h2">Simple pricing that scales with you</h2>
+      <p class="muted">
+        {{
+          variant === "slider"
+            ? "Pay for the events you track. Seats are always free."
+            : variant === "single"
+              ? "One plan, everything included. No add-ons, no surprises."
+              : "Priced per seat. Every plan includes unlimited dashboards."
+        }}
+      </p>
+    </div>
+
+    @if (variant === "compare") {
+      <div class="card overflow-x-auto p-0">
+        <table class="w-full border-collapse text-step-0">
+          <thead>
+            <tr>
+              <th class="border-border bg-surface sticky top-0 border-b"></th>
+              @for (p of plans; track p.name) {
+                <th
+                  [class]="
+                    'border-border sticky top-0 border-b px-4 py-3 align-bottom ' +
+                    (featured(p.name) ? 'bg-accent-soft' : 'bg-surface')
+                  "
+                >
+                  <div class="grid justify-items-start gap-1.5 text-left">
+                    <span class="t-h3">{{ p.name }}</span>
+                    <span class="num text-xl font-bold">{{ p.price }}</span>
+                    <a
+                      href="#"
+                      [class]="
+                        featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost'
+                      "
+                      >{{ p.cta }}</a
+                    >
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          @for (g of groups; track g.name) {
+            <tbody>
+              <tr>
+                <th
+                  colspan="5"
+                  class="border-border bg-surface-2 text-muted border-b px-4 py-2 text-left text-step-s tracking-wider uppercase"
+                >
+                  {{ g.name }}
+                </th>
+              </tr>
+              @for (row of g.rows; track row[0]) {
+                <tr>
+                  @for (c of row; track $index) {
+                    <td [class]="cell($index)">
+                      @if (c === "✓") {
+                        <icon name="lucide:check" class="text-accent mx-auto" aria-label="Included" />
+                      } @else if (c === "—") {
+                        <icon name="lucide:minus" class="text-muted mx-auto" aria-label="Not included" />
+                      } @else {
+                        {{ c }}
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+      </div>
+    } @else if (variant === "toggle") {
+      <div class="grid gap-8">
+        <div class="flex items-center justify-center gap-3">
+          <div class="bg-surface-2 border-border inline-flex rounded-full border p-1" role="group" aria-label="Billing period">
+            <button
+              type="button"
+              [class]="'rounded-full px-4 py-1.5 text-step-0 font-semibold transition-colors duration-200 ' + (annual ? 'text-muted hover:text-fg' : 'bg-surface text-fg shadow-sm')"
+              [aria-pressed]="annual ? 'false' : 'true'"
+              (click)="annual = false"
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              [class]="'rounded-full px-4 py-1.5 text-step-0 font-semibold transition-colors duration-200 ' + (annual ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')"
+              [aria-pressed]="annual ? 'true' : 'false'"
+              (click)="annual = true"
+            >
+              Annual
+            </button>
+          </div>
+          <span class="chip">Save 20%</span>
+        </div>
+        <div class="grid grid-cols-3 items-start gap-4 @max-3xl:grid-cols-1">
+          @for (p of plans.slice(0, 3); track p.name) {
+            <article
+              [class]="
+                'card flex flex-col gap-2.5 p-6 ' +
+                (featured(p.name) ? 'border-accent border-2 shadow-lg' : '')
+              "
+            >
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="t-h3">{{ p.name }}</h3>
+                @if (featured(p.name)) {
+                  <span class="chip">Most popular</span>
+                }
+              </div>
+              <p class="t-small muted">{{ p.blurb }}</p>
+              <p class="flex items-baseline gap-2">
+                <span class="grid">
+                  <span
+                    [class]="'num col-start-1 row-start-1 text-step-5 font-bold tracking-tight transition-all duration-300 ' + (annual ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0')"
+                    [aria-hidden]="annual ? 'false' : 'true'"
+                    >{{ priceFor(p.name, true) }}</span
+                  >
+                  <span
+                    [class]="'num col-start-1 row-start-1 text-step-5 font-bold tracking-tight transition-all duration-300 ' + (annual ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100')"
+                    [aria-hidden]="annual ? 'true' : 'false'"
+                    >{{ priceFor(p.name, false) }}</span
+                  >
+                </span>
+                <span class="t-small muted">{{
+                  p.name === "Free"
+                    ? "forever"
+                    : annual
+                      ? "per seat / month, billed yearly"
+                      : "per seat / month"
+                }}</span>
+              </p>
+              <a
+                href="#"
+                [class]="featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost'"
+                >{{ p.cta }}</a
+              >
+              <ul class="mt-2 grid gap-2 text-step-0">
+                @for (pt of p.points; track pt) {
+                  <li class="flex items-center gap-2">
+                    <icon name="lucide:check" class="text-accent shrink-0" />
+                    {{ pt }}
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+      </div>
+    } @else if (variant === "slider") {
+      <div class="card mx-auto grid max-w-[880px] grid-cols-[1.2fr_1fr] gap-0 p-0 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-6 p-8 @max-md:p-6">
+          <label class="grid gap-3">
+            <span class="flex items-baseline justify-between gap-4">
+              <span class="font-semibold">Events per month</span>
+              <span class="num text-accent text-step-3 font-bold">{{ usage.events }}</span>
+            </span>
+            <input
+              type="range"
+              min="0"
+              [max]="steps.length - 1"
+              step="1"
+              class="accent-accent w-full cursor-pointer"
+              [value]="step"
+              (input)="setStep($event)"
+              aria-describedby="usage-scale"
+            />
+            <span id="usage-scale" class="t-small muted flex justify-between">
+              <span>10k</span><span>1M</span><span>25M+</span>
+            </span>
+          </label>
+          <div class="grid gap-2">
+            <p class="t-small muted">Included on {{ usage.plan.name }}</p>
+            <ul class="grid gap-2 text-step-0">
+              @for (pt of usage.plan.points; track pt) {
+                <li class="flex items-center gap-2">
+                  <icon name="lucide:check" class="text-accent shrink-0" />
+                  {{ pt }}
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+        <div class="bg-surface-2 border-border grid content-center gap-3 rounded-r-theme border-l p-8 @max-3xl:rounded-r-none @max-3xl:rounded-b-theme @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-6">
+          <span class="chip justify-self-start">{{ usage.plan.name }}</span>
+          <p class="flex items-baseline gap-2" aria-live="polite">
+            <span class="num text-step-6 leading-none font-bold tracking-tight">{{ usage.label }}</span>
+            @if (usage.price >= 0) {
+              <span class="t-small muted">/ month</span>
+            }
+          </p>
+          <p class="t-small muted">
+            {{
+              usage.price < 0
+                ? "High volume gets volume pricing and a dedicated contact."
+                : usage.price === 0
+                  ? "Free up to 10k events. No card required."
+                  : "Billed on tracked events. Unlimited seats."
+            }}
+          </p>
+          <a href="#" class="btn btn-primary">{{ usage.plan.cta }}</a>
+        </div>
+      </div>
+    } @else if (variant === "single") {
+      <article class="card mx-auto grid max-w-[640px] gap-6 p-8 text-center @max-md:p-6">
+        <div class="grid justify-items-center gap-2">
+          <h3 class="t-h3">Acme Team</h3>
+          <p>
+            <span class="num text-step-6 font-bold tracking-tight">$49</span>
+            <span class="t-small muted">per seat / month</span>
+          </p>
+          <p class="t-small muted">14-day free trial. Cancel any time.</p>
+        </div>
+        <ul class="grid grid-cols-2 gap-x-6 gap-y-2.5 text-left text-step-0 @max-md:grid-cols-1">
+          @for (pt of included; track pt) {
+            <li class="flex items-center gap-2">
+              <icon name="lucide:check" class="text-accent shrink-0" />
+              {{ pt }}
+            </li>
+          }
+        </ul>
+        <a href="#" class="btn btn-primary justify-self-center px-8">Start free trial</a>
+      </article>
+      <p class="t-small muted mt-5 text-center">
+        Need more than 10M events or a custom contract?
+        <a href="#" class="text-accent font-semibold underline-offset-4 hover:underline">Talk to sales</a>
+      </p>
+    } @else if (variant === "cards-horizontal") {
+      <div class="grid gap-3">
+        @for (p of plans; track p.name) {
+          <article
+            [class]="
+              'card grid grid-cols-[150px_1fr_140px_140px] items-center gap-6 p-5 transition-colors @max-xl:grid-cols-1 @max-xl:gap-3 ' +
+              (featured(p.name) ? 'border-accent bg-accent-soft' : 'hover:border-muted')
+            "
+          >
+            <div class="flex items-center gap-2">
+              <h3 class="t-h3">{{ p.name }}</h3>
+              @if (featured(p.name)) {
+                <span class="chip">Popular</span>
+              }
+            </div>
+            <p class="t-small muted">
+              {{ p.blurb }} {{ p.points.slice(0, 2).join(" · ") }}
+            </p>
+            <p class="@max-xl:order-none">
+              <span class="num text-step-3 font-bold tracking-tight">{{ p.price }}</span>
+              <span class="t-small muted block">{{ p.unit }}</span>
+            </p>
+            <a
+              href="#"
+              [class]="(featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost') + ' justify-self-stretch @max-xl:justify-self-start'"
+              >{{ p.cta }}</a
+            >
+          </article>
+        }
+      </div>
+    } @else {
+      <div
+        [class]="
+          'grid items-start gap-4 @max-3xl:grid-cols-1 ' +
+          (variant === 'four' ? 'grid-cols-4' : 'grid-cols-3')
+        "
+      >
+        @for (
+          p of variant === "four" ? plans : plans.slice(0, 3);
+          track p.name
+        ) {
+          <article
+            [class]="
+              'card flex flex-col gap-2.5 p-6 ' +
+              (featured(p.name) ? 'border-accent border-2' : '')
+            "
+          >
+            @if (featured(p.name)) {
+              <span class="chip">Most popular</span>
+            }
+            <h3 class="t-h3">{{ p.name }}</h3>
+            <p class="t-small muted">{{ p.blurb }}</p>
+            <p>
+              <span class="num text-step-5 font-bold tracking-tight">{{
+                p.price
+              }}</span>
+              <span class="t-small muted">{{ p.unit }}</span>
+            </p>
+            <a
+              href="#"
+              [class]="featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost'"
+              >{{ p.cta }}</a
+            >
+            <ul class="mt-2 grid gap-2 text-step-0">
+              @for (pt of p.points; track pt) {
+                <li class="flex items-center gap-2">
+                  <icon name="lucide:check" class="text-accent shrink-0" />
+                  {{ pt }}
+                </li>
+              }
+            </ul>
+          </article>
+        }
+      </div>
+    }
+  </div>
+</section>

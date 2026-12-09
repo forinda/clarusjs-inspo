@@ -1,0 +1,674 @@
+<script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  const { variant = "search" } = defProps<{ variant?: string }>();
+
+  const stars = (r: number) => "★".repeat(Math.round(r)) + "☆".repeat(5 - Math.round(r));
+  const pinCls = (on: boolean) => (on ? "fill-accent stroke-bg" : "fill-fg stroke-bg");
+
+  // search: numbered results ↔ numbered pins
+  const places = [
+    { id: "p1", name: "Harbor Roasters", cat: "Café", rating: 4.7, reviews: 812, dist: "350 m", open: "Open · closes 18:00", price: "$$", x: 330, y: 150 },
+    { id: "p2", name: "Lantern Coffee Bar", cat: "Café", rating: 4.5, reviews: 403, dist: "600 m", open: "Open · closes 20:00", price: "$", x: 470, y: 250 },
+    { id: "p3", name: "Millbrook Bakehouse", cat: "Bakery · Café", rating: 4.8, reviews: 1290, dist: "900 m", open: "Closes soon · 15:00", price: "$$", x: 290, y: 320 },
+    { id: "p4", name: "Northwind Books & Coffee", cat: "Bookshop · Café", rating: 4.4, reviews: 188, dist: "1.2 km", open: "Open · closes 21:00", price: "$", x: 540, y: 120 },
+    { id: "p5", name: "Riverside Kiosk", cat: "Coffee stand", rating: 4.2, reviews: 96, dist: "1.4 km", open: "Closed · opens 07:00", price: "$", x: 520, y: 380 },
+  ];
+  let place = state("p1");
+  const resCls = (id: string) =>
+    "flex w-full gap-3 border-l-2 px-4 py-3 text-left transition-colors " +
+    (id === place ? "border-accent bg-accent-soft" : "border-transparent hover:bg-surface-2");
+
+  // directions: mode tabs with durations, route options, steps
+  const modes = [
+    { id: "car", label: "Drive", time: "18 min" },
+    { id: "transit", label: "Transit", time: "26 min" },
+    { id: "bike", label: "Cycle", time: "21 min" },
+    { id: "walk", label: "Walk", time: "52 min" },
+  ];
+  const routeA = "M300 430 L298 380 L255 378 L250 180 L440 180 L437 90";
+  const routeB = "M300 430 L330 382 L430 392 L445 300 L440 180 L437 90";
+  const options: Record<string, { time: string; dist: string; via: string; note: string }[]> = {
+    car: [
+      { time: "18 min", dist: "6.4 km", via: "via Harbor St", note: "Fastest route, usual traffic" },
+      { time: "22 min", dist: "5.9 km", via: "via Riverside Ave", note: "Avoids tolls" },
+    ],
+    transit: [
+      { time: "26 min", dist: "Bus 12", via: "10:24 from Central Stn", note: "Every 8 min · $2.40" },
+      { time: "31 min", dist: "U2 · Bus 40", via: "10:27 from Old Town", note: "1 change · $2.40" },
+    ],
+    bike: [
+      { time: "21 min", dist: "6.1 km", via: "via Riverside path", note: "Mostly bike lanes · flat" },
+      { time: "24 min", dist: "6.6 km", via: "via Park Lane", note: "Quieter streets" },
+    ],
+    walk: [
+      { time: "52 min", dist: "4.3 km", via: "via Harbor St", note: "Mostly flat" },
+      { time: "58 min", dist: "4.7 km", via: "via the park", note: "Through Millbrook Park" },
+    ],
+  };
+  const stepsByMode: Record<string, { turn: string; text: string; dist: string }[]> = {
+    car: [
+      { turn: "start", text: "Head north on Station Rd", dist: "300 m" },
+      { turn: "left", text: "Turn left onto Ring Rd", dist: "800 m" },
+      { turn: "right", text: "Turn right onto Harbor St", dist: "3.9 km" },
+      { turn: "straight", text: "Continue past the bridge", dist: "1.2 km" },
+      { turn: "end", text: "Arrive at Globex HQ, on the right", dist: "" },
+    ],
+    transit: [
+      { turn: "start", text: "Walk to Central Stn (stop C)", dist: "4 min" },
+      { turn: "straight", text: "Bus 12 towards Harbor · 7 stops", dist: "18 min" },
+      { turn: "right", text: "Get off at Harbor St / Pier", dist: "" },
+      { turn: "end", text: "Walk to Globex HQ", dist: "4 min" },
+    ],
+    bike: [
+      { turn: "start", text: "Head east on Station Rd", dist: "200 m" },
+      { turn: "right", text: "Join the Riverside path", dist: "4.4 km" },
+      { turn: "left", text: "Turn left onto Harbor St", dist: "1.5 km" },
+      { turn: "end", text: "Bike parking at Globex HQ", dist: "" },
+    ],
+    walk: [
+      { turn: "start", text: "Head north on Station Rd", dist: "300 m" },
+      { turn: "right", text: "Turn right onto Harbor St", dist: "3.6 km" },
+      { turn: "end", text: "Arrive at Globex HQ", dist: "" },
+    ],
+  };
+  let mode = state("car");
+  let opt = state(0);
+  const modeOpts = derived(() => options[mode]);
+  const modeSteps = derived(() => stepsByMode[mode]);
+  const setMode = (m: string) => {
+    mode = m;
+    opt = 0;
+  };
+  const modeCls = (m: string) =>
+    "rounded-theme flex flex-1 flex-col items-center gap-0.5 px-2 py-2 text-xs transition-colors " +
+    (m === mode ? "bg-fg text-bg" : "text-muted hover:bg-surface-2");
+  const optCls = (i: number) =>
+    "rounded-theme grid w-full grid-cols-[1fr_auto] gap-1 border p-3 text-left transition-colors " +
+    (i === opt ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // turn-by-turn: step through maneuvers
+  const maneuvers = [
+    { turn: "right", dist: "200 m", street: "Harbor St", then: "left" },
+    { turn: "left", dist: "1.4 km", street: "Pier Rd", then: "straight" },
+    { turn: "straight", dist: "800 m", street: "Pier Rd towards Harbor", then: "end" },
+    { turn: "end", dist: "50 m", street: "Globex HQ is on your right", then: "end" },
+  ];
+  let step = state(0);
+  const man = derived(() => maneuvers[step]);
+
+  // place: tabs
+  let tab = state("Overview");
+  let saved = state(false);
+  const hours = [
+    { d: "Mon", h: "07:00–18:00" }, { d: "Tue", h: "07:00–18:00" }, { d: "Wed", h: "07:00–18:00" },
+    { d: "Thu", h: "07:00–20:00" }, { d: "Fri", h: "07:00–20:00" }, { d: "Sat", h: "08:00–17:00" }, { d: "Sun", h: "Closed" },
+  ];
+  const busy = [10, 25, 55, 80, 70, 45, 50, 65, 40, 20, 10];
+  const reviews = [
+    { who: "Priya Shah", r: 5, when: "2 weeks ago", text: "Quiet in the mornings, great filter coffee and plenty of sockets." },
+    { who: "Leo Varga", r: 4, when: "1 month ago", text: "Busy at lunch. The pastries sell out by noon, go early." },
+  ];
+  const tabCls = (t: string) =>
+    "-mb-px border-b-2 px-1 pb-2 text-sm transition-colors " + (t === tab ? "border-fg text-fg font-medium" : "border-transparent text-muted hover:text-fg");
+
+  // transit: line badge chains
+  const trips = [
+    { id: "t1", dep: "10:24", arr: "10:50", dur: "26 min", fare: "$2.40", legs: [{ k: "walk", l: "4" }, { k: "bus", l: "12" }, { k: "walk", l: "4" }],
+      detail: [
+        { k: "walk", title: "Walk to Central Stn, stop C", sub: "350 m · 4 min", t: "10:20" },
+        { k: "bus", line: "12", title: "Bus 12 towards Harbor", sub: "7 stops · 18 min · every 8 min", t: "10:24" },
+        { k: "walk", title: "Get off at Harbor St / Pier, walk to Globex HQ", sub: "300 m · 4 min", t: "10:46" },
+      ] },
+    { id: "t2", dep: "10:27", arr: "10:58", dur: "31 min", fare: "$2.40", legs: [{ k: "walk", l: "3" }, { k: "metro", l: "U2" }, { k: "bus", l: "40" }, { k: "walk", l: "2" }],
+      detail: [
+        { k: "walk", title: "Walk to Old Town station", sub: "250 m · 3 min", t: "10:24" },
+        { k: "metro", line: "U2", title: "U2 towards Eastgate", sub: "4 stops · 9 min", t: "10:27" },
+        { k: "bus", line: "40", title: "Change at Millbrook · Bus 40 towards Pier", sub: "5 stops · 14 min · 3 min transfer", t: "10:39" },
+        { k: "walk", title: "Walk to Globex HQ", sub: "150 m · 2 min", t: "10:56" },
+      ] },
+    { id: "t3", dep: "10:31", arr: "10:59", dur: "28 min", fare: "$3.10", legs: [{ k: "walk", l: "6" }, { k: "tram", l: "T4" }, { k: "walk", l: "5" }],
+      detail: [
+        { k: "walk", title: "Walk to Market Sq", sub: "450 m · 6 min", t: "10:25" },
+        { k: "tram", line: "T4", title: "Tram T4 towards Harbor", sub: "9 stops · 17 min", t: "10:31" },
+        { k: "walk", title: "Walk to Globex HQ", sub: "400 m · 5 min", t: "10:54" },
+      ] },
+  ];
+  let trip = state("t1");
+  const lineCls = (k: string) =>
+    "rounded-[4px] inline-flex h-6 min-w-6 items-center justify-center px-1.5 text-xs font-bold text-white " +
+    (k === "bus" ? "bg-accent" : k === "metro" ? "bg-accent-2" : "bg-accent-3");
+  const barCls = (k: string) => (k === "walk" ? "border-l-2 border-dotted border-muted" : k === "bus" ? "border-l-4 border-accent" : k === "metro" ? "border-l-4 border-accent-2" : "border-l-4 border-accent-3");
+  const tripCls = (id: string) =>
+    "rounded-theme border w-full text-left transition-colors " + (id === trip ? "border-accent bg-surface" : "border-border hover:bg-surface");
+
+  // locator: filters (all must match), list ↔ pins
+  const filters = ["Open now", "Parking", "Step-free access", "Weekend hours"];
+  const locations = [
+    { id: "l1", name: "Acme Old Town", addr: "12 Market Sq", dist: "0.8 km", open: true, hours: "Open · closes 19:00", tags: ["Open now", "Step-free access", "Weekend hours"], x: 320, y: 200 },
+    { id: "l2", name: "Acme Harbor", addr: "48 Harbor St", dist: "1.9 km", open: true, hours: "Open · closes 20:00", tags: ["Open now", "Parking", "Step-free access", "Weekend hours"], x: 460, y: 110 },
+    { id: "l3", name: "Acme Millbrook", addr: "3 Mill Lane", dist: "2.6 km", open: false, hours: "Closed · opens Mon 08:00", tags: ["Parking"], x: 280, y: 360 },
+    { id: "l4", name: "Acme Riverside", addr: "90 Riverside Ave", dist: "3.4 km", open: true, hours: "Open · closes 17:30", tags: ["Open now", "Parking", "Step-free access"], x: 520, y: 330 },
+    { id: "l5", name: "Acme Northfield", addr: "Unit 7, Northfield Park", dist: "5.1 km", open: false, hours: "Closed · opens 09:00", tags: ["Parking", "Weekend hours"], x: 380, y: 60 },
+  ];
+  let active = state<string[]>([]);
+  let loc = state("l1");
+  const flip = (f: string) => (active = active.includes(f) ? active.filter((x) => x !== f) : [...active, f]);
+  const shownLocs = derived(() => locations.filter((l) => active.every((f) => l.tags.includes(f))));
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs transition-colors " + (on ? "border-fg bg-fg text-bg" : "border-border bg-surface hover:border-fg/40");
+  const locCls = (id: string) =>
+    "w-full border-b border-border px-4 py-3 text-left transition-colors " + (id === loc ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // explore: category chips filter the card carousel and the pins
+  const cats = ["All", "Food", "Coffee", "Parks", "Museums"];
+  const spots = [
+    { name: "Pier 9 Kitchen", cat: "Food", rating: 4.6, dist: "400 m", note: "Seafood · $$", seed: "explore-food-1", x: 470, y: 120 },
+    { name: "Harbor Roasters", cat: "Coffee", rating: 4.7, dist: "350 m", note: "Café · $$", seed: "explore-coffee-1", x: 330, y: 150 },
+    { name: "Millbrook Park", cat: "Parks", rating: 4.8, dist: "700 m", note: "Park · playground", seed: "explore-park-1", x: 300, y: 300 },
+    { name: "City Museum", cat: "Museums", rating: 4.5, dist: "1.1 km", note: "History · $12", seed: "explore-museum-1", x: 520, y: 230 },
+    { name: "Noodle Bar Hooli", cat: "Food", rating: 4.3, dist: "900 m", note: "Asian · $", seed: "explore-food-2", x: 390, y: 380 },
+    { name: "Lantern Coffee", cat: "Coffee", rating: 4.5, dist: "600 m", note: "Café · $", seed: "explore-coffee-2", x: 430, y: 260 },
+    { name: "Gallery Stark", cat: "Museums", rating: 4.4, dist: "1.5 km", note: "Modern art · free", seed: "explore-museum-2", x: 560, y: 360 },
+  ];
+  let cat = state("All");
+  const shownSpots = derived(() => (cat === "All" ? spots : spots.filter((s) => s.cat === cat)));
+
+  // trip: multi-stop, reorder by click, route redraws through the stops
+  const pool = [
+    { name: "Home", addr: "21 Station Rd", x: 300, y: 420, stay: 0 },
+    { name: "Millbrook Park", addr: "Park Lane", x: 290, y: 230, stay: 30 },
+    { name: "Globex HQ", addr: "48 Harbor St", x: 450, y: 100, stay: 60 },
+    { name: "Harbor Roasters", addr: "5 Pier Rd", x: 540, y: 250, stay: 20 },
+  ];
+  const extra = { name: "Initech Depot", addr: "Unit 4, Eastgate", x: 420, y: 330, stay: 15 };
+  let stops = state([...pool]);
+  const letters = "ABCDEFG";
+  const move = (i: number, d: number) => {
+    const s = [...stops];
+    [s[i], s[i + d]] = [s[i + d], s[i]];
+    stops = s;
+  };
+  const drop = (i: number) => (stops = stops.filter((_, j) => j !== i));
+  const addStop = () => (stops = [...stops, extra]);
+  const legKm = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) / 40;
+  const tripPath = derived(() => "M" + stops.map((s) => s.x + " " + s.y).join(" L"));
+  const totalKm = derived(() => stops.slice(1).reduce((t, s, i) => t + legKm(stops[i], s), 0));
+  const totalMin = derived(() => Math.round(totalKm * 3) + stops.reduce((t, s) => t + s.stay, 0));
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  <!-- One map drawing for every variant: token-tinted land, water, parks and roads. -->
+  <svg class="absolute size-0" aria-hidden="true">
+    <symbol id="move-map-m" viewBox="0 0 800 500">
+      <rect width="800" height="500" class="fill-surface-2" />
+      <path d="M560 0 C600 120 520 220 600 320 S700 460 680 500 L800 500 L800 0 Z" class="fill-accent-2 opacity-25" />
+      <rect x="80" y="36" width="130" height="112" rx="14" class="fill-accent-3 opacity-25" />
+      <rect x="300" y="300" width="120" height="58" rx="12" class="fill-accent-3 opacity-25" />
+      <g class="stroke-bg" fill="none" stroke-linecap="round">
+        <path stroke-width="5" d="M0 90 L540 90 M0 280 L570 280 M130 0 L130 500 M350 0 L355 500 M520 180 L530 500 M0 230 L250 230 M640 0 L670 500 M610 120 L800 110 M620 420 L800 400" />
+        <path stroke-width="12" d="M0 180 L800 180 M0 380 C200 370 400 400 800 360 M240 0 L260 500 M440 0 C430 200 460 300 420 500" />
+      </g>
+    </symbol>
+  </svg>
+
+  @if (variant === "search") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[22rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col border-r @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <div class="border-border grid gap-2 border-b p-3">
+          <label class="rounded-theme border-border bg-surface flex items-center gap-2 border px-3 py-2">
+            <icon name="lucide:search" class="text-muted size-4" />
+            <input class="min-w-0 flex-1 bg-transparent outline-none" value="coffee" aria-label="Search the map" />
+            <icon name="lucide:x" class="text-muted size-4" />
+          </label>
+          <p class="text-muted px-1 text-xs">{{ places.length }} results near Old Town</p>
+        </div>
+        <ol class="flex-1 overflow-y-auto">
+          @for (p of places; track p.id) {
+            <li>
+              <button type="button" [class]="resCls(p.id)" [aria-pressed]="p.id === place" (click)="place = p.id">
+                <span class="min-w-0 flex-1">
+                  <span class="block font-medium">{{ $index + 1 }}. {{ p.name }}</span>
+                  <span class="text-muted block text-xs"><span class="text-fg">{{ p.rating }}</span> <span aria-hidden="true">{{ stars(p.rating) }}</span> ({{ p.reviews }}) · {{ p.price }}</span>
+                  <span class="text-muted block text-xs">{{ p.cat }} · {{ p.dist }}</span>
+                  <span [class]="'block text-xs ' + (p.open.startsWith('Closed') ? 'text-muted' : 'text-fg')">{{ p.open }}</span>
+                </span>
+                <img [src]="pic('map-' + p.id, 160, 160)" alt="" loading="lazy" class="rounded-theme bg-surface-2 size-16 shrink-0 object-cover" />
+              </button>
+            </li>
+          }
+        </ol>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full">
+          <use href="#move-map-m" width="800" height="500" />
+          @for (p of places; track p.id) {
+            <g [transform]="'translate(' + p.x + ' ' + p.y + ')' + (p.id === place ? ' scale(1.35)' : '')" class="cursor-pointer transition-transform" (click)="place = p.id">
+              <path d="M0 0 C-4 -9 -14 -14 -14 -24 A14 14 0 1 1 14 -24 C14 -14 4 -9 0 0 Z" stroke-width="2.5" [class]="pinCls(p.id === place)" />
+              <text y="-19" text-anchor="middle" class="fill-bg text-step-s font-bold">{{ $index + 1 }}</text>
+            </g>
+          }
+          <circle cx="400" cy="250" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <circle cx="400" cy="250" r="8" stroke-width="3" class="fill-accent stroke-bg" />
+        </svg>
+        <label class="rounded-theme bg-bg absolute top-4 left-1/2 inline-flex -translate-x-1/2 items-center gap-2 px-3 py-1.5 text-xs shadow">
+          <input type="checkbox" checked class="accent-[var(--accent)]" />Search as I move the map
+        </label>
+        <div class="rounded-theme bg-bg absolute right-4 bottom-4 grid shadow">
+          <button type="button" class="grid size-9 place-items-center" aria-label="Zoom in"><icon name="lucide:plus" class="size-4" /></button>
+          <button type="button" class="border-border grid size-9 place-items-center border-t" aria-label="Zoom out"><icon name="lucide:minus" class="size-4" /></button>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "directions") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[22rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col gap-3 border-r p-4 @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <div class="flex items-center gap-2">
+          <div class="rounded-theme border-border bg-surface grid flex-1 border">
+            <span class="flex items-center gap-3 px-3 py-2"><i class="border-fg size-2.5 rounded-full border-2"></i>Central Station</span>
+            <span class="border-border flex items-center gap-3 border-t px-3 py-2"><icon name="lucide:map-pin" class="size-3.5" />Globex HQ, 48 Harbor St</span>
+          </div>
+          <button type="button" class="btn btn-ghost size-9 p-0" aria-label="Swap start and destination"><icon name="lucide:arrow-up-down" class="size-4" /></button>
+        </div>
+        <div class="rounded-theme border-border flex gap-1 border p-1" role="tablist" aria-label="Travel mode">
+          @for (m of modes; track m.id) {
+            <button type="button" role="tab" [aria-selected]="m.id === mode" [class]="modeCls(m.id)" (click)="setMode(m.id)">
+              @if (m.id === "car") {
+                <icon name="lucide:car" class="size-4" />
+              } @else if (m.id === "transit") {
+                <icon name="lucide:bus" class="size-4" />
+              } @else if (m.id === "bike") {
+                <icon name="lucide:bike" class="size-4" />
+              } @else {
+                <icon name="lucide:footprints" class="size-4" />
+              }
+              <span class="num">{{ m.time }}</span>
+            </button>
+          }
+        </div>
+        <div class="grid gap-2">
+          @for (o of modeOpts; track o.via) {
+            <button type="button" [class]="optCls($index)" [aria-pressed]="$index === opt" (click)="opt = $index">
+              <span class="font-semibold">{{ o.time }}</span>
+              <span class="text-muted text-right text-xs">{{ o.dist }}</span>
+              <span class="text-muted col-span-2 text-xs">{{ o.via }} · {{ o.note }}</span>
+            </button>
+          }
+        </div>
+        <p class="mt-1 font-semibold">Steps</p>
+        <ol class="grid">
+          @for (s of modeSteps; track s.text) {
+            <li class="border-border flex items-start gap-3 border-b py-2.5 last:border-b-0">
+              <span class="text-muted mt-0.5">
+                @if (s.turn === "left") {
+                  <icon name="lucide:corner-up-left" class="size-4" />
+                } @else if (s.turn === "right") {
+                  <icon name="lucide:corner-up-right" class="size-4" />
+                } @else if (s.turn === "straight") {
+                  <icon name="lucide:arrow-up" class="size-4" />
+                } @else if (s.turn === "end") {
+                  <icon name="lucide:map-pin" class="size-4" />
+                } @else {
+                  <icon name="lucide:navigation" class="size-4" />
+                }
+              </span>
+              <span class="flex-1">{{ s.text }}</span>
+              <span class="text-muted num text-xs">{{ s.dist }}</span>
+            </li>
+          }
+        </ol>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-m" width="800" height="500" />
+          <path [d]="opt === 0 ? routeB : routeA" fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" class="stroke-fg/25" />
+          <path [d]="opt === 0 ? routeA : routeB" fill="none" stroke-width="10" stroke-linejoin="round" class="stroke-bg" />
+          <path [d]="opt === 0 ? routeA : routeB" fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" [class]="'stroke-accent ' + (mode === 'walk' ? '[stroke-dasharray:1_12]' : '')" />
+          <circle cx="300" cy="430" r="9" stroke-width="4" class="fill-bg stroke-fg" />
+          <g transform="translate(437 90)"><path d="M0 0 C-4 -9 -14 -14 -14 -24 A14 14 0 1 1 14 -24 C14 -14 4 -9 0 0 Z" stroke-width="2.5" class="fill-fg stroke-bg" /><circle cy="-24" r="5" class="fill-bg" /></g>
+        </svg>
+        <span class="rounded-theme bg-bg absolute top-4 left-4 px-3 py-1.5 text-xs font-medium shadow">{{ modeOpts[opt].time }} · {{ modeOpts[opt].dist }}</span>
+      </div>
+    </div>
+  } @else if (variant === "turn") {
+    <div class="rounded-theme border-border bg-bg relative mx-auto grid min-h-[560px] max-w-3xl overflow-hidden border text-sm">
+      <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+        <use href="#move-map-m" width="800" height="500" />
+        <path d="M252 520 L250 180 L440 180 L437 0" fill="none" stroke-width="18" stroke-linejoin="round" class="stroke-bg" />
+        <path d="M252 520 L250 180 L440 180 L437 0" fill="none" stroke-width="12" stroke-linejoin="round" class="stroke-accent" />
+        <g transform="translate(251 300)">
+          <circle r="20" class="fill-bg" />
+          <path d="M0 -12 L10 10 L0 4 L-10 10 Z" class="fill-fg" />
+        </g>
+      </svg>
+      <div class="relative flex flex-col gap-3 p-4">
+        <div class="rounded-theme bg-fg text-bg flex items-center gap-4 p-4 shadow-lg">
+          <span class="shrink-0">
+            @if (man.turn === "right") {
+              <icon name="lucide:corner-up-right" class="size-12" />
+            } @else if (man.turn === "left") {
+              <icon name="lucide:corner-up-left" class="size-12" />
+            } @else if (man.turn === "straight") {
+              <icon name="lucide:arrow-up" class="size-12" />
+            } @else {
+              <icon name="lucide:flag" class="size-12" />
+            }
+          </span>
+          <span class="flex-1">
+            <span class="num block text-3xl font-bold tracking-tight">{{ man.dist }}</span>
+            <span class="block text-lg leading-tight">{{ man.street }}</span>
+          </span>
+          <span class="grid gap-1">
+            <button type="button" class="rounded-theme grid size-8 place-items-center bg-white/10 disabled:opacity-30" [disabled]="step === 0" (click)="step = step - 1" aria-label="Previous step"><icon name="lucide:chevron-up" class="size-4" /></button>
+            <button type="button" class="rounded-theme grid size-8 place-items-center bg-white/10 disabled:opacity-30" [disabled]="step === maneuvers.length - 1" (click)="step = step + 1" aria-label="Next step"><icon name="lucide:chevron-down" class="size-4" /></button>
+          </span>
+        </div>
+        @if (man.then !== "end") {
+          <span class="rounded-theme bg-fg/85 text-bg inline-flex items-center gap-2 self-start px-3 py-1.5 text-xs">
+            Then
+            @if (man.then === "left") {
+              <icon name="lucide:corner-up-left" class="size-4" />
+            } @else {
+              <icon name="lucide:arrow-up" class="size-4" />
+            }
+          </span>
+        }
+        @if (step === 0) {
+          <div class="rounded-theme bg-fg/85 text-bg flex gap-1 self-start p-1.5" aria-label="Lane guidance">
+            <icon name="lucide:arrow-up" class="size-5 opacity-40" />
+            <icon name="lucide:arrow-up" class="size-5 opacity-40" />
+            <icon name="lucide:arrow-up-right" class="size-5" />
+          </div>
+        }
+      </div>
+      <div class="relative mt-auto flex items-end justify-between gap-3 p-4">
+        <span class="bg-bg grid size-14 place-items-center rounded-full border-4 border-[color-mix(in_oklab,var(--fg)_80%,transparent)] text-center leading-none font-bold shadow">50<span class="text-step-xs font-normal">km/h</span></span>
+      </div>
+      <div class="border-border bg-bg relative flex items-center gap-4 border-t px-5 py-3">
+        <div class="flex-1">
+          <p class="num text-xl font-bold">10:42</p>
+          <p class="text-muted text-xs">arrival</p>
+        </div>
+        <div class="flex-1 text-center">
+          <p class="num text-xl font-bold">12 min</p>
+          <p class="text-muted text-xs">4.1 km</p>
+        </div>
+        <button type="button" class="btn btn-primary">End</button>
+      </div>
+    </div>
+  } @else if (variant === "place") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[560px] grid-cols-[1fr_24rem] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="relative min-h-64">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-m" width="800" height="500" />
+          <g transform="translate(400 250) scale(1.4)"><path d="M0 0 C-4 -9 -14 -14 -14 -24 A14 14 0 1 1 14 -24 C14 -14 4 -9 0 0 Z" stroke-width="2.5" class="fill-accent stroke-bg" /><circle cy="-24" r="5" class="fill-bg" /></g>
+          <text x="400" y="275" text-anchor="middle" class="fill-fg stroke-bg text-step-0 font-semibold [paint-order:stroke]" stroke-width="4">Harbor Roasters</text>
+        </svg>
+      </div>
+      <div class="border-border flex flex-col gap-4 overflow-y-auto border-l p-4 @max-3xl:border-l-0 @max-3xl:border-t">
+        <div class="rounded-theme grid h-36 grid-cols-[2fr_1fr] grid-rows-2 gap-1 overflow-hidden">
+          <img [src]="pic('place-cafe-1', 480, 300)" alt="Inside Harbor Roasters" loading="lazy" class="bg-surface-2 row-span-2 size-full object-cover" />
+          <img [src]="pic('place-cafe-2', 240, 150)" alt="" loading="lazy" class="bg-surface-2 size-full object-cover" />
+          <img [src]="pic('place-cafe-3', 240, 150)" alt="" loading="lazy" class="bg-surface-2 size-full object-cover" />
+        </div>
+        <div>
+          <h2 class="text-xl font-semibold tracking-tight">Harbor Roasters</h2>
+          <p class="text-muted">Café · Old Town · $$</p>
+          <p class="mt-1"><b>4.7</b> <span aria-hidden="true">{{ stars(4.7) }}</span> <span class="text-muted">(812)</span> · <span class="font-medium">Open</span> <span class="text-muted">· closes 18:00</span></p>
+        </div>
+        <div class="grid grid-cols-4 gap-2 text-xs">
+          <button type="button" class="btn btn-primary flex-col gap-1 px-1 py-2 text-xs"><icon name="lucide:navigation" class="size-4" />Directions</button>
+          <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-2 text-xs"><icon name="lucide:phone" class="size-4" />Call</button>
+          <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-2 text-xs" [aria-pressed]="saved" (click)="saved = !saved">
+            @if (saved) {
+              <icon name="lucide:bookmark-check" class="size-4" />
+            } @else {
+              <icon name="lucide:bookmark" class="size-4" />
+            }
+            {{ saved ? "Saved" : "Save" }}
+          </button>
+          <button type="button" class="btn btn-ghost flex-col gap-1 px-1 py-2 text-xs"><icon name="lucide:share" class="size-4" />Share</button>
+        </div>
+        <div class="border-border flex gap-5 border-b" role="tablist">
+          @for (t of ["Overview", "Reviews"]; track t) {
+            <button type="button" role="tab" [aria-selected]="t === tab" [class]="tabCls(t)" (click)="tab = t">{{ t }}</button>
+          }
+        </div>
+        @if (tab === "Overview") {
+          <ul class="grid gap-3">
+            <li class="flex gap-3"><icon name="lucide:map-pin" class="text-muted mt-0.5 size-4 shrink-0" />5 Pier Rd, Old Town</li>
+            <li>
+              <details class="group">
+                <summary class="flex cursor-pointer list-none gap-3"><icon name="lucide:clock" class="text-muted mt-0.5 size-4 shrink-0" /><span class="flex-1"><b class="font-medium">Open</b> · closes 18:00</span><icon name="lucide:chevron-down" class="size-4 transition-transform group-open:rotate-180" /></summary>
+                <table class="mt-2 ml-7 text-xs">
+                  @for (h of hours; track h.d) {
+                    <tr [class]="h.d === 'Wed' ? 'font-semibold' : 'text-muted'"><td class="pr-6 py-0.5">{{ h.d }}</td><td class="num">{{ h.h }}</td></tr>
+                  }
+                </table>
+              </details>
+            </li>
+            <li class="flex gap-3"><icon name="lucide:globe" class="text-muted mt-0.5 size-4 shrink-0" />harborroasters.example</li>
+            <li class="flex gap-3"><icon name="lucide:phone" class="text-muted mt-0.5 size-4 shrink-0" />+1 555 0142</li>
+          </ul>
+          <div>
+            <p class="font-medium">Popular times · Wednesday</p>
+            <div class="mt-2 flex h-16 items-end gap-1">
+              @for (b of busy; track $index) {
+                <i [class]="'flex-1 origin-bottom rounded-t-sm animate-grow ' + ($index === 4 ? 'bg-accent' : 'bg-border')" [style.height]="b + '%'" [style.animation-delay]="$index * 40 + 'ms'"></i>
+              }
+            </div>
+            <div class="text-muted mt-1 flex justify-between text-step-xs"><span>7a</span><span>12p</span><span>5p</span></div>
+          </div>
+        } @else {
+          <ul class="grid gap-4">
+            @for (r of reviews; track r.who) {
+              <li class="grid gap-1">
+                <p class="flex items-center gap-2"><span class="bg-surface-2 grid size-7 place-items-center rounded-full text-xs font-semibold">{{ r.who.split(" ").map((w) => w[0]).join("") }}</span><b class="font-medium">{{ r.who }}</b><span class="text-muted text-xs">{{ r.when }}</span></p>
+                <p class="text-xs" aria-label="{{ r.r }} stars">{{ stars(r.r) }}</p>
+                <p class="text-muted">{{ r.text }}</p>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </div>
+  } @else if (variant === "transit") {
+    <div class="rounded-theme border-border bg-bg grid gap-4 border p-4 text-sm">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="font-semibold">Central Station → Globex HQ</span>
+        <span class="text-muted">Depart now · Wed 10:20</span>
+        <span class="flex-1"></span>
+        <span class="text-muted inline-flex items-center gap-1 text-xs"><icon name="lucide:accessibility" class="size-3.5" />Step-free routes only</span>
+      </div>
+      <div class="grid gap-2">
+        @for (t of trips; track t.id) {
+          <div [class]="tripCls(t.id)">
+            <button type="button" class="flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4 text-left" [aria-expanded]="t.id === trip" (click)="trip = t.id">
+              <span class="flex flex-1 flex-wrap items-center gap-1.5 @max-md:basis-full">
+                @for (l of t.legs; track $index) {
+                  @if ($index > 0) {
+                    <icon name="lucide:chevron-right" class="text-muted size-3.5" />
+                  }
+                  @if (l.k === "walk") {
+                    <span class="text-muted inline-flex items-center text-xs"><icon name="lucide:footprints" class="size-4" /><sub>{{ l.l }}</sub></span>
+                  } @else {
+                    <span [class]="lineCls(l.k)">
+                      @if (l.k === "bus") {
+                        <icon name="lucide:bus" class="mr-1 size-3.5" />
+                      } @else if (l.k === "metro") {
+                        <icon name="lucide:train-front-tunnel" class="mr-1 size-3.5" />
+                      } @else {
+                        <icon name="lucide:tram-front" class="mr-1 size-3.5" />
+                      }
+                      {{ l.l }}
+                    </span>
+                  }
+                }
+              </span>
+              <span class="num text-muted">{{ t.dep }}–{{ t.arr }}</span>
+              <span class="num w-16 text-right font-semibold">{{ t.dur }}</span>
+            </button>
+            @if (t.id === trip) {
+              <ol class="border-border mx-4 grid border-t py-3">
+                @for (d of t.detail; track d.title) {
+                  <li class="grid grid-cols-[3rem_1fr] gap-3">
+                    <span class="num text-muted pt-0.5 text-xs">{{ d.t }}</span>
+                    <div [class]="barCls(d.k) + ' pb-4 pl-4'">
+                      <p class="flex items-center gap-2 font-medium">
+                        @if (d.k !== "walk") {
+                          <span [class]="lineCls(d.k)">{{ d.line }}</span>
+                        }
+                        {{ d.title }}
+                      </p>
+                      <p class="text-muted text-xs">{{ d.sub }}</p>
+                    </div>
+                  </li>
+                }
+                <li class="grid grid-cols-[3rem_1fr] gap-3"><span class="num pt-0.5 text-xs font-semibold">{{ t.arr }}</span><p class="pl-4 font-medium">Arrive at Globex HQ</p></li>
+              </ol>
+              <div class="flex items-center gap-2 px-4 pb-4">
+                <span class="text-muted flex-1 text-xs">Fare {{ t.fare }} · contactless accepted</span>
+                <button type="button" class="btn btn-primary">Start</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "locator") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[560px] grid-cols-[22rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col border-r @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <div class="border-border grid gap-3 border-b p-4">
+          <h2 class="text-lg font-semibold">Find a location</h2>
+          <div class="flex gap-2">
+            <input class="input" value="Old Town" aria-label="City or postcode" />
+            <button type="button" class="btn btn-ghost size-10 p-0" aria-label="Use my location"><icon name="lucide:locate-fixed" class="size-4" /></button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            @for (f of filters; track f) {
+              <button type="button" [class]="chipCls(active.includes(f))" [aria-pressed]="active.includes(f)" (click)="flip(f)">{{ f }}</button>
+            }
+          </div>
+        </div>
+        <p class="text-muted px-4 pt-3 text-xs">{{ shownLocs.length }} of {{ locations.length }} locations</p>
+        <ul class="flex-1 overflow-y-auto">
+          @for (l of shownLocs; track l.id) {
+            <li>
+              <button type="button" [class]="locCls(l.id)" [aria-pressed]="l.id === loc" (click)="loc = l.id">
+                <span class="flex items-baseline justify-between gap-2"><b class="font-medium">{{ l.name }}</b><span class="num text-muted text-xs">{{ l.dist }}</span></span>
+                <span class="text-muted block text-xs">{{ l.addr }}</span>
+                <span [class]="'block text-xs ' + (l.open ? 'text-fg font-medium' : 'text-muted')">{{ l.hours }}</span>
+                @if (l.id === loc) {
+                  <span class="mt-2 flex gap-2">
+                    <span class="btn btn-primary px-3 py-1 text-xs">Directions</span>
+                    <span class="btn btn-ghost px-3 py-1 text-xs">Book a visit</span>
+                  </span>
+                }
+              </button>
+            </li>
+          } @empty {
+            <li class="text-muted p-6 text-center">No locations match all filters. Remove one to see more.</li>
+          }
+        </ul>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full">
+          <use href="#move-map-m" width="800" height="500" />
+          @for (l of shownLocs; track l.id) {
+            <g [transform]="'translate(' + l.x + ' ' + l.y + ')'" class="cursor-pointer" (click)="loc = l.id">
+              <path d="M0 0 C-4 -9 -14 -14 -14 -24 A14 14 0 1 1 14 -24 C14 -14 4 -9 0 0 Z" stroke-width="2.5" [class]="pinCls(l.id === loc)" />
+              <circle cy="-24" r="5" class="fill-bg" />
+              @if (l.id === loc) {
+                <text y="16" text-anchor="middle" stroke-width="4" class="fill-fg stroke-bg text-step-xs font-semibold [paint-order:stroke]">{{ l.name }}</text>
+              }
+            </g>
+          }
+          <circle cx="360" cy="250" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <circle cx="360" cy="250" r="8" stroke-width="3" class="fill-accent stroke-bg" />
+        </svg>
+      </div>
+    </div>
+  } @else if (variant === "explore") {
+    <div class="rounded-theme border-border bg-bg relative min-h-[560px] overflow-hidden border text-sm">
+      <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+        <use href="#move-map-m" width="800" height="500" />
+        @for (s of shownSpots; track s.name) {
+          <g [transform]="'translate(' + s.x + ' ' + s.y + ')'" class="animate-fade-up">
+            <circle r="13" stroke-width="3" class="fill-fg stroke-bg" />
+            <circle r="4" class="fill-bg" />
+          </g>
+        }
+        <circle cx="400" cy="250" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+        <circle cx="400" cy="250" r="8" stroke-width="3" class="fill-accent stroke-bg" />
+      </svg>
+      <div class="relative grid gap-2 p-4">
+        <label class="rounded-theme bg-bg flex max-w-md items-center gap-2 px-3 py-2.5 shadow">
+          <icon name="lucide:search" class="text-muted size-4" />
+          <input class="min-w-0 flex-1 bg-transparent outline-none" placeholder="Search places nearby" aria-label="Search places" />
+        </label>
+        <div class="flex gap-1.5 overflow-x-auto pb-1">
+          @for (c of cats; track c) {
+            <button type="button" [aria-pressed]="c === cat" [class]="'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium shadow transition-colors ' + (c === cat ? 'bg-fg text-bg' : 'bg-bg hover:bg-surface')" (click)="cat = c">{{ c }}</button>
+          }
+        </div>
+      </div>
+      <div class="absolute inset-x-0 bottom-0 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-4">
+        @for (s of shownSpots; track s.name) {
+          <article class="rounded-theme bg-bg flex w-64 shrink-0 snap-start gap-3 p-2 shadow-lg animate-fade-up" [style.animation-delay]="$index * 60 + 'ms'">
+            <img [src]="pic(s.seed, 200, 200)" alt="" loading="lazy" class="rounded-theme bg-surface-2 size-20 shrink-0 object-cover" />
+            <div class="min-w-0 py-1">
+              <p class="truncate font-medium">{{ s.name }}</p>
+              <p class="text-muted text-xs">{{ s.note }}</p>
+              <p class="mt-1 text-xs"><b>{{ s.rating }}</b> ★ · <span class="text-muted">{{ s.dist }}</span></p>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+  } @else if (variant === "trip") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[22rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col gap-3 border-r p-4 @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Wednesday route</h2>
+          <span class="text-muted text-xs">{{ stops.length }} stops</span>
+        </div>
+        <ol class="grid gap-1.5">
+          @for (s of stops; track s.name) {
+            <li class="rounded-theme border-border bg-surface flex min-w-0 items-center gap-3 border p-2.5">
+              <span [class]="'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + ($first ? 'bg-accent text-on-accent' : 'bg-fg text-bg')">{{ letters[$index] }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ s.name }}</span>
+                <span class="text-muted block truncate text-xs">{{ s.addr }}{{ s.stay ? " · stay " + s.stay + " min" : "" }}</span>
+              </span>
+              <span class="flex">
+                <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center disabled:opacity-30" [disabled]="$first" (click)="move($index, -1)" [aria-label]="'Move ' + s.name + ' up'"><icon name="lucide:chevron-up" class="size-4" /></button>
+                <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center disabled:opacity-30" [disabled]="$last" (click)="move($index, 1)" [aria-label]="'Move ' + s.name + ' down'"><icon name="lucide:chevron-down" class="size-4" /></button>
+                <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center disabled:opacity-30" [disabled]="stops.length <= 2" (click)="drop($index)" [aria-label]="'Remove ' + s.name"><icon name="lucide:x" class="size-4" /></button>
+              </span>
+            </li>
+          }
+        </ol>
+        @if (!stops.includes(extra)) {
+          <button type="button" class="btn btn-ghost justify-start" (click)="addStop()"><icon name="lucide:plus" class="size-4" />Add stop · {{ extra.name }}</button>
+        }
+        <div class="border-border mt-auto grid grid-cols-2 gap-3 border-t pt-3">
+          <div><p class="num text-xl font-bold">{{ totalKm.toFixed(1) }} km</p><p class="text-muted text-xs">driving distance</p></div>
+          <div><p class="num text-xl font-bold">{{ Math.floor(totalMin / 60) }}h {{ totalMin % 60 }}m</p><p class="text-muted text-xs">incl. time at stops</p></div>
+        </div>
+        <button type="button" class="btn btn-primary w-full"><icon name="lucide:navigation" class="size-4" />Start route</button>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-m" width="800" height="500" />
+          <path [d]="tripPath" fill="none" stroke-width="10" stroke-linejoin="round" class="stroke-bg" />
+          <path [d]="tripPath" fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" class="stroke-accent" />
+          @for (s of stops; track s.name) {
+            <g [transform]="'translate(' + s.x + ' ' + s.y + ')'">
+              <circle r="14" stroke-width="3" [class]="$first ? 'fill-accent stroke-bg' : 'fill-fg stroke-bg'" />
+              <text y="5" text-anchor="middle" [class]="'text-step-s font-bold ' + ($first ? 'fill-on-accent' : 'fill-bg')">{{ letters[$index] }}</text>
+            </g>
+          }
+        </svg>
+      </div>
+    </div>
+  }
+</section>

@@ -1,0 +1,643 @@
+<script lang="ts">
+  const { variant = "ride" } = defProps<{ variant?: string }>();
+
+  const initials = (n: string) => n.split(" ").map((w) => w[0]).join("");
+  // Shared route on the map: pickup bottom-centre, drop-off top-right (viewBox 800×500).
+  const route = "M354 440 L352 385 L255 378 L250 180 L440 180 L444 90";
+
+  // ride: vehicle classes, ETA + price per row, the CTA names the pick
+  const rides = [
+    { id: "standard", name: "Standard", seats: 4, eta: "3 min", drop: "10:42", price: "$14.20", note: "Everyday rides" },
+    { id: "comfort", name: "Comfort", seats: 4, eta: "5 min", drop: "10:44", price: "$18.40", note: "Newer cars, extra legroom" },
+    { id: "xl", name: "XL", seats: 6, eta: "7 min", drop: "10:47", price: "$24.90", note: "Groups and luggage" },
+    { id: "green", name: "Green", seats: 4, eta: "4 min", drop: "10:43", price: "$15.60", note: "Electric and hybrid" },
+  ];
+  let ride = state("comfort");
+  const picked = derived(() => rides.find((r) => r.id === ride)!);
+  const rideCls = (id: string) =>
+    "rounded-theme flex w-full items-center gap-3 border px-3 py-2.5 text-left transition-colors " +
+    (id === ride ? "border-accent bg-accent-soft" : "border-transparent hover:bg-surface-2");
+
+  // tracking
+  const tripSteps = ["Requested", "Driver assigned", "Arriving", "On trip"];
+
+  // tickets: one row grammar (dep — duration — arr), Fastest/Cheapest tags
+  const days = ["Mon 14", "Tue 15", "Wed 16", "Thu 17", "Fri 18"];
+  let day = state("Tue 15");
+  const journeys = [
+    { id: "j1", dep: "06:42", arr: "08:51", dur: "2h 09m", mins: 129, changes: 1, via: "Change at Millbrook", op: "Regional", price: 29.5 },
+    { id: "j2", dep: "07:15", arr: "08:55", dur: "1h 40m", mins: 100, changes: 0, via: "Direct", op: "Express", price: 46 },
+    { id: "j3", dep: "07:48", arr: "10:20", dur: "2h 32m", mins: 152, changes: 2, via: "Change at Millbrook, Eastgate", op: "Regional", price: 19.9 },
+    { id: "j4", dep: "08:15", arr: "09:57", dur: "1h 42m", mins: 102, changes: 0, via: "Direct", op: "Express", price: 42 },
+    { id: "j5", dep: "09:05", arr: "11:12", dur: "2h 07m", mins: 127, changes: 1, via: "Change at Millbrook", op: "Coach", price: 24.4 },
+  ];
+  const fastest = Math.min(...journeys.map((j) => j.mins));
+  const cheapest = Math.min(...journeys.map((j) => j.price));
+  let directOnly = state(false);
+  let journey = state("j2");
+  const shownJourneys = derived(() => (directOnly ? journeys.filter((j) => j.changes === 0) : journeys));
+  const chosen = derived(() => journeys.find((j) => j.id === journey)!);
+  const money = (n: number) => "$" + n.toFixed(2);
+  const dayCls = (d: string) =>
+    "rounded-theme flex-1 px-3 py-2 text-center text-sm transition-colors " +
+    (d === day ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const rowCls = (id: string) =>
+    "rounded-theme grid w-full grid-cols-[1fr_auto] items-center gap-4 border p-4 text-left transition-colors " +
+    (id === journey ? "border-accent bg-accent-soft" : "border-border bg-surface hover:border-fg/30");
+
+  // seat: 2+2 coach, two passengers
+  const seatRows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const taken = ["1A", "1B", "2D", "3A", "3C", "4B", "5C", "5D", "6A", "7B", "7C", "8D", "9A", "9B", "10C"];
+  let seats = state<string[]>(["4C"]);
+  const toggleSeat = (s: string) => {
+    if (taken.includes(s)) return;
+    seats = seats.includes(s) ? seats.filter((x) => x !== s) : [...seats, s].slice(-2);
+  };
+  const seatPrice = (s: string) => (parseInt(s) <= 2 ? 12 : 6);
+  const seatTotal = derived(() => seats.reduce((t, s) => t + seatPrice(s), 0));
+  const seatCls = (s: string) =>
+    "grid size-9 place-items-center rounded-[calc(var(--radius)/1.5)] border text-xs font-medium transition-colors @max-md:size-8 " +
+    (taken.includes(s)
+      ? "border-transparent bg-border text-muted cursor-not-allowed"
+      : seats.includes(s)
+        ? "border-accent bg-accent text-on-accent"
+        : parseInt(s) <= 2
+          ? "border-fg/40 bg-surface hover:border-accent"
+          : "border-border bg-surface hover:border-accent");
+
+  // boarding: QR-like block from a fixed pattern (finder squares + hashed modules)
+  const qrPath = (() => {
+    const n = 25;
+    let d = "";
+    const finder = (x: number, y: number) =>
+      (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        let on: boolean;
+        if (finder(x, y)) {
+          const fx = x >= n - 7 ? x - (n - 7) : x;
+          const fy = y >= n - 7 ? y - (n - 7) : y;
+          on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4);
+        } else if ((x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8)) on = false;
+        else on = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < 0.45;
+        if (on) d += `M${x} ${y}h1v1h-1z`;
+      }
+    return d;
+  })();
+  const passFields = [
+    { k: "Passenger", v: "Maya Reyes" },
+    { k: "Flight", v: "AC 482" },
+    { k: "Gate", v: "B14" },
+    { k: "Seat", v: "14C" },
+    { k: "Boarding", v: "07:35" },
+    { k: "Group", v: "3" },
+  ];
+  const passSteps = [
+    { t: "06:50", label: "Bag drop closes", done: true },
+    { t: "07:20", label: "Security recommended by", done: true },
+    { t: "07:35", label: "Boarding starts · Gate B14", done: false },
+    { t: "07:55", label: "Gate closes", done: false },
+  ];
+
+  // timetable
+  let board = state("Departures");
+  const departures = [
+    { t: "08:14", to: "Harbor City", via: "Millbrook · Eastgate", plat: "4", status: "On time" },
+    { t: "08:21", to: "Airport", via: "Central Park · Terminal 1", plat: "2", status: "Boarding" },
+    { t: "08:30", to: "Northfield", via: "Lakeside", plat: "7", status: "Delayed 6 min" },
+    { t: "08:42", to: "Westbridge", via: "Old Town · Riverside", plat: "1", status: "On time" },
+    { t: "08:55", to: "Harbor City", via: "Express", plat: "4", status: "On time" },
+    { t: "09:03", to: "Southport", via: "Millbrook", plat: "5", status: "Cancelled" },
+    { t: "09:10", to: "Airport", via: "Central Park · Terminal 1", plat: "2", status: "On time" },
+  ];
+  const arrivals = [
+    { t: "08:11", to: "Airport", via: "Terminal 1 · Central Park", plat: "3", status: "Arrived" },
+    { t: "08:19", to: "Northfield", via: "Lakeside", plat: "6", status: "On time" },
+    { t: "08:26", to: "Harbor City", via: "Eastgate · Millbrook", plat: "4", status: "Delayed 3 min" },
+    { t: "08:38", to: "Westbridge", via: "Riverside · Old Town", plat: "1", status: "On time" },
+    { t: "08:47", to: "Southport", via: "Millbrook", plat: "5", status: "On time" },
+    { t: "08:59", to: "Airport", via: "Terminal 1", plat: "3", status: "On time" },
+    { t: "09:06", to: "Lakeside", via: "Local", plat: "8", status: "On time" },
+  ];
+  const rows = derived(() => (board === "Departures" ? departures : arrivals));
+  const boardTab = (b: string) =>
+    "px-3 py-1.5 text-sm transition-colors rounded-theme " + (b === board ? "bg-bg text-fg font-medium" : "text-bg/60 hover:text-bg");
+
+  // delivery
+  const orderSteps = [
+    { label: "Order placed", time: "12:02", state: "done" },
+    { label: "Being prepared", time: "12:05", state: "done" },
+    { label: "Picked up by Sam", time: "12:21", state: "done" },
+    { label: "On the way", time: "Now", state: "now" },
+    { label: "Delivered", time: "12:34–12:40", state: "next" },
+  ];
+  const orderItems = [
+    { q: 2, name: "Grain bowl", price: "$23.00" },
+    { q: 1, name: "Sparkling water", price: "$3.50" },
+    { q: 1, name: "Lemon tart", price: "$6.00" },
+  ];
+
+  // scooter: nearby vehicles, list ↔ pin selection
+  const vehicles = [
+    { id: "AC63", type: "Scooter", battery: 92, range: "34 km", dist: "60 m", x: 470, y: 225 },
+    { id: "BK12", type: "E-bike", battery: 71, range: "48 km", dist: "140 m", x: 540, y: 130 },
+    { id: "AC88", type: "Scooter", battery: 46, range: "17 km", dist: "210 m", x: 320, y: 330 },
+    { id: "BK40", type: "E-bike", battery: 18, range: "9 km", dist: "260 m", x: 540, y: 350 },
+    { id: "AC21", type: "Scooter", battery: 64, range: "24 km", dist: "320 m", x: 310, y: 140 },
+  ];
+  let vehicle = state("AC63");
+  const veh = derived(() => vehicles.find((v) => v.id === vehicle)!);
+  const vehCls = (id: string) =>
+    "rounded-theme flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors " +
+    (id === vehicle ? "bg-accent-soft" : "hover:bg-surface-2");
+  const batCls = (b: number) => (b < 25 ? "bg-muted" : "bg-fg");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  <!-- One map drawing for every variant: token-tinted land, water, parks and roads. -->
+  <svg class="absolute size-0" aria-hidden="true">
+    <symbol id="move-map-t" viewBox="0 0 800 500">
+      <rect width="800" height="500" class="fill-surface-2" />
+      <path d="M560 0 C600 120 520 220 600 320 S700 460 680 500 L800 500 L800 0 Z" class="fill-accent-2 opacity-25" />
+      <rect x="80" y="36" width="130" height="112" rx="14" class="fill-accent-3 opacity-25" />
+      <rect x="300" y="300" width="120" height="58" rx="12" class="fill-accent-3 opacity-25" />
+      <g class="stroke-bg" fill="none" stroke-linecap="round">
+        <path stroke-width="5" d="M0 90 L540 90 M0 280 L570 280 M130 0 L130 500 M350 0 L355 500 M520 180 L530 500 M0 230 L250 230 M640 0 L670 500 M610 120 L800 110 M620 420 L800 400" />
+        <path stroke-width="12" d="M0 180 L800 180 M0 380 C200 370 400 400 800 360 M240 0 L260 500 M440 0 C430 200 460 300 420 500" />
+      </g>
+    </symbol>
+  </svg>
+
+  @if (variant === "ride") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[22rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col gap-4 border-r p-4 @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <h2 class="text-lg font-semibold">Get a ride</h2>
+        <div class="rounded-theme border-border bg-surface relative grid border">
+          <label class="flex items-center gap-3 px-3 py-2.5">
+            <i class="border-fg size-2.5 shrink-0 rounded-full border-2"></i>
+            <input class="min-w-0 flex-1 bg-transparent outline-none" value="Central Station, Gate 2" aria-label="Pickup" />
+          </label>
+          <i class="bg-border absolute top-[2.15rem] left-[1.05rem] h-5 w-px" aria-hidden="true"></i>
+          <label class="border-border flex items-center gap-3 border-t px-3 py-2.5">
+            <i class="bg-fg size-2.5 shrink-0"></i>
+            <input class="min-w-0 flex-1 bg-transparent outline-none" value="Northwind Office, 48 Harbor St" aria-label="Drop-off" />
+          </label>
+        </div>
+        <div class="flex gap-2 text-xs">
+          <span class="rounded-theme border-border inline-flex items-center gap-1.5 border px-2.5 py-1"><icon name="lucide:clock" class="size-3.5" />Pickup now</span>
+          <span class="rounded-theme border-border inline-flex items-center gap-1.5 border px-2.5 py-1"><icon name="lucide:user" class="size-3.5" />For me</span>
+        </div>
+        <div class="grid gap-1" role="radiogroup" aria-label="Ride type">
+          @for (r of rides; track r.id) {
+            <button type="button" role="radio" [aria-checked]="r.id === ride" [class]="rideCls(r.id)" (click)="ride = r.id">
+              <span class="rounded-theme bg-surface-2 grid size-11 shrink-0 place-items-center"><icon name="lucide:car" class="size-5" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center gap-1.5 font-medium">{{ r.name }}<span class="text-muted inline-flex items-center gap-0.5 text-xs font-normal"><icon name="lucide:user" class="size-3" />{{ r.seats }}</span></span>
+                <span class="text-muted block text-xs">{{ r.eta }} away · drop-off {{ r.drop }}</span>
+              </span>
+              <span class="num font-semibold">{{ r.price }}</span>
+            </button>
+          }
+        </div>
+        <div class="mt-auto grid gap-3">
+          <div class="text-muted flex items-center justify-between text-xs">
+            <span class="inline-flex items-center gap-1.5"><icon name="lucide:credit-card" class="size-3.5" />Visa •••• 4242</span>
+            <span>{{ picked.note }}</span>
+          </div>
+          <button type="button" class="btn btn-primary w-full">Request {{ picked.name }} · {{ picked.price }}</button>
+        </div>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-t" width="800" height="500" />
+          <path [d]="route" fill="none" stroke-width="10" stroke-linejoin="round" class="stroke-bg" />
+          <path [d]="route" fill="none" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" class="stroke-accent" />
+          <circle cx="354" cy="440" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <circle cx="354" cy="440" r="9" stroke-width="4" class="fill-accent stroke-bg" />
+          <rect x="435" y="81" width="18" height="18" stroke-width="4" class="fill-fg stroke-bg" />
+        </svg>
+        <span class="rounded-theme bg-bg absolute top-4 left-4 px-3 py-1.5 text-xs font-medium shadow">{{ picked.eta }} to pickup</span>
+        <span class="rounded-theme bg-fg text-bg absolute top-4 right-4 px-3 py-1.5 text-xs shadow">Arrive {{ picked.drop }}</span>
+      </div>
+    </div>
+  } @else if (variant === "tracking") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-t" width="800" height="500" />
+          <path d="M440 180 L250 180 L255 378 L352 385 L354 440" fill="none" stroke-width="6" stroke-dasharray="2 12" stroke-linecap="round" class="stroke-fg/50" />
+          <path d="M444 90 L440 180" fill="none" stroke-width="6" stroke-linecap="round" class="stroke-accent" />
+          <g transform="translate(440 180)">
+            <circle r="18" class="fill-fg" />
+            <path d="M-8 3 L-6 -4 L6 -4 L8 3 Z" class="fill-bg" />
+          </g>
+          <circle cx="354" cy="440" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <circle cx="354" cy="440" r="9" stroke-width="4" class="fill-accent stroke-bg" />
+        </svg>
+        <button type="button" class="rounded-theme bg-bg absolute top-4 left-4 grid size-9 place-items-center shadow" aria-label="Recenter"><icon name="lucide:locate-fixed" class="size-4" /></button>
+      </div>
+      <div class="border-border flex flex-col gap-4 border-l p-4 @max-3xl:border-l-0 @max-3xl:border-t">
+        <div>
+          <p class="text-muted text-xs">Pickup at Central Station, Gate 2</p>
+          <p class="mt-1 text-2xl font-bold tracking-tight">Arriving in 4 min</p>
+          <p class="text-muted text-xs">Expected 10:31–10:33 · <span class="text-fg">On time</span></p>
+        </div>
+        <ol class="grid grid-cols-4 gap-1.5" aria-label="Trip progress">
+          @for (s of tripSteps; track s) {
+            <li class="grid gap-1.5">
+              <i [class]="'h-1.5 rounded-full ' + ($index < 2 ? 'bg-fg' : $index === 2 ? 'bg-accent animate-pulse' : 'bg-border')"></i>
+              <span [class]="'text-step-xs leading-tight ' + ($index <= 2 ? 'text-fg' : 'text-muted')">{{ s }}</span>
+            </li>
+          }
+        </ol>
+        <div class="rounded-theme border-border bg-surface grid gap-3 border p-3">
+          <div class="flex items-center gap-3">
+            <span class="bg-surface-2 grid size-11 place-items-center rounded-full font-semibold">{{ initials("Jonah Park") }}</span>
+            <div class="flex-1">
+              <p class="font-medium">Jonah Park</p>
+              <p class="text-muted inline-flex items-center gap-1 text-xs"><icon name="lucide:star" class="size-3" />4.92 · 2,310 trips</p>
+            </div>
+            <div class="text-right">
+              <p class="rounded-[4px] border-border bg-bg border px-1.5 font-mono text-xs font-semibold tracking-wider">KX 482 B</p>
+              <p class="text-muted mt-1 text-xs">Grey hatchback</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="btn btn-ghost"><icon name="lucide:message-circle" class="size-4" />Message</button>
+            <button type="button" class="btn btn-ghost"><icon name="lucide:phone" class="size-4" />Call</button>
+          </div>
+        </div>
+        <ul class="grid gap-2.5">
+          <li class="flex items-start gap-3"><i class="border-fg mt-1 size-2.5 shrink-0 rounded-full border-2"></i><span class="flex-1">Central Station, Gate 2</span><span class="text-muted text-xs">10:32</span></li>
+          <li class="flex items-start gap-3"><i class="bg-fg mt-1 size-2.5 shrink-0"></i><span class="flex-1">Northwind Office, 48 Harbor St</span><span class="text-muted text-xs">10:44</span></li>
+        </ul>
+        <div class="mt-auto flex gap-2">
+          <button type="button" class="btn btn-ghost flex-1"><icon name="lucide:share" class="size-4" />Share trip</button>
+          <button type="button" class="btn btn-ghost flex-1"><icon name="lucide:shield" class="size-4" />Safety</button>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "tickets") {
+    <div class="rounded-theme border-border bg-bg overflow-hidden border text-sm">
+      <header class="border-border flex flex-wrap items-center gap-3 border-b p-4">
+        <div class="rounded-theme border-border bg-surface flex items-center gap-3 border px-3 py-2">
+          <span class="font-medium">Central</span>
+          <icon name="lucide:arrow-left-right" class="text-muted size-4" />
+          <span class="font-medium">Harbor City</span>
+        </div>
+        <span class="text-muted">1 adult · Standard</span>
+        <span class="flex-1"></span>
+        <label class="inline-flex cursor-pointer items-center gap-2">
+          <input type="checkbox" class="accent-[var(--accent)]" [checked]="directOnly" (change)="directOnly = !directOnly" />Direct only
+        </label>
+      </header>
+      <div class="grid gap-3 p-4">
+        <div class="rounded-theme border-border bg-surface flex gap-1 overflow-x-auto border p-1">
+          @for (d of days; track d) {
+            <button type="button" [class]="dayCls(d)" [aria-pressed]="d === day" (click)="day = d">{{ d }}</button>
+          }
+        </div>
+        <p class="text-muted text-xs">{{ shownJourneys.length }} journeys · prices per adult, seat reservation included</p>
+        <div class="grid gap-2" role="radiogroup" aria-label="Journeys">
+          @for (j of shownJourneys; track j.id) {
+            <button type="button" role="radio" [aria-checked]="j.id === journey" [class]="rowCls(j.id)" (click)="journey = j.id">
+              <span class="grid gap-2">
+                <span class="flex gap-1.5">
+                  @if (j.mins === fastest) {
+                    <span class="rounded-[4px] bg-fg text-bg px-1.5 py-0.5 text-step-xs font-medium">Fastest</span>
+                  }
+                  @if (j.price === cheapest) {
+                    <span class="rounded-[4px] border-border bg-bg border px-1.5 py-0.5 text-step-xs font-medium">Cheapest</span>
+                  }
+                </span>
+                <span class="flex items-center gap-3">
+                  <span class="num text-lg font-semibold">{{ j.dep }}</span>
+                  <span class="flex flex-1 items-center gap-2 @max-md:hidden">
+                    <i class="bg-border h-px flex-1"></i>
+                    <span class="rounded-full border-border bg-bg num border px-2 py-0.5 text-xs">{{ j.dur }}</span>
+                    <i class="bg-border h-px flex-1"></i>
+                  </span>
+                  <span class="num text-lg font-semibold">{{ j.arr }}</span>
+                </span>
+                <span class="text-muted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span class="inline-flex items-center gap-1"><icon name="lucide:train-front" class="size-3.5" />{{ j.op }}</span>
+                  <span>{{ j.changes === 0 ? "Direct" : j.changes + (j.changes === 1 ? " change" : " changes") }}</span>
+                  @if (j.changes > 0) {
+                    <span>{{ j.via }}</span>
+                  }
+                  <span class="hidden @max-md:inline">{{ j.dur }}</span>
+                </span>
+              </span>
+              <span class="text-right">
+                <span class="text-muted block text-xs">from</span>
+                <span class="num text-lg font-bold">{{ money(j.price) }}</span>
+              </span>
+            </button>
+          } @empty {
+            <p class="text-muted p-6 text-center">No direct journeys on {{ day }}.</p>
+          }
+        </div>
+      </div>
+      <footer class="border-border bg-surface flex flex-wrap items-center gap-3 border-t p-4">
+        <span class="flex-1"><b class="num">{{ chosen.dep }} → {{ chosen.arr }}</b> <span class="text-muted">· {{ day }} · {{ chosen.dur }}</span></span>
+        <span class="num font-semibold">{{ money(chosen.price) }}</span>
+        <button type="button" class="btn btn-primary">Continue</button>
+      </footer>
+    </div>
+  } @else if (variant === "seat") {
+    <div class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="grid justify-items-center gap-4 p-6">
+        <div class="flex w-full flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-semibold">Choose seats · Coach 6</p>
+            <p class="text-muted text-xs">Pick 2 seats. Click a selected seat to release it.</p>
+          </div>
+          <div class="rounded-theme border-border flex shrink-0 border text-xs whitespace-nowrap">
+            <span class="text-muted px-2.5 py-1.5">Coach 5</span>
+            <span class="bg-fg text-bg rounded-theme px-2.5 py-1.5 font-medium">Coach 6</span>
+            <span class="text-muted px-2.5 py-1.5">Coach 7</span>
+          </div>
+        </div>
+        <div class="rounded-[2rem] border-border bg-surface border px-5 py-6">
+          <div class="text-muted mb-3 grid grid-cols-[repeat(2,auto)_1.5rem_repeat(2,auto)_1.5rem] items-center gap-1.5 text-center text-step-xs">
+            <span>A</span><span>B</span><span></span><span>C</span><span>D</span><span></span>
+          </div>
+          <div class="grid gap-1.5">
+            @for (r of seatRows; track r) {
+              <div class="grid grid-cols-[repeat(2,auto)_1.5rem_repeat(2,auto)_1.5rem] items-center gap-1.5">
+                @for (c of ["A", "B"]; track c) {
+                  <button type="button" [class]="seatCls(r + c)" [disabled]="taken.includes(r + c)" [aria-pressed]="seats.includes(r + c)" [aria-label]="'Seat ' + r + c" (click)="toggleSeat(r + c)">
+                    @if (taken.includes(r + c)) {
+                      <icon name="lucide:x" class="size-3.5" />
+                    } @else {
+                      {{ r + c }}
+                    }
+                  </button>
+                }
+                <span class="text-muted text-center text-step-xs">{{ r }}</span>
+                @for (c of ["C", "D"]; track c) {
+                  <button type="button" [class]="seatCls(r + c)" [disabled]="taken.includes(r + c)" [aria-pressed]="seats.includes(r + c)" [aria-label]="'Seat ' + r + c" (click)="toggleSeat(r + c)">
+                    @if (taken.includes(r + c)) {
+                      <icon name="lucide:x" class="size-3.5" />
+                    } @else {
+                      {{ r + c }}
+                    }
+                  </button>
+                }
+                <span></span>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+      <aside class="border-border bg-surface flex flex-col gap-4 border-l p-5 @max-3xl:border-l-0 @max-3xl:border-t">
+        <p class="font-semibold">Legend</p>
+        <ul class="grid gap-2 text-xs">
+          <li class="flex items-center gap-2"><i class="rounded-[4px] border-border bg-surface size-4 border"></i>Available · $6</li>
+          <li class="flex items-center gap-2"><i class="rounded-[4px] border-fg/40 bg-surface size-4 border"></i>Extra legroom (rows 1–2) · $12</li>
+          <li class="flex items-center gap-2"><i class="rounded-[4px] bg-accent size-4"></i>Your selection</li>
+          <li class="flex items-center gap-2"><i class="rounded-[4px] bg-border text-muted grid size-4 place-items-center"><icon name="lucide:x" class="size-3" /></i>Taken</li>
+        </ul>
+        <div class="border-border grid gap-2 border-t pt-4">
+          <p class="font-semibold">Passengers</p>
+          @for (p of ["Maya Reyes", "Leo Varga"]; track p) {
+            <div class="flex items-center justify-between">
+              <span>{{ p }}</span>
+              <span class="num font-medium">{{ seats[$index] ? seats[$index] : "—" }}</span>
+            </div>
+          }
+        </div>
+        <div class="mt-auto grid gap-3">
+          <div class="flex items-baseline justify-between"><span class="text-muted">Seat fees</span><b class="num text-lg">${{ seatTotal }}.00</b></div>
+          <button type="button" class="btn btn-primary w-full" [disabled]="seats.length < 2" [class.opacity-50]="seats.length < 2">
+            {{ seats.length < 2 ? "Select " + (2 - seats.length) + " more" : "Confirm seats" }}
+          </button>
+        </div>
+      </aside>
+    </div>
+  } @else if (variant === "boarding") {
+    <div class="rounded-theme border-border bg-bg grid grid-cols-[22rem_1fr] items-start gap-8 overflow-hidden border p-8 text-sm @max-3xl:grid-cols-1 @max-md:p-4">
+      <article class="bg-surface border-border overflow-hidden rounded-[1.25rem] border shadow-lg" aria-label="Boarding pass">
+        <div class="bg-fg text-bg flex items-center justify-between px-5 py-3">
+          <span class="inline-flex items-center gap-2 font-semibold"><icon name="lucide:plane" class="size-4" />Acme Air</span>
+          <span class="text-xs opacity-70">Economy</span>
+        </div>
+        <div class="grid gap-5 p-5">
+          <div class="flex items-end justify-between">
+            <div><p class="text-3xl font-bold tracking-tight">AMS</p><p class="text-muted text-xs">Amsterdam · 07:55</p></div>
+            <icon name="lucide:plane" class="text-muted mb-4 size-5" />
+            <div class="text-right"><p class="text-3xl font-bold tracking-tight">LIS</p><p class="text-muted text-xs">Lisbon · 10:05</p></div>
+          </div>
+          <dl class="grid grid-cols-3 gap-x-3 gap-y-3">
+            @for (f of passFields; track f.k) {
+              <div>
+                <dt class="text-muted text-step-xs tracking-wide uppercase">{{ f.k }}</dt>
+                <dd class="num font-semibold">{{ f.v }}</dd>
+              </div>
+            }
+          </dl>
+        </div>
+        <div class="relative flex items-center" aria-hidden="true">
+          <i class="bg-bg border-border -ml-3 size-6 rounded-full border"></i>
+          <i class="border-border flex-1 border-t-2 border-dashed"></i>
+          <i class="bg-bg border-border -mr-3 size-6 rounded-full border"></i>
+        </div>
+        <div class="grid justify-items-center gap-2 p-5">
+          <svg viewBox="-1 -1 27 27" class="bg-bg size-40 rounded-md p-2" role="img" aria-label="Boarding QR code">
+            <path [d]="qrPath" class="fill-fg" />
+          </svg>
+          <p class="text-muted text-xs">Booking ref <b class="text-fg font-mono tracking-wider">QX7M2P</b></p>
+        </div>
+      </article>
+      <div class="grid gap-5">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="rounded-theme bg-accent-soft px-2.5 py-1 text-xs font-medium">On time</span>
+          <span class="text-muted">Thu 17 Dec · Terminal 2</span>
+        </div>
+        <h2 class="text-2xl font-semibold tracking-tight">Boarding starts in 42 min</h2>
+        <ol class="border-border grid gap-4 border-l pl-5">
+          @for (s of passSteps; track s.t) {
+            <li class="relative">
+              <i [class]="'absolute top-1 -left-[1.6rem] size-2.5 rounded-full ring-4 ring-bg ' + (s.done ? 'bg-fg' : 'bg-border')"></i>
+              <p class="num text-muted text-xs">{{ s.t }}</p>
+              <p [class]="s.done ? 'text-muted line-through' : 'font-medium'">{{ s.label }}</p>
+            </li>
+          }
+        </ol>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary"><icon name="lucide:wallet" class="size-4" />Add to wallet</button>
+          <button type="button" class="btn btn-ghost"><icon name="lucide:download" class="size-4" />Download PDF</button>
+          <button type="button" class="btn btn-ghost"><icon name="lucide:share" class="size-4" />Share</button>
+        </div>
+        <p class="text-muted text-xs">Show the code at security and the gate. Brightness turns up automatically when the pass is open.</p>
+      </div>
+    </div>
+  } @else if (variant === "timetable") {
+    <div class="rounded-theme bg-fg text-bg overflow-hidden text-sm">
+      <header class="flex flex-wrap items-center gap-3 px-5 py-4">
+        <icon name="lucide:train-front" class="size-5" />
+        <div class="flex-1">
+          <p class="font-semibold">Central Station</p>
+          <p class="text-xs opacity-60">Updated live · tap a row for stops</p>
+        </div>
+        <div class="rounded-theme flex gap-1 bg-white/10 p-1" role="tablist">
+          @for (b of ["Departures", "Arrivals"]; track b) {
+            <button type="button" role="tab" [aria-selected]="b === board" [class]="boardTab(b)" (click)="board = b">{{ b }}</button>
+          }
+        </div>
+        <span class="num font-mono text-2xl font-semibold">08:12</span>
+      </header>
+      <div class="overflow-x-auto"><table class="w-full font-mono">
+        <thead>
+          <tr class="text-left text-step-xs tracking-wider uppercase opacity-60">
+            <th class="px-5 @max-md:px-3 py-2 font-normal">Time</th>
+            <th class="px-2 py-2 font-normal">{{ board === "Departures" ? "To" : "From" }}</th>
+            <th class="px-2 py-2 text-center font-normal @max-md:hidden">Plat.</th>
+            <th class="px-5 @max-md:px-3 py-2 text-right font-normal">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of rows; track d.t + d.to) {
+            <tr [class]="'border-t border-white/10 ' + (d.status === 'Cancelled' ? 'opacity-50' : '')">
+              <td class="num px-5 @max-md:px-3 py-3 text-base font-semibold">{{ d.t }}</td>
+              <td class="px-2 py-3">
+                <p [class]="'font-semibold ' + (d.status === 'Cancelled' ? 'line-through' : '')">{{ d.to }}</p>
+                <p class="text-xs opacity-60 @max-md:hidden">{{ d.via }}</p>
+                <p class="hidden text-xs opacity-60 @max-md:block">Platform {{ d.plat }}</p>
+              </td>
+              <td class="px-2 py-3 text-center @max-md:hidden"><span class="rounded-[4px] inline-grid size-7 place-items-center bg-white/10 font-semibold">{{ d.plat }}</span></td>
+              <td class="px-5 @max-md:px-3 py-3 text-right">
+                @if (d.status === "Boarding") {
+                  <span class="bg-accent text-on-accent rounded-[4px] animate-pulse px-2 py-1 text-xs font-semibold">Boarding</span>
+                } @else {
+                  <span [class]="'text-xs ' + (d.status === 'On time' || d.status === 'Arrived' ? 'opacity-60' : d.status === 'Cancelled' ? 'text-danger font-semibold' : 'text-warning font-semibold')">{{ d.status }}</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table></div>
+    </div>
+  } @else if (variant === "delivery") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full" aria-hidden="true">
+          <use href="#move-map-t" width="800" height="500" />
+          <path [d]="route" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" class="stroke-fg/25" />
+          <path d="M250 180 L440 180 L444 90" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" class="stroke-accent" />
+          <g transform="translate(354 440)"><circle r="16" class="fill-bg stroke-border" stroke-width="2" /><path d="M-6 -6 h12 v4 h-12 z M-5 -2 h10 v8 h-10 z" class="fill-fg" /></g>
+          <circle cx="250" cy="180" r="18" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <g transform="translate(250 180)"><circle r="15" class="fill-accent stroke-bg" stroke-width="4" /><circle r="4" class="fill-on-accent" /></g>
+          <g transform="translate(444 90)"><circle r="16" class="fill-fg" /><path d="M-6 1 L0 -6 L6 1 V7 H-6 Z" class="fill-bg" /></g>
+        </svg>
+        <div class="rounded-theme bg-bg absolute top-4 left-4 px-3 py-2 shadow">
+          <p class="text-muted text-xs">Arriving</p>
+          <p class="num text-lg font-bold">12:34–12:40</p>
+        </div>
+      </div>
+      <div class="border-border flex flex-col gap-4 border-l p-4 @max-3xl:border-l-0 @max-3xl:border-t">
+        <div class="flex items-center justify-between">
+          <p class="font-semibold">Order #4821 · Umbrella Kitchen</p>
+          <span class="rounded-theme bg-accent-soft px-2 py-0.5 text-xs font-medium">On time</span>
+        </div>
+        <ol class="grid">
+          @for (s of orderSteps; track s.label) {
+            <li class="grid grid-cols-[1.25rem_1fr_auto] gap-x-3">
+              <span class="flex flex-col items-center">
+                @if (s.state === "done") {
+                  <i class="bg-fg text-bg grid size-5 place-items-center rounded-full"><icon name="lucide:check" class="size-3" /></i>
+                } @else if (s.state === "now") {
+                  <i class="bg-accent ring-accent-soft size-5 rounded-full ring-4"></i>
+                } @else {
+                  <i class="border-border size-5 rounded-full border-2"></i>
+                }
+                @if (!$last) {
+                  <i [class]="'min-h-5 w-0.5 flex-1 ' + (s.state === 'done' ? 'bg-fg' : 'bg-border')"></i>
+                }
+              </span>
+              <span [class]="'pb-4 ' + (s.state === 'next' ? 'text-muted' : s.state === 'now' ? 'font-semibold' : '')">{{ s.label }}</span>
+              <span class="num text-muted text-xs">{{ s.time }}</span>
+            </li>
+          }
+        </ol>
+        <div class="rounded-theme border-border bg-surface flex items-center gap-3 border p-3">
+          <span class="bg-surface-2 grid size-10 place-items-center rounded-full font-semibold">SO</span>
+          <span class="flex-1"><b class="font-medium">Sam Osei</b><span class="text-muted block text-xs">Courier · bike · 1.2 km away</span></span>
+          <button type="button" class="btn btn-ghost size-9 p-0" aria-label="Message courier"><icon name="lucide:message-circle" class="size-4" /></button>
+          <button type="button" class="btn btn-ghost size-9 p-0" aria-label="Call courier"><icon name="lucide:phone" class="size-4" /></button>
+        </div>
+        <details class="group">
+          <summary class="flex cursor-pointer list-none items-center justify-between font-medium">Order details<icon name="lucide:chevron-down" class="size-4 transition-transform group-open:rotate-180" /></summary>
+          <ul class="mt-2 grid gap-1.5">
+            @for (i of orderItems; track i.name) {
+              <li class="flex gap-2"><span class="text-muted num">{{ i.q }}×</span><span class="flex-1">{{ i.name }}</span><span class="num">{{ i.price }}</span></li>
+            }
+          </ul>
+        </details>
+        <p class="text-muted mt-auto text-xs">Leave at the door · 48 Harbor St, 3rd floor</p>
+      </div>
+    </div>
+  } @else if (variant === "scooter") {
+    <div class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[20rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1">
+      <div class="border-border flex flex-col gap-3 border-r p-4 @max-3xl:order-2 @max-3xl:border-r-0 @max-3xl:border-t">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Nearby</h2>
+          <span class="text-muted text-xs">{{ vehicles.length }} within 400 m</span>
+        </div>
+        <div class="grid gap-0.5" role="listbox" aria-label="Vehicles">
+          @for (v of vehicles; track v.id) {
+            <button type="button" role="option" [aria-selected]="v.id === vehicle" [class]="vehCls(v.id)" (click)="vehicle = v.id">
+              <span class="rounded-theme bg-surface-2 grid size-10 shrink-0 place-items-center">
+                @if (v.type === "Scooter") {
+                  <icon name="lucide:zap" class="size-4" />
+                } @else {
+                  <icon name="lucide:bike" class="size-4" />
+                }
+              </span>
+              <span class="flex-1">
+                <span class="block font-medium">{{ v.type }} {{ v.id }}</span>
+                <span class="text-muted block text-xs">{{ v.dist }} · {{ v.range }} range</span>
+              </span>
+              <span class="grid justify-items-end gap-1">
+                <span class="num text-xs font-medium">{{ v.battery }}%</span>
+                <span class="bg-border h-1.5 w-10 overflow-hidden rounded-full"><i [class]="'block h-full ' + batCls(v.battery)" [style.width]="v.battery + '%'"></i></span>
+              </span>
+            </button>
+          }
+        </div>
+        <div class="rounded-theme border-border bg-surface mt-auto grid gap-3 border p-3">
+          <div class="grid grid-cols-4 text-center">
+            <span><b class="block">{{ veh.id }}</b><span class="text-muted text-step-xs">{{ veh.dist }}</span></span>
+            <span><b class="block num">{{ veh.battery }}%</b><span class="text-muted text-step-xs">{{ veh.range }}</span></span>
+            <span><b class="block">$1.00</b><span class="text-muted text-step-xs">to unlock</span></span>
+            <span><b class="block">$0.35</b><span class="text-muted text-step-xs">per min</span></span>
+          </div>
+          <button type="button" class="btn btn-primary w-full"><icon name="lucide:scan-line" class="size-4" />Scan to ride</button>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="btn btn-ghost">Reserve 10 min</button>
+            <button type="button" class="btn btn-ghost"><icon name="lucide:bell-ring" class="size-4" />Ring</button>
+          </div>
+        </div>
+      </div>
+      <div class="relative min-h-72">
+        <svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" class="absolute inset-0 size-full">
+          <use href="#move-map-t" width="800" height="500" />
+          <circle cx="400" cy="260" r="70" class="fill-accent/10 stroke-accent/30" stroke-width="2" />
+          @for (v of vehicles; track v.id) {
+            <g [transform]="'translate(' + v.x + ' ' + v.y + ')'" class="cursor-pointer" (click)="vehicle = v.id">
+              <rect x="-26" y="-16" width="52" height="28" rx="8" stroke-width="3" [class]="v.id === vehicle ? 'fill-accent stroke-bg' : 'fill-bg stroke-border'" />
+              <text y="3" text-anchor="middle" [class]="'text-step-s font-semibold ' + (v.id === vehicle ? 'fill-on-accent' : 'fill-fg')">{{ v.battery }}%</text>
+            </g>
+          }
+          <path d="M400 260 L375 220 A45 45 0 0 1 425 220 Z" class="fill-accent/30" />
+          <circle cx="400" cy="260" r="16" class="fill-accent/30 animate-ping origin-center [transform-box:fill-box]" />
+          <circle cx="400" cy="260" r="9" stroke-width="4" class="fill-accent stroke-bg" />
+        </svg>
+        <div class="absolute top-4 right-4 grid gap-2">
+          <button type="button" class="rounded-theme bg-bg grid size-9 place-items-center shadow" aria-label="Recenter"><icon name="lucide:locate-fixed" class="size-4" /></button>
+          <button type="button" class="rounded-theme bg-bg grid size-9 place-items-center shadow" aria-label="Parking zones"><icon name="lucide:square-parking" class="size-4" /></button>
+        </div>
+      </div>
+    </div>
+  }
+</section>

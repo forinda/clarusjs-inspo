@@ -1,0 +1,655 @@
+<script lang="ts">
+  const { variant = "list" } = defProps<{ variant?: string }>();
+
+  // ---- shared data ----
+  const people: Record<string, string> = {
+    MR: "Maya Reyes",
+    JP: "Jonah Park",
+    PS: "Priya Shah",
+    LV: "Leo Varga",
+    AO: "Ada Okafor",
+  };
+  // pri: 0 none, 1 urgent, 2 high, 3 medium, 4 low. d = day in December (0 = no date)
+  const issues = [
+    { id: "ACM-101", title: "Draft launch announcement", status: "In progress", pri: 2, who: "MR", label: "Content", d: 12, pts: 3 },
+    { id: "ACM-102", title: "Redesign booking confirmation email", status: "In review", pri: 3, who: "PS", label: "Design", d: 10, pts: 2 },
+    { id: "ACM-103", title: "Fix rounding on invoice totals", status: "Todo", pri: 1, who: "JP", label: "Bug", d: 8, pts: 1 },
+    { id: "ACM-104", title: "Move client files to the shared drive", status: "Todo", pri: 3, who: "LV", label: "Ops", d: 16, pts: 2 },
+    { id: "ACM-105", title: "Kickoff call script for Globex", status: "Backlog", pri: 4, who: "AO", label: "Sales", d: 0, pts: 1 },
+    { id: "ACM-106", title: "Update privacy policy page", status: "Done", pri: 3, who: "MR", label: "Legal", d: 3, pts: 1 },
+    { id: "ACM-107", title: "Intake form: add consent step", status: "In progress", pri: 2, who: "PS", label: "Design", d: 14, pts: 5 },
+    { id: "ACM-108", title: "Quarterly review deck for Northwind", status: "Todo", pri: 2, who: "JP", label: "Sales", d: 18, pts: 3 },
+    { id: "ACM-109", title: "Set up holiday auto-replies", status: "Backlog", pri: 0, who: "LV", label: "Ops", d: 0, pts: 1 },
+    { id: "ACM-110", title: "Speed up the pricing page", status: "Done", pri: 3, who: "JP", label: "Bug", d: 5, pts: 2 },
+    { id: "ACM-111", title: "Shot list for the team photo day", status: "In review", pri: 4, who: "AO", label: "Content", d: 11, pts: 1 },
+    { id: "ACM-112", title: "Accessibility pass on all forms", status: "Todo", pri: 3, who: "PS", label: "Design", d: 21, pts: 3 },
+  ];
+  type Issue = (typeof issues)[number];
+  const today = 9;
+  const order = ["Backlog", "Todo", "In progress", "In review", "Done"];
+  const priName = (p: number) => ["No priority", "Urgent", "High", "Medium", "Low"][p];
+  const due = (d: number) => (d ? "Dec " + d : "—");
+  const overdue = (i: Issue) => i.d > 0 && i.d < today && i.status !== "Done";
+
+  // Status is a shape first (Linear-style), colour second.
+  const sIcon = (s: string) =>
+    "grid size-3.5 shrink-0 place-items-center rounded-full border-[1.5px] " +
+    (s === "Backlog"
+      ? "border-muted border-dashed"
+      : s === "Todo"
+        ? "border-muted"
+        : s === "In progress"
+          ? "border-accent-3 bg-[conic-gradient(var(--accent-3)_0_50%,transparent_0)]"
+          : s === "In review"
+            ? "border-accent-2 bg-[conic-gradient(var(--accent-2)_0_75%,transparent_0)]"
+            : "border-accent bg-accent text-on-accent");
+  const labelDot: Record<string, string> = {
+    Content: "bg-accent",
+    Design: "bg-accent-2",
+    Bug: "bg-accent-4",
+    Ops: "bg-accent-3",
+    Sales: "bg-fg",
+    Legal: "bg-muted",
+  };
+  const avatar = (w: string) =>
+    "grid size-6 shrink-0 place-items-center rounded-full text-step-xs font-semibold " +
+    (w === "MR" || w === "LV" ? "bg-accent-soft text-fg" : "bg-surface-2 text-fg border border-border");
+  const views = ["All issues", "Active", "Backlog"];
+
+  // ---- list: collapsible groups ----
+  const listOrder = ["In progress", "In review", "Todo", "Backlog", "Done"];
+  let closed = state<string[]>(["Done"]);
+  const toggleGroup = (g: string) => (closed = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]);
+  let sel = state("ACM-107");
+
+  // ---- board: click → to move a card on ----
+  const boardCols = ["Todo", "In progress", "In review", "Done"];
+  let cards = state(issues.filter((i) => i.status !== "Backlog").map((i) => ({ ...i })));
+  let lastMoved = state("");
+  const nextCol = (s: string) => boardCols[Math.min(boardCols.indexOf(s) + 1, boardCols.length - 1)];
+  const move = (id: string) => {
+    cards = cards.map((c) => (c.id === id ? { ...c, status: nextCol(c.status) } : c));
+    lastMoved = id;
+  };
+  const colPts = (s: string) => cards.filter((c) => c.status === s).reduce((n, c) => n + c.pts, 0);
+
+  // ---- table: sortable ----
+  type Key = "title" | "status" | "who" | "d" | "pri";
+  const cols: { key: Key; label: string }[] = [
+    { key: "title", label: "Task" },
+    { key: "status", label: "Status" },
+    { key: "who", label: "Owner" },
+    { key: "d", label: "Due" },
+    { key: "pri", label: "Priority" },
+  ];
+  let sortKey = state<Key>("d");
+  let asc = state(true);
+  const sortBy = (k: Key) => {
+    if (sortKey === k) asc = !asc;
+    else {
+      sortKey = k;
+      asc = true;
+    }
+  };
+  const rank = (i: Issue, k: Key) =>
+    k === "status" ? order.indexOf(i.status) : k === "d" ? i.d || 99 : k === "pri" ? i.pri || 9 : k === "who" ? people[i.who] : i.title;
+  const sorted = derived(() =>
+    [...issues].sort((a, b) => {
+      const x = rank(a, sortKey);
+      const y = rank(b, sortKey);
+      return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
+    }),
+  );
+
+  // ---- timeline: 8 weeks ----
+  const weeks = ["Nov 23", "Nov 30", "Dec 7", "Dec 14", "Dec 21", "Dec 28", "Jan 4", "Jan 11"];
+  const bars = [
+    { name: "Website refresh", who: "MR", s: 0, n: 4, done: 70, after: "" },
+    { name: "Client portal beta", who: "JP", s: 1, n: 4, done: 45, after: "" },
+    { name: "Intake form v2", who: "PS", s: 4, n: 3, done: 0, after: "Client portal beta" },
+    { name: "Holiday campaign", who: "AO", s: 2, n: 3, done: 30, after: "" },
+    { name: "Northwind rollout", who: "LV", s: 5, n: 3, done: 0, after: "Website refresh" },
+  ];
+  let bar = state(1);
+  // today = Dec 9 → week 2, day 2 of 7
+  const todayPct = ((2 + 2 / 7) / 8) * 100;
+
+  // ---- calendar: December 2026 (Dec 1 is a Tuesday) ----
+  const cells = [
+    { n: 30, out: true },
+    ...Array.from({ length: 31 }, (_, i) => ({ n: i + 1, out: false })),
+    { n: 1, out: true },
+    { n: 2, out: true },
+    { n: 3, out: true },
+  ];
+  const onDay = (n: number) => issues.filter((i) => i.d === n);
+  let day = state(10);
+  const dayIssues = derived(() => onDay(day));
+
+  // ---- sprint / cycle ----
+  // burn-up over 14 days; scope grows, completed is known up to today (day 9)
+  const scopeLine = [28, 28, 28, 30, 30, 31, 31, 34, 34, 34, 34, 34, 34, 34];
+  const doneLine = [0, 2, 3, 5, 8, 9, 12, 14, 17, 19];
+  const X = (i: number) => (i / 13) * 300;
+  const Y = (v: number) => 130 - (v / 40) * 120;
+  const scopePath = scopeLine.map((v, i) => (i ? "L" : "M") + X(i) + " " + Y(v)).join(" ");
+  const donePath =
+    doneLine.map((v, i) => (i ? "L" : "M") + X(i) + " " + Y(v)).join(" ") + " L" + X(9) + " 130 L0 130 Z";
+  const doneEdge = doneLine.map((v, i) => (i ? "L" : "M") + X(i) + " " + Y(v)).join(" ");
+  const breakdowns = ["Assignees", "Labels", "Priority"];
+  let breakdown = state("Assignees");
+  const rows = derived(() =>
+    breakdown === "Assignees"
+      ? [
+          { name: "Priya Shah", done: 6, all: 9 },
+          { name: "Jonah Park", done: 5, all: 7 },
+          { name: "Maya Reyes", done: 4, all: 8 },
+          { name: "Ada Okafor", done: 3, all: 5 },
+          { name: "Leo Varga", done: 1, all: 5 },
+        ]
+      : breakdown === "Labels"
+        ? [
+            { name: "Design", done: 7, all: 10 },
+            { name: "Content", done: 5, all: 8 },
+            { name: "Bug", done: 4, all: 5 },
+            { name: "Ops", done: 3, all: 11 },
+          ]
+        : [
+            { name: "Urgent", done: 2, all: 2 },
+            { name: "High", done: 6, all: 11 },
+            { name: "Medium", done: 8, all: 14 },
+            { name: "Low", done: 3, all: 7 },
+          ],
+  );
+
+  // ---- detail ----
+  let status = state("In progress");
+  const cycle = () => (status = order[(order.indexOf(status) + 1) % order.length]);
+  let subs = state([
+    { t: "Write consent copy with Legal", done: true },
+    { t: "Add checkbox + link to policy", done: true },
+    { t: "Store consent timestamp", done: false },
+    { t: "Test on mobile and screen reader", done: false },
+  ]);
+  const flipSub = (i: number) => (subs = subs.map((s, j) => (j === i ? { ...s, done: !s.done } : s)));
+  const subsDone = derived(() => subs.filter((s) => s.done).length);
+  let feed = state([
+    { who: "MR", what: "created the issue", when: "Dec 2", text: "" },
+    { who: "PS", what: "moved from Todo to In progress", when: "Dec 4", text: "" },
+    { who: "JP", what: "commented", when: "Dec 7", text: "Can we reuse the checkbox from the booking flow? Same wording works for both." },
+  ]);
+  let draft = state("");
+  const onDraft = (e: Event) => (draft = (e.target as HTMLTextAreaElement).value);
+  const comment = () => {
+    if (!draft.trim()) return;
+    feed = [...feed, { who: "MR", what: "commented", when: "Just now", text: draft.trim() }];
+    draft = "";
+  };
+
+  // ---- roadmap ----
+  const quarters = ["Q4 2026", "Q1 2027", "Q2 2027", "Q3 2027"];
+  const initiatives = [
+    { name: "Self-serve booking", team: "Product", health: "On track", s: 0, n: 2, pct: 60 },
+    { name: "New brand rollout", team: "Marketing", health: "At risk", s: 0, n: 3, pct: 35 },
+    { name: "Client portal", team: "Product", health: "On track", s: 1, n: 2, pct: 10 },
+    { name: "Second location", team: "Operations", health: "Off track", s: 1, n: 3, pct: 5 },
+    { name: "Referral program", team: "Marketing", health: "On track", s: 2, n: 2, pct: 0 },
+    { name: "Billing migration", team: "Operations", health: "On track", s: 0, n: 1, pct: 85 },
+  ];
+  const teams = ["All", "Product", "Marketing", "Operations"];
+  let team = state("All");
+  const shownInit = derived(() => (team === "All" ? initiatives : initiatives.filter((i) => i.team === team)));
+  const healthCls = (h: string) =>
+    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-step-xs font-medium " +
+    (h === "On track" ? "bg-success-soft text-success" : h === "At risk" ? "bg-warning-soft text-fg" : "bg-danger-soft text-danger");
+
+  const tab = (on: boolean) =>
+    "rounded-theme px-2.5 py-1 text-step-s transition-colors " + (on ? "bg-surface-2 text-fg font-medium" : "text-muted hover:text-fg");
+  const titles: Record<string, string> = {
+    list: "Issues",
+    board: "Board",
+    table: "Tasks",
+    timeline: "Timeline",
+    calendar: "Calendar",
+    sprint: "Cycle 24",
+    detail: "ACM-107",
+    roadmap: "Roadmap",
+  };
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    <div class="rounded-theme border-border bg-bg overflow-hidden border text-step-s">
+      <!-- app header -->
+      <header class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        <span class="bg-accent size-4 rounded-[calc(var(--radius)/2)]"></span>
+        <span class="text-muted @max-md:hidden">Acme</span>
+        <icon name="lucide:chevron-right" class="text-muted size-3.5 @max-md:hidden" />
+        <span class="text-muted">Northwind launch</span>
+        <icon name="lucide:chevron-right" class="text-muted size-3.5" />
+        <b class="font-semibold">{{ titles[variant] }}</b>
+        <span class="flex-1"></span>
+        @if (variant === "list" || variant === "table") {
+          <nav class="flex gap-1 @max-md:hidden">
+            @for (v of views; track v) {
+              <a href="#" [class]="tab($first)">{{ v }}</a>
+            }
+          </nav>
+          <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center" aria-label="Filter"><icon name="lucide:list-filter" class="size-4" /></button>
+        } @else if (variant === "roadmap") {
+          <nav class="flex flex-wrap gap-1" aria-label="Team">
+            @for (t of teams; track t) {
+              <button type="button" [class]="tab(team === t)" [aria-pressed]="team === t" (click)="team = t">{{ t }}</button>
+            }
+          </nav>
+        } @else if (variant === "sprint") {
+          <span class="text-muted text-step-s">Dec 1 – Dec 14 · 5 days left</span>
+        } @else if (variant === "detail") {
+          <span class="text-muted num text-step-s">7 / 12</span>
+          <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center" aria-label="Previous"><icon name="lucide:chevron-up" class="size-4" /></button>
+          <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center" aria-label="Next"><icon name="lucide:chevron-down" class="size-4" /></button>
+        } @else {
+          <button type="button" class="btn btn-ghost px-2.5 py-1 text-step-s">Today</button>
+        }
+        @if (variant !== "detail") {
+          <button type="button" class="btn btn-primary px-3 py-1 text-step-s"><icon name="lucide:plus" class="size-3.5" />New</button>
+        }
+      </header>
+
+      @if (variant === "list") {
+        <!-- LIST: grouped by status, Linear-style rows -->
+        <div class="max-h-[600px] overflow-y-auto">
+          @for (g of listOrder; track g) {
+            <div class="bg-surface-2 border-border flex items-center gap-2 border-b px-4 py-1.5">
+              <button type="button" class="flex flex-1 items-center gap-2 text-left text-step-s font-medium" [aria-expanded]="!closed.includes(g)" (click)="toggleGroup(g)">
+                <span [class]="closed.includes(g) ? 'text-muted -rotate-90 transition-transform' : 'text-muted transition-transform'"><icon name="lucide:chevron-down" class="size-3.5" /></span>
+                <span [class]="sIcon(g)">@if (g === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>
+                {{ g }}
+                <span class="text-muted num font-normal">{{ issues.filter((i) => i.status === g).length }}</span>
+              </button>
+              <button type="button" class="text-muted hover:text-fg" [aria-label]="'Add to ' + g"><icon name="lucide:plus" class="size-3.5" /></button>
+            </div>
+            @if (!closed.includes(g)) {
+              @for (i of issues.filter((x) => x.status === g); track i.id) {
+                <button
+                  type="button"
+                  [class]="'border-border flex w-full items-center gap-3 border-b px-4 py-2 text-left transition-colors ' + (sel === i.id ? 'bg-accent-soft/50' : 'hover:bg-surface-2/60')"
+                  (click)="sel = i.id"
+                >
+                  @if (i.pri === 1) {
+                    <span class="bg-danger grid size-3.5 shrink-0 place-items-center rounded-[3px] text-step-xs font-bold text-white" title="Urgent">!</span>
+                  } @else if (i.pri === 0) {
+                    <span class="text-muted w-3.5 shrink-0 text-center text-step-xs leading-none" title="No priority">···</span>
+                  } @else {
+                    <span class="flex h-3 w-3.5 shrink-0 items-end gap-px" [title]="priName(i.pri)">
+                      @for (h of [1, 2, 3]; track h) {
+                        <i [class]="'w-1 rounded-[1px] ' + (h <= 4 - i.pri ? 'bg-fg' : 'bg-border')" [style]="'height:' + h * 33 + '%'"></i>
+                      }
+                    </span>
+                  }
+                  <span class="text-muted num w-16 shrink-0 text-step-xs @max-md:hidden">{{ i.id }}</span>
+                  <span [class]="sIcon(i.status)">@if (i.status === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>
+                  <span [class]="'min-w-0 flex-1 truncate ' + (i.status === 'Done' ? 'text-muted' : 'font-medium')">{{ i.title }}</span>
+                  <span class="border-border hidden items-center gap-1.5 rounded-full border px-2 py-0.5 text-step-xs @xl:inline-flex">
+                    <i [class]="'size-1.5 rounded-full ' + labelDot[i.label]"></i>{{ i.label }}
+                  </span>
+                  <span [class]="'num w-12 shrink-0 text-right text-step-xs ' + (overdue(i) ? 'text-danger font-semibold' : 'text-muted')">{{ due(i.d) }}</span>
+                  <span [class]="avatar(i.who)" [title]="people[i.who]">{{ i.who }}</span>
+                </button>
+              }
+            }
+          }
+        </div>
+      } @else if (variant === "board") {
+        <!-- BOARD: columns; → moves a card to the next column -->
+        <div class="grid grid-cols-4 gap-3 overflow-x-auto p-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+          @for (c of boardCols; track c) {
+            <div class="rounded-theme bg-surface-2 flex min-h-64 flex-col gap-2 p-2">
+              <div class="flex items-center gap-2 px-1.5 py-1 text-step-s">
+                <span [class]="sIcon(c)">@if (c === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>
+                <b class="font-medium">{{ c }}</b>
+                <span class="text-muted num">{{ cards.filter((x) => x.status === c).length }}</span>
+                <span class="flex-1"></span>
+                <span class="text-muted num text-step-xs">{{ colPts(c) }} pts</span>
+              </div>
+              @for (i of cards.filter((x) => x.status === c); track i.id) {
+                <article [class]="'rounded-theme bg-surface border p-3 shadow-sm transition-all duration-300 ' + (lastMoved === i.id ? 'border-accent animate-fade-up' : 'border-border')">
+                  <div class="text-muted num flex items-center gap-2 text-step-xs">
+                    {{ i.id }}
+                    <span class="flex-1"></span>
+                    <span [class]="avatar(i.who)" [title]="people[i.who]">{{ i.who }}</span>
+                  </div>
+                  <p [class]="'mt-1 leading-snug ' + (c === 'Done' ? 'text-muted line-through' : 'font-medium')">{{ i.title }}</p>
+                  <div class="mt-2.5 flex items-center gap-1.5 text-step-xs">
+                    <span class="border-border inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5"><i [class]="'size-1.5 rounded-full ' + labelDot[i.label]"></i>{{ i.label }}</span>
+                    <span [class]="'whitespace-nowrap ' + (overdue(i) ? 'text-danger font-semibold' : 'text-muted')"><icon name="lucide:calendar" class="mr-0.5 inline size-3 align-[-0.15em]" />{{ due(i.d) }}</span>
+                    <span class="flex-1"></span>
+                    @if (c !== "Done") {
+                      <button
+                        type="button"
+                        class="rounded-theme border-border text-muted hover:border-accent hover:text-fg grid size-6 place-items-center border transition-colors"
+                        [aria-label]="'Move ' + i.id + ' to ' + nextCol(c)"
+                        [title]="'Move to ' + nextCol(c)"
+                        (click)="move(i.id)"
+                      ><icon name="lucide:arrow-right" class="size-3.5" /></button>
+                    }
+                  </div>
+                </article>
+              }
+              <button type="button" class="text-muted hover:text-fg flex items-center gap-1.5 px-2 py-1 text-step-s"><icon name="lucide:plus" class="size-3.5" />Add card</button>
+            </div>
+          }
+        </div>
+        <p class="text-muted border-border border-t px-4 py-2 text-step-xs" aria-live="polite">
+          @if (lastMoved) { Moved {{ lastMoved }} to {{ cards.find((c) => c.id === lastMoved)?.status }}. } @else { Click → on a card to move it to the next column. }
+        </p>
+      } @else if (variant === "table") {
+        <!-- TABLE: click a header to sort -->
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[640px] text-step-s">
+            <thead>
+              <tr class="border-border text-muted border-b text-left text-step-xs">
+                @for (c of cols; track c.key) {
+                  <th class="px-4 py-2 font-medium" [aria-sort]="sortKey === c.key ? (asc ? 'ascending' : 'descending') : 'none'">
+                    <button type="button" class="hover:text-fg inline-flex items-center gap-1" (click)="sortBy(c.key)">
+                      {{ c.label }}
+                      @if (sortKey === c.key) {
+                        @if (asc) { <icon name="lucide:arrow-up" class="text-fg size-3" /> } @else { <icon name="lucide:arrow-down" class="text-fg size-3" /> }
+                      } @else {
+                        <icon name="lucide:chevrons-up-down" class="size-3 opacity-50" />
+                      }
+                    </button>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (i of sorted; track i.id) {
+                <tr class="border-border hover:bg-surface-2/60 border-b">
+                  <td class="px-4 py-[calc(9px*var(--density))]">
+                    <span class="flex items-center gap-2">
+                      <input type="checkbox" [checked]="i.status === 'Done'" [aria-label]="'Complete ' + i.title" />
+                      <span [class]="i.status === 'Done' ? 'text-muted line-through' : 'font-medium'">{{ i.title }}</span>
+                    </span>
+                  </td>
+                  <td class="px-4"><span class="inline-flex items-center gap-1.5"><span [class]="sIcon(i.status)">@if (i.status === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>{{ i.status }}</span></td>
+                  <td class="px-4"><span class="inline-flex items-center gap-2"><span [class]="avatar(i.who)">{{ i.who }}</span>{{ people[i.who] }}</span></td>
+                  <td [class]="'num px-4 ' + (overdue(i) ? 'text-danger font-semibold' : 'text-muted')">
+                    {{ due(i.d) }}
+                    @if (overdue(i)) {<span class="bg-danger ml-1.5 inline-block size-1.5 rounded-full align-middle" title="Overdue"></span>}
+                  </td>
+                  <td class="px-4">
+                    @if (i.pri > 0) {
+                      <span [class]="'rounded-full px-2 py-0.5 text-step-xs font-medium ' + (i.pri === 1 ? 'bg-fg text-bg' : i.pri === 2 ? 'bg-accent-soft' : 'border-border text-muted border')">{{ priName(i.pri) }}</span>
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="bg-surface-2 text-muted text-step-xs">
+                <td class="px-4 py-2.5" colspan="3">{{ issues.length }} tasks · {{ issues.filter((i) => i.status === "Done").length }} done</td>
+                <td class="px-4" colspan="2">{{ issues.filter(overdue).length }} overdue</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      } @else if (variant === "timeline") {
+        <!-- TIMELINE: gantt bars over weeks, today line, dependency hints -->
+        <div class="overflow-x-auto">
+          <div class="relative min-w-[760px]">
+            <div class="border-border text-muted grid grid-cols-[200px_repeat(8,minmax(0,1fr))] border-b text-step-xs">
+              <span class="px-4 py-2 font-medium">Project</span>
+              @for (w of weeks; track w) {
+                <span [class]="'border-border border-l px-2 py-2 ' + ($index === 2 ? 'text-fg font-semibold' : '')">{{ w }}</span>
+              }
+            </div>
+            @for (b of bars; track b.name) {
+              <div class="border-border grid grid-cols-[200px_repeat(8,minmax(0,1fr))] items-center border-b">
+                <div class="flex min-w-0 items-center gap-2 px-4 py-3">
+                  <span [class]="avatar(b.who)">{{ b.who }}</span>
+                  <span class="min-w-0">
+                    <span class="block truncate font-medium">{{ b.name }}</span>
+                    @if (b.after) {
+                      <span class="text-muted flex items-center gap-1 truncate text-step-xs"><icon name="lucide:link-2" class="size-3 shrink-0" />after {{ b.after }}</span>
+                    }
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  [class]="'rounded-theme relative mx-1 h-7 overflow-hidden border text-left text-step-xs transition-shadow ' + (bar === $index ? 'border-accent ring-accent ring-1' : 'border-border hover:border-muted') + (b.after ? ' border-dashed' : '')"
+                  [style]="'grid-row:1;grid-column:' + (b.s + 2) + ' / span ' + b.n"
+                  [aria-pressed]="bar === $index"
+                  (click)="bar = $index"
+                >
+                  <span class="bg-accent-soft absolute inset-y-0 left-0" [style]="'width:' + b.done + '%'"></span>
+                  <span class="relative flex h-full items-center justify-between gap-2 px-2">
+                    <span class="truncate font-medium">{{ b.name }}</span>
+                    <span class="text-muted num shrink-0">{{ b.done }}%</span>
+                  </span>
+                </button>
+              </div>
+            }
+            <!-- today line -->
+            <div class="pointer-events-none absolute inset-y-0" [style]="'left:calc(200px + (100% - 200px) * ' + todayPct / 100 + ')'">
+              <span class="bg-accent absolute top-[30px] size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"></span>
+              <span class="bg-accent absolute top-[30px] bottom-0 w-px"></span>
+            </div>
+          </div>
+        </div>
+        <div class="text-muted flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2.5 text-step-xs">
+          <span><b class="text-fg font-medium">{{ bars[bar].name }}</b> · {{ people[bars[bar].who] }} · {{ weeks[bars[bar].s] }} for {{ bars[bar].n }} weeks</span>
+          <span class="flex items-center gap-1.5"><i class="bg-accent inline-block h-3 w-px"></i>Today, Dec 9</span>
+          <span class="flex items-center gap-1.5"><i class="border-border inline-block h-2.5 w-5 rounded-sm border border-dashed"></i>Waits on another project</span>
+        </div>
+      } @else if (variant === "calendar") {
+        <!-- CALENDAR: month grid with task chips; click a day -->
+        <div class="flex @max-3xl:flex-col">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 px-4 py-2.5">
+              <b class="text-step-0 font-semibold">December 2026</b>
+              <span class="flex-1"></span>
+              <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center" aria-label="Previous month"><icon name="lucide:chevron-left" class="size-4" /></button>
+              <button type="button" class="text-muted hover:text-fg grid size-7 place-items-center" aria-label="Next month"><icon name="lucide:chevron-right" class="size-4" /></button>
+            </div>
+            <div class="border-border text-muted grid grid-cols-7 border-y text-step-xs">
+              @for (d of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]; track d) {
+                <span class="px-2 py-1.5">{{ d }}</span>
+              }
+            </div>
+            <div class="grid grid-cols-7">
+              @for (c of cells; track $index) {
+                <button
+                  type="button"
+                  [disabled]="c.out"
+                  [class]="'border-border flex min-h-24 flex-col gap-1 border-r border-b p-1.5 text-left transition-colors @max-xl:min-h-14 ' + (c.out ? 'bg-surface-2/50 text-muted/60' : $index % 7 > 4 ? 'bg-surface-2/40 hover:bg-surface-2' : 'hover:bg-surface-2/60') + (!c.out && day === c.n ? ' ring-accent ring-1 ring-inset' : '')"
+                  [aria-pressed]="!c.out && day === c.n"
+                  (click)="day = c.n"
+                >
+                  <span [class]="'num grid size-6 place-items-center rounded-full text-step-xs ' + (!c.out && c.n === today ? 'bg-accent text-on-accent font-semibold' : '')">{{ c.n }}</span>
+                  @if (!c.out) {
+                    @for (i of onDay(c.n).slice(0, 2); track i.id) {
+                      <span class="rounded-theme bg-surface border-border flex items-center gap-1 truncate border px-1 py-0.5 text-step-xs @max-xl:hidden">
+                        <span [class]="sIcon(i.status) + ' scale-75'"></span><span class="truncate">{{ i.title }}</span>
+                      </span>
+                    }
+                    @if (onDay(c.n).length) {
+                      <span class="hidden gap-0.5 @max-xl:flex">
+                        @for (i of onDay(c.n); track i.id) {<i class="bg-fg size-1.5 rounded-full"></i>}
+                      </span>
+                    }
+                  }
+                </button>
+              }
+            </div>
+          </div>
+          <aside class="border-border w-64 shrink-0 border-l p-4 @max-3xl:w-full @max-3xl:border-t @max-3xl:border-l-0" aria-live="polite">
+            <p class="text-muted text-step-xs font-medium tracking-wide uppercase">Due Dec {{ day }}</p>
+            @if (dayIssues.length) {
+              <ul class="mt-3 grid gap-2">
+                @for (i of dayIssues; track i.id) {
+                  <li class="rounded-theme border-border bg-surface border p-2.5">
+                    <p class="flex items-center gap-1.5 font-medium"><span [class]="sIcon(i.status)">@if (i.status === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>{{ i.title }}</p>
+                    <p class="text-muted mt-1 flex items-center gap-1.5 text-step-xs"><span [class]="avatar(i.who)">{{ i.who }}</span>{{ people[i.who] }} · {{ i.status }}</p>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-muted mt-3 text-step-s">Nothing due. Pick another day or add a task.</p>
+            }
+          </aside>
+        </div>
+      } @else if (variant === "sprint") {
+        <!-- SPRINT / CYCLE: KPIs, burn-up, breakdown -->
+        <div class="grid gap-4 p-4">
+          <div class="grid grid-cols-4 gap-3 @max-2xl:grid-cols-2">
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Scope</p><p class="num mt-1 text-xl font-bold">34 <span class="text-muted text-step-xs font-normal">pts · +6 mid-cycle</span></p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Started</p><p class="num mt-1 text-xl font-bold">9 <span class="text-muted text-step-xs font-normal">pts</span></p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Completed</p><p class="num mt-1 text-xl font-bold">19 <span class="text-muted text-step-xs font-normal">pts · 56%</span></p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Time left</p><p class="num mt-1 text-xl font-bold">5 <span class="text-muted text-step-xs font-normal">of 14 days</span></p></div>
+          </div>
+          <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 @max-3xl:grid-cols-1">
+            <div class="rounded-theme border-border bg-surface border p-4">
+              <div class="flex flex-wrap items-center gap-3 text-step-xs">
+                <b class="text-step-s font-semibold">Burn-up</b>
+                <span class="flex-1"></span>
+                <span class="text-muted flex items-center gap-1"><i class="bg-fg h-0.5 w-3"></i>Scope</span>
+                <span class="text-muted flex items-center gap-1"><i class="bg-accent size-2 rounded-sm"></i>Completed</span>
+                <span class="text-muted flex items-center gap-1"><i class="border-muted w-3 border-t border-dashed"></i>Target pace</span>
+              </div>
+              <svg viewBox="0 0 300 140" class="mt-3 h-48 w-full overflow-visible" preserveAspectRatio="none" role="img" aria-label="Burn-up: 19 of 34 points completed by day 9 of 14">
+                @for (g of [0, 10, 20, 30, 40]; track g) {
+                  <line x1="0" x2="300" [y1]="Y(g)" [y2]="Y(g)" class="stroke-border" stroke-width="1" vector-effect="non-scaling-stroke" />
+                }
+                <line x1="0" [y1]="Y(0)" x2="300" [y2]="Y(34)" class="stroke-muted" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />
+                <path [d]="donePath" class="fill-accent-soft" />
+                <path [d]="doneEdge" class="stroke-accent" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" />
+                <path [d]="scopePath" class="stroke-fg" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                <line [x1]="X(9)" [x2]="X(9)" y1="0" y2="130" class="stroke-accent" stroke-width="1" vector-effect="non-scaling-stroke" />
+              </svg>
+              <div class="text-muted num mt-1 flex justify-between text-step-xs"><span>Dec 1</span><span>Today</span><span>Dec 14</span></div>
+            </div>
+            <div class="rounded-theme border-border bg-surface border p-4">
+              <div class="flex gap-1" role="tablist">
+                @for (b of breakdowns; track b) {
+                  <button type="button" role="tab" [class]="tab(breakdown === b)" [aria-selected]="breakdown === b ? 'true' : 'false'" (click)="breakdown = b">{{ b }}</button>
+                }
+              </div>
+              <ul class="mt-4 grid gap-3">
+                @for (r of rows; track r.name) {
+                  <li class="text-step-s">
+                    <div class="flex justify-between"><span>{{ r.name }}</span><span class="text-muted num">{{ r.done }} / {{ r.all }}</span></div>
+                    <div class="bg-surface-2 mt-1 h-1.5 overflow-hidden rounded-full"><div class="bg-fg h-full rounded-full transition-[width] duration-500" [style]="'width:' + Math.round((r.done / r.all) * 100) + '%'"></div></div>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        </div>
+      } @else if (variant === "detail") {
+        <!-- DETAIL: content + properties sidebar + activity -->
+        <div class="flex @max-3xl:flex-col">
+          <div class="min-w-0 flex-1 px-8 py-6 @max-md:px-5">
+            <h2 class="text-xl font-semibold tracking-tight">Intake form: add consent step</h2>
+            <div class="text-muted mt-3 grid gap-2 leading-relaxed">
+              <p>New clients should agree to how we store their details before they submit the intake form. Add a required consent step after contact details, with a link to the privacy policy.</p>
+              <p>Keep the wording identical to the booking flow so Legal only reviews it once.</p>
+            </div>
+            <div class="mt-6">
+              <div class="flex items-center gap-2 text-step-s font-medium">
+                Sub-issues
+                <span class="text-muted num font-normal">{{ subsDone }}/{{ subs.length }}</span>
+                <span class="bg-surface-2 h-1 w-16 overflow-hidden rounded-full"><span class="bg-accent block h-full transition-[width] duration-300" [style]="'width:' + (subsDone / subs.length) * 100 + '%'"></span></span>
+              </div>
+              <ul class="border-border mt-2 divide-y divide-[var(--border)] rounded-theme border">
+                @for (s of subs; track $index) {
+                  <li>
+                    <button type="button" class="hover:bg-surface-2/60 flex w-full items-center gap-2.5 px-3 py-2 text-left" [aria-pressed]="s.done" (click)="flipSub($index)">
+                      <span [class]="sIcon(s.done ? 'Done' : 'Todo')">@if (s.done) {<icon name="lucide:check" class="size-2.5" />}</span>
+                      <span [class]="s.done ? 'text-muted line-through' : ''">{{ s.t }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            </div>
+            <div class="mt-8">
+              <p class="font-semibold">Activity</p>
+              <ol class="mt-3 grid gap-3">
+                @for (f of feed; track $index) {
+                  @if (f.text) {
+                    <li class="rounded-theme border-border bg-surface border p-3">
+                      <p class="flex items-center gap-2 text-step-s"><span [class]="avatar(f.who)">{{ f.who }}</span><b class="font-medium">{{ people[f.who] }}</b><span class="text-muted">{{ f.when }}</span></p>
+                      <p class="mt-1.5">{{ f.text }}</p>
+                    </li>
+                  } @else {
+                    <li class="text-muted px-1 text-step-s"><span class="bg-border mr-2 inline-block size-1.5 rounded-full align-middle"></span><b class="text-fg font-medium">{{ people[f.who] }}</b> {{ f.what }} · {{ f.when }}</li>
+                  }
+                }
+              </ol>
+              <form class="rounded-theme border-border bg-surface mt-3 border p-2" (submit.prevent)="comment()">
+                <textarea class="w-full resize-none bg-transparent px-1 py-1 outline-none" rows="2" placeholder="Leave a comment…" aria-label="Comment" [value]="draft" (input)="onDraft($event)"></textarea>
+                <div class="flex justify-end"><button class="btn btn-ghost px-3 py-1 text-step-s" [disabled]="!draft.trim()">Comment</button></div>
+              </form>
+            </div>
+          </div>
+          <aside class="border-border bg-surface-2/50 w-64 shrink-0 border-l p-4 @max-3xl:w-full @max-3xl:border-t @max-3xl:border-l-0">
+            <p class="text-muted mb-2 text-step-xs font-medium">Properties</p>
+            <dl class="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-y-1 text-step-s">
+              <dt class="text-muted">Status</dt>
+              <dd><button type="button" class="rounded-theme hover:bg-surface flex items-center gap-2 px-1.5 py-1" title="Click to change" (click)="cycle()"><span [class]="sIcon(status)">@if (status === "Done") {<icon name="lucide:check" class="size-2.5" />}</span>{{ status }}</button></dd>
+              <dt class="text-muted">Priority</dt>
+              <dd class="flex items-center gap-2 px-1.5 py-1"><span class="flex h-3 w-3.5 items-end gap-px"><i class="bg-fg h-1/3 w-1 rounded-[1px]"></i><i class="bg-fg h-2/3 w-1 rounded-[1px]"></i><i class="bg-fg h-full w-1 rounded-[1px]"></i></span>High</dd>
+              <dt class="text-muted">Assignee</dt>
+              <dd class="flex items-center gap-2 px-1.5 py-1"><span [class]="avatar('PS')">PS</span>Priya Shah</dd>
+              <dt class="text-muted">Estimate</dt>
+              <dd class="px-1.5 py-1">5 points</dd>
+              <dt class="text-muted">Due</dt>
+              <dd class="px-1.5 py-1">Dec 14</dd>
+              <dt class="text-muted">Labels</dt>
+              <dd class="flex flex-wrap gap-1 px-1.5 py-1">
+                <span class="border-border inline-flex items-center gap-1 rounded-full border px-1.5 text-step-xs"><i class="bg-accent-2 size-1.5 rounded-full"></i>Design</span>
+                <span class="border-border inline-flex items-center gap-1 rounded-full border px-1.5 text-step-xs"><i class="bg-muted size-1.5 rounded-full"></i>Legal</span>
+              </dd>
+              <dt class="text-muted">Project</dt>
+              <dd class="px-1.5 py-1">Northwind launch</dd>
+              <dt class="text-muted">Cycle</dt>
+              <dd><button type="button" class="text-muted hover:text-fg px-1.5 py-1">+ Add to cycle</button></dd>
+            </dl>
+          </aside>
+        </div>
+      } @else if (variant === "roadmap") {
+        <!-- ROADMAP: initiatives × quarters, filter by team -->
+        <div class="overflow-x-auto">
+          <div class="relative min-w-[720px]">
+            <div class="border-border text-muted grid grid-cols-[220px_repeat(4,minmax(0,1fr))] border-b text-step-xs">
+              <span class="px-4 py-2 font-medium">Initiative</span>
+              @for (q of quarters; track q) {
+                <span [class]="'border-border border-l px-3 py-2 ' + ($first ? 'text-fg font-medium' : '')">{{ q }}</span>
+              }
+            </div>
+            @for (r of shownInit; track r.name) {
+              <div class="border-border grid grid-cols-[220px_repeat(4,minmax(0,1fr))] items-center border-b animate-fade-up">
+                <div class="min-w-0 px-4 py-3">
+                  <p class="truncate font-medium">{{ r.name }}</p>
+                  <p class="text-muted text-step-xs">{{ r.team }}</p>
+                </div>
+                <div class="rounded-theme border-border bg-surface mx-1.5 flex items-center gap-2 border px-2.5 py-1.5" [style]="'grid-row:1;grid-column:' + (r.s + 2) + ' / span ' + r.n">
+                  <span [class]="healthCls(r.health)">
+                    @if (r.health === "On track") {<icon name="lucide:circle-check" class="size-3" />} @else if (r.health === "At risk") {<icon name="lucide:triangle-alert" class="size-3" />} @else {<icon name="lucide:circle-x" class="size-3" />}
+                    {{ r.health }}
+                  </span>
+                  <span [class]="'bg-surface-2 h-1 min-w-8 flex-1 overflow-hidden rounded-full ' + (r.n === 1 ? 'hidden' : '')"><span class="bg-fg block h-full" [style]="'width:' + r.pct + '%'"></span></span>
+                  <span class="text-muted num text-step-xs">{{ r.pct }}%</span>
+                </div>
+              </div>
+            }
+            <div class="pointer-events-none absolute inset-y-0 border-l border-dashed border-[var(--accent)]" style="left: calc(220px + (100% - 220px) * 0.18)"></div>
+          </div>
+        </div>
+        <p class="text-muted px-4 py-2.5 text-step-xs" aria-live="polite">{{ shownInit.length }} initiatives · dashed line marks today</p>
+      }
+    </div>
+  </div>
+</section>

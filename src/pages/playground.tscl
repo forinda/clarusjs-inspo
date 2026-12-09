@@ -1,0 +1,126 @@
+<script lang="ts">
+  import { themeStyle, themeWarnings } from "~/lib/theme.ts";
+  import * as store from "~/stores/design.ts";
+
+  type Layout = "cards" | "bento" | "masonry" | "table" | "list" | "carousel" | "stack" | "kpi";
+
+  // Source: research/reports/UI UX product design foundations.md (layout patterns section)
+  const guide: Record<Layout, { use: string; avoid: string }> = {
+    cards: {
+      use: "Browsing mixed, self-contained items (products, projects, KPIs).",
+      avoid: "Comparing many records on the same attributes: use a table.",
+    },
+    bento: {
+      use: "4–8 items of unequal importance; tile size = importance.",
+      avoid: "Uniform data or long lists; collapses to one column on mobile.",
+    },
+    masonry: {
+      use: "Image-led items of varying height where order doesn't matter.",
+      avoid: "Ranked or sequential content: reading order gets lost.",
+    },
+    table: {
+      use: "Find, compare, edit or act on many records with shared attributes.",
+      avoid: "Small screens without a card fallback; visual browsing.",
+    },
+    list: {
+      use: "Searching, ranking and scanning similar items quickly.",
+      avoid: "Rich media items that need visual weight.",
+    },
+    carousel: {
+      use: "Horizontal shelves of peers on mobile (Netflix, App Store).",
+      avoid: "Homepage hero rotators: ≤5 frames, never auto-advance on mobile.",
+    },
+    stack: {
+      use: "One-at-a-time yes/no decisions, or hinting a collection exists (Monzo accounts, Tinder).",
+      avoid: "Anything users compare or revisit: Hinge swapped its deck for a scroll.",
+    },
+    kpi: {
+      use: "4–6 glanceable metrics; make tiles selectors that swap one chart (Plausible, Amplitude).",
+      avoid: "More than 6 tiles, or a chart per KPI: the main message should be findable in ~5 s.",
+    },
+  };
+  const layouts = Object.keys(guide) as Layout[];
+  const anchors: Record<Layout, string> = {
+    cards: "cards",
+    bento: "bento-grids",
+    masonry: "masonry",
+    table: "tables",
+    list: "lists",
+    carousel: "carousels-and-shelves",
+    stack: "card-stacks",
+    kpi: "kpi-and-dashboard-cards",
+  };
+
+  let theme = shared(store.theme);
+  let layout = state<Layout>("cards");
+  let compare = state(false);
+
+  const hues = derived(() => {
+    const h = Number(theme.hue);
+    return compare ? [h, (h + 120) % 360, (h + 240) % 360] : [h];
+  });
+
+  const warnings = derived(() => {
+    const w = themeWarnings(theme);
+    if (Number(theme.radius) > 24 && layout === "table")
+      w.push({
+        level: "warn",
+        text: "Large radius on a dense table looks inconsistent; tables suit 0–8px.",
+        why: "/learn/design-systems#scales-multiplier-or-ordinal",
+      });
+    return w;
+  });
+</script>
+
+<div class="grid min-h-0 flex-1 grid-cols-[300px_1fr] max-[860px]:grid-cols-1">
+  <aside class="sticky top-13 flex h-[calc(100vh-52px)] flex-col gap-7 overflow-y-auto border-r border-neutral-200 bg-white p-5 max-[860px]:static max-[860px]:h-auto max-[860px]:border-r-0 max-[860px]:border-b">
+    <theme-controls />
+
+    <div class="tool-panel">
+      <h2>Layout</h2>
+      <label class="tool-field">
+        <span>Pattern</span>
+        <select [(value)]="layout">
+          @for (l of layouts; track l) {
+            <option [value]="l">{{ l }}</option>
+          }
+        </select>
+      </label>
+      <button
+        type="button"
+        class="tool-btn"
+        [aria-pressed]="compare ? 'true' : 'false'"
+        (click)="compare = !compare"
+      >
+        Compare 3 accents
+      </button>
+      <div class="tool-note">
+        <b>When to use {{ layout }}</b>
+        <p><b>Use:</b> {{ guide[layout].use }}</p>
+        <p><b>Avoid:</b> {{ guide[layout].avoid }}</p>
+        <a [href]="'/learn/layout-patterns#' + anchors[layout]" class="font-medium underline">Read the {{ layout }} pattern</a>
+      </div>
+      @for (w of warnings; track w.text) {
+        <p class="tool-warn">
+          {{ w.text }}
+          <a [href]="w.why" class="ml-1 font-medium whitespace-nowrap underline">Why?</a>
+        </p>
+      }
+    </div>
+  </aside>
+
+  <div class="flex flex-col gap-6 p-6">
+    @for (h of hues; track h) {
+      <div class="theme flex flex-col gap-4 rounded-[calc(var(--radius)+4px)] border border-border p-4" [style]="themeStyle(theme, h)">
+        <header class="flex items-center gap-3">
+          <strong>Acme</strong>
+          <span class="muted t-small">hue {{ h }}</span>
+          <span class="flex-1"></span>
+          <button type="button" class="btn btn-ghost">Export</button>
+          <button type="button" class="btn btn-primary">New report</button>
+        </header>
+        <content-grid [layout]="layout" />
+      </div>
+    }
+  </div>
+</div>

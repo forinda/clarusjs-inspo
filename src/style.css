@@ -1,0 +1,210 @@
+@import "tailwindcss";
+
+/* Page changes: the browser keeps the old page on screen until the new one paints, then cross-fades
+   (cross-document view transitions; browsers without them just navigate). Named chrome stays still. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+::view-transition-group(site-header), ::view-transition-group(side-nav) { animation-duration: 0s; }
+
+/* Theme tokens as Tailwind utilities: bg-surface, text-muted, border-border, bg-accent, text-on-accent… */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-accent: var(--on-accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-3: var(--accent-3);
+  --color-accent-4: var(--accent-4);
+  --radius-theme: var(--radius);
+
+  /* Typography from the theme: font-heading / font-body / font-mono and text-step-xs, -s, -0…8 (size + leading + tracking). */
+  --font-heading: var(--ff-heading);
+  --font-body: var(--ff-body);
+  --text-step-xs: var(--fs-xs);
+  --text-step-xs--line-height: var(--lh-xs);
+  --text-step-xs--letter-spacing: var(--tr-xs);
+  --text-step-s: var(--fs-s);
+  --text-step-s--line-height: var(--lh-s);
+  --text-step-s--letter-spacing: var(--tr-s);
+  --text-step-0: var(--fs-0);
+  --text-step-0--line-height: var(--lh-0);
+  --text-step-0--letter-spacing: var(--tr-0);
+  --text-step-1: var(--fs-1);
+  --text-step-1--line-height: var(--lh-1);
+  --text-step-1--letter-spacing: var(--tr-1);
+  --text-step-2: var(--fs-2);
+  --text-step-2--line-height: var(--lh-2);
+  --text-step-2--letter-spacing: var(--tr-2);
+  --text-step-3: var(--fs-3);
+  --text-step-3--line-height: var(--lh-3);
+  --text-step-3--letter-spacing: var(--tr-3);
+  --text-step-4: var(--fs-4);
+  --text-step-4--line-height: var(--lh-4);
+  --text-step-4--letter-spacing: var(--tr-4);
+  --text-step-5: var(--fs-5);
+  --text-step-5--line-height: var(--lh-5);
+  --text-step-5--letter-spacing: var(--tr-5);
+  --text-step-6: var(--fs-6);
+  --text-step-6--line-height: var(--lh-6);
+  --text-step-6--letter-spacing: var(--tr-6);
+  --text-step-7: var(--fs-7);
+  --text-step-7--line-height: var(--lh-7);
+  --text-step-7--letter-spacing: var(--tr-7);
+  --text-step-8: var(--fs-8);
+  --text-step-8--line-height: var(--lh-8);
+  --text-step-8--letter-spacing: var(--tr-8);
+  --font-mono: var(--ff-mono);
+
+  /* Motion for section variants: animate-marquee, animate-float, animate-gradient… */
+  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
+  --animate-marquee-reverse: marquee var(--marquee-duration, 40s) linear infinite reverse;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-gradient: gradient 12s ease infinite;
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-grow: grow 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-grow-x: grow-x 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-count: count 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes marquee { to { transform: translateX(-50%); } }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+  @keyframes gradient { 50% { background-position: 100% 50%; } }
+  @keyframes fade-up { from { opacity: 0; transform: translateY(16px); } }
+  @keyframes grow { from { transform: scaleY(0); } }
+  @keyframes grow-x { from { transform: scaleX(0); } }
+  @keyframes count { from { --n: 0; } }
+}
+
+/* Animatable integer for count-up numbers: style="--to: 12400", class="count animate-count". */
+@property --n { syntax: "<integer>"; inherits: false; initial-value: 0; }
+.count { --n: var(--to); counter-reset: n var(--n); }
+.count::after { content: counter(n); }
+
+/* Reveal on scroll where supported (scroll-driven animations); static elsewhere. */
+@supports (animation-timeline: view()) {
+  .reveal { animation: fade-up linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+}
+
+/* Marquee track: put the items twice inside, the track slides by half its width. Pauses on hover. */
+.marquee { display: flex; width: max-content; }
+.marquee-mask { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.marquee-mask:hover .marquee { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme *, .theme *::before, .theme *::after { animation: none !important; transition: none !important; }
+}
+
+/*
+  Design primitives. Every value reads a token set by src/lib/theme.ts on a `.theme` element.
+  Type scale: --fs-s … --fs-7 = base × ratio^step (src/lib/type.ts). Spacing: --space (16px × density).
+*/
+@layer components {
+  .theme {
+    /* Tailwind spacing follows the theme's density: p-4 = --space (16px at density 1). */
+    --spacing: calc(var(--space) / 4);
+    container-type: inline-size;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--ff-body);
+    font-size: var(--fs-0);
+    line-height: var(--lh-0);
+    letter-spacing: var(--tr-0);
+  }
+
+  .wrap { max-width: 1120px; margin-inline: auto; padding-inline: calc(var(--space) * 1.5); }
+  .section { padding-block: var(--section); }
+  .section-head { max-width: 640px; margin: 0 auto calc(var(--space) * 2.5); text-align: center; display: grid; gap: calc(var(--space) * 0.5); }
+
+  .theme :is(h1, h2, h3, h4, .t-display, .t-h1, .t-h2, .t-h3, .font-heading) {
+    font-family: var(--ff-heading); font-weight: var(--heading-weight); font-synthesis-weight: none;
+  }
+  .t-display { font-size: var(--fs-6); line-height: var(--lh-6); letter-spacing: var(--tr-6); }
+  .t-h1 { font-size: var(--fs-5); line-height: var(--lh-5); letter-spacing: var(--tr-5); }
+  .t-h2 { font-size: var(--fs-4); line-height: var(--lh-4); letter-spacing: var(--tr-4); }
+  .t-h3 { font-size: var(--fs-2); line-height: var(--lh-2); letter-spacing: var(--tr-2); }
+  .t-lead { font-size: var(--fs-2); line-height: 1.55; color: var(--muted); }
+  .t-small { font-size: var(--fs-s); line-height: var(--lh-s); }
+  .theme :is(code, kbd, samp, pre) { font-family: var(--ff-mono); }
+  .theme :is(p, li, blockquote) { text-wrap: pretty; }
+  .theme :is(h1, h2, h3, .t-display, .t-h1, .t-h2) { text-wrap: balance; }
+  .muted { color: var(--muted); }
+  .eyebrow { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border-radius: var(--radius); font-weight: 500; font-size: var(--fs-s); white-space: nowrap;
+    padding: calc(8px * var(--density)) calc(16px * var(--density));
+    border: 1px solid transparent; cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-ghost { border-color: var(--border); background: var(--surface); }
+  .btn-on-accent { background: var(--on-accent); color: var(--accent); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: var(--space);
+  }
+  .chip {
+    display: inline-flex; align-items: center; align-self: flex-start;
+    background: var(--accent-soft); color: var(--fg);
+    border-radius: 999px; padding: 2px 10px; font-size: var(--fs-xs); font-weight: 500;
+  }
+  .input {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: calc(8px * var(--density)) 12px; min-width: 0; flex: 1; color: inherit;
+  }
+
+  @container (max-width: 760px) {
+    .t-display { font-size: var(--fs-5); line-height: var(--lh-5); }
+    .t-h1 { font-size: var(--fs-4); line-height: var(--lh-4); }
+    .t-h2 { font-size: var(--fs-3); line-height: var(--lh-3); }
+    .section { padding-block: calc(var(--section) / 2); }
+  }
+}
+
+/* Tool chrome (the app around the previews), neutral on purpose. */
+@layer components {
+  .tool-panel { @apply flex flex-col gap-3.5 text-sm; }
+  .tool-panel h2 { @apply text-[15px] font-semibold; }
+  .tool-field { @apply flex flex-col gap-1; }
+  .tool-field > span { @apply flex justify-between text-neutral-600; }
+  .tool-field select, .tool-select { @apply rounded-md border border-neutral-300 bg-white px-2 py-1.25; }
+  .tool-btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.25 text-[13px] hover:bg-neutral-100 aria-pressed:border-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:text-white; }
+  .tool-note { @apply grid gap-1.5 rounded-lg bg-neutral-100 p-3; }
+  .tool-warn { @apply rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5; }
+  .tool-tip { @apply rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5; }
+}
+
+/* Concept pages (src/pages/learn/*.md): prose rendered from Markdown. */
+@layer components {
+  .learn { @apply text-[17px] leading-relaxed text-neutral-700; }
+  .learn > h1 { @apply mb-4 text-[39px] leading-tight font-bold tracking-[-0.02em] text-neutral-900; }
+  .learn > h2 { @apply scroll-mt-20 mt-12 mb-3 text-[26px] font-semibold tracking-[-0.01em] text-neutral-900; }
+  .learn > h3 { @apply mt-8 mb-2 text-xl font-semibold text-neutral-900; }
+  .learn > p, .learn > ul, .learn > ol, .learn > table, .learn > blockquote { @apply my-4; }
+  .learn > ul { @apply list-disc pl-6; }
+  .learn > ol { @apply list-decimal pl-6; }
+  .learn > ul > li, .learn > ol > li { @apply my-1.5; }
+  .learn a:not([class]):not(.theme *) { @apply text-blue-600 underline underline-offset-2; }
+  .learn strong:not(.theme *) { @apply font-semibold text-neutral-900; }
+  .learn > blockquote { @apply border-l-4 border-blue-200 bg-blue-50/50 py-2 pl-4 text-neutral-800; }
+  .learn > table { @apply w-full border-collapse text-[15px]; }
+  .learn > table th { @apply border-b border-neutral-300 px-3 py-2 text-left font-semibold text-neutral-900; }
+  .learn > table td { @apply border-b border-neutral-200 px-3 py-2 align-top; }
+  .learn code:not(.theme *) { @apply rounded bg-neutral-100 px-1.5 py-0.5 text-[0.9em]; }
+  .learn pre { @apply my-4 overflow-x-auto rounded-lg bg-neutral-900 p-4 text-sm text-neutral-100; }
+  .learn pre code { @apply bg-transparent p-0; }
+  .learn .header-anchor { @apply ml-1 font-normal text-neutral-400 no-underline opacity-0 transition-opacity hover:text-blue-600; }
+  .learn :is(h2, h3):hover .header-anchor, .learn .header-anchor:focus { @apply opacity-100; }
+}

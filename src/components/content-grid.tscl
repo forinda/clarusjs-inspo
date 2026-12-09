@@ -1,0 +1,187 @@
+<script lang="ts">
+  const { layout = "cards" } = defProps<{ layout?: string }>();
+
+  const items = [
+    {
+      title: "Revenue",
+      desc: "Monthly recurring revenue across all plans.",
+      metric: "$48.2k",
+      tag: "Finance",
+      lines: 1,
+    },
+    {
+      title: "Active users",
+      desc: "People who opened the app in the last 7 days.",
+      metric: "12,904",
+      tag: "Growth",
+      lines: 3,
+    },
+    {
+      title: "Churn",
+      desc: "Accounts cancelled this month.",
+      metric: "2.1%",
+      tag: "Finance",
+      lines: 2,
+    },
+    {
+      title: "NPS",
+      desc: "Net promoter score from in-app survey.",
+      metric: "61",
+      tag: "Research",
+      lines: 1,
+    },
+    {
+      title: "Tickets",
+      desc: "Open support tickets older than 24 hours.",
+      metric: "37",
+      tag: "Support",
+      lines: 2,
+    },
+    {
+      title: "Deploys",
+      desc: "Production deploys this week.",
+      metric: "84",
+      tag: "Engineering",
+      lines: 3,
+    },
+  ];
+
+  const grid: Record<string, string> = {
+    cards: "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4",
+    bento:
+      "grid auto-rows-[minmax(120px,auto)] grid-cols-4 gap-4 @max-3xl:grid-cols-1",
+    masonry: "[columns:3_220px] gap-4",
+    carousel: "flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2",
+  };
+  function tile(i: number) {
+    if (layout === "masonry") return "mb-4 break-inside-avoid";
+    if (layout === "carousel") return "flex-[0_0_240px] snap-start";
+    if (layout === "bento" && i === 0)
+      return "col-span-2 row-span-2 @max-3xl:col-span-1 @max-3xl:row-span-1";
+    if (layout === "bento" && i === 3) return "col-span-2 @max-3xl:col-span-1";
+    return "";
+  }
+  // Card stack: one decision at a time.
+  let top = state(0);
+  let kept = state(0);
+  const deck = derived(() => [0, 1, 2].map((k) => items[(top + k) % items.length]).reverse());
+  function decide(keep: boolean) {
+    if (keep) kept = kept + 1;
+    top = (top + 1) % items.length;
+  }
+
+  // KPI cards as selectors: 4–6 tiles, clicking one swaps the main chart.
+  let selected = state(0);
+  const series = (i: number) => Array.from({ length: 12 }, (_, k) => 25 + ((k * 37 + i * 53 + k * k * 3) % 70));
+
+  const metric = (i: number) =>
+    "num font-bold tracking-tight " +
+    (layout === "bento" && i === 0 ? "text-step-6" : "text-step-4");
+</script>
+
+<div>
+  @if (layout === "table") {
+    <div class="card overflow-hidden p-0">
+      <table class="w-full border-collapse">
+        <thead>
+          <tr class="border-border text-muted border-b text-left text-step-s">
+            <th class="px-4 py-2.5 font-medium">Metric</th>
+            <th class="px-4 py-2.5 font-medium">Team</th>
+            <th class="px-4 py-2.5 text-right font-medium">Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (i of items; track i.title) {
+            <tr class="border-border border-b last:border-b-0">
+              <td class="px-4 py-2.5">{{ i.title }}</td>
+              <td class="px-4">
+                <span class="chip">{{ i.tag }}</span>
+              </td>
+              <td class="num px-4 text-right font-semibold">{{ i.metric }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (layout === "stack") {
+    <div class="flex flex-col items-center gap-6 py-6">
+      <div class="relative h-[260px] w-full max-w-[320px]">
+        @for (i of deck; track i.title) {
+          <article
+            [class]="'card absolute inset-0 flex flex-col gap-2 shadow-lg transition-transform duration-300 ' + ($last ? '' : 'pointer-events-none')"
+            [style.transform]="'translateY(' + (2 - $index) * -22 + 'px) scale(' + (1 - (2 - $index) * 0.06) + ')'"
+            [style.opacity]="$last ? '1' : '0.7'"
+          >
+            <span class="chip">{{ i.tag }}</span>
+            <div class="num text-step-6 font-bold tracking-tight">{{ i.metric }}</div>
+            <h3 class="t-h3">{{ i.title }}</h3>
+            <p class="t-small muted">{{ i.desc }}</p>
+          </article>
+        }
+      </div>
+      <div class="flex items-center gap-3">
+        <button type="button" class="btn btn-ghost" (click)="decide(false)"><icon name="lucide:x" /> Skip</button>
+        <button type="button" class="btn btn-primary" (click)="decide(true)"><icon name="lucide:check" /> Keep</button>
+      </div>
+      <p class="t-small muted">{{ kept }} kept · card {{ top + 1 }} of {{ items.length }}</p>
+    </div>
+  } @else if (layout === "kpi") {
+    <div class="grid gap-4">
+      <div class="grid grid-cols-4 gap-3 @max-2xl:grid-cols-2">
+        @for (i of items.slice(0, 4); track i.title) {
+          <button
+            type="button"
+            [class]="'card grid gap-1 text-left transition-colors ' + (selected === $index ? 'border-accent bg-accent-soft' : 'hover:border-muted')"
+            [aria-pressed]="selected === $index ? 'true' : 'false'"
+            (click)="selected = $index"
+          >
+            <span class="t-small muted">{{ i.title }}</span>
+            <span class="num text-step-4 font-bold tracking-tight">{{ i.metric }}</span>
+          </button>
+        }
+      </div>
+      <div class="card grid gap-3">
+        <div class="flex items-baseline justify-between">
+          <h3 class="t-h3">{{ items[selected].title }}</h3>
+          <span class="t-small muted">Last 12 weeks</span>
+        </div>
+        <div class="flex h-40 items-end gap-1.5">
+          @for (h of series(selected); track $index) {
+            <i class="bg-accent flex-1 rounded-t-[3px] opacity-90 transition-[height] duration-300" [style.height]="h + '%'"></i>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (layout === "list") {
+    <ul class="card overflow-hidden p-0">
+      @for (i of items; track i.title) {
+        <li
+          class="border-border flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0"
+        >
+          <div>
+            <b>{{ i.title }}</b>
+            <p class="t-small muted">{{ i.desc }}</p>
+          </div>
+          <span class="num font-semibold">{{ i.metric }}</span>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div [class]="grid[layout] ?? grid.cards">
+      @for (i of items; track i.title) {
+        <article [class]="'card flex flex-col gap-2 ' + tile($index)">
+          <span class="chip">{{ i.tag }}</span>
+          <div [class]="metric($index)">{{ i.metric }}</div>
+          <h3 class="t-h3">{{ i.title }}</h3>
+          <p class="t-small muted">{{ i.desc }}</p>
+          @if (layout === "masonry") {
+            <div
+              class="bg-accent-soft rounded-[calc(var(--radius)/2)]"
+              [style.height]="i.lines * 40 + 'px'"
+            ></div>
+          }
+        </article>
+      }
+    </div>
+  }
+</div>

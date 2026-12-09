@@ -1,0 +1,359 @@
+<script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  const { variant = "shimmer" } = defProps<{ variant?: string }>();
+
+  // shimmer
+  let loading = state(true);
+  const inbox = [
+    { who: "Maya Okafor", co: "Northwind", text: "Can we move Thursday's session to 3pm?", time: "9:41" },
+    { who: "Liam Chen", co: "Globex", text: "Invoice #1042 is paid, thanks for the quick turnaround.", time: "9:12" },
+    { who: "Sofia Reyes", co: "Initech", text: "Sharing the brief for the spring campaign.", time: "Yesterday" },
+  ];
+  const initials = (n: string) => n.split(" ").map((w) => w[0]).join("");
+
+  // marquee-3d
+  const tiles = [
+    { name: "Northwind", line: "1,240 bookings this month" },
+    { name: "Globex", line: "Response time down 38%" },
+    { name: "Initech", line: "12 locations, one inbox" },
+    { name: "Umbrella", line: "Invoices paid in 2 days" },
+    { name: "Hooli", line: "No-shows cut by a third" },
+    { name: "Stark", line: "Onboarded 40 staff in a week" },
+  ];
+  const rows = [0, 3, 1, 4, 2].map((k) => [...tiles.slice(k), ...tiles.slice(0, k)]);
+
+  // glow-button: magnetic pull toward the pointer, a few px at most.
+  function pull(e: PointerEvent) {
+    const el = e.currentTarget as HTMLElement;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--tx", `${((e.clientX - r.left) / r.width - 0.5) * 12}px`);
+    el.style.setProperty("--ty", `${((e.clientY - r.top) / r.height - 0.5) * 12}px`);
+  }
+  function release(e: PointerEvent) {
+    const el = e.currentTarget as HTMLElement;
+    el.style.setProperty("--tx", "0px");
+    el.style.setProperty("--ty", "0px");
+  }
+
+  // anchor
+  const navItems = ["Product", "Solutions", "Pricing", "Resources", "Company"];
+  let active = state("Product");
+
+  // view-transition: the clicked card and the detail panel share one view-transition-name.
+  const projects = [
+    { seed: "fx-vt-northwind", client: "Northwind", title: "Booking flow redesign", body: "A three-step booking flow replaced a twelve-field form. Completed bookings rose and support tickets about scheduling all but disappeared.", tag: "Product" },
+    { seed: "fx-vt-globex", client: "Globex", title: "Clinic network rollout", body: "Twelve clinics moved onto one shared calendar and inbox in six weeks, with staff trained on site.", tag: "Operations" },
+    { seed: "fx-vt-initech", client: "Initech", title: "Brand refresh", body: "A calmer palette, one typeface and a component library the in-house team now maintains on their own.", tag: "Brand" },
+    { seed: "fx-vt-umbrella", client: "Umbrella", title: "Client portal", body: "Clients see invoices, files and next steps in one place instead of a long email thread.", tag: "Web app" },
+  ];
+  let open = state(-1);
+  let vtName = "";
+  function show(i: number, e: MouseEvent) {
+    const root = (e.currentTarget as HTMLElement).closest("section") as HTMLElement;
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+    if (!doc.startViewTransition) { open = i; return; }
+    vtName ||= `fx-vt-${Math.random().toString(36).slice(2, 8)}`; // unique per instance: duplicate names abort a transition
+    const name = (el: Element | null) => el && ((el as HTMLElement).style.viewTransitionName = vtName);
+    const from = open;
+    name(root.querySelector(from === -1 ? `[data-card="${i}"]` : ".fx-detail"));
+    const t = doc.startViewTransition(() => {
+      open = i;
+      name(root.querySelector(i === -1 ? `[data-card="${from}"]` : ".fx-detail"));
+    });
+    t.finished.finally(() => root.querySelectorAll<HTMLElement>("[data-card], .fx-detail").forEach((el) => (el.style.viewTransitionName = "")));
+  }
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "scroll") {
+      <div class="grid grid-cols-[1fr_1.4fr] items-center gap-10 @max-3xl:grid-cols-1">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Scroll-driven</p>
+          <h2 class="t-h2">Motion tied to scrolling, not to timers</h2>
+          <p class="muted">Scroll the article: the bar tracks reading progress and the photos drift at their own pace. No JavaScript; static where unsupported.</p>
+        </div>
+        <div class="fx-scroller card relative h-[420px] overflow-y-auto p-0" tabindex="0" aria-label="Sample article">
+          <div class="bg-surface/90 sticky top-0 z-10 border-b border-border px-6 py-3 backdrop-blur">
+            <p class="t-small font-semibold">How Northwind cut no-shows by a third</p>
+            <span class="fx-progress bg-accent absolute inset-x-0 bottom-0 h-0.5" aria-hidden="true"></span>
+          </div>
+          <article class="grid gap-5 px-6 py-6 text-step-0 leading-relaxed">
+            <p>Northwind runs eight studios and used to lose about one booking in six to no-shows. Reminders went out by hand, if at all.</p>
+            <div class="fx-par overflow-hidden rounded-theme"><img [src]="pic('fx-scroll-1', 900, 560)" alt="" loading="lazy" class="bg-surface-2 aspect-[16/9] w-full object-cover" /></div>
+            <p>The team switched on automatic reminders two days and two hours before each session, with a one-tap reschedule link. Clients who couldn't make it moved their slot instead of skipping it.</p>
+            <p>Within a quarter the empty slots were mostly gone, and front-desk staff stopped spending their mornings on the phone.</p>
+            <div class="fx-par overflow-hidden rounded-theme"><img [src]="pic('fx-scroll-2', 900, 560)" alt="" loading="lazy" class="bg-surface-2 aspect-[16/9] w-full object-cover" /></div>
+            <p>"We didn't change how we work," says operations lead Maya Okafor. "We just stopped forgetting the follow-up."</p>
+            <p>Next, Northwind plans to use the same flow for intake forms, so new clients arrive with paperwork already done.</p>
+          </article>
+        </div>
+      </div>
+    } @else if (variant === "beam") {
+      <div class="mx-auto grid max-w-[640px] gap-6 text-center">
+        <div class="section-head m-0">
+          <p class="eyebrow">New</p>
+          <h2 class="t-h2">Ask Acme anything about your week</h2>
+          <p class="muted">A light travels the edge of the one card you want people to notice.</p>
+        </div>
+        <div class="fx-beam grid gap-4 rounded-theme p-6 text-left">
+          <div class="flex items-center gap-2"><icon name="lucide:sparkles" class="text-accent size-5" /><strong>Acme Assist</strong><span class="chip ml-auto">Beta</span></div>
+          <div class="input flex items-center gap-2 text-step-0">
+            <span class="muted flex-1">Which clients haven't rebooked in 60 days?</span>
+            <icon name="lucide:arrow-up" class="size-4" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="chip">Summarise today</span><span class="chip">Draft a follow-up</span><span class="chip">Unpaid invoices</span>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "marquee-3d") {
+      <div class="grid grid-cols-[1fr_1.3fr] items-center gap-8 @max-3xl:grid-cols-1">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Customers</p>
+          <h2 class="t-h2">4,000 teams run their day on Acme</h2>
+          <p class="muted">A tilted wall of results reads as momentum. Hover to pause.</p>
+          <a href="#" class="btn btn-primary justify-self-start">Read their stories</a>
+        </div>
+        <div class="fx-stage relative h-[380px] overflow-hidden" aria-label="Customer results">
+          <div class="fx-plane grid gap-4">
+            @for (row of rows; track $index) {
+              <div class="marquee-mask">
+                <div class="marquee gap-4 pr-4" [class.animate-marquee]="$index % 2 === 0" [class.animate-marquee-reverse]="$index % 2 === 1" [style]="`--marquee-duration: ${36 + $index * 8}s`">
+                  @for (t of row; track t.name) {
+                    <div class="card grid w-[220px] shrink-0 gap-1 shadow-sm">
+                      <span class="flex items-center gap-2 font-semibold"><span class="bg-accent-soft text-accent grid size-7 place-items-center rounded-full text-xs">{{ t.name.slice(0, 2) }}</span>{{ t.name }}</span>
+                      <span class="t-small muted">{{ t.line }}</span>
+                    </div>
+                  }
+                  @for (t of row; track t.name) {
+                    <div class="card grid w-[220px] shrink-0 gap-1 shadow-sm" aria-hidden="true">
+                      <span class="flex items-center gap-2 font-semibold"><span class="bg-accent-soft text-accent grid size-7 place-items-center rounded-full text-xs">{{ t.name.slice(0, 2) }}</span>{{ t.name }}</span>
+                      <span class="t-small muted">{{ t.line }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "glow-button") {
+      <div class="bg-surface-2 grid justify-items-center gap-6 rounded-theme px-8 py-16 text-center @max-md:px-4">
+        <h2 class="t-h2 max-w-[560px]">Ready when you are</h2>
+        <p class="muted max-w-[480px]">Free for 14 days. No card needed. Bring your team when you're ready.</p>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <span class="fx-magnet inline-block p-3" (pointermove)="pull($event)" (pointerleave)="release($event)">
+            <a href="#" class="btn btn-primary fx-glow px-6 py-3 text-base">Start free trial <icon name="lucide:arrow-right" class="size-4" /></a>
+          </span>
+          <span class="fx-magnet inline-block p-3" (pointermove)="pull($event)" (pointerleave)="release($event)">
+            <a href="#" class="btn fx-ring px-6 py-3 text-base">Talk to sales</a>
+          </span>
+        </div>
+        <p class="t-small muted">Glow, a tactile press, and a few pixels of pull toward the pointer.</p>
+      </div>
+    } @else if (variant === "morph") {
+      <div class="grid grid-cols-2 items-center gap-12 @max-3xl:grid-cols-1">
+        <div class="relative mx-auto aspect-square w-full max-w-[380px]">
+          <div class="fx-blob fx-blob-back absolute inset-0" aria-hidden="true"></div>
+          <div class="fx-blob absolute inset-[8%] overflow-hidden">
+            <img [src]="pic('fx-morph-team', 600, 600)" alt="The Acme team at work" loading="lazy" class="bg-surface-2 size-full object-cover" />
+          </div>
+        </div>
+        <div class="grid gap-4">
+          <p class="eyebrow">About us</p>
+          <h2 class="t-h2">People first, software second</h2>
+          <p class="muted">We started Acme after years of running small studios and clinics ourselves. Everything we build starts with a real day at a real front desk.</p>
+          <ul class="grid gap-2">
+            <li class="flex items-center gap-2"><icon name="lucide:check" class="text-accent size-4" />Founded 2019, team of 48</li>
+            <li class="flex items-center gap-2"><icon name="lucide:check" class="text-accent size-4" />Support from humans, 7 days a week</li>
+            <li class="flex items-center gap-2"><icon name="lucide:check" class="text-accent size-4" />Carbon-neutral hosting</li>
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "anchor") {
+      <div class="section-head">
+        <p class="eyebrow">Anchor positioning</p>
+        <h2 class="t-h2">An indicator that finds its own place</h2>
+        <p class="muted">Hover the menu: the pill snaps to the item under the pointer. Click: the underline moves to the current page. No measuring in JavaScript.</p>
+      </div>
+      <div class="card overflow-hidden p-0">
+        <div class="flex items-center gap-4 border-b border-border px-5 py-3 @max-md:flex-wrap">
+          <strong class="flex items-center gap-2"><span class="bg-accent text-on-accent grid size-7 place-items-center rounded-theme text-xs">A</span>Acme</strong>
+          <nav class="fx-nav relative isolate flex flex-wrap" aria-label="Demo">
+            @for (n of navItems; track n) {
+              <button type="button" class="rounded-theme px-3 py-1.5 text-step-0" [class.fx-on]="active === n" [class.text-fg]="active === n" [class.text-muted]="active !== n" [aria-current]="active === n ? 'page' : null" (click)="active = n">{{ n }}</button>
+            }
+            <span class="fx-pill" aria-hidden="true"></span>
+            <span class="fx-bar" aria-hidden="true"></span>
+          </nav>
+          <a href="#" class="btn btn-primary ml-auto text-sm">Sign up</a>
+        </div>
+        <div class="grid gap-2 px-5 py-10">
+          <p class="t-small muted">You are on</p>
+          <h3 class="t-h2">{{ active }}</h3>
+        </div>
+      </div>
+    } @else if (variant === "view-transition") {
+      <div class="section-head">
+        <p class="eyebrow">Selected work</p>
+        <h2 class="t-h2">Projects we're proud of</h2>
+        <p class="muted">Open a project: the card grows into the detail view with a same-document view transition.</p>
+      </div>
+      @if (open === -1) {
+        <div class="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+          @for (p of projects; track p.seed) {
+            <button type="button" class="card grid content-start gap-3 overflow-hidden p-0 text-left transition hover:-translate-y-1" [data-card]="$index" (click)="show($index, $event)">
+              <img [src]="pic(p.seed, 480, 360)" alt="" loading="lazy" class="bg-surface-2 aspect-[4/3] w-full object-cover" />
+              <span class="grid gap-1 px-4 pb-4">
+                <span class="t-small muted">{{ p.client }}</span>
+                <strong class="t-h3">{{ p.title }}</strong>
+              </span>
+            </button>
+          }
+        </div>
+      } @else {
+        <article class="fx-detail card grid grid-cols-[1.2fr_1fr] overflow-hidden p-0 @max-3xl:grid-cols-1">
+          <img [src]="pic(projects[open].seed, 900, 640)" alt="" class="bg-surface-2 size-full min-h-[260px] object-cover" />
+          <div class="grid content-start gap-4 p-8 @max-md:p-5">
+            <span class="chip">{{ projects[open].tag }}</span>
+            <p class="t-small muted">{{ projects[open].client }}</p>
+            <h3 class="t-h2">{{ projects[open].title }}</h3>
+            <p class="muted">{{ projects[open].body }}</p>
+            <button type="button" class="btn btn-ghost justify-self-start" (click)="show(-1, $event)"><icon name="lucide:arrow-left" class="size-4" />All projects</button>
+          </div>
+        </article>
+      }
+    } @else {
+      <div class="grid grid-cols-[1fr_1.3fr] items-start gap-10 @max-3xl:grid-cols-1">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Loading states</p>
+          <h2 class="t-h2">Show the shape before the content</h2>
+          <p class="muted">A skeleton that matches the real layout makes waiting feel shorter and avoids a jump when data arrives.</p>
+          <button type="button" class="btn btn-ghost justify-self-start" (click)="loading = !loading">
+            @if (loading) {
+              <icon name="lucide:check" class="size-4" />Show loaded
+            } @else {
+              <icon name="lucide:refresh-cw" class="size-4" />Show loading
+            }
+          </button>
+        </div>
+        <div class="card grid gap-1 p-2" [aria-busy]="loading" aria-live="polite">
+          @for (m of inbox; track m.who) {
+            @if (loading) {
+              <div class="flex items-center gap-3 p-3" aria-hidden="true">
+                <span class="fx-sk size-10 shrink-0 rounded-full"></span>
+                <span class="grid flex-1 gap-2">
+                  <span class="fx-sk h-3 w-2/5 rounded-full"></span>
+                  <span class="fx-sk h-3 w-4/5 rounded-full"></span>
+                </span>
+                <span class="fx-sk h-3 w-10 rounded-full"></span>
+              </div>
+            } @else {
+              <div class="hover:bg-surface-2 flex items-center gap-3 rounded-theme p-3">
+                <span class="bg-accent-soft text-accent grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold">{{ initials(m.who) }}</span>
+                <span class="grid min-w-0 flex-1">
+                  <span class="text-step-0 font-semibold">{{ m.who }} <span class="muted font-normal">· {{ m.co }}</span></span>
+                  <span class="muted truncate text-step-0">{{ m.text }}</span>
+                </span>
+                <span class="t-small muted">{{ m.time }}</span>
+              </div>
+            }
+          }
+        </div>
+      </div>
+    }
+  </div>
+</section>
+
+<style>
+  /* Registered custom properties must live at the top level (not inside @scope). */
+  @property --fx-beam { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+</style>
+
+<style scoped>
+  /* shimmer: the highlight moves on transform (composited), not background-position. */
+  .fx-sk { position: relative; overflow: hidden; background: var(--surface-2); display: block; }
+  .fx-sk::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--fg) 8%, transparent), transparent);
+    animation: fx-sweep 1.4s ease-in-out infinite;
+  }
+  @keyframes fx-sweep { to { transform: translateX(100%); } }
+
+  /* scroll: progress bar on scroll(), parallax on view(); both scoped to the article scroller. */
+  .fx-progress { transform-origin: 0 50%; scale: 0 1; }
+  @supports (animation-timeline: scroll()) {
+    .fx-progress { animation: fx-progress linear both; animation-timeline: scroll(nearest block); }
+    .fx-par img { scale: 1.2; animation: fx-parallax linear both; animation-timeline: view(); }
+  }
+  @keyframes fx-progress { to { scale: 1 1; } }
+  @keyframes fx-parallax { from { translate: 0 -8%; } to { translate: 0 8%; } }
+  .fx-scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* beam: a narrow arc of a conic gradient, rotating in the border-box. */
+  .fx-beam {
+    border: 2px solid transparent;
+    background:
+      linear-gradient(var(--surface), var(--surface)) padding-box,
+      conic-gradient(from var(--fx-beam), var(--border) 0 62%, var(--accent-2) 78%, var(--accent) 88%, var(--border) 94%) border-box;
+    animation: fx-beam 5s linear infinite;
+    box-shadow: 0 16px 48px color-mix(in oklab, var(--accent) 14%, transparent);
+  }
+  @keyframes fx-beam { to { --fx-beam: 360deg; } }
+
+  /* marquee-3d: existing horizontal marquee rows on a tilted plane. */
+  .fx-stage { perspective: 1000px; mask-image: radial-gradient(ellipse 70% 70% at 50% 50%, #000 55%, transparent); }
+  .fx-plane { position: absolute; inset: -35% -40%; align-content: center; transform: rotateX(38deg) rotateZ(-14deg); }
+
+  /* glow-button: layered glow, press state, magnetic pull (--tx/--ty from pointermove on the wrapper). */
+  .fx-magnet { --tx: 0px; --ty: 0px; }
+  .fx-magnet > .btn { translate: var(--tx) var(--ty); transition: translate 0.15s ease-out, box-shadow 0.2s, scale 0.1s; }
+  .fx-glow {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent),
+      0 6px 20px color-mix(in oklab, var(--accent) 35%, transparent),
+      0 0 48px color-mix(in oklab, var(--accent) 25%, transparent);
+  }
+  .fx-glow:hover {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      0 0 0 1px var(--accent),
+      0 8px 28px color-mix(in oklab, var(--accent) 45%, transparent),
+      0 0 72px color-mix(in oklab, var(--accent) 35%, transparent);
+  }
+  .fx-ring {
+    border: 1px solid transparent;
+    background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(120deg, var(--accent), var(--accent-3)) border-box;
+  }
+  .fx-magnet > .btn:active { scale: 0.97; }
+  .fx-magnet > .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* morph: 8-value border-radius animated between organic shapes. */
+  .fx-blob { border-radius: 62% 38% 46% 54% / 55% 44% 56% 45%; animation: fx-morph 14s ease-in-out infinite alternate; }
+  .fx-blob-back { background: linear-gradient(135deg, var(--accent), var(--accent-3)); opacity: 0.35; animation-duration: 18s; animation-direction: alternate-reverse; }
+  @keyframes fx-morph {
+    33% { border-radius: 40% 60% 63% 37% / 46% 58% 42% 54%; }
+    66% { border-radius: 55% 45% 32% 68% / 62% 35% 65% 38%; }
+    100% { border-radius: 36% 64% 52% 48% / 40% 60% 40% 60%; }
+  }
+
+  /* anchor: hover pill and active underline attach to whichever item they name. */
+  .fx-nav { anchor-scope: --fx-hover, --fx-active; }
+  .fx-nav button:hover { anchor-name: --fx-hover; }
+  .fx-nav button.fx-on { anchor-name: --fx-active; }
+  .fx-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fx-pill, .fx-bar { position: absolute; pointer-events: none; transition: left 0.18s ease-out, width 0.18s ease-out, opacity 0.15s; }
+  .fx-pill {
+    position-anchor: --fx-hover; z-index: -1; opacity: 0; border-radius: var(--radius); background: var(--surface-2);
+    left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height);
+  }
+  .fx-nav:has(button:hover) .fx-pill { opacity: 1; }
+  .fx-bar { position-anchor: --fx-active; height: 2px; border-radius: 2px; background: var(--accent); left: anchor(left); top: calc(anchor(bottom) + 4px); width: anchor-size(width); }
+  @supports not (anchor-name: --a) {
+    .fx-pill, .fx-bar { display: none; }
+    .fx-nav button:hover { background: var(--surface-2); }
+    .fx-nav button.fx-on { box-shadow: inset 0 -2px 0 var(--accent); }
+  }
+</style>

@@ -1,0 +1,320 @@
+<script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  const { variant = "timeline" } = defProps<{ variant?: string }>();
+
+  type Kind = "New" | "Improved" | "Fixed";
+  const releases: { date: string; version: string; title: string; summary: string; changes: { type: Kind; text: string }[] }[] = [
+    {
+      date: "Dec 2, 2026",
+      version: "v4.2",
+      title: "Shared inboxes",
+      summary: "Handle requests as a team, with assignments, notes and replies from one place.",
+      changes: [
+        { type: "New", text: "Shared inboxes with assignees and internal notes" },
+        { type: "Improved", text: "Search now finds attachments and comments" },
+        { type: "Fixed", text: "Reminders no longer send twice across time zones" },
+      ],
+    },
+    {
+      date: "Nov 18, 2026",
+      version: "v4.1",
+      title: "Calendar sync",
+      summary: "Two-way sync keeps bookings and deadlines in step with the calendar you already use.",
+      changes: [
+        { type: "New", text: "Two-way calendar sync" },
+        { type: "Improved", text: "Faster loading on large projects" },
+        { type: "Fixed", text: "Exported CSVs keep accented characters" },
+      ],
+    },
+    {
+      date: "Nov 4, 2026",
+      version: "v4.0",
+      title: "Client portal",
+      summary: "Give clients a branded space to see progress, approve work and send files.",
+      changes: [
+        { type: "New", text: "Client portal with approvals" },
+        { type: "New", text: "Custom domains for shared links" },
+        { type: "Improved", text: "Clearer permission settings" },
+      ],
+    },
+    {
+      date: "Oct 21, 2026",
+      version: "v3.9",
+      title: "Recurring tasks",
+      summary: "Repeat any task daily, weekly or on a custom schedule.",
+      changes: [
+        { type: "New", text: "Recurring tasks and checklists" },
+        { type: "Fixed", text: "Drag and drop on touch screens" },
+      ],
+    },
+  ];
+  const badge = (t: Kind) =>
+    "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-step-xs font-semibold " +
+    (t === "New" ? "bg-accent text-on-accent" : t === "Improved" ? "bg-accent-soft text-fg" : "border border-border text-muted");
+  const tag = "border-border text-muted rounded-[calc(var(--radius)/2)] border px-1.5 py-0.5 font-mono text-xs";
+
+  // compact
+  const kinds: Kind[] = ["New", "Improved", "Fixed"];
+  let filter = state<"All" | Kind>("All");
+  const rows = derived(() =>
+    releases
+      .flatMap((r) => r.changes.map((c) => ({ ...c, date: r.date, version: r.version })))
+      .filter((c) => filter === "All" || c.type === filter),
+  );
+  const chip = (k: string) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (filter === k ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+
+  // roadmap
+  const columns = [
+    { name: "Planned", dot: "bg-muted", items: [{ t: "Offline mode", tag: "Mobile", v: 128 }, { t: "Custom reports", tag: "Insights", v: 94 }, { t: "Bulk edit", tag: "Core", v: 61 }] },
+    { name: "In progress", dot: "bg-accent-2", items: [{ t: "Two-factor sign-in", tag: "Security", v: 210 }, { t: "Waitlists for bookings", tag: "Scheduling", v: 87 }] },
+    { name: "Shipped", dot: "bg-accent", items: [{ t: "Shared inboxes", tag: "Core", v: 342 }, { t: "Calendar sync", tag: "Scheduling", v: 276 }, { t: "Client portal", tag: "Clients", v: 198 }] },
+  ];
+
+  // widget
+  let open = state(true);
+  let unread = state(true);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "timeline") {
+      <div class="section-head">
+        <p class="eyebrow">Changelog</p>
+        <h2 class="t-h2">What's new in Acme</h2>
+      </div>
+      <ol class="mx-auto max-w-3xl">
+        @for (r of releases; track r.version) {
+          <li class="reveal grid grid-cols-[150px_1fr] gap-6 @max-xl:grid-cols-1 @max-xl:gap-2">
+            <div class="text-muted pt-0.5 text-sm @max-xl:pl-7">
+              <p class="num">{{ r.date }}</p>
+            </div>
+            <div [class]="'border-border relative border-l pl-7 ' + ($last ? 'pb-2' : 'pb-10')">
+              <i class="bg-accent ring-bg absolute top-1.5 -left-[5px] size-2.5 rounded-full ring-4"></i>
+              <div class="flex items-center gap-2">
+                <span [class]="tag">{{ r.version }}</span>
+                <h3 class="t-h3">{{ r.title }}</h3>
+              </div>
+              <p class="text-muted mt-2">{{ r.summary }}</p>
+              <ul class="mt-4 grid gap-2.5 text-sm">
+                @for (c of r.changes; track c.text) {
+                  <li class="flex items-start gap-3"><span [class]="badge(c.type) + ' w-[72px] justify-center'">{{ c.type }}</span>{{ c.text }}</li>
+                }
+              </ul>
+            </div>
+          </li>
+        }
+      </ol>
+    } @else if (variant === "cards") {
+      <div class="section-head">
+        <p class="eyebrow">Product updates</p>
+        <h2 class="t-h2">Recent releases</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-6 @max-3xl:grid-cols-2 @max-xl:grid-cols-1">
+        @for (r of releases.slice(0, 3); track r.version) {
+          <a href="#" class="card group grid content-start gap-3 overflow-hidden p-0 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+            <div class="relative h-44 overflow-hidden">
+              <img [src]="pic('release-' + r.version, 720, 400)" alt="" loading="lazy" class="bg-surface-2 size-full object-cover transition-transform duration-500 group-hover:scale-105" />
+              <span class="bg-surface absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono text-xs font-medium">{{ r.version }}</span>
+            </div>
+            <div class="grid gap-2 px-5 pb-5">
+              <p class="text-muted text-xs">{{ r.date }}</p>
+              <h3 class="t-h3">{{ r.title }}</h3>
+              <p class="text-muted text-sm">{{ r.summary }}</p>
+              <span class="text-accent mt-1 inline-flex items-center gap-1 text-sm font-medium"
+                >Read more<icon name="lucide:arrow-right" class="size-4 transition-transform group-hover:translate-x-1" /></span
+              >
+            </div>
+          </a>
+        }
+      </div>
+    } @else if (variant === "compact") {
+      <div class="mx-auto max-w-3xl">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p class="eyebrow">Changelog</p>
+            <h2 class="t-h2">Every change, in one list</h2>
+          </div>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Filter changes">
+            <button type="button" [class]="chip('All')" [aria-pressed]="filter === 'All'" (click)="filter = 'All'">All</button>
+            @for (k of kinds; track k) {
+              <button type="button" [class]="chip(k)" [aria-pressed]="filter === k" (click)="filter = k">{{ k }}</button>
+            }
+          </div>
+        </div>
+        <ul class="border-border divide-border divide-y border-y text-sm">
+          @for (c of rows; track c.text) {
+            <li class="flex items-center gap-4 py-3 @max-md:flex-wrap @max-md:gap-2">
+              <span class="text-muted num w-24 shrink-0">{{ c.date }}</span>
+              <span [class]="tag">{{ c.version }}</span>
+              <span [class]="badge(c.type) + ' w-[72px] justify-center'">{{ c.type }}</span>
+              <span class="min-w-0 flex-1 @max-md:basis-full">{{ c.text }}</span>
+            </li>
+          }
+        </ul>
+        <p class="text-muted mt-3 text-xs">{{ rows.length }} changes</p>
+      </div>
+    } @else if (variant === "featured") {
+      <div class="card grid grid-cols-2 gap-8 overflow-hidden p-0 @max-3xl:grid-cols-1">
+        <div class="grid content-center gap-4 p-8 @max-md:p-6">
+          <div class="flex items-center gap-2">
+            <span class="chip">Latest</span>
+            <span [class]="tag">{{ releases[0].version }}</span>
+            <span class="text-muted text-sm">{{ releases[0].date }}</span>
+          </div>
+          <h2 class="t-h2">{{ releases[0].title }}</h2>
+          <p class="text-muted">{{ releases[0].summary }}</p>
+          <ul class="grid gap-2 text-sm">
+            @for (c of releases[0].changes; track c.text) {
+              <li class="flex items-start gap-3"><span [class]="badge(c.type) + ' w-[72px] justify-center'">{{ c.type }}</span>{{ c.text }}</li>
+            }
+          </ul>
+          <a href="#" class="btn btn-primary mt-2 justify-self-start">See the release</a>
+        </div>
+        <div class="from-accent-soft via-surface-2 to-accent-2/32 animate-gradient grid min-h-64 place-items-center bg-gradient-to-br bg-[length:200%_200%] p-8">
+          <div class="rounded-theme bg-surface border-border animate-float grid w-full max-w-xs gap-2 border p-4 text-sm shadow-xl">
+            <p class="font-semibold">Inbox · Support</p>
+            @for (n of ["Rescheduling request", "Invoice question", "New client intake"]; track n; let i = $index) {
+              <div class="rounded-theme bg-surface-2 flex items-center gap-2 px-3 py-2">
+                <i [class]="'size-2 rounded-full ' + (i === 0 ? 'bg-accent' : 'bg-border')"></i>
+                <span class="flex-1">{{ n }}</span>
+                <span class="text-muted text-xs">{{ ["Ana", "Jon", "Lee"][i] }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+      <ul class="divide-border mt-8 divide-y">
+        @for (r of releases.slice(1); track r.version) {
+          <li>
+            <a href="#" class="group flex items-center gap-4 py-4 @max-md:flex-wrap @max-md:gap-2">
+              <span class="text-muted num w-28 shrink-0 text-sm">{{ r.date }}</span>
+              <span [class]="tag">{{ r.version }}</span>
+              <span class="flex-1 font-medium">{{ r.title }}</span>
+              <icon name="lucide:chevron-right" class="text-muted size-4 transition-transform group-hover:translate-x-1" />
+            </a>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "roadmap") {
+      <div class="section-head">
+        <p class="eyebrow">Roadmap</p>
+        <h2 class="t-h2">What we're building next</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (col of columns; track col.name) {
+          <div class="rounded-theme bg-surface-2 grid content-start gap-3 p-3">
+            <div class="flex items-center gap-2 px-1 text-sm font-semibold">
+              <i [class]="'size-2.5 rounded-full ' + col.dot"></i>{{ col.name }}
+              <span class="text-muted num ml-auto font-normal">{{ col.items.length }}</span>
+            </div>
+            @for (it of col.items; track it.t) {
+              <div class="card reveal grid gap-3 p-4 text-sm transition-shadow hover:shadow-md">
+                <p class="font-medium">{{ it.t }}</p>
+                <div class="flex items-center justify-between">
+                  <span class="chip">{{ it.tag }}</span>
+                  <span class="text-muted num inline-flex items-center gap-1 text-xs"><icon name="lucide:chevron-up" class="size-3.5" />{{ it.v }}</span>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "widget") {
+      <div class="rounded-theme border-border bg-surface-2 relative min-h-[440px] border text-sm @max-md:min-h-[580px]">
+        <header class="border-border bg-bg rounded-t-theme flex h-12 items-center gap-3 border-b px-4">
+          <span class="flex items-center gap-2 font-bold"><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i>Acme</span>
+          <span class="flex-1"></span>
+          <div class="relative @max-md:static">
+            <button
+              type="button"
+              class="rounded-theme hover:bg-surface-2 relative grid size-9 place-items-center"
+              [aria-expanded]="open"
+              aria-label="What's new"
+              (click)="open = !open"
+            >
+              <icon name="lucide:bell" class="size-5" />
+              @if (unread) {
+                <i class="bg-accent ring-bg absolute top-1.5 right-1.5 size-2.5 rounded-full ring-2"></i>
+              }
+            </button>
+            @if (open) {
+              <div class="card animate-fade-up absolute top-full right-0 z-10 mt-2 grid w-80 gap-0 p-0 shadow-xl @max-md:inset-x-3 @max-md:top-12 @max-md:w-auto" role="dialog" aria-label="What's new">
+                <div class="border-border flex items-center justify-between border-b px-4 py-3">
+                  <p class="font-semibold">What's new</p>
+                  <button type="button" class="text-muted hover:text-fg text-xs disabled:opacity-50" [disabled]="!unread" (click)="unread = false">Mark all read</button>
+                </div>
+                <ul class="divide-border divide-y">
+                  @for (r of releases.slice(0, 3); track r.version) {
+                    <li class="hover:bg-surface-2 flex gap-3 px-4 py-3">
+                      <i [class]="'mt-1.5 size-2 shrink-0 rounded-full ' + (unread ? 'bg-accent' : 'bg-transparent')"></i>
+                      <div class="grid gap-0.5">
+                        <p class="font-medium">{{ r.title }}</p>
+                        <p class="text-muted text-xs">{{ r.summary }}</p>
+                        <p class="text-muted text-xs">{{ r.date }}</p>
+                      </div>
+                    </li>
+                  }
+                </ul>
+                <a href="#" class="border-border text-accent block border-t px-4 py-2.5 text-center font-medium">View full changelog</a>
+              </div>
+            }
+          </div>
+          <span class="bg-accent-soft grid size-8 place-items-center rounded-full text-xs font-bold">MC</span>
+        </header>
+        <div class="grid gap-3 p-6" aria-hidden="true">
+          <i class="bg-border h-4 w-40 rounded-full"></i>
+          <div class="grid grid-cols-3 gap-3">
+            @for (n of [1, 2, 3]; track n) {
+              <i class="rounded-theme bg-surface border-border h-20 border"></i>
+            }
+          </div>
+          <i class="rounded-theme bg-surface border-border h-48 border"></i>
+        </div>
+      </div>
+    } @else if (variant === "email") {
+      <div class="rounded-theme border-border bg-surface-2 mx-auto max-w-3xl overflow-hidden border text-sm">
+        <div class="border-border bg-bg grid gap-1 border-b px-5 py-3">
+          <p><span class="text-muted inline-block w-16">From</span>Acme &lt;updates@acme.example&gt;</p>
+          <p><span class="text-muted inline-block w-16">Subject</span><b class="font-semibold">New in Acme: shared inboxes and more</b></p>
+        </div>
+        <div class="p-6 @max-md:p-3">
+          <div class="bg-bg border-border rounded-theme mx-auto max-w-xl overflow-hidden border">
+            <div class="flex items-center gap-2 px-8 pt-6 font-bold"><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i>Acme</div>
+            <div class="from-accent-soft to-accent-2/32 mx-8 mt-5 grid h-40 place-items-center rounded-theme bg-gradient-to-br @max-md:mx-5">
+              <span class="bg-surface text-accent grid size-14 place-items-center rounded-full shadow-sm"><icon name="lucide:inbox" class="size-7" /></span>
+            </div>
+            <div class="grid gap-5 px-8 py-6 @max-md:px-5">
+              <div class="grid gap-2">
+                <p class="eyebrow">December update</p>
+                <h2 class="t-h3">Answer every request as a team</h2>
+                <p class="text-muted">Hi Maya, here's what shipped this month. Everything is live in your workspace today.</p>
+              </div>
+              <ul class="grid gap-4">
+                @for (c of releases[0].changes; track c.text; let i = $index) {
+                  <li class="flex gap-3">
+                    <span class="rounded-theme bg-surface-2 text-accent grid size-9 shrink-0 place-items-center">
+                      @if (i === 0) {
+                        <icon name="lucide:inbox" class="size-4" />
+                      } @else if (i === 1) {
+                        <icon name="lucide:search" class="size-4" />
+                      } @else {
+                        <icon name="lucide:wrench" class="size-4" />
+                      }
+                    </span>
+                    <div><span [class]="badge(c.type)">{{ c.type }}</span><p class="mt-1">{{ c.text }}</p></div>
+                  </li>
+                }
+              </ul>
+              <a href="#" class="btn btn-primary justify-self-start">See what's new</a>
+            </div>
+            <p class="border-border text-muted border-t px-8 py-4 text-xs @max-md:px-5">
+              You're receiving this because you're an Acme admin. <a href="#" class="underline">Unsubscribe</a>
+            </p>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

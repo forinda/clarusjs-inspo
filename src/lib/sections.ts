@@ -1,0 +1,632 @@
+// Section catalogue, page presets and page-level checks for the composer.
+// Notes and checks cite research/reports/UI UX product design foundations.md.
+
+export type SectionKind =
+  | "nav"
+  | "hero"
+  | "logos"
+  | "features"
+  | "stats"
+  | "pricing"
+  | "testimonials"
+  | "faq"
+  | "cta"
+  | "integrations"
+  | "process"
+  | "team"
+  | "cases"
+  | "blog"
+  | "contact"
+  | "comparison"
+  | "newsletter"
+  | "banner"
+  | "portfolio"
+  | "auth"
+  | "settings"
+  | "onboarding"
+  | "changelog"
+  | "pm"
+  | "work"
+  | "transport"
+  | "maps"
+  | "finance"
+  | "investing"
+  | "inputs"
+  | "overlays"
+  | "effects"
+  | "effects2"
+  | "footer"
+  | "dashboard"
+  | "table";
+
+export interface Variant {
+  id: string;
+  label: string;
+  note: string;
+}
+
+export interface Section {
+  id: number;
+  kind: SectionKind;
+  variant: string;
+}
+
+export const catalog: Record<SectionKind, { label: string; variants: Variant[] }> = {
+  nav: {
+    label: "Navigation",
+    variants: [
+      { id: "simple", label: "Logo left, CTA right", note: "Jakob's Law: the layout users already expect." },
+      { id: "centered", label: "Centered logo", note: "Brand-forward; fewer visible links." },
+      { id: "pill", label: "Floating pill", note: "Translucent blurred pill off the top edge, like the floating tab bars in fintech apps. Trend styling: pair it with a calm page." },
+      { id: "mega", label: "Mega menu", note: "Groups many product areas into labelled columns with a featured card. Use only when one menu hides a lot." },
+      { id: "announce", label: "Announcement bar", note: "One dismissible accent bar for a launch. Stacked banners are a habit of the lowest-scoring products." },
+      { id: "mobile", label: "Hamburger drawer", note: "Hides links behind a toggle. NN/g: visible nav used by 89%, hidden menus by 44%; use only where space forces it." },
+    ],
+  },
+  hero: {
+    label: "Hero",
+    variants: [
+      { id: "screenshot", label: "Centered + product UI", note: "13 of 25 SaaS heroes. Real UI near the top draws users in (Baymard)." },
+      { id: "split", label: "Split text / product", note: "Copy and proof side by side; stacks on mobile." },
+      { id: "type", label: "Type-led", note: "Oversized headline, no visual. Relies on copy alone." },
+      { id: "gradient", label: "Animated gradient", note: "Screenshot hero over a slow tinted gradient. Atmosphere, but loud accents compete with the product." },
+      { id: "rotating", label: "Rotating audience word", note: "One headline for several audiences; visitors pick theirs. Never auto-cycles." },
+      { id: "form", label: "Email capture", note: "Inline signup for campaign pages where signing up is the only goal (73% of paid-traffic pages have a single CTA)." },
+      { id: "video", label: "Video tour frame", note: "Play button over a tilted product shot that flattens on hover. When a walkthrough explains better than a still." },
+      { id: "stagger", label: "Staggered entrance", note: "Eyebrow, headline, copy and buttons fade up in sequence, then a logo row." },
+    ],
+  },
+  logos: {
+    label: "Logo bar",
+    variants: [
+      { id: "row", label: "Logo row", note: "Social proof right under the hero." },
+      { id: "marquee", label: "Scrolling strip", note: "Any number of logos in one short line; no single logo stands out." },
+      { id: "grid", label: "Logo wall", note: "Every logo gets equal weight: when the customer names are the proof." },
+      { id: "stat", label: "Logos + headline", note: "A headline number beside the logos, when the size of the customer base matters most." },
+    ],
+  },
+  features: {
+    label: "Features",
+    variants: [
+      { id: "bento", label: "Bento", note: "4–8 features of unequal importance; tile size = importance." },
+      { id: "alternating", label: "Alternating rows", note: "Few deep features, each with a visual." },
+      { id: "grid", label: "Icon grid", note: "Many equal features or services, scanned quickly." },
+      { id: "tabs", label: "Feature tabs", note: "Four features in the space of one, but scanners who don't click miss three of them." },
+      { id: "steps", label: "How it works", note: "Numbered steps joined by a line, revealed on scroll. Onboarding and setup stories." },
+      { id: "sticky", label: "Sticky scroll", note: "Heading and list stay pinned while visual cards scroll past. Long feature tours." },
+      { id: "hover", label: "Hover-lift cards", note: "Cards lift and reveal a link on hover: makes clickability obvious." },
+      { id: "checklist", label: "Feature checklist", note: "Copy left, long checklist right. Everything visible; suits a single-plan message (25% of pricing pages hide features)." },
+    ],
+  },
+  stats: {
+    label: "Stats",
+    variants: [
+      { id: "strip", label: "Number strip", note: "Fast proof: a few headline numbers, no prose." },
+      { id: "cards", label: "Stat cards", note: "Numbers with context lines." },
+      { id: "counter", label: "Count-up numbers", note: "Large numbers count up on load. Best with 3 or 4 key metrics." },
+      { id: "chart", label: "Stats + mini charts", note: "A small trend under each number shows direction, at the cost of extra noise." },
+      { id: "split", label: "Split stats", note: "Headline and paragraph explain a 2×2 grid of numbers." },
+      { id: "rings", label: "Progress rings", note: "Percentages as rings: reads as share of a whole. Only for values that have a 100%." },
+      { id: "bento", label: "Hero stat + tiles", note: "One headline number large, the rest small. Tile size = importance." },
+      { id: "accent", label: "Accent band", note: "Numbers on a full accent panel. Spends the page's colour: not on a page that also has an accent CTA banner." },
+      { id: "delta", label: "KPI with trend", note: "Value plus change vs last period, as in dashboards. Direction matters as much as the number." },
+      { id: "progress", label: "Goal progress", note: "Bars against targets: for public goals and milestones." },
+      { id: "compare", label: "Before / after", note: "Concrete time saved per task: proof in the reader's own units." },
+      { id: "ticker", label: "Scrolling ticker", note: "Stats scroll past in a band. Decorative; nobody reads a moving number closely." },
+    ],
+  },
+  pricing: {
+    label: "Pricing",
+    variants: [
+      { id: "three", label: "3 tiers, middle highlighted", note: "Average SaaS offers 3.5 plans. Highlight one." },
+      { id: "four", label: "4 tiers", note: "Most common in the SaaS batch (16/25); more choice = slower decisions (Hick's Law)." },
+      { id: "compare", label: "Comparison table", note: "Group features, keep plan names visible, never hide rows (Baymard)." },
+      { id: "toggle", label: "Monthly / annual toggle", note: "Billing switch with a savings badge, annual preselected. When most buyers pay yearly." },
+      { id: "slider", label: "Usage calculator", note: "Slider over the value metric with a live price. Usage-priced products use calculators, not 3 cards with a badge." },
+      { id: "single", label: "Single plan", note: "One offer, everything included, plus a sales line for large buyers. Gives up tier anchoring." },
+      { id: "cards-horizontal", label: "Tier rows", note: "Tiers as aligned rows: four tiers in less height, less detail per tier." },
+    ],
+  },
+  testimonials: {
+    label: "Testimonials",
+    variants: [
+      { id: "grid", label: "Quote grid", note: "Breadth of proof." },
+      { id: "single", label: "Single large quote", note: "One strong, named voice." },
+      { id: "marquee", label: "Sliding feedback", note: "Two rows of quotes scroll in opposite directions; pauses on hover. Keep quotes to one or two lines." },
+      { id: "slider", label: "Quote slider", note: "One large quote at a time with arrows and dots. Later quotes are only seen by those who click." },
+      { id: "carousel", label: "Rated card carousel", note: "Star-rated cards in a swipeable row. Short section, but cards past the edge are easy to miss." },
+      { id: "masonry", label: "Wall of love", note: "Mixed-length quotes with sources in columns. Many voices; gets long, so place it low." },
+      { id: "featured", label: "Featured story", note: "One quote with a concrete result plus three short quotes for breadth." },
+    ],
+  },
+  faq: {
+    label: "FAQ",
+    variants: [
+      { id: "accordion", label: "Accordion", note: "Progressive disclosure: questions scan, answers on demand." },
+      { id: "columns", label: "Two columns", note: "Everything visible; good for few questions." },
+      { id: "tabs", label: "Tabbed by topic", note: "Grouping keeps each list short on long FAQs. Five tabs or fewer." },
+      { id: "search", label: "Searchable", note: "Live filter for large help sets; overkill under about 6 questions." },
+      { id: "contact", label: "FAQ + contact card", note: "A 'still have questions?' route beside the answers, so nobody hits a dead end." },
+      { id: "animated", label: "Animated accordion", note: "Same accordion, smooth open/close, one item at a time. Polish only." },
+    ],
+  },
+  cta: {
+    label: "Final CTA",
+    variants: [
+      { id: "banner", label: "Accent banner", note: "The one place saturated colour fills a section." },
+      { id: "split", label: "Split with form", note: "Captures email inline." },
+      { id: "gradient", label: "Animated gradient", note: "Final CTA on a moving accent gradient. Expressive: once per page." },
+      { id: "newsletter", label: "Newsletter card", note: "Compact email capture for content-led pages that ask for less than a trial." },
+      { id: "image", label: "CTA + product shot", note: "Copy beside real product UI bleeding off the edge (Baymard: real UI draws users in)." },
+      { id: "marquee", label: "Scrolling marquee", note: "Huge scrolling band of reassurance phrases above one button. Loud; expressive pages only." },
+    ],
+  },
+  integrations: {
+    label: "Integrations",
+    variants: [
+      { id: "grid", label: "App tile grid", note: "Each app gets a name and one line; easy to scan. Best with 8 or fewer." },
+      { id: "marquee", label: "Scrolling app rows", note: "Two rows of icons scroll past a heading. Suggests a big catalogue; decoration more than reference." },
+      { id: "hub", label: "Hub and spokes", note: "Your product at the centre of the stack. Up to about 8 apps." },
+      { id: "tabs", label: "Filter by category", note: "Category tabs filter the tiles. Worth it once the list is long." },
+      { id: "split", label: "Copy + icon cloud", note: "Short pitch and a link to the full directory beside an icon cloud." },
+      { id: "cards", label: "Connect cards", note: "Cards with a Connect button, like the in-app setup screen. Takes the most space." },
+    ],
+  },
+  process: {
+    label: "Process",
+    variants: [
+      { id: "steps", label: "Numbered steps", note: "Steps in a row joined by a line. Quick to scan." },
+      { id: "timeline", label: "Vertical timeline", note: "Phase labels (Day 1, Week 1…) per step, revealed on scroll. When timing matters." },
+      { id: "slider", label: "One step at a time", note: "Step N of 4 with a progress bar. Focus on one step; hides the rest." },
+      { id: "cards", label: "Step cards", note: "Numbered cards with icons. More visual weight than the row." },
+      { id: "split", label: "Sticky heading", note: "Heading and button stay put while steps scroll. Longer step descriptions." },
+      { id: "accordion", label: "Expandable steps", note: "Compact rows, one open at a time; details hidden until clicked." },
+      { id: "zigzag", label: "Alternating blocks", note: "Steps alternate sides with a large visual each. Tells a story; long." },
+    ],
+  },
+  team: {
+    label: "Team",
+    variants: [
+      { id: "grid", label: "Avatar grid", note: "Name and role per person; 4 across, up to about 8 people." },
+      { id: "founder", label: "Founder letter", note: "Portrait beside a signed letter. Trust and voice for small companies." },
+      { id: "values", label: "Company values", note: "Value cards with icons: culture rather than headcount." },
+      { id: "flip", label: "Hover bio cards", note: "Bio slides up on hover or focus. Personality without length; hidden until touched." },
+      { id: "carousel", label: "People carousel", note: "Swipeable row of people; those past the edge are easy to miss." },
+      { id: "stats", label: "Team + stats", note: "Group photo, headcount strip and open roles. Careers pages." },
+      { id: "compact", label: "Directory", note: "Dense rows for large teams where cards get too long." },
+    ],
+  },
+  cases: {
+    label: "Case studies",
+    variants: [
+      { id: "cards", label: "Story cards", note: "Company, headline result, summary, link. The default proof block." },
+      { id: "featured", label: "Featured story", note: "Strongest result large, two small links beside it." },
+      { id: "filter", label: "Filter by industry", note: "Chips filter stories so visitors find one like theirs. Once there are enough." },
+      { id: "metrics", label: "Results by company", note: "Rows of three result numbers each: show the number, no story." },
+      { id: "slider", label: "Story slider", note: "One story at a time with arrows and dots; others behind clicks." },
+      { id: "before-after", label: "Challenge, solution, result", note: "Three-column problem, approach, result story. Service pages." },
+      { id: "logos", label: "Logo picker", note: "Click a company tile to read its story below. Many customers in little space." },
+    ],
+  },
+  blog: {
+    label: "Blog",
+    variants: [
+      { id: "grid", label: "Post cards", note: "Cover, category, title, excerpt, byline: the standard." },
+      { id: "featured", label: "Featured + list", note: "One lead post and three smaller ones." },
+      { id: "list", label: "Text rows", note: "Dense, scannable rows without covers. Frequent publishers." },
+      { id: "magazine", label: "Editorial mosaic", note: "Asymmetric grid with an editorial voice; heavier to scan." },
+      { id: "categories", label: "Topic filter", note: "Chips filter posts with a live count. Keep to 4–6 topics." },
+      { id: "carousel", label: "Post carousel", note: "Swipeable row with a peek of the next card. At most 5 frames, never auto-advance." },
+      { id: "minimal", label: "Latest links", note: "Three title links and View all: shows the blog is active." },
+    ],
+  },
+  contact: {
+    label: "Contact",
+    variants: [
+      { id: "form", label: "Contact form", note: "Name, email, topic, message; confirms inline." },
+      { id: "split", label: "Details + form", note: "Email, phone and address beside a short form, for people who won't fill one in." },
+      { id: "booking", label: "Time slot picker", note: "Day and slot picker instead of email back-and-forth. Demos and appointments." },
+      { id: "cards", label: "Channel cards", note: "Sales, Support, Press: routes people before they write." },
+      { id: "map", label: "Map + office card", note: "For businesses people visit in person." },
+      { id: "locations", label: "Office tabs", note: "Several offices with hours in one panel." },
+      { id: "minimal", label: "Big email link", note: "One large email link. Agencies and freelancers." },
+    ],
+  },
+  comparison: {
+    label: "Comparison",
+    variants: [
+      { id: "table", label: "Feature table", note: "Rows × you and two rivals, your column tinted. The most scannable comparison." },
+      { id: "two-column", label: "Old way vs new", note: "Muted old-way list beside your list. Persuasive without naming a rival." },
+      { id: "switcher", label: "Competitor tabs", note: "One comparison per rival behind tabs: visitors see the tool they use now." },
+      { id: "cards", label: "Side-by-side cards", note: "Your card raised and accented between muted rivals (Von Restorff). Fewer rows than a table." },
+      { id: "slider", label: "Before / after slider", note: "Drag to reveal the tidy after over the cluttered before. Impression, not facts." },
+      { id: "scorecard", label: "Rating scorecard", note: "Bars per criterion against the category average. Only as credible as its source." },
+      { id: "migration", label: "Switching guide", note: "What carries over, import steps and a CTA: answers switching cost." },
+    ],
+  },
+  newsletter: {
+    label: "Newsletter",
+    variants: [
+      { id: "inline", label: "Inline signup", note: "Heading, one field, one button, inline confirmation. Works anywhere." },
+      { id: "ebook", label: "Lead magnet", note: "Book cover, what's inside, form. Trades an email for a real asset." },
+      { id: "banner", label: "Slim banner", note: "Accent strip with a field between sections; easy to scroll past." },
+      { id: "card", label: "Social-proof card", note: "Avatar stack and reader count beside the form." },
+      { id: "split", label: "Issue preview", note: "A mock issue beside the form: shows exactly what subscribers get." },
+      { id: "topics", label: "Topic preferences", note: "Pick topics, then subscribe. Sets expectations; one more decision." },
+      { id: "popup", label: "Modal offer", note: "Modal over a dimmed page. Keep modals for justified interruptions." },
+    ],
+  },
+  banner: {
+    label: "Banner",
+    variants: [
+      { id: "strip", label: "Announcement strip", note: "One thin bar with a badge and link. One at a time: stacked banners mark low scorers." },
+      { id: "promo", label: "Promo code", note: "Accent panel with a copyable code, for a time-boxed offer." },
+      { id: "countdown", label: "Event countdown", note: "Days/hours/minutes to a real deadline. Fake scarcity timers are a dark pattern." },
+      { id: "ticker", label: "News ticker", note: "Scrolling announcements in one row; moving text is easy to ignore." },
+      { id: "dismissible", label: "Dismissible notice", note: "Card notice users can clear once read." },
+      { id: "split", label: "Event card", note: "Photo plus date, time, speakers and register button for one event." },
+    ],
+  },
+  portfolio: {
+    label: "Portfolio",
+    variants: [
+      { id: "grid", label: "Project grid", note: "Photo, project, client, tags in 3 columns: the scannable default." },
+      { id: "masonry", label: "Masonry gallery", note: "Mixed-height photos with hover titles. Image-led work; no outcome data for masonry." },
+      { id: "filter", label: "Filterable work", note: "Discipline chips filter the grid. Keep categories few (Hick's Law)." },
+      { id: "lightbox", label: "Lightbox", note: "Thumbs open a large view with prev/next, without leaving the page." },
+      { id: "showcase", label: "Featured project", note: "Strongest project large; thumbs swap it in." },
+      { id: "before-after", label: "Before / after", note: "Drag between two versions. Redesign and retouch work." },
+      { id: "list", label: "Editorial index", note: "Year, project, client rows with a hover preview. Large archives." },
+    ],
+  },
+  auth: {
+    label: "Sign in / up",
+    variants: [
+      { id: "centered", label: "Centered sign-in", note: "One column, one primary action, SSO and email link below a divider." },
+      { id: "split", label: "Split brand panel", note: "Form beside a brand photo and testimonial; panel hides on narrow screens." },
+      { id: "magic", label: "Magic link", note: "Email only, then check your inbox. No password to forget." },
+      { id: "signup", label: "Sign-up + strength", note: "Live password strength; create disabled until Fair." },
+      { id: "steps", label: "Multi-step sign-up", note: "Account, workspace, invite. A 12-field form reads better as 3 groups of 4." },
+      { id: "otp", label: "Verification code", note: "Six digit boxes; verify enables when all are filled." },
+      { id: "card", label: "Compact card", note: "Small card with remember me and forgot link, for low-emphasis sign-ins." },
+    ],
+  },
+  settings: {
+    label: "Settings",
+    variants: [
+      { id: "sidebar", label: "Sidebar settings", note: "Left nav switches panels; save bar appears only after an edit." },
+      { id: "tabs", label: "Tabbed settings", note: "Same panels under top tabs. No more than 5 tabs." },
+      { id: "toggles", label: "Notification matrix", note: "Events × channel switches; dense and scannable." },
+      { id: "members", label: "Members & invites", note: "Roles, invite field, pending invites." },
+      { id: "billing", label: "Billing", note: "Plan, usage meters, payment method, invoices at a glance." },
+      { id: "danger", label: "Danger zone", note: "Type the name to confirm. Confirmations only for destructive actions." },
+      { id: "appearance", label: "Appearance", note: "Light/dark/system previews, density and accent swatches." },
+    ],
+  },
+  onboarding: {
+    label: "Onboarding",
+    variants: [
+      { id: "checklist", label: "Getting-started checklist", note: "Setup as small visible steps with progress. Five tasks or fewer." },
+      { id: "empty", label: "Empty state", note: "A blank screen turned into a start: one primary, one secondary action." },
+      { id: "tour", label: "Product tour", note: "Points at real UI one step at a time. Always offer Skip." },
+      { id: "welcome", label: "Welcome modal", note: "One question to tailor the workspace, with Skip." },
+      { id: "templates", label: "Start from template", note: "Ready structures next to Blank; previews must differ clearly." },
+      { id: "progress", label: "Setup wizard", note: "Sidebar steps and one focused panel, when order matters." },
+      { id: "import", label: "Import data", note: "Drop zone, connectors and sample data so nobody hits a dead end." },
+    ],
+  },
+  changelog: {
+    label: "Changelog",
+    variants: [
+      { id: "timeline", label: "Release timeline", note: "Dates, versions, New/Improved/Fixed badges. Scannable history." },
+      { id: "cards", label: "Release cards", note: "Photo-led cards for headline releases; less detail each." },
+      { id: "compact", label: "Filterable list", note: "One line per change with type filters. Power users, long histories." },
+      { id: "featured", label: "Featured release", note: "Latest release large, older ones listed below." },
+      { id: "roadmap", label: "Roadmap board", note: "Planned, in progress, shipped. Signals momentum; sets expectations." },
+      { id: "widget", label: "What's new popover", note: "In-app bell with unread dot and a short panel." },
+      { id: "email", label: "Release email", note: "Highlights and one CTA for lapsed users." },
+    ],
+  },
+  pm: {
+    label: "Project management",
+    variants: [
+      { id: "list", label: "Issues by status", note: "Grouped rows; status by icon shape, colour only on small label dots (Linear)." },
+      { id: "board", label: "Kanban board", note: "Few stages, work flows through them. Arrow moves a card on." },
+      { id: "table", label: "Sortable task table", note: "Scan owners and due dates; click a header to sort. Overdue is a dot, not a red fill." },
+      { id: "timeline", label: "Gantt timeline", note: "Overlap across weeks, today line, dashed dependent bars." },
+      { id: "calendar", label: "Month task calendar", note: "Date-bound work; click a day to list what's due." },
+      { id: "sprint", label: "Cycle overview", note: "4 KPI tiles, burn-up of scope vs done, breakdown tabs." },
+      { id: "detail", label: "Issue detail", note: "Description, properties sidebar worded as actions, activity feed." },
+      { id: "roadmap", label: "Quarterly roadmap", note: "Initiatives by quarter with health and progress. Planning, not scheduling." },
+    ],
+  },
+  work: {
+    label: "Work and HR",
+    variants: [
+      { id: "directory", label: "People directory", note: "Search, department filter, list/grid toggle." },
+      { id: "timeoff", label: "Time off", note: "Balances, request form counting working days, team calendar." },
+      { id: "timesheet", label: "Weekly timesheet", note: "Hours grid with live row, day and week totals against 40h." },
+      { id: "approvals", label: "Approvals inbox", note: "Grouped requests, approve/decline in place with undo." },
+      { id: "shifts", label: "Shift schedule", note: "Person × day roster coloured by role, open shifts, publish step." },
+      { id: "payroll", label: "Payroll run", note: "Stepper, cost summary strip, per-employee table (Gusto, Deel)." },
+      { id: "orgchart", label: "Org chart", note: "Tree of person cards; click a manager to fold the team." },
+      { id: "onboarding", label: "New-hire checklist", note: "Phases with progress and owners; open phases start expanded." },
+    ],
+  },
+  transport: {
+    label: "Transport",
+    variants: [
+      { id: "ride", label: "Ride request", note: "Options pair ETA with price; the button names the choice." },
+      { id: "tracking", label: "Driver en route", note: "Time window first, 4-step bar, then the driver with call/chat." },
+      { id: "tickets", label: "Journey results", note: "Depart, duration, arrive, changes, price; Fastest/Cheapest computed." },
+      { id: "seat", label: "Seat picker", note: "Taken seats crossed, not colour only; legend and per-passenger summary." },
+      { id: "boarding", label: "Boarding pass", note: "QR and copyable reference dominate; wallet actions beside." },
+      { id: "timetable", label: "Departures board", note: "High-contrast board with statuses. Only where a board is expected." },
+      { id: "delivery", label: "Order tracking", note: "Step timeline carries meaning; map and courier support it." },
+      { id: "scooter", label: "Nearby vehicles", note: "List synced to battery pins, so nobody taps tiny pins." },
+    ],
+  },
+  maps: {
+    label: "Maps and navigation",
+    variants: [
+      { id: "search", label: "Map search", note: "Numbered list left, matching pins right; selection shown on both." },
+      { id: "directions", label: "Directions", note: "Mode tabs with durations, route options, steps list." },
+      { id: "turn", label: "Turn-by-turn", note: "Big next maneuver, lanes, speed limit, ETA bar. Few elements." },
+      { id: "place", label: "Place detail", note: "Photos, rating, hours, popular times; Directions is the one accent." },
+      { id: "transit", label: "Transit routes", note: "Chains of line badges; selected expands into an itinerary." },
+      { id: "locator", label: "Store locator", note: "Search, filters, x of y count, list synced to pins, empty state." },
+      { id: "explore", label: "Explore nearby", note: "Category chips over a map with a snap carousel. Browsing." },
+      { id: "trip", label: "Multi-stop trip", note: "Reorder stops; distance and time recompute." },
+    ],
+  },
+  finance: {
+    label: "Finance",
+    variants: [
+      { id: "accounts", label: "Balance and accounts", note: "Balance first, smaller cents, quick actions, accounts list. Every fintech home." },
+      { id: "transactions", label: "Transaction feed", note: "Day-grouped, monograms, category chips, search. Only credits get colour." },
+      { id: "budget", label: "Category budgets", note: "Spent vs cap per category; over-budget written out, not colour alone." },
+      { id: "cards", label: "Card controls", note: "Freeze, details, PIN, limits; frozen state shows on the card itself." },
+      { id: "send", label: "Transfer with fees", note: "Fee, rate, amount received and arrival shown before review (Wise)." },
+      { id: "spending", label: "Spending donut", note: "Donut for the glance, ranked list for the numbers; row highlights slice." },
+      { id: "invoices", label: "Invoice table", note: "Outstanding/overdue/paid totals and status tabs with counts (Stripe, Mercury)." },
+      { id: "insights", label: "Cash-flow insights", note: "Money in vs out by month plus notable changes. Business banking." },
+    ],
+  },
+  investing: {
+    label: "Investing",
+    variants: [
+      { id: "portfolio", label: "Portfolio overview", note: "Total value, signed change, 1D–ALL switch, holdings list." },
+      { id: "holding", label: "Asset detail", note: "Chart, stats with plain-language notes, 52-week range, your position." },
+      { id: "trade", label: "Order ticket", note: "Buy/sell, market/limit, dollars vs shares, estimate, review step." },
+      { id: "watchlist", label: "Watchlist sparklines", note: "Star, sparkline coloured by direction, signed %; gainers/losers filter." },
+      { id: "allocation", label: "Allocation and rebalance", note: "Current vs target with drift and trade preview (Wealthfront)." },
+      { id: "markets", label: "Markets and movers", note: "Index cards and movers grid. Discovery, not portfolio." },
+      { id: "crypto", label: "Crypto wallet", note: "Balance, send/receive/swap, tokens vs activity, scam warning near actions." },
+      { id: "goals", label: "Goals and projection", note: "Progress, projection with likely-range band, contribution slider." },
+    ],
+  },
+  inputs: {
+    label: "Inputs",
+    variants: [
+      { id: "combobox", label: "Searchable select", note: "Pick one of 10+: type to filter, arrows, Enter, Esc restores." },
+      { id: "multiselect", label: "Multi-select chips", note: "Stays open while toggling; Backspace removes last chip; Clear all." },
+      { id: "creatable", label: "Creatable labels", note: "Open vocabularies; quoted Create 'x' row only when nothing matches." },
+      { id: "datepicker", label: "Date range picker", note: "Start to end with band, hover preview, presets." },
+      { id: "async", label: "Async search", note: "Idle, loading skeleton and empty states kept distinct." },
+      { id: "tags", label: "Tag input", note: "Enter or comma adds, Backspace removes, suggestions." },
+      { id: "slider", label: "Range slider", note: "Two thumbs over a histogram of results; live count." },
+      { id: "otp-segmented", label: "Segmented, stepper, switches", note: "Instant-apply settings: segments for 2–4 options, bounded stepper." },
+    ],
+  },
+  overlays: {
+    label: "Overlays",
+    variants: [
+      { id: "command", label: "Command palette", note: "Grouped commands, keyboard-first, shortcut chips. Pair with a visible trigger." },
+      { id: "toasts", label: "Toast stack", note: "Max 3, auto-dismiss paused on hover; Undo beats a confirm step." },
+      { id: "popover", label: "Anchored popover", note: "CSS anchor positioning with flip near edges; absolute fallback." },
+      { id: "dropdown", label: "Dropdown menu", note: "Icons, shortcuts, one submenu level, checkbox items, destructive last." },
+      { id: "dialog", label: "Confirm dialog", note: "Irreversible actions only; focus on confirm, Esc closes." },
+      { id: "drawer", label: "Side sheet", note: "Row details without leaving the list." },
+      { id: "tooltip", label: "Icon tooltips", note: "600ms delay, instant between neighbours; labels icon buttons." },
+      { id: "hovercard", label: "User hover card", note: "Preview on hover with close grace; keep a real link." },
+    ],
+  },
+  effects: {
+    label: "CSS effects",
+    variants: [
+      { id: "grid-bg", label: "Dotted grid hero", note: "Masked dot grid behind a hero. Safest effect: low contrast, free to render." },
+      { id: "glass", label: "Glass panels", note: "Frosted cards over colour blobs. Needs colour behind; blur is costly, keep few." },
+      { id: "gradient-border", label: "Gradient border plan", note: "Rotating conic border on the recommended plan only." },
+      { id: "spotlight", label: "Spotlight cards", note: "Border and fill light up under the pointer via CSS vars; plain on touch." },
+      { id: "tilt", label: "3D tilt cards", note: "Pointer-driven ±8° tilt with glare. Low-text cards only." },
+      { id: "aurora", label: "Aurora hero", note: "Drifting soft colour fields behind hero text. One per page." },
+      { id: "text-effects", label: "Gradient headline", note: "One gradient word, one shine sweep, outlined stats. Never on body copy." },
+      { id: "grain", label: "Grain gradient CTA", note: "SVG noise removes gradient banding. Toggle to compare." },
+    ],
+  },
+  effects2: {
+    label: "CSS effects 2",
+    variants: [
+      { id: "shimmer", label: "Skeleton shimmer", note: "Skeleton matches the real layout so nothing jumps on load." },
+      { id: "scroll", label: "Scroll-driven article", note: "Progress bar and parallax on animation-timeline; no JS, static fallback." },
+      { id: "beam", label: "Border beam card", note: "A light streak circles one card. Draws the eye to a single input." },
+      { id: "marquee-3d", label: "3D marquee wall", note: "Tilted wall of proof cards. Ambient, not for reading." },
+      { id: "glow-button", label: "Glow magnetic buttons", note: "Layered glow, press state, small magnetic pull. Keep the pull small." },
+      { id: "morph", label: "Morphing blob image", note: "Border-radius morph on a photo. Warm, organic tone." },
+      { id: "anchor", label: "Anchor nav indicator", note: "CSS anchor positioning moves the pill and underline; no JS measuring." },
+      { id: "view-transition", label: "Expanding cards", note: "Card morphs into detail with a same-document view transition." },
+    ],
+  },
+  dashboard: {
+    label: "App dashboard",
+    variants: [
+      { id: "sidebar", label: "Left sidebar", note: "16 of 25 SaaS apps: persistent light sidebar + inset content." },
+      { id: "rail", label: "Icon rail", note: "Dark or coloured rail around a light canvas; frees width for data." },
+      { id: "tabs", label: "Top tabs", note: "Few destinations (Deel, Plausible); breaks past 5–6 tabs." },
+    ],
+  },
+  table: {
+    label: "Data table",
+    variants: [
+      { id: "toolbar", label: "Views, filters, bulk bar", note: "Saved-view tabs, filter chips, bulk bar only on selection, sticky totals." },
+      { id: "cards", label: "Card fallback", note: "Tables suit comparison; on small screens, rows become cards." },
+    ],
+  },
+  footer: {
+    label: "Footer",
+    variants: [
+      { id: "columns", label: "Link columns", note: "Homepages and docs-heavy products." },
+      { id: "minimal", label: "Minimal", note: "Campaign pages: no exits." },
+      { id: "big", label: "Oversized wordmark", note: "Giant clipped brand wordmark under the links: personality on the marketing site." },
+      { id: "newsletter", label: "Newsletter footer", note: "Signup row above link columns, for visitors who reach the bottom without converting." },
+      { id: "cta", label: "Footer with CTA band", note: "Final CTA band merged into the footer." },
+    ],
+  },
+};
+
+export const kinds = Object.keys(catalog) as SectionKind[];
+
+/** Gallery grouping. Kinds not yet in the catalogue are skipped, so new ones can be listed ahead of time. */
+const groupList: [string, string[]][] = [
+  ["Marketing", ["nav", "hero", "banner", "logos", "features", "stats", "integrations", "process", "comparison", "pricing", "testimonials", "cases", "portfolio", "team", "blog", "faq", "newsletter", "contact", "cta", "footer"]],
+  ["App screens", ["dashboard", "table", "auth", "settings", "onboarding", "changelog"]],
+  ["Domain apps", ["pm", "work", "transport", "maps", "finance", "investing"]],
+  ["Components", ["inputs", "overlays"]],
+  ["Effects", ["effects", "effects2"]],
+];
+export const groups = groupList
+  .map(([label, list]) => ({ label, kinds: list.filter((k): k is SectionKind => k in catalog) }))
+  .filter((g) => g.kinds.length);
+// Anything catalogued but not grouped still shows up.
+const grouped = new Set(groups.flatMap((g) => g.kinds));
+const rest = kinds.filter((k) => !grouped.has(k));
+if (rest.length) groups.push({ label: "Other", kinds: rest });
+
+let nextId = 1;
+export const makeSection = (kind: SectionKind, variant = catalog[kind].variants[0].id): Section => ({
+  id: nextId++,
+  kind,
+  variant,
+});
+
+type Preset = { label: string; sections: [SectionKind, string][] };
+
+export const presets: Record<string, Preset> = {
+  saas: {
+    label: "SaaS homepage",
+    sections: [
+      ["nav", "simple"], ["hero", "screenshot"], ["logos", "row"], ["features", "bento"], ["stats", "strip"],
+      ["testimonials", "grid"], ["pricing", "three"], ["faq", "accordion"], ["cta", "banner"], ["footer", "columns"],
+    ],
+  },
+  campaign: {
+    label: "Campaign landing page",
+    sections: [
+      ["hero", "split"], ["logos", "row"], ["features", "alternating"], ["testimonials", "single"],
+      ["cta", "split"], ["footer", "minimal"],
+    ],
+  },
+  service: {
+    label: "Service page",
+    sections: [
+      ["nav", "simple"], ["hero", "type"], ["stats", "cards"], ["features", "grid"], ["testimonials", "grid"],
+      ["faq", "columns"], ["cta", "split"], ["footer", "columns"],
+    ],
+  },
+  agency: {
+    label: "Agency site",
+    sections: [
+      ["nav", "simple"], ["hero", "type"], ["logos", "marquee"], ["cases", "featured"], ["process", "steps"],
+      ["team", "flip"], ["testimonials", "marquee"], ["blog", "minimal"], ["contact", "split"], ["cta", "banner"], ["footer", "big"],
+    ],
+  },
+  clinic: {
+    label: "Clinic / local service",
+    sections: [
+      ["nav", "announce"], ["hero", "split"], ["features", "grid"], ["process", "timeline"], ["team", "grid"],
+      ["testimonials", "slider"], ["faq", "accordion"], ["contact", "booking"], ["cta", "banner"], ["footer", "columns"],
+    ],
+  },
+  portfolio: {
+    label: "Portfolio / studio",
+    sections: [
+      ["nav", "pill"], ["hero", "stagger"], ["portfolio", "masonry"], ["process", "zigzag"], ["testimonials", "single"],
+      ["newsletter", "inline"], ["contact", "minimal"], ["footer", "big"],
+    ],
+  },
+  switch: {
+    label: "Comparison / switch page",
+    sections: [
+      ["banner", "strip"], ["nav", "simple"], ["hero", "split"], ["comparison", "table"], ["comparison", "migration"],
+      ["testimonials", "marquee"], ["faq", "accordion"], ["cta", "banner"], ["footer", "columns"],
+    ],
+  },
+  app: {
+    label: "App dashboard",
+    sections: [["dashboard", "sidebar"], ["table", "toolbar"]],
+  },
+  firstrun: {
+    label: "App first run",
+    sections: [["auth", "split"], ["onboarding", "checklist"], ["onboarding", "templates"]],
+  },
+  pricing: {
+    label: "Pricing page",
+    sections: [["nav", "simple"], ["pricing", "compare"], ["logos", "row"], ["faq", "accordion"], ["cta", "banner"], ["footer", "columns"]],
+  },
+};
+
+export const fromPreset = (key: string) => presets[key].sections.map(([k, v]) => makeSection(k, v));
+
+export interface Lint {
+  level: "warn" | "tip";
+  text: string;
+  /** Learn page section that explains the rule. */
+  why?: string;
+}
+
+export function pageLints(sections: Section[]): Lint[] {
+  const out: Lint[] = [];
+  const kindsUsed = sections.map((s) => s.kind);
+  const count = (k: SectionKind) => kindsUsed.filter((x) => x === k).length;
+  const first = (k: SectionKind) => kindsUsed.indexOf(k);
+  const content = kindsUsed.filter((k) => k !== "nav" && k !== "footer");
+
+  if (!sections.length) return [{ level: "tip", text: "Start from a preset or add a section." }];
+
+  const appKinds: SectionKind[] = ["dashboard", "table", "auth", "settings", "onboarding", "pm", "work", "transport", "maps", "finance", "investing"];
+  if (content.every((k) => appKinds.includes(k))) {
+    if (count("dashboard") > 1) out.push({ level: "warn", text: "Two navigation shells on one screen. Low scorers ran parallel navigation systems.", why: "/learn/page-anatomy#app-screens" });
+    if (sections.some((s) => s.kind === "dashboard" && s.variant === "tabs"))
+      out.push({ level: "tip", text: "Top tabs only scale to 5–6 destinations; switch to a sidebar as the product grows.", why: "/learn/page-anatomy#app-screens" });
+    out.push({ level: "tip", text: "Keep 4–6 KPIs and spend the accent once per view: top B2B scorers kept chrome neutral.", why: "/learn/layout-patterns#kpi-and-dashboard-cards" });
+    return out;
+  }
+
+  if (count("hero") === 0 && count("pricing") === 0)
+    out.push({ level: "warn", text: "No hero: visitors need a value proposition and one primary action at the top.", why: "/learn/page-anatomy#hero" });
+  if (count("hero") > 1) out.push({ level: "warn", text: "Several heroes compete for attention. Keep one focal point per view.", why: "/learn/page-anatomy#hero" });
+  if (count("hero") && content[0] !== "hero") out.push({ level: "warn", text: "The hero should be the first content section.", why: "/learn/page-anatomy#the-recommended-order" });
+
+  for (const k of ["pricing", "faq", "cta", "footer", "nav"] as SectionKind[])
+    if (count(k) > 1) out.push({ level: "warn", text: `${catalog[k].label} appears ${count(k)} times.`, why: "/learn/page-anatomy#the-recommended-order" });
+
+  const proof = Math.min(...(["logos", "testimonials"] as SectionKind[]).map(first).filter((i) => i >= 0));
+  if (!Number.isFinite(proof)) out.push({ level: "warn", text: "No social proof. Add a logo bar or testimonials.", why: "/learn/page-anatomy#social-proof" });
+  else if (count("pricing") && first("pricing") < proof && count("hero"))
+    out.push({ level: "tip", text: "Show social proof before pricing (consensus order: hero → proof → features → pricing).", why: "/learn/page-anatomy#social-proof" });
+
+  if (content.length && content[content.length - 1] !== "cta")
+    out.push({ level: "tip", text: "End with a final call to action before the footer.", why: "/learn/page-anatomy#faq-final-cta-and-footer" });
+
+  if (count("nav") && count("footer") && sections.find((s) => s.kind === "footer")?.variant === "minimal")
+    out.push({ level: "tip", text: "Minimal footer with full nav: campaign pages convert best with no top nav (91% of Unbounce's sample).", why: "/learn/page-anatomy#faq-final-cta-and-footer" });
+
+  const hero = sections.find((s) => s.kind === "hero");
+  if (hero?.variant === "type")
+    out.push({ level: "tip", text: "Type-led hero: no product UI. Baymard found real UI near the top draws users in.", why: "/learn/page-anatomy#hero" });
+
+  if (sections.some((s) => s.kind === "pricing" && s.variant === "four"))
+    out.push({ level: "tip", text: "4 tiers: make sure one plan is highlighted and the value metric is plain.", why: "/learn/page-anatomy#pricing" });
+
+  return out;
+}

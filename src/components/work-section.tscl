@@ -1,0 +1,662 @@
+<script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  const { variant = "directory" } = defProps<{ variant?: string }>();
+
+  // ---- shared people ----
+  const staff = [
+    { name: "Maya Reyes", role: "Head of Operations", dept: "Operations", loc: "London", status: "Active", mgr: "" },
+    { name: "Jonah Park", role: "Engineering Lead", dept: "Product", loc: "Remote", status: "Active", mgr: "" },
+    { name: "Priya Shah", role: "Product Designer", dept: "Product", loc: "London", status: "Active", mgr: "Jonah Park" },
+    { name: "Leo Varga", role: "Office Coordinator", dept: "Operations", loc: "Nairobi", status: "On leave", mgr: "Maya Reyes" },
+    { name: "Ada Okafor", role: "Designer", dept: "Product", loc: "Nairobi", status: "Onboarding", mgr: "Jonah Park" },
+    { name: "Sam Ito", role: "Account Manager", dept: "Sales", loc: "New York", status: "Active", mgr: "Nina Holt" },
+    { name: "Nina Holt", role: "Head of Sales", dept: "Sales", loc: "New York", status: "Active", mgr: "" },
+    { name: "Kai Moreau", role: "Support Specialist", dept: "Operations", loc: "Remote", status: "Active", mgr: "Maya Reyes" },
+    { name: "Rosa Lind", role: "Developer", dept: "Product", loc: "Remote", status: "Active", mgr: "Jonah Park" },
+    { name: "Omar Diallo", role: "Sales Rep", dept: "Sales", loc: "London", status: "On leave", mgr: "Nina Holt" },
+  ];
+  const initials = (n: string) => n.split(" ").map((w) => w[0]).join("");
+  const avatar = (n: string, size = "size-8") =>
+    "grid shrink-0 place-items-center rounded-full font-semibold " +
+    size +
+    (size === "size-8" ? " text-step-xs " : " text-step-xs ") +
+    (n.length % 3 === 0 ? "bg-accent-soft text-fg" : n.length % 3 === 1 ? "bg-surface-2 text-fg border border-border" : "bg-fg text-bg");
+  const statusCls = (s: string) =>
+    "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-step-xs font-medium " +
+    (s === "Active" ? "border border-border" : s === "On leave" ? "bg-surface-2" : "bg-accent-soft");
+  const dot = (s: string) => "size-1.5 rounded-full " + (s === "Active" ? "bg-success" : s === "On leave" ? "bg-muted" : "bg-accent");
+  const tab = (on: boolean) =>
+    "rounded-theme px-2.5 py-1 text-step-s transition-colors " + (on ? "bg-surface-2 text-fg font-medium" : "text-muted hover:text-fg");
+
+  // ---- directory ----
+  const depts = ["All", "Operations", "Product", "Sales"];
+  let dept = state("All");
+  let q = state("");
+  let grid = state(false);
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  const people = derived(() =>
+    staff.filter(
+      (p) =>
+        (dept === "All" || p.dept === dept) &&
+        (p.name + " " + p.role).toLowerCase().includes(q.trim().toLowerCase()),
+    ),
+  );
+
+  // ---- time off ----
+  const balances = [
+    { type: "Vacation", left: 12.5, total: 25, note: "Resets Jan 1" },
+    { type: "Sick leave", left: 8, total: 10, note: "No carry-over" },
+    { type: "Personal", left: 2, total: 3, note: "Half days allowed" },
+  ];
+  let requests = state([
+    { type: "Vacation", dates: "Dec 22 – Dec 31", days: 6, status: "Approved" },
+    { type: "Personal", dates: "Nov 14", days: 1, status: "Approved" },
+  ]);
+  let reqType = state("Vacation");
+  let from = state("2027-01-18");
+  let to = state("2027-01-22");
+  let sent = state(false);
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const fmt = (iso: string) => new Date(iso + "T00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const workdays = derived(() => {
+    let n = 0;
+    for (let d = new Date(from + "T00:00"); d <= new Date(to + "T00:00"); d.setDate(d.getDate() + 1)) if (d.getDay() % 6) n++;
+    return n;
+  });
+  const request = () => {
+    if (workdays < 1) return;
+    requests = [{ type: reqType, dates: fmt(from) + (from === to ? "" : " – " + fmt(to)), days: workdays, status: "Pending" }, ...requests];
+    sent = true;
+  };
+  // team calendar: Dec 14 – Dec 27 (two weeks, Mon start)
+  const calDays = Array.from({ length: 14 }, (_, i) => ({ n: 14 + i, wk: i % 7 > 4 }));
+  const away = [
+    { name: "Leo Varga", s: 0, n: 5, kind: "Vacation" },
+    { name: "Omar Diallo", s: 2, n: 3, kind: "Sick" },
+    { name: "Priya Shah", s: 8, n: 6, kind: "Vacation" },
+    { name: "Sam Ito", s: 10, n: 2, kind: "Personal" },
+  ];
+
+  // ---- timesheet ----
+  const tsDays = ["Mon 7", "Tue 8", "Wed 9", "Thu 10", "Fri 11", "Sat 12", "Sun 13"];
+  const projects = ["Northwind · Website refresh", "Globex · Client portal", "Internal · Hiring", "Internal · Admin"];
+  let hours = state([
+    [4, 5, 3, 6, 4, 0, 0],
+    [3, 2, 4, 2, 3, 0, 0],
+    [1, 0, 1, 0, 1, 0, 0],
+    [0.5, 1, 0.5, 1, 0.5, 0, 0],
+  ]);
+  let submitted = state(false);
+  const setH = (r: number, c: number, e: Event) => {
+    const v = Math.max(0, Math.min(24, Number((e.target as HTMLInputElement).value) || 0));
+    hours = hours.map((row, i) => (i === r ? row.map((h, j) => (j === c ? v : h)) : row));
+  };
+  const rowTotal = (r: number[]) => r.reduce((a, b) => a + b, 0);
+  const colTotal = (c: number) => hours.reduce((a, r) => a + r[c], 0);
+  const weekTotal = derived(() => hours.reduce((a, r) => a + rowTotal(r), 0));
+  const h1 = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+  // ---- approvals ----
+  const kinds = ["All", "Time off", "Expenses", "Timesheets"];
+  let kind = state("All");
+  const inbox = [
+    { id: 1, who: "Leo Varga", kind: "Time off", what: "Vacation · Jan 18 – Jan 22", meta: "5 days · 12.5 left", when: "2h" },
+    { id: 2, who: "Sam Ito", kind: "Expenses", what: "Client dinner, Northwind", meta: "$184.20 · receipt attached", when: "5h" },
+    { id: 3, who: "Rosa Lind", kind: "Timesheets", what: "Week of Dec 7", meta: "41.5 h · 1.5 h overtime", when: "1d" },
+    { id: 4, who: "Kai Moreau", kind: "Time off", what: "Personal · Dec 23", meta: "1 day · 2 left", when: "1d" },
+    { id: 5, who: "Priya Shah", kind: "Expenses", what: "Conference ticket", meta: "$420.00 · over policy limit", when: "2d" },
+    { id: 6, who: "Omar Diallo", kind: "Timesheets", what: "Week of Dec 7", meta: "32 h · 8 h sick leave", when: "2d" },
+  ];
+  let decided = state<Record<number, string>>({});
+  const decide = (id: number, d: string) => (decided = { ...decided, [id]: d });
+  const undo = (id: number) => {
+    const next = { ...decided };
+    delete next[id];
+    decided = next;
+  };
+  const inboxShown = derived(() => (kind === "All" ? inbox : inbox.filter((i) => i.kind === kind)));
+  const pending = (k: string) => inbox.filter((i) => (k === "All" || i.kind === k) && !decided[i.id]).length;
+
+  // ---- shifts ----
+  const shiftDays = ["Mon 14", "Tue 15", "Wed 16", "Thu 17", "Fri 18", "Sat 19", "Sun 20"];
+  const roles = [
+    { id: "Front desk", cls: "bg-accent-soft border-accent" },
+    { id: "Manager", cls: "bg-surface-2 border-fg" },
+    { id: "Specialist", cls: "bg-accent-2/15 border-accent-2" },
+  ];
+  const roleCls = (r: string) => roles.find((x) => x.id === r)?.cls ?? "";
+  // [day, start, end, role]
+  const roster = [
+    { name: "Maya Reyes", shifts: [[0, 8, 16, "Manager"], [1, 8, 16, "Manager"], [2, 8, 16, "Manager"], [3, 8, 16, "Manager"]] },
+    { name: "Kai Moreau", shifts: [[0, 9, 17, "Front desk"], [1, 9, 17, "Front desk"], [3, 12, 20, "Front desk"], [4, 12, 20, "Front desk"], [5, 9, 15, "Front desk"]] },
+    { name: "Rosa Lind", shifts: [[1, 10, 18, "Specialist"], [2, 10, 18, "Specialist"], [4, 10, 18, "Specialist"], [5, 10, 16, "Specialist"]] },
+    { name: "Sam Ito", shifts: [[0, 12, 20, "Front desk"], [2, 12, 20, "Front desk"], [3, 8, 16, "Specialist"], [6, 10, 16, "Front desk"]] },
+    { name: "Nina Holt", shifts: [[4, 8, 16, "Manager"], [5, 8, 14, "Manager"], [6, 9, 15, "Manager"]] },
+  ] as { name: string; shifts: [number, number, number, string][] }[];
+  let open = state([
+    { day: 2, s: 16, e: 20, role: "Front desk", taken: "" },
+    { day: 5, s: 14, e: 20, role: "Specialist", taken: "" },
+  ]);
+  let focus = state("");
+  let published = state(false);
+  const fill = (i: number) => (open = open.map((o, j) => (j === i ? { ...o, taken: o.taken ? "" : "Leo Varga" } : o)));
+  const shiftsOn = (p: (typeof roster)[number], d: number) => p.shifts.filter((s) => s[0] === d);
+  const personHours = (p: (typeof roster)[number]) => p.shifts.reduce((a, s) => a + s[2] - s[1], 0);
+  const dayHours = (d: number) =>
+    roster.reduce((a, p) => a + shiftsOn(p, d).reduce((b, s) => b + s[2] - s[1], 0), 0) +
+    open.filter((o) => o.day === d && o.taken).reduce((a, o) => a + o.e - o.s, 0);
+  const t = (h: number) => (h === 12 ? "12p" : h > 12 ? h - 12 + "p" : h + "a");
+  const shiftCls = (role: string) =>
+    "rounded-theme border-l-2 px-1.5 py-1 text-step-xs leading-tight transition-opacity " +
+    roleCls(role) +
+    (focus && focus !== role ? " opacity-25" : "");
+
+  // ---- payroll ----
+  const steps = ["Hours", "Time off", "Review", "Submit"];
+  let step = state(2);
+  let paid = state(false);
+  const pay = [
+    { name: "Maya Reyes", type: "Salary", gross: 5200, ded: 1414 },
+    { name: "Jonah Park", type: "Salary", gross: 6100, ded: 1708 },
+    { name: "Priya Shah", type: "Salary", gross: 4300, ded: 1118 },
+    { name: "Kai Moreau", type: "Hourly · 86 h", gross: 2150, ded: 473 },
+    { name: "Rosa Lind", type: "Hourly · 81.5 h", gross: 3260, ded: 782 },
+    { name: "Sam Ito", type: "Salary + commission", gross: 4950, ded: 1336 },
+  ];
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const gross = pay.reduce((a, p) => a + p.gross, 0);
+  const ded = pay.reduce((a, p) => a + p.ded, 0);
+  const employerTax = Math.round(gross * 0.0765);
+  const stepCls = (i: number) =>
+    "grid size-6 shrink-0 place-items-center rounded-full text-step-xs font-semibold " +
+    (paid || i < step ? "bg-fg text-bg" : i === step ? "bg-accent text-on-accent" : "border border-border text-muted");
+
+  // ---- org chart ----
+  const leads = staff.filter((p) => !p.mgr && p.name !== "Maya Reyes").concat(staff.filter((p) => p.name === "Maya Reyes"));
+  const reportsOf = (n: string) => staff.filter((p) => p.mgr === n);
+  let collapsed = state<string[]>([]);
+  const fold = (n: string) => (collapsed = collapsed.includes(n) ? collapsed.filter((x) => x !== n) : [...collapsed, n]);
+
+  // ---- onboarding ----
+  let tasks = state([
+    { phase: "Before day 1", t: "Sign offer letter and contract", owner: "New hire", done: true },
+    { phase: "Before day 1", t: "Order laptop and accounts", owner: "IT", done: true },
+    { phase: "Before day 1", t: "Send welcome email with first-day plan", owner: "Manager", done: true },
+    { phase: "Week 1", t: "Tax and bank details", owner: "New hire", done: true },
+    { phase: "Week 1", t: "Meet your onboarding buddy", owner: "Buddy", done: false },
+    { phase: "Week 1", t: "Security and privacy training", owner: "New hire", done: false },
+    { phase: "Week 2", t: "Shadow two client sessions", owner: "Manager", done: false },
+    { phase: "Week 2", t: "Set 30-60-90 day goals", owner: "Manager", done: false },
+    { phase: "Month 1", t: "First check-in with HR", owner: "HR", done: false },
+    { phase: "Month 1", t: "Benefits enrollment closes", owner: "New hire", done: false },
+  ]);
+  const phases = ["Before day 1", "Week 1", "Week 2", "Month 1"];
+  const flipTask = (t: string) => (tasks = tasks.map((x) => (x.t === t ? { ...x, done: !x.done } : x)));
+  const doneCount = derived(() => tasks.filter((x) => x.done).length);
+  const inPhase = (p: string) => tasks.filter((x) => x.phase === p);
+
+  const titles: Record<string, string> = {
+    directory: "People",
+    timeoff: "Time off",
+    timesheet: "Timesheet",
+    approvals: "Approvals",
+    shifts: "Schedule",
+    payroll: "Payroll",
+    orgchart: "Org chart",
+    onboarding: "Onboarding",
+  };
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    <div class="rounded-theme border-border bg-bg overflow-hidden border text-step-s">
+      <header class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        <span class="bg-accent size-4 rounded-[calc(var(--radius)/2)]"></span>
+        <span class="text-muted">Acme People</span>
+        <icon name="lucide:chevron-right" class="text-muted size-3.5" />
+        <b class="font-semibold">{{ titles[variant] }}</b>
+        <span class="flex-1"></span>
+        @if (variant === "directory") {
+          <button type="button" class="btn btn-primary px-3 py-1 text-step-s"><icon name="lucide:user-plus" class="size-3.5" />Add person</button>
+        } @else if (variant === "timesheet") {
+          <span class="text-muted text-step-s">Week of Dec 7</span>
+        } @else if (variant === "shifts") {
+          @if (published) {
+            <span class="text-muted inline-flex items-center gap-1 text-step-s"><icon name="lucide:circle-check" class="size-3.5" />Published · team notified</span>
+          } @else {
+            <span class="border-border text-muted rounded-full border px-2 py-0.5 text-step-xs">Draft</span>
+            <button type="button" class="btn btn-primary px-3 py-1 text-step-s" (click)="published = true">Publish</button>
+          }
+        } @else if (variant === "payroll") {
+          <span class="text-muted text-step-s">Dec 1 – 15 · pays Dec 19</span>
+        } @else if (variant === "approvals") {
+          <span class="text-muted num text-step-s">{{ pending("All") }} waiting</span>
+        }
+      </header>
+
+      @if (variant === "directory") {
+        <!-- DIRECTORY: search + department filter + list/grid toggle -->
+        <div class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+          <label class="rounded-theme border-border bg-surface flex min-w-48 flex-1 items-center gap-2 border px-2.5 py-1.5">
+            <icon name="lucide:search" class="text-muted size-4" />
+            <input class="min-w-0 flex-1 bg-transparent outline-none" placeholder="Search name or role" aria-label="Search people" [value]="q" (input)="onQ($event)" />
+          </label>
+          <nav class="flex gap-1" aria-label="Department">
+            @for (d of depts; track d) {
+              <button type="button" [class]="tab(dept === d)" [aria-pressed]="dept === d" (click)="dept = d">{{ d }}</button>
+            }
+          </nav>
+          <span class="border-border flex rounded-theme border p-0.5">
+            <button type="button" [class]="tab(!grid) + ' px-1.5'" aria-label="List view" [aria-pressed]="!grid" (click)="grid = false"><icon name="lucide:list" class="size-4" /></button>
+            <button type="button" [class]="tab(grid) + ' px-1.5'" aria-label="Grid view" [aria-pressed]="grid" (click)="grid = true"><icon name="lucide:layout-grid" class="size-4" /></button>
+          </span>
+        </div>
+        <p class="text-muted px-4 pt-3 text-step-xs" aria-live="polite">{{ people.length }} of {{ staff.length }} people</p>
+        @if (grid) {
+          <div class="grid grid-cols-4 gap-3 p-4 @max-3xl:grid-cols-3 @max-xl:grid-cols-2">
+            @for (p of people; track p.name) {
+              <article class="rounded-theme border-border bg-surface flex flex-col items-center border p-4 text-center transition-transform hover:-translate-y-0.5">
+                <span [class]="avatar(p.name, 'size-14')">{{ initials(p.name) }}</span>
+                <b class="mt-2 font-semibold">{{ p.name }}</b>
+                <span class="text-muted text-step-xs">{{ p.role }}</span>
+                <span [class]="statusCls(p.status) + ' mt-2'"><i [class]="dot(p.status)"></i>{{ p.status }}</span>
+              </article>
+            }
+          </div>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[560px] text-step-s">
+              <thead>
+                <tr class="border-border text-muted border-b text-left text-step-xs">
+                  <th class="px-4 py-2 font-medium">Name</th>
+                  <th class="px-4 py-2 font-medium">Department</th>
+                  <th class="px-4 py-2 font-medium">Location</th>
+                  <th class="px-4 py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of people; track p.name) {
+                  <tr class="border-border hover:bg-surface-2/60 border-b">
+                    <td class="px-4 py-2">
+                      <span class="flex items-center gap-2.5">
+                        <span [class]="avatar(p.name)">{{ initials(p.name) }}</span>
+                        <span><b class="block font-medium">{{ p.name }}</b><span class="text-muted text-step-xs">{{ p.role }}</span></span>
+                      </span>
+                    </td>
+                    <td class="text-muted px-4">{{ p.dept }}</td>
+                    <td class="text-muted px-4">{{ p.loc }}</td>
+                    <td class="px-4"><span [class]="statusCls(p.status)"><i [class]="dot(p.status)"></i>{{ p.status }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (!people.length) {
+          <p class="text-muted px-4 py-10 text-center">No one matches “{{ q }}”. <button type="button" class="text-fg underline" (click)="q = ''; dept = 'All'">Clear filters</button></p>
+        }
+      } @else if (variant === "timeoff") {
+        <!-- TIME OFF: balances, request form, my requests, team calendar -->
+        <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-4 p-4 @max-3xl:grid-cols-1">
+          <div class="grid content-start gap-4">
+            <div class="grid grid-cols-3 gap-2 @max-md:grid-cols-1">
+              @for (b of balances; track b.type) {
+                <div class="rounded-theme border-border bg-surface border p-3">
+                  <p class="text-muted text-step-xs">{{ b.type }}</p>
+                  <p class="num mt-1 text-xl font-bold">{{ b.left }}<span class="text-muted text-step-xs font-normal"> / {{ b.total }}</span></p>
+                  <div class="bg-surface-2 mt-2 h-1 overflow-hidden rounded-full"><div [class]="'h-full rounded-full ' + ($first ? 'bg-accent' : 'bg-fg')" [style]="'width:' + (b.left / b.total) * 100 + '%'"></div></div>
+                  <p class="text-muted mt-1.5 text-step-xs">{{ b.note }}</p>
+                </div>
+              }
+            </div>
+            <form class="rounded-theme border-border bg-surface grid gap-3 border p-4" (submit.prevent)="request()">
+              <p class="font-semibold">Request time off</p>
+              <label class="grid gap-1 text-step-s">Type
+                <select class="input" (change)="reqType = val($event)">
+                  @for (b of balances; track b.type) {<option [selected]="reqType === b.type">{{ b.type }}</option>}
+                </select>
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="grid gap-1 text-step-s">From<input class="input" type="date" [value]="from" (input)="from = val($event); sent = false" /></label>
+                <label class="grid gap-1 text-step-s">To<input class="input" type="date" [value]="to" [min]="from" (input)="to = val($event); sent = false" /></label>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-muted flex-1 text-step-s" aria-live="polite">
+                  @if (sent) { Sent to Maya Reyes for approval. } @else { {{ workdays }} working {{ workdays === 1 ? "day" : "days" }} }
+                </span>
+                <button class="btn btn-primary px-3 py-1.5 text-step-s" [disabled]="sent || workdays < 1">Send request</button>
+              </div>
+            </form>
+            <div class="rounded-theme border-border bg-surface border p-4">
+              <p class="font-semibold">My requests</p>
+              <ul class="mt-2 grid gap-2">
+                @for (r of requests; track r.dates + r.type) {
+                  <li class="flex items-center gap-3 text-step-s animate-fade-up">
+                    <span class="flex-1"><b class="font-medium">{{ r.dates }}</b> <span class="text-muted">· {{ r.type }} · {{ r.days }}d</span></span>
+                    <span [class]="statusCls(r.status === 'Approved' ? 'Active' : 'Onboarding')">{{ r.status }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+          <div class="rounded-theme border-border bg-surface self-start overflow-x-auto border">
+            <div class="flex items-center gap-2 px-4 py-3"><b class="font-semibold">Team calendar</b><span class="text-muted text-step-s">Dec 14 – 27</span></div>
+            <div class="@max-xl:min-w-[520px]">
+              <div class="border-border text-muted grid grid-cols-[96px_repeat(14,minmax(0,1fr))] border-y text-center text-step-xs">
+                <span></span>
+                @for (d of calDays; track d.n) {<span [class]="'py-1.5 ' + (d.wk ? 'bg-surface-2' : '')">{{ d.n }}</span>}
+              </div>
+              @for (a of away; track a.name) {
+                <div class="border-border grid grid-cols-[96px_repeat(14,minmax(0,1fr))] items-center border-b">
+                  <span class="flex items-center gap-2 px-3 py-2.5 text-step-s"><span [class]="avatar(a.name, 'size-6')">{{ initials(a.name) }}</span><span class="truncate">{{ a.name.split(" ")[0] }}</span></span>
+                  <span [class]="'rounded-theme mx-0.5 truncate px-1.5 py-1 text-step-xs font-medium ' + (a.kind === 'Vacation' ? 'bg-accent-soft' : a.kind === 'Sick' ? 'bg-surface-2 border-border border' : 'bg-fg text-bg')" [style]="'grid-row:1;grid-column:' + (a.s + 2) + ' / span ' + a.n">{{ a.kind }}</span>
+                </div>
+              }
+              <div class="text-muted grid grid-cols-[96px_repeat(14,minmax(0,1fr))] items-center text-step-xs">
+                <span class="px-3 py-2">Dec 25–26</span>
+                <span class="whitespace-nowrap text-center font-medium" style="grid-column: 13 / span 2">Holiday</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else if (variant === "timesheet") {
+        <!-- TIMESHEET: editable week grid with totals -->
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[720px] text-step-s">
+            <thead>
+              <tr class="border-border text-muted border-b text-step-xs">
+                <th class="px-4 py-2 text-left font-medium">Project</th>
+                @for (d of tsDays; track d) {<th [class]="'w-16 px-1 py-2 font-medium ' + ($index === 2 ? 'text-fg' : '')">{{ d }}</th>}
+                <th class="w-16 px-4 py-2 text-right font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of hours; track $index; let r = $index) {
+                <tr class="border-border border-b">
+                  <td class="px-4 py-1.5 font-medium">{{ projects[r] }}</td>
+                  @for (h of row; track $index) {
+                    <td class="px-1 py-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        max="24"
+                        step="0.5"
+                        [value]="h || ''"
+                        placeholder="–"
+                        [disabled]="submitted"
+                        [aria-label]="projects[r] + ', ' + tsDays[$index]"
+                        [class]="'rounded-theme num w-full border px-1 py-1 text-center outline-none focus:border-accent ' + ($index > 4 ? 'bg-surface-2/60 border-transparent' : 'bg-surface border-border')"
+                        (input)="setH(r, $index, $event)"
+                      />
+                    </td>
+                  }
+                  <td class="num px-4 text-right font-medium">{{ h1(rowTotal(row)) }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="bg-surface-2 font-semibold">
+                <td class="px-4 py-2.5">Daily total</td>
+                @for (d of tsDays; track d) {
+                  <td [class]="'num px-1 text-center ' + (colTotal($index) > 8 ? 'underline decoration-accent decoration-2 underline-offset-4' : '')">{{ h1(colTotal($index)) }}</td>
+                }
+                <td class="num px-4 text-right">{{ h1(weekTotal) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 px-4 py-3">
+          <div class="min-w-48 flex-1">
+            <div class="flex justify-between text-step-xs"><span class="text-muted">{{ h1(weekTotal) }} of 40 h</span><span class="text-muted">{{ weekTotal > 40 ? h1(weekTotal - 40) + " h overtime" : h1(40 - weekTotal) + " h to go" }}</span></div>
+            <div class="bg-surface-2 mt-1 h-1.5 overflow-hidden rounded-full"><div class="bg-accent h-full rounded-full transition-[width] duration-300" [style]="'width:' + Math.min(100, (weekTotal / 40) * 100) + '%'"></div></div>
+          </div>
+          @if (submitted) {
+            <span class="text-muted inline-flex items-center gap-1.5 text-step-s"><icon name="lucide:clock" class="size-4" />Submitted · waiting for Maya</span>
+            <button type="button" class="btn btn-ghost px-3 py-1.5 text-step-s" (click)="submitted = false">Recall</button>
+          } @else {
+            <button type="button" class="btn btn-primary px-3 py-1.5 text-step-s" (click)="submitted = true">Submit for approval</button>
+          }
+        </div>
+      } @else if (variant === "approvals") {
+        <!-- APPROVALS: inbox with approve/decline + undo -->
+        <nav class="border-border flex flex-wrap gap-1 border-b px-4 py-2" role="tablist">
+          @for (k of kinds; track k) {
+            <button type="button" role="tab" [class]="tab(kind === k)" [aria-selected]="kind === k ? 'true' : 'false'" (click)="kind = k">
+              {{ k }} <span class="text-muted num ml-1 text-step-xs">{{ pending(k) }}</span>
+            </button>
+          }
+        </nav>
+        <ul>
+          @for (i of inboxShown; track i.id) {
+            <li [class]="'border-border flex flex-wrap items-center gap-3 border-b px-4 py-3 transition-colors @max-md:gap-2 ' + (decided[i.id] ? 'bg-surface-2/50' : '')">
+              <span [class]="avatar(i.who)">{{ initials(i.who) }}</span>
+              <div class="min-w-40 flex-1">
+                <p [class]="decided[i.id] ? 'text-muted' : ''"><b class="font-medium">{{ i.who }}</b> <span class="text-muted">· {{ i.kind }} · {{ i.when }}</span></p>
+                <p [class]="'text-step-s ' + (decided[i.id] ? 'text-muted' : '')">{{ i.what }} <span class="text-muted">— {{ i.meta }}</span></p>
+              </div>
+              @if (decided[i.id]) {
+                <span [class]="'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-step-xs font-medium ' + (decided[i.id] === 'Approved' ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')">
+                  @if (decided[i.id] === "Approved") {<icon name="lucide:check" class="size-3" />} @else {<icon name="lucide:x" class="size-3" />}
+                  {{ decided[i.id] }}
+                </span>
+                <button type="button" class="text-muted hover:text-fg text-step-s underline" (click)="undo(i.id)">Undo</button>
+              } @else {
+                <button type="button" class="btn btn-ghost px-3 py-1 text-step-s" (click)="decide(i.id, 'Declined')">Decline</button>
+                <button type="button" class="btn bg-fg text-bg px-3 py-1 text-step-s" (click)="decide(i.id, 'Approved')"><icon name="lucide:check" class="size-3.5" />Approve</button>
+              }
+            </li>
+          }
+        </ul>
+        @if (!pending(kind)) {
+          <p class="text-muted flex items-center justify-center gap-2 px-4 py-6 text-step-s animate-fade-up"><icon name="lucide:inbox" class="size-4" />All caught up.</p>
+        }
+      } @else if (variant === "shifts") {
+        <!-- SHIFTS: person × day roster, colored by role, open shifts -->
+        <div class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2 text-step-xs">
+          <span class="text-muted">Highlight role</span>
+          @for (r of roles; track r.id) {
+            <button type="button" [class]="'rounded-full border px-2 py-0.5 transition-colors ' + (focus === r.id ? 'border-fg' : 'border-border')" [aria-pressed]="focus === r.id" (click)="focus = focus === r.id ? '' : r.id">
+              <i [class]="'mr-1 inline-block size-2 rounded-sm border-l-2 ' + r.cls"></i>{{ r.id }}
+            </button>
+          }
+        </div>
+        <div class="overflow-x-auto">
+          <div class="min-w-[820px]">
+            <div class="border-border text-muted grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b text-step-xs">
+              <span class="px-4 py-2">Team member</span>
+              @for (d of shiftDays; track d) {<span [class]="'border-border border-l px-2 py-2 ' + ($index === 2 ? 'text-fg font-medium' : '')">{{ d }}</span>}
+            </div>
+            <div class="border-border bg-surface-2/50 grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b">
+              <span class="px-4 py-2 text-step-s font-medium">Open shifts<span class="text-muted block text-step-xs font-normal">Click to assign</span></span>
+              @for (d of shiftDays; track d; let di = $index) {
+                <div class="border-border grid content-start gap-1 border-l p-1">
+                  @for (o of open; track $index) {
+                    @if (o.day === di) {
+                      <button type="button" [class]="shiftCls(o.role) + ' text-left ' + (o.taken ? '' : 'border-dashed border border-l-2 bg-transparent')" (click)="fill($index)">
+                        <b class="block font-medium">{{ o.taken ? o.taken.split(" ")[0] : "Unassigned" }}</b>{{ t(o.s) }}–{{ t(o.e) }} · {{ o.role }}
+                      </button>
+                    }
+                  }
+                </div>
+              }
+            </div>
+            @for (p of roster; track p.name) {
+              <div class="border-border grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b">
+                <span class="flex items-center gap-2 px-4 py-2">
+                  <span [class]="avatar(p.name, 'size-6')">{{ initials(p.name) }}</span>
+                  <span class="min-w-0 text-step-s"><b class="block truncate font-medium">{{ p.name }}</b><span class="text-muted num text-step-xs">{{ personHours(p) }} h</span></span>
+                </span>
+                @for (d of shiftDays; track d; let di = $index) {
+                  <div class="border-border grid content-start gap-1 border-l p-1">
+                    @for (s of shiftsOn(p, di); track s[1]) {
+                      <span [class]="shiftCls(s[3])"><b class="block font-medium">{{ t(s[1]) }}–{{ t(s[2]) }}</b>{{ s[3] }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <div class="text-muted grid grid-cols-[160px_repeat(7,minmax(0,1fr))] text-step-xs">
+              <span class="px-4 py-2 font-medium">Scheduled hours</span>
+              @for (d of shiftDays; track d) {<span class="num border-border border-l px-2 py-2">{{ dayHours($index) }} h</span>}
+            </div>
+          </div>
+        </div>
+      } @else if (variant === "payroll") {
+        <!-- PAYROLL: steps, summary strip, employee table -->
+        <ol class="border-border flex flex-wrap items-center gap-x-2 gap-y-2 border-b px-4 py-3">
+          @for (s of steps; track s) {
+            <li class="flex items-center gap-2">
+              <button type="button" class="flex items-center gap-2 text-step-s" [disabled]="paid" [aria-current]="step === $index ? 'step' : null" (click)="step = $index">
+                <span [class]="stepCls($index)">@if (paid || $index < step) {<icon name="lucide:check" class="size-3" />} @else { {{ $index + 1 }} }</span>
+                <span [class]="step === $index && !paid ? 'font-medium' : 'text-muted'">{{ s }}</span>
+              </button>
+              @if (!$last) {<span class="bg-border h-px w-8 @max-md:w-3"></span>}
+            </li>
+          }
+        </ol>
+        @if (paid) {
+          <div class="flex flex-col items-center gap-2 px-4 py-10 text-center animate-fade-up">
+            <span class="bg-accent text-on-accent grid size-10 place-items-center rounded-full"><icon name="lucide:check" class="size-5" /></span>
+            <p class="text-lg font-semibold">Payroll submitted</p>
+            <p class="text-muted text-step-s">{{ money(gross - ded) }} will reach 6 people on Dec 19. We’ll debit {{ money(gross + employerTax) }} on Dec 17.</p>
+            <button type="button" class="btn btn-ghost mt-2 px-3 py-1.5 text-step-s" (click)="paid = false; step = 2">View pay run</button>
+          </div>
+        } @else {
+          <div class="grid grid-cols-4 gap-3 p-4 @max-2xl:grid-cols-2">
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Total payroll cost</p><p class="num mt-1 text-xl font-bold">{{ money(gross + employerTax) }}</p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Gross pay</p><p class="num mt-1 text-xl font-bold">{{ money(gross) }}</p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Employer taxes</p><p class="num mt-1 text-xl font-bold">{{ money(employerTax) }}</p></div>
+            <div class="rounded-theme border-border bg-surface border p-3"><p class="text-muted text-step-xs">Debit date</p><p class="mt-1 text-xl font-bold">Dec 17</p></div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[560px] text-step-s">
+              <thead>
+                <tr class="border-border text-muted border-y text-left text-step-xs">
+                  <th class="px-4 py-2 font-medium">Employee</th>
+                  <th class="px-4 py-2 font-medium">Pay type</th>
+                  <th class="px-4 py-2 text-right font-medium">Gross</th>
+                  <th class="px-4 py-2 text-right font-medium">Deductions</th>
+                  <th class="px-4 py-2 text-right font-medium">Net pay</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of pay; track p.name) {
+                  <tr class="border-border border-b">
+                    <td class="px-4 py-2"><span class="flex items-center gap-2"><span [class]="avatar(p.name, 'size-6')">{{ initials(p.name) }}</span>{{ p.name }}</span></td>
+                    <td class="text-muted px-4">{{ p.type }}</td>
+                    <td class="num px-4 text-right">{{ money(p.gross) }}</td>
+                    <td class="num text-muted px-4 text-right">−{{ money(p.ded) }}</td>
+                    <td class="num px-4 text-right font-medium">{{ money(p.gross - p.ded) }}</td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr class="bg-surface-2 font-semibold">
+                  <td class="px-4 py-2.5" colspan="2">Total · {{ pay.length }} people</td>
+                  <td class="num px-4 text-right">{{ money(gross) }}</td>
+                  <td class="num px-4 text-right">−{{ money(ded) }}</td>
+                  <td class="num px-4 text-right">{{ money(gross - ded) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div class="flex items-center justify-end gap-2 px-4 py-3">
+            @if (step > 0) {<button type="button" class="btn btn-ghost px-3 py-1.5 text-step-s" (click)="step = step - 1">Back</button>}
+            @if (step < 3) {
+              <button type="button" class="btn btn-primary px-3 py-1.5 text-step-s" (click)="step = step + 1">Continue</button>
+            } @else {
+              <button type="button" class="btn btn-primary px-3 py-1.5 text-step-s" (click)="paid = true">Submit payroll</button>
+            }
+          </div>
+        }
+      } @else if (variant === "orgchart") {
+        <!-- ORG CHART: top-down tree, collapse per manager -->
+        <div class="overflow-x-auto p-6">
+          <div class="mx-auto flex min-w-[600px] flex-col items-center @max-xl:min-w-0">
+            <article class="rounded-theme border-border bg-surface flex w-56 items-center gap-3 border p-3 shadow-sm">
+              <span [class]="avatar('Elena Cruz', 'size-10')">EC</span>
+              <span><b class="block font-semibold">Elena Cruz</b><span class="text-muted text-step-xs">Founder & CEO</span></span>
+            </article>
+            <span class="bg-border h-6 w-px"></span>
+            <div class="relative grid w-full grid-cols-3 gap-4 @max-xl:grid-cols-1">
+              <span class="bg-border absolute top-0 right-[16.67%] left-[16.67%] h-px @max-xl:hidden"></span>
+              @for (l of leads; track l.name) {
+                <div class="flex flex-col items-center">
+                  <span class="bg-border h-6 w-px"></span>
+                  <button
+                    type="button"
+                    class="rounded-theme border-border bg-surface hover:border-muted flex w-full max-w-60 items-center gap-3 border p-3 text-left shadow-sm transition-colors"
+                    [aria-expanded]="!collapsed.includes(l.name)"
+                    (click)="fold(l.name)"
+                  >
+                    <span [class]="avatar(l.name)">{{ initials(l.name) }}</span>
+                    <span class="min-w-0 flex-1"><b class="block truncate font-semibold">{{ l.name }}</b><span class="text-muted text-step-xs">{{ l.role }}</span></span>
+                    <span class="border-border text-muted num rounded-full border px-1.5 text-step-xs">{{ reportsOf(l.name).length }}</span>
+                  </button>
+                  @if (!collapsed.includes(l.name)) {
+                    <ul class="border-border mt-0 ml-6 grid w-full max-w-60 gap-2 self-center border-l pt-3 pl-4">
+                      @for (r of reportsOf(l.name); track r.name) {
+                        <li class="relative animate-fade-up">
+                          <span class="bg-border absolute top-1/2 -left-4 h-px w-4"></span>
+                          <span class="rounded-theme border-border bg-bg flex items-center gap-2.5 border px-2.5 py-2">
+                            <span [class]="avatar(r.name, 'size-6')">{{ initials(r.name) }}</span>
+                            <span class="min-w-0 flex-1 text-step-s"><b class="block truncate font-medium">{{ r.name }}</b><span class="text-muted text-step-xs">{{ r.role }}</span></span>
+                            @if (r.status !== "Active") {<i [class]="dot(r.status)" [title]="r.status"></i>}
+                          </span>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+        <p class="text-muted border-border border-t px-4 py-2.5 text-step-xs">{{ staff.length + 1 }} people · click a manager to fold their team</p>
+      } @else if (variant === "onboarding") {
+        <!-- ONBOARDING: new-hire checklist by phase -->
+        <div class="flex @max-3xl:flex-col">
+          <aside class="border-border bg-surface-2/50 w-64 shrink-0 border-r p-5 @max-3xl:w-full @max-3xl:border-r-0 @max-3xl:border-b">
+            <span class="bg-surface-2 rounded-theme block aspect-[4/3] overflow-hidden @max-3xl:aspect-[3/1]">
+              <img [src]="pic('new-hire-ada', 480, 360)" alt="" loading="lazy" class="size-full object-cover" />
+            </span>
+            <p class="mt-3 text-lg font-semibold">Ada Okafor</p>
+            <p class="text-muted text-step-s">Designer · Product · Nairobi</p>
+            <dl class="mt-4 grid grid-cols-[80px_minmax(0,1fr)] gap-y-1.5 text-step-s">
+              <dt class="text-muted">Start date</dt><dd>Dec 14</dd>
+              <dt class="text-muted">Manager</dt><dd>Jonah Park</dd>
+              <dt class="text-muted">Buddy</dt><dd>Priya Shah</dd>
+            </dl>
+          </aside>
+          <div class="min-w-0 flex-1 p-5">
+            <div class="flex items-baseline justify-between">
+              <p class="font-semibold">Onboarding plan</p>
+              <span class="text-muted num text-step-s">{{ doneCount }} / {{ tasks.length }} done</span>
+            </div>
+            <div class="bg-surface-2 mt-2 h-1.5 overflow-hidden rounded-full"><div class="bg-accent h-full rounded-full transition-[width] duration-500" [style]="'width:' + (doneCount / tasks.length) * 100 + '%'"></div></div>
+            @for (ph of phases; track ph) {
+              <details class="group border-border mt-4 border-b pb-3" [open]="inPhase(ph).some((x) => !x.done)">
+                <summary class="flex cursor-pointer list-none items-center gap-2 py-1 text-step-s font-medium">
+                  <span class="text-muted transition-transform group-open:rotate-90"><icon name="lucide:chevron-right" class="size-3.5" /></span>
+                  {{ ph }}
+                  <span class="text-muted num font-normal">{{ inPhase(ph).filter((x) => x.done).length }}/{{ inPhase(ph).length }}</span>
+                </summary>
+                <ul class="mt-1 grid gap-1">
+                  @for (x of inPhase(ph); track x.t) {
+                    <li>
+                      <button type="button" class="rounded-theme hover:bg-surface-2/60 flex w-full items-center gap-3 px-2 py-1.5 text-left" [aria-pressed]="x.done" (click)="flipTask(x.t)">
+                        <span [class]="'grid size-4 shrink-0 place-items-center rounded-full border transition-colors ' + (x.done ? 'bg-fg border-fg text-bg' : 'border-muted')">@if (x.done) {<icon name="lucide:check" class="size-2.5" />}</span>
+                        <span [class]="'flex-1 ' + (x.done ? 'text-muted line-through' : '')">{{ x.t }}</span>
+                        <span class="border-border text-muted rounded-full border px-2 py-0.5 text-step-xs">{{ x.owner }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</section>

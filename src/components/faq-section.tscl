@@ -1,0 +1,235 @@
+<script lang="ts">
+  const { variant = "accordion" } = defProps<{ variant?: string }>();
+  const faqs = [
+    {
+      q: "How long does setup take?",
+      a: "Most teams send their first events within five minutes using our SDK or a warehouse sync.",
+    },
+    {
+      q: "Can I change plans later?",
+      a: "Yes. Upgrades apply immediately and downgrades at the end of your billing period.",
+    },
+    {
+      q: "What counts as an event?",
+      a: "Any tracked action, such as a page view, click or purchase. Identify calls are free.",
+    },
+    {
+      q: "Do you offer discounts?",
+      a: "Startups under two years old and non-profits get 50% off Pro for the first year.",
+    },
+  ];
+
+  // Extra questions for the grouped / searchable variants.
+  const all = [
+    { ...faqs[0], c: "Product" },
+    { ...faqs[1], c: "Billing" },
+    { ...faqs[2], c: "Data" },
+    { ...faqs[3], c: "Billing" },
+    {
+      c: "Billing",
+      q: "Which payment methods do you accept?",
+      a: "All major cards on monthly plans. Annual plans can also pay by invoice.",
+    },
+    {
+      c: "Product",
+      q: "Does Acme work with mobile apps?",
+      a: "Yes. We ship SDKs for iOS, Android, React Native and Flutter alongside the web SDK.",
+    },
+    {
+      c: "Data",
+      q: "Can I import historical data?",
+      a: "Yes. Backfill from a CSV or your warehouse and events keep their original timestamps.",
+    },
+    {
+      c: "Data",
+      q: "Can I export my data?",
+      a: "Any chart exports to CSV, and Business plans sync raw events to your warehouse daily.",
+    },
+    {
+      c: "Teams",
+      q: "How many people can join a workspace?",
+      a: "As many as you like. Viewers are free on every plan; you only pay for editors.",
+    },
+    {
+      c: "Teams",
+      q: "Can I share dashboards outside my team?",
+      a: "Yes. Share a read-only link, or embed a live dashboard in your own tools.",
+    },
+  ];
+
+  const cats = ["Billing", "Product", "Data", "Teams"];
+  let tab = state("Billing");
+
+  let query = state("");
+  const matches = derived(() => {
+    const t = query.trim().toLowerCase();
+    return t ? all.filter((f) => (f.q + " " + f.a).toLowerCase().includes(t)) : all;
+  });
+  function onSearch(event: Event) {
+    query = (event.target as HTMLInputElement).value;
+  }
+
+  let open = state(0);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant !== "contact") {
+      <div class="section-head">
+        <h2 class="t-h2">Frequently asked questions</h2>
+      </div>
+    }
+    @if (variant === "columns") {
+      <dl class="grid grid-cols-2 gap-x-12 gap-y-8 @max-3xl:grid-cols-1">
+        @for (f of faqs; track f.q) {
+          <div class="grid gap-1.5">
+            <dt class="t-h3">{{ f.q }}</dt>
+            <dd class="muted">{{ f.a }}</dd>
+          </div>
+        }
+      </dl>
+    } @else if (variant === "tabs") {
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <div class="flex justify-center">
+          <div class="bg-surface-2 border-border inline-flex max-w-full gap-1 overflow-x-auto rounded-full border p-1" role="tablist" aria-label="Question topics">
+            @for (c of cats; track c) {
+              <button
+                type="button"
+                role="tab"
+                [class]="'shrink-0 rounded-full px-4 py-1.5 text-step-0 font-semibold transition-colors duration-200 ' + (tab === c ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg')"
+                [aria-selected]="tab === c ? 'true' : 'false'"
+                (click)="tab = c"
+              >
+                {{ c }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="border-border border-t" role="tabpanel" [aria-label]="tab">
+          @for (f of all.filter((x) => x.c === tab); track f.q) {
+            <details class="group border-border animate-fade-up border-b py-4">
+              <summary
+                class="flex cursor-pointer list-none items-center justify-between gap-4 text-step-1 font-semibold [&::-webkit-details-marker]:hidden"
+              >
+                {{ f.q }}
+                <icon name="lucide:chevron-down" class="text-muted shrink-0 transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <p class="muted mt-2">{{ f.a }}</p>
+            </details>
+          }
+        </div>
+      </div>
+    } @else if (variant === "search") {
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <label class="bg-surface border-border focus-within:border-accent flex items-center gap-3 rounded-full border px-4 py-2.5 transition-colors">
+          <icon name="lucide:search" class="text-muted size-5 shrink-0" />
+          <span class="sr-only">Search questions</span>
+          <input
+            type="search"
+            placeholder="Search questions, e.g. export"
+            class="text-fg placeholder:text-muted w-full bg-transparent outline-none"
+            [value]="query"
+            (input)="onSearch($event)"
+          />
+        </label>
+        <p class="t-small muted" aria-live="polite">
+          {{ matches.length }} of {{ all.length }} questions
+        </p>
+        @if (matches.length === 0) {
+          <div class="card grid justify-items-center gap-2 py-10 text-center">
+            <icon name="lucide:search-x" class="text-muted size-8" />
+            <p class="font-semibold">No matches for "{{ query }}"</p>
+            <p class="t-small muted">Try another word, or <a href="#" class="text-accent font-semibold">ask our team</a>.</p>
+          </div>
+        } @else {
+          <div class="border-border border-t">
+            @for (f of matches; track f.q) {
+              <details class="group border-border border-b py-4">
+                <summary
+                  class="flex cursor-pointer list-none items-center justify-between gap-4 text-step-1 font-semibold [&::-webkit-details-marker]:hidden"
+                >
+                  <span>{{ f.q }} <span class="t-small muted ml-1 font-normal">{{ f.c }}</span></span>
+                  <icon name="lucide:chevron-down" class="text-muted shrink-0 transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <p class="muted mt-2">{{ f.a }}</p>
+              </details>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "contact") {
+      <div class="grid grid-cols-[1fr_1.6fr] items-start gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-8">
+        <div class="grid gap-6">
+          <div class="grid gap-3">
+            <p class="eyebrow">FAQ</p>
+            <h2 class="t-h2">Frequently asked questions</h2>
+            <p class="muted">Everything you need to know about getting started with Acme.</p>
+          </div>
+          <div class="card bg-surface-2 grid gap-3 p-6">
+            <icon name="lucide:message-circle" class="text-accent size-6" />
+            <h3 class="t-h3">Still have questions?</h3>
+            <p class="t-small muted">Our team replies within one business day, usually much sooner.</p>
+            <a href="#" class="btn btn-primary justify-self-start">Contact support</a>
+          </div>
+        </div>
+        <div class="border-border border-t">
+          @for (f of all.slice(0, 6); track f.q) {
+            <details class="group border-border border-b py-4" [open]="$first">
+              <summary
+                class="flex cursor-pointer list-none items-center justify-between gap-4 text-step-1 font-semibold [&::-webkit-details-marker]:hidden"
+              >
+                {{ f.q }}
+                <icon name="lucide:plus" class="text-muted shrink-0 transition-transform duration-200 group-open:rotate-45" />
+              </summary>
+              <p class="muted mt-2">{{ f.a }}</p>
+            </details>
+          }
+        </div>
+      </div>
+    } @else if (variant === "animated") {
+      <div class="border-border mx-auto max-w-[720px] border-t">
+        @for (f of all.slice(0, 6); track f.q) {
+          <div class="border-border border-b">
+            <h3>
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-center justify-between gap-4 py-4 text-left text-step-1 font-semibold"
+                [aria-expanded]="open === $index ? 'true' : 'false'"
+                (click)="open = open === $index ? -1 : $index"
+              >
+                {{ f.q }}
+                <icon
+                  name="lucide:chevron-down"
+                  [class]="'text-muted shrink-0 transition-transform duration-300 ' + (open === $index ? 'text-accent rotate-180' : '')"
+                />
+              </button>
+            </h3>
+            <div
+              [class]="'grid transition-[grid-template-rows,opacity] duration-300 ease-out ' + (open === $index ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')"
+              [aria-hidden]="open === $index ? 'false' : 'true'"
+            >
+              <div class="overflow-hidden">
+                <p class="muted pb-4">{{ f.a }}</p>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="border-border mx-auto max-w-[720px] border-t">
+        @for (f of faqs; track f.q) {
+          <details class="group border-border border-b py-4" [open]="$first">
+            <summary
+              class="flex cursor-pointer list-none items-center justify-between gap-4 text-step-1 font-semibold [&::-webkit-details-marker]:hidden"
+            >
+              {{ f.q }}
+              <icon name="lucide:plus" class="text-muted shrink-0 group-open:hidden" />
+              <icon name="lucide:minus" class="text-muted hidden shrink-0 group-open:block" />
+            </summary>
+            <p class="muted mt-2">{{ f.a }}</p>
+          </details>
+        }
+      </div>
+    }
+  </div>
+</section>

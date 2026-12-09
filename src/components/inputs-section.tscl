@@ -1,0 +1,656 @@
+<script lang="ts">
+  const { variant = "combobox" } = defProps<{ variant?: string }>();
+
+  const initials = (n: string) => n.split(" ").map((w) => w[0]).join("").slice(0, 2);
+  const norm = (s: string) => s.trim().toLowerCase();
+  // keep the highlighted row visible while arrowing through a scrolling list
+  const reveal = (e: Event) =>
+    requestAnimationFrame(() =>
+      (e.target as HTMLElement)
+        .closest("[data-combo]")
+        ?.querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest" }),
+    );
+  const optCls = (hi: boolean) =>
+    "flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-sm " +
+    (hi ? "bg-surface-2 text-fg" : "text-fg");
+  const pop =
+    "rounded-theme border-border bg-surface absolute inset-x-0 top-full z-20 mt-1.5 border p-1 shadow-lg animate-fade-up [animation-duration:160ms]";
+
+  // ── combobox: people picker ──────────────────────────────────────────
+  const people = [
+    { name: "Maya Reyes", role: "Operations" },
+    { name: "Jonah Park", role: "Engineering" },
+    { name: "Priya Shah", role: "Design" },
+    { name: "Leo Varga", role: "Sales" },
+    { name: "Ada Okafor", role: "Support" },
+    { name: "Sam Lindqvist", role: "Finance" },
+    { name: "Noor Haddad", role: "Marketing" },
+    { name: "Kai Tanaka", role: "Engineering" },
+    { name: "Elena Rossi", role: "Legal" },
+    { name: "Tomás Ibarra", role: "Sales" },
+    { name: "Grace Mensah", role: "Design" },
+    { name: "Owen Brooks", role: "Support" },
+  ];
+  let cbOpen = state(true);
+  let cbQuery = state("");
+  let cbSel = state("Priya Shah");
+  let cbHi = state(0);
+  const cbList = derived(() => {
+    const q = norm(cbQuery);
+    // a query equal to the current value means "browsing", show everything
+    return !q || q === norm(cbSel) ? people : people.filter((p) => norm(p.name + " " + p.role).includes(q));
+  });
+  const cbPick = (n: string) => {
+    cbSel = n;
+    cbQuery = n;
+    cbOpen = false;
+  };
+  const cbType = (e: Event) => {
+    cbQuery = (e.target as HTMLInputElement).value;
+    cbOpen = true;
+    cbHi = 0;
+  };
+  const cbKey = (e: KeyboardEvent) => {
+    const n = cbList.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!cbOpen) return (cbOpen = true);
+      cbHi = (cbHi + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(n, 1);
+      reveal(e);
+    } else if (e.key === "Enter" && cbOpen && n) {
+      e.preventDefault();
+      cbPick(cbList[cbHi].name);
+    } else if (e.key === "Escape") {
+      cbOpen = false;
+      cbQuery = cbSel;
+    }
+  };
+  const closeOnLeave = (e: FocusEvent, close: () => void) => {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) close();
+  };
+
+  // ── multiselect: teams ──────────────────────────────────────────────
+  const teams = ["Front desk", "Engineering", "Design", "Sales", "Support", "Finance", "Marketing", "Legal", "Operations", "Partners"];
+  let msSel = state<string[]>(["Design", "Support", "Operations"]);
+  let msQuery = state("");
+  let msOpen = state(true);
+  let msHi = state(0);
+  const msList = derived(() => teams.filter((t) => norm(t).includes(norm(msQuery))));
+  const msAll = derived(() => msList.length > 0 && msList.every((t) => msSel.includes(t)));
+  const msToggle = (t: string) => (msSel = msSel.includes(t) ? msSel.filter((s) => s !== t) : [...msSel, t]);
+  const msToggleAll = () =>
+    (msSel = msAll ? msSel.filter((s) => !msList.includes(s)) : [...new Set([...msSel, ...msList])]);
+  const msKey = (e: KeyboardEvent) => {
+    const n = msList.length;
+    if (e.key === "Backspace" && !msQuery && msSel.length) msSel = msSel.slice(0, -1);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      msOpen = true;
+      msHi = (msHi + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(n, 1);
+      reveal(e);
+    } else if (e.key === "Enter" && n) {
+      e.preventDefault();
+      msToggle(msList[msHi]);
+    } else if (e.key === "Escape") msOpen = false;
+  };
+
+  // ── creatable: labels ────────────────────────────────────────────────
+  let crOptions = state(["Urgent", "Follow-up", "Billing", "Feedback", "Onboarding", "Bug", "VIP", "Waiting on customer"]);
+  let crSel = state<string[]>(["Follow-up"]);
+  let crQuery = state("Renewal");
+  let crOpen = state(true);
+  let crHi = state(0);
+  const crList = derived(() => crOptions.filter((o) => norm(o).includes(norm(crQuery))));
+  const crCanCreate = derived(() => norm(crQuery) !== "" && !crOptions.some((o) => norm(o) === norm(crQuery)));
+  const crRows = derived(() => crList.length + (crCanCreate ? 1 : 0));
+  const crToggle = (o: string) => (crSel = crSel.includes(o) ? crSel.filter((s) => s !== o) : [...crSel, o]);
+  const crCreate = () => {
+    const v = crQuery.trim();
+    crOptions = [...crOptions, v];
+    crSel = [...crSel, v];
+    crQuery = "";
+    crHi = 0;
+  };
+  const crEnter = (i: number) => (i < crList.length ? crToggle(crList[i]) : crCreate());
+  const crKey = (e: KeyboardEvent) => {
+    const n = crRows;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      crOpen = true;
+      crHi = (crHi + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(n, 1);
+      reveal(e);
+    } else if (e.key === "Enter" && n) {
+      e.preventDefault();
+      crEnter(crHi);
+    } else if (e.key === "Backspace" && !crQuery && crSel.length) crSel = crSel.slice(0, -1);
+    else if (e.key === "Escape") crOpen = false;
+  };
+  const crType = (e: Event) => {
+    crQuery = (e.target as HTMLInputElement).value;
+    crOpen = true;
+    crHi = 0;
+  };
+
+  // ── datepicker: range ────────────────────────────────────────────────
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const t0 = today.getTime();
+  const DAY = 86400000;
+  let dpOpen = state(true);
+  let dpMonth = state(new Date(today.getFullYear(), today.getMonth(), 1).getTime());
+  let dpStart = state(t0 + 3 * DAY);
+  let dpEnd = state(t0 + 8 * DAY);
+  let dpHover = state(0);
+  const dpTitle = derived(() => new Date(dpMonth).toLocaleDateString("en-US", { month: "long", year: "numeric" }));
+  const dpCells = derived(() => {
+    const first = new Date(dpMonth);
+    const lead = (first.getDay() + 6) % 7; // Monday first
+    const startDay = new Date(first.getFullYear(), first.getMonth(), 1 - lead);
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i);
+      return { t: d.getTime(), n: d.getDate(), out: d.getMonth() !== first.getMonth() };
+    });
+  });
+  const dpShift = (by: number) => {
+    const d = new Date(dpMonth);
+    dpMonth = new Date(d.getFullYear(), d.getMonth() + by, 1).getTime();
+  };
+  const dpPick = (t: number) => {
+    if (!dpStart || dpEnd || t < dpStart) {
+      dpStart = t;
+      dpEnd = 0;
+    } else dpEnd = t;
+  };
+  const dpPreset = (from: number, days: number) => {
+    dpStart = t0 + from * DAY;
+    dpEnd = t0 + (from + days) * DAY;
+    const s = new Date(dpStart);
+    dpMonth = new Date(s.getFullYear(), s.getMonth(), 1).getTime();
+  };
+  const fmt = (t: number) => (t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "…");
+  const dpNights = derived(() => (dpStart && dpEnd ? Math.round((dpEnd - dpStart) / DAY) : 0));
+  const dayCls = (c: { t: number; out: boolean }) => {
+    const end = dpEnd || (dpHover > dpStart ? dpHover : 0);
+    const edge = c.t === dpStart || c.t === dpEnd;
+    const inside = dpStart && end && c.t > dpStart && c.t < end;
+    const preview = !dpEnd && c.t === end;
+    return (
+      "num relative grid h-9 place-items-center text-sm transition-colors " +
+      (edge
+        ? "bg-accent text-on-accent rounded-[calc(var(--radius)*0.6)] font-semibold"
+        : inside
+          ? "bg-accent-soft text-fg"
+          : preview
+            ? "ring-accent rounded-[calc(var(--radius)*0.6)] ring-1 ring-dashed"
+            : "hover:bg-surface-2 rounded-[calc(var(--radius)*0.6)]") +
+      (c.t === t0 && !edge ? " ring-accent rounded-[calc(var(--radius)*0.6)] ring-1 font-semibold" : "") +
+      (c.out && !edge && !inside ? " text-muted/60" : "")
+    );
+  };
+
+  // ── async search: fake 400ms server ──────────────────────────────────
+  const directory = [
+    { name: "Northwind Clinic", meta: "Customer · 42 seats", city: "Lisbon" },
+    { name: "Northgate Dental", meta: "Trial · 6 seats", city: "Leeds" },
+    { name: "Globex Studio", meta: "Customer · 18 seats", city: "Austin" },
+    { name: "Initech Partners", meta: "Churned · 0 seats", city: "Denver" },
+    { name: "Umbrella Health", meta: "Customer · 120 seats", city: "Nairobi" },
+    { name: "Hooli Labs", meta: "Lead", city: "Palo Alto" },
+    { name: "Stark Interiors", meta: "Customer · 9 seats", city: "Milan" },
+    { name: "Northwind Physio", meta: "Lead", city: "Porto" },
+  ];
+  let asQuery = state("");
+  let asLoading = state(false);
+  let asResults = state<typeof directory>([]);
+  let asTimer = 0;
+  const asType = (e: Event) => {
+    asQuery = (e.target as HTMLInputElement).value;
+    clearTimeout(asTimer);
+    if (!norm(asQuery)) {
+      asLoading = false;
+      asResults = [];
+      return;
+    }
+    asLoading = true;
+    // ponytail: setTimeout stands in for a debounced fetch; real one needs AbortController
+    asTimer = setTimeout(() => {
+      asResults = directory.filter((d) => norm(d.name + " " + d.city).includes(norm(asQuery)));
+      asLoading = false;
+    }, 400) as unknown as number;
+  };
+
+  // ── tags ─────────────────────────────────────────────────────────────
+  let tags = state(["physiotherapy", "sports injury", "lisbon"]);
+  let tagDraft = state("");
+  const tagKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      const v = norm(tagDraft.replace(/,/g, ""));
+      if (v && !tags.includes(v)) tags = [...tags, v];
+      tagDraft = "";
+    } else if (e.key === "Backspace" && !tagDraft && tags.length) tags = tags.slice(0, -1);
+  };
+
+  // ── range slider ─────────────────────────────────────────────────────
+  const MAX = 10000;
+  let lo = state(2500);
+  let hi = state(7500);
+  const onLo = (e: Event) => (lo = Math.min(+(e.target as HTMLInputElement).value, hi - 500));
+  const onHi = (e: Event) => (hi = Math.max(+(e.target as HTMLInputElement).value, lo + 500));
+  const pct = (v: number) => (v / MAX) * 100 + "%";
+  const money = (v: number) => "$" + v.toLocaleString("en-US");
+  const hist = [3, 5, 8, 12, 18, 24, 30, 27, 22, 19, 15, 13, 10, 8, 6, 5, 4, 3, 2, 2];
+  const inRange = derived(() =>
+    Math.round(hist.reduce((a, h, i) => ((i + 0.5) * 500 >= lo && (i + 0.5) * 500 <= hi ? a + h : a), 0) * 3.1),
+  );
+  const thumb =
+    "pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent " +
+    "[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[var(--accent)] [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow " +
+    "[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:cursor-grab [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[var(--accent)] [&::-moz-range-thumb]:bg-white";
+
+  // ── segmented + stepper + switches ───────────────────────────────────
+  const freqs = ["Daily", "Weekly", "Monthly"];
+  let freq = state("Weekly");
+  let guests = state(2);
+  const switches = [
+    { id: "sms", label: "Text message", hint: "24 hours before" },
+    { id: "email", label: "Email", hint: "With calendar invite" },
+    { id: "staff", label: "Notify staff", hint: "Front desk gets a copy" },
+  ];
+  let on = state<string[]>(["email", "staff"]);
+  const flip = (id: string) => (on = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]);
+  const segCls = (f: string) =>
+    "relative z-10 flex-1 rounded-[calc(var(--radius)*0.7)] px-3 py-1.5 text-sm font-medium transition-colors " +
+    (f === freq ? "text-fg" : "text-muted hover:text-fg");
+  const track = (b: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 " +
+    (b ? "bg-accent" : "bg-border");
+  const knob = (b: boolean) =>
+    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " + (b ? "translate-x-4" : "translate-x-0");
+
+  const field =
+    "rounded-theme border-border bg-surface focus-within:border-accent focus-within:ring-accent/30 flex min-h-10 w-full items-center gap-2 border px-3 transition-shadow focus-within:ring-2";
+  const lbl = "mb-1.5 block text-sm font-medium";
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    <div class="rounded-theme border-border bg-bg mx-auto flex min-h-[500px] max-w-xl flex-col border text-step-0 shadow-sm">
+      <header class="border-border flex items-center justify-between border-b px-6 py-4">
+        <div>
+          <h3 class="font-semibold">
+            @if (variant === "combobox") { New appointment }
+            @else if (variant === "multiselect") { Share report }
+            @else if (variant === "creatable") { Ticket #2481 }
+            @else if (variant === "datepicker") { Book a stay }
+            @else if (variant === "async") { Link a customer }
+            @else if (variant === "tags") { Listing details }
+            @else if (variant === "slider") { Filter projects }
+            @else { Reminder settings }
+          </h3>
+          <p class="text-muted text-xs">
+            @if (variant === "combobox") { Type to filter, ↑↓ to move, Enter to pick. }
+            @else if (variant === "multiselect") { Pick several; Backspace removes the last chip. }
+            @else if (variant === "creatable") { No match? Create the label in place. }
+            @else if (variant === "datepicker") { Click a start date, then an end date. }
+            @else if (variant === "async") { Results come from the server as you type. }
+            @else if (variant === "tags") { Enter or comma adds a tag. }
+            @else if (variant === "slider") { Drag either handle. }
+            @else { Changes apply immediately. }
+          </p>
+        </div>
+        <span class="text-muted grid size-8 place-items-center"><icon name="lucide:x" class="size-4" /></span>
+      </header>
+
+      <form class="flex flex-1 flex-col gap-5 px-6 py-5" (submit.prevent)="">
+        @if (variant === "combobox") {
+          <label class="block"><span [class]="lbl">Service</span>
+            <select class="input w-full"><option>Initial consultation · 45 min</option><option>Follow-up · 30 min</option></select>
+          </label>
+          <div class="relative" data-combo (focusout)="closeOnLeave($event, () => (cbOpen = false))">
+            <label for="cb-input" [class]="lbl">Assign to</label>
+            <div [class]="field">
+              <span class="bg-accent-soft grid size-6 shrink-0 place-items-center rounded-full text-step-xs font-semibold">{{ initials(cbSel) }}</span>
+              <input
+                id="cb-input"
+                class="min-w-0 flex-1 bg-transparent py-2 outline-none"
+                role="combobox"
+                autocomplete="off"
+                aria-controls="cb-list"
+                [aria-expanded]="cbOpen ? 'true' : 'false'"
+                [value]="cbQuery || cbSel"
+                placeholder="Search people…"
+                (input)="cbType($event)"
+                (keydown)="cbKey($event)"
+                (focus)="cbOpen = true; $event.target.select()"
+              />
+              <button type="button" class="text-muted hover:text-fg" aria-label="Show options" (click)="cbOpen = !cbOpen">
+                <icon name="lucide:chevrons-up-down" class="size-4" />
+              </button>
+            </div>
+            @if (cbOpen) {
+              <ul id="cb-list" role="listbox" [class]="pop + ' max-h-64 overflow-y-auto'">
+                @for (p of cbList; track p.name) {
+                  <li
+                    role="option"
+                    [aria-selected]="$index === cbHi ? 'true' : 'false'"
+                    [class]="optCls($index === cbHi)"
+                    (mousedown.prevent)="cbPick(p.name)"
+                    (mousemove)="cbHi = $index"
+                  >
+                    <span class="bg-surface-2 grid size-6 place-items-center rounded-full text-step-xs font-semibold">{{ initials(p.name) }}</span>
+                    <span class="flex-1">{{ p.name }}</span>
+                    <span class="text-muted text-xs @max-md:hidden">{{ p.role }}</span>
+                    <span [class]="p.name === cbSel ? 'text-accent' : 'invisible'"><icon name="lucide:check" class="size-4" /></span>
+                  </li>
+                }
+                @if (cbList.length === 0) {
+                  <li class="text-muted px-3 py-6 text-center text-sm">No people match “{{ cbQuery }}”.</li>
+                }
+              </ul>
+            }
+          </div>
+          <label class="block"><span [class]="lbl">Notes</span><textarea class="input min-h-20 w-full" rows="2" placeholder="Optional"></textarea></label>
+        } @else if (variant === "multiselect") {
+          <div class="relative" data-combo (focusout)="closeOnLeave($event, () => (msOpen = false))">
+            <label for="ms-input" [class]="lbl">Teams with access</label>
+            <div [class]="field + ' flex-wrap py-1.5'">
+              @for (s of msSel; track s) {
+                <span class="bg-surface-2 border-border inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs font-medium">
+                  {{ s }}
+                  <button type="button" class="text-muted hover:text-fg grid size-4 place-items-center rounded-full" [aria-label]="'Remove ' + s" (click)="msToggle(s)">
+                    <icon name="lucide:x" class="size-3" />
+                  </button>
+                </span>
+              }
+              <input
+                id="ms-input"
+                class="min-w-24 flex-1 bg-transparent py-1 outline-none"
+                role="combobox"
+                autocomplete="off"
+                [aria-expanded]="msOpen ? 'true' : 'false'"
+                [value]="msQuery"
+                [placeholder]="msSel.length ? '' : 'Add teams…'"
+                (input)="msQuery = $event.target.value; msOpen = true; msHi = 0"
+                (keydown)="msKey($event)"
+                (focus)="msOpen = true"
+              />
+            </div>
+            @if (msOpen) {
+              <div [class]="pop">
+                <button type="button" class="hover:bg-surface-2 flex w-full items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-sm font-medium" (mousedown.prevent)="msToggleAll()">
+                  <span [class]="'grid size-4 place-items-center rounded border ' + (msAll ? 'bg-accent border-accent text-on-accent' : 'border-border')">
+                    @if (msAll) { <icon name="lucide:check" class="size-3" /> }
+                  </span>
+                  {{ msQuery ? 'Select all matching' : 'Select all' }}
+                  <span class="text-muted ml-auto text-xs">{{ msList.length }}</span>
+                </button>
+                <div class="border-border my-1 border-t"></div>
+                <ul role="listbox" aria-multiselectable="true" class="max-h-52 overflow-y-auto">
+                  @for (t of msList; track t) {
+                    <li
+                      role="option"
+                      [aria-selected]="$index === msHi ? 'true' : 'false'"
+                      [class]="optCls($index === msHi)"
+                      (mousedown.prevent)="msToggle(t)"
+                      (mousemove)="msHi = $index"
+                    >
+                      <span [class]="'grid size-4 place-items-center rounded border ' + (msSel.includes(t) ? 'bg-accent border-accent text-on-accent' : 'border-border')">
+                        @if (msSel.includes(t)) { <icon name="lucide:check" class="size-3" /> }
+                      </span>
+                      {{ t }}
+                    </li>
+                  }
+                  @if (msList.length === 0) {
+                    <li class="text-muted px-3 py-5 text-center text-sm">No teams match “{{ msQuery }}”.</li>
+                  }
+                </ul>
+                <div class="border-border text-muted mt-1 flex items-center justify-between border-t px-2.5 pt-2 pb-1 text-xs">
+                  <span>{{ msSel.length }} selected</span>
+                  <button type="button" class="hover:text-fg font-medium" (mousedown.prevent)="msSel = []">Clear all</button>
+                </div>
+              </div>
+            }
+          </div>
+          <label class="block"><span [class]="lbl">Permission</span>
+            <select class="input w-full"><option>Can view</option><option>Can comment</option><option>Can edit</option></select>
+          </label>
+        } @else if (variant === "creatable") {
+          <div class="text-muted grid grid-cols-[6rem_1fr] gap-y-3 text-sm">
+            <span>Requester</span><span class="text-fg">Ada Okafor · Umbrella Health</span>
+            <span>Status</span><span><span class="chip">Open</span></span>
+          </div>
+          <div class="relative" data-combo (focusout)="closeOnLeave($event, () => (crOpen = false))">
+            <label for="cr-input" [class]="lbl">Labels</label>
+            <div [class]="field + ' flex-wrap py-1.5'">
+              @for (s of crSel; track s) {
+                <span class="bg-accent-soft inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs font-medium">
+                  {{ s }}
+                  <button type="button" class="text-muted hover:text-fg grid size-4 place-items-center rounded-full" [aria-label]="'Remove ' + s" (click)="crToggle(s)">
+                    <icon name="lucide:x" class="size-3" />
+                  </button>
+                </span>
+              }
+              <input
+                id="cr-input"
+                class="min-w-24 flex-1 bg-transparent py-1 outline-none"
+                role="combobox"
+                autocomplete="off"
+                [aria-expanded]="crOpen ? 'true' : 'false'"
+                [value]="crQuery"
+                placeholder="Find or create a label…"
+                (input)="crType($event)"
+                (keydown)="crKey($event)"
+                (focus)="crOpen = true"
+              />
+            </div>
+            @if (crOpen) {
+              <ul role="listbox" [class]="pop + ' max-h-60 overflow-y-auto'">
+                @for (o of crList; track o) {
+                  <li role="option" [aria-selected]="$index === crHi ? 'true' : 'false'" [class]="optCls($index === crHi)" (mousedown.prevent)="crToggle(o)" (mousemove)="crHi = $index">
+                    <i class="bg-accent-3 size-2 rounded-full"></i>
+                    <span class="flex-1">{{ o }}</span>
+                    <span [class]="crSel.includes(o) ? 'text-accent' : 'invisible'"><icon name="lucide:check" class="size-4" /></span>
+                  </li>
+                }
+                @if (crCanCreate) {
+                  @if (crList.length) { <li class="border-border my-1 border-t" role="presentation"></li> }
+                  <li
+                    role="option"
+                    [aria-selected]="crHi === crList.length ? 'true' : 'false'"
+                    [class]="optCls(crHi === crList.length)"
+                    (mousedown.prevent)="crCreate()"
+                    (mousemove)="crHi = crList.length"
+                  >
+                    <icon name="lucide:plus" class="text-muted size-4" />
+                    <span>Create <strong class="font-semibold">“{{ crQuery.trim() }}”</strong></span>
+                    <kbd class="border-border text-muted ml-auto rounded border px-1.5 text-step-xs">↵</kbd>
+                  </li>
+                } @else if (crList.length === 0) {
+                  <li class="text-muted px-3 py-5 text-center text-sm">Type to find a label.</li>
+                }
+              </ul>
+            }
+          </div>
+          <label class="block"><span [class]="lbl">Internal note</span><textarea class="input min-h-20 w-full" rows="2">Asked about renewing early.</textarea></label>
+        } @else if (variant === "datepicker") {
+          <div class="relative">
+            <span [class]="lbl">Check-in → check-out</span>
+            <button type="button" [class]="field + ' text-left'" [aria-expanded]="dpOpen ? 'true' : 'false'" (click)="dpOpen = !dpOpen">
+              <icon name="lucide:calendar" class="text-muted size-4" />
+              <span class="num flex-1">{{ fmt(dpStart) }} – {{ fmt(dpEnd) }}</span>
+              <span class="text-muted text-xs">{{ dpNights ? dpNights + ' nights' : 'Pick end date' }}</span>
+            </button>
+            @if (dpOpen) {
+              <div [class]="pop + ' right-auto flex gap-4 p-3 @max-md:right-0 @max-md:flex-col'" (keydown.esc)="dpOpen = false">
+                <div class="w-64 @max-md:w-full">
+                  <div class="mb-2 flex items-center justify-between">
+                    <button type="button" class="hover:bg-surface-2 rounded-theme grid size-7 place-items-center" aria-label="Previous month" (click)="dpShift(-1)"><icon name="lucide:chevron-left" class="size-4" /></button>
+                    <span class="text-sm font-semibold">{{ dpTitle }}</span>
+                    <button type="button" class="hover:bg-surface-2 rounded-theme grid size-7 place-items-center" aria-label="Next month" (click)="dpShift(1)"><icon name="lucide:chevron-right" class="size-4" /></button>
+                  </div>
+                  <div class="text-muted grid grid-cols-7 pb-1 text-center text-step-xs font-medium">
+                    <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+                  </div>
+                  <div class="grid grid-cols-7 gap-y-0.5" role="grid" (mouseleave)="dpHover = 0">
+                    @for (c of dpCells; track c.t) {
+                      <button
+                        type="button"
+                        [class]="dayCls(c)"
+                        [aria-pressed]="c.t === dpStart || c.t === dpEnd ? 'true' : 'false'"
+                        [aria-current]="c.t === t0 ? 'date' : null"
+                        (click)="dpPick(c.t)"
+                        (mouseenter)="dpHover = c.t"
+                      >{{ c.n }}</button>
+                    }
+                  </div>
+                </div>
+                <div class="border-border flex flex-col gap-1 border-l pl-3 text-sm @max-md:flex-row @max-md:flex-wrap @max-md:border-t @max-md:border-l-0 @max-md:pt-3 @max-md:pl-0">
+                  <span class="text-muted px-2 pb-1 text-xs font-medium @max-md:hidden">Quick picks</span>
+                  <button type="button" class="hover:bg-surface-2 rounded-theme px-2 py-1 text-left" (click)="dpPreset(0, 2)">This weekend</button>
+                  <button type="button" class="hover:bg-surface-2 rounded-theme px-2 py-1 text-left" (click)="dpPreset(7, 7)">Next week</button>
+                  <button type="button" class="hover:bg-surface-2 rounded-theme px-2 py-1 text-left" (click)="dpPreset(14, 14)">In 2 weeks</button>
+                  <span class="flex-1"></span>
+                  <button type="button" class="btn btn-primary mt-2 text-sm" (click)="dpOpen = false">Apply</button>
+                </div>
+              </div>
+            }
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block"><span [class]="lbl">Guests</span><select class="input w-full"><option>2 adults</option></select></label>
+            <label class="block"><span [class]="lbl">Room</span><select class="input w-full"><option>Garden double</option></select></label>
+          </div>
+        } @else if (variant === "async") {
+          <div class="relative" data-combo>
+            <label for="as-input" [class]="lbl">Customer</label>
+            <div [class]="field">
+              <icon name="lucide:search" class="text-muted size-4" />
+              <input id="as-input" class="min-w-0 flex-1 bg-transparent py-2 outline-none" role="combobox" autocomplete="off" [aria-expanded]="asQuery ? 'true' : 'false'" aria-controls="as-list" [aria-busy]="asLoading ? 'true' : 'false'" [value]="asQuery" placeholder="Search by name or city… try “north”" (input)="asType($event)" />
+              @if (asLoading) { <icon name="lucide:loader-circle" class="text-muted size-4 animate-spin" /> }
+            </div>
+            <div id="as-list" class="rounded-theme border-border bg-surface mt-1.5 border p-1">
+              @if (!asQuery) {
+                <p class="text-muted flex items-center gap-2 px-3 py-6 text-sm"><icon name="lucide:corner-down-left" class="size-4" />Start typing to search 8,214 customers.</p>
+              } @else if (asLoading) {
+                @for (r of [0, 1, 2]; track r) {
+                  <div class="flex items-center gap-3 px-2.5 py-2">
+                    <span class="bg-surface-2 size-8 animate-pulse rounded-full"></span>
+                    <span class="grid flex-1 gap-1.5">
+                      <span class="bg-surface-2 h-3 w-2/5 animate-pulse rounded"></span>
+                      <span class="bg-surface-2 h-2.5 w-1/4 animate-pulse rounded"></span>
+                    </span>
+                  </div>
+                }
+              } @else if (asResults.length === 0) {
+                <div class="px-3 py-6 text-center text-sm">
+                  <p class="font-medium">No customers match “{{ asQuery }}”</p>
+                  <p class="text-muted mt-1">Check the spelling or <a href="#" class="text-fg underline underline-offset-2">add a new customer</a>.</p>
+                </div>
+              } @else {
+                <p class="text-muted px-2.5 pt-1.5 pb-1 text-xs">{{ asResults.length }} results</p>
+                @for (r of asResults; track r.name) {
+                  <button type="button" class="hover:bg-surface-2 flex w-full items-center gap-3 rounded-[calc(var(--radius)*0.6)] px-2.5 py-2 text-left">
+                    <span class="bg-accent-soft grid size-8 place-items-center rounded-full text-xs font-semibold">{{ initials(r.name) }}</span>
+                    <span class="flex-1"><span class="block text-sm font-medium">{{ r.name }}</span><span class="text-muted text-xs">{{ r.meta }}</span></span>
+                    <span class="text-muted text-xs">{{ r.city }}</span>
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        } @else if (variant === "tags") {
+          <label class="block"><span [class]="lbl">Title</span><input class="input w-full" value="Sports physiotherapy, Lisbon centre" /></label>
+          <div>
+            <label for="tag-input" [class]="lbl">Keywords</label>
+            <div [class]="field + ' flex-wrap py-1.5'">
+              @for (t of tags; track t) {
+                <span class="bg-surface-2 border-border inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs font-medium animate-fade-up [animation-duration:160ms]">
+                  #{{ t }}
+                  <button type="button" class="text-muted hover:text-fg grid size-4 place-items-center rounded-full" [aria-label]="'Remove ' + t" (click)="tags = tags.filter((x) => x !== t)">
+                    <icon name="lucide:x" class="size-3" />
+                  </button>
+                </span>
+              }
+              <input id="tag-input" class="min-w-28 flex-1 bg-transparent py-1 outline-none" [value]="tagDraft" placeholder="Add keyword…" (input)="tagDraft = $event.target.value" (keydown)="tagKey($event)" />
+            </div>
+            <p class="text-muted mt-1.5 flex justify-between text-xs"><span>Enter or comma to add · Backspace removes the last</span><span class="num">{{ tags.length }}/10</span></p>
+          </div>
+          <div>
+            <span [class]="lbl">Suggested</span>
+            <div class="flex flex-wrap gap-2">
+              @for (s of ["rehab", "massage", "running", "back pain"]; track s) {
+                @if (!tags.includes(s)) {
+                  <button type="button" class="border-border text-muted hover:text-fg hover:border-muted inline-flex items-center gap-1 rounded-full border border-dashed px-2.5 py-0.5 text-xs" (click)="tags = [...tags, s]"><icon name="lucide:plus" class="size-3" />{{ s }}</button>
+                }
+              }
+            </div>
+          </div>
+        } @else if (variant === "slider") {
+          <div>
+            <div class="flex items-baseline justify-between">
+              <span class="text-sm font-medium">Budget</span>
+              <span class="num text-sm">{{ money(lo) }} – {{ money(hi) }}{{ hi === MAX ? '+' : '' }}</span>
+            </div>
+            <div class="mt-4 mb-9 flex h-16 items-end gap-0.5 px-2.5">
+              @for (h of hist; track $index) {
+                <i [class]="'flex-1 rounded-t-sm transition-colors ' + (($index + 0.5) * 500 >= lo && ($index + 0.5) * 500 <= hi ? 'bg-accent/70' : 'bg-border')" [style.height]="(h / 30) * 100 + '%'"></i>
+              }
+            </div>
+            <div class="relative mx-2.5 h-5">
+              <div class="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"></div>
+              <div class="bg-accent absolute top-1/2 h-1 -translate-y-1/2 rounded-full" [style.left]="pct(lo)" [style.right]="'calc(100% - ' + pct(hi) + ')'"></div>
+              <span class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap" [style.left]="pct(lo)">{{ money(lo) }}</span>
+              <span class="bg-fg text-bg num absolute -top-9 -translate-x-1/2 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap" [style.left]="pct(hi)">{{ money(hi) }}</span>
+              <input type="range" min="0" [max]="MAX" step="250" [value]="lo" aria-label="Minimum budget" [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + thumb" (input)="onLo($event)" />
+              <input type="range" min="0" [max]="MAX" step="250" [value]="hi" aria-label="Maximum budget" [class]="'-mx-2.5 w-[calc(100%+1.25rem)] ' + thumb" (input)="onHi($event)" />
+            </div>
+            <div class="text-muted num mt-1 flex justify-between text-xs"><span>$0</span><span>$10,000+</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block"><span [class]="lbl">Min</span><input class="input num w-full" [value]="money(lo)" readonly /></label>
+            <label class="block"><span [class]="lbl">Max</span><input class="input num w-full" [value]="money(hi)" readonly /></label>
+          </div>
+          <p class="text-muted text-sm"><span class="text-fg num font-medium">{{ inRange }}</span> projects in this range</p>
+        } @else {
+          <div>
+            <span [class]="lbl">Repeat</span>
+            <div class="bg-surface-2 rounded-theme relative flex p-1" role="radiogroup" aria-label="Repeat">
+              <span class="bg-surface absolute inset-y-1 rounded-[calc(var(--radius)*0.7)] shadow-sm transition-[left] duration-200" [style.left]="'calc(' + freqs.indexOf(freq) + ' * (100% - 0.5rem) / 3 + 0.25rem)'" style="width: calc((100% - 0.5rem) / 3)"></span>
+              @for (f of freqs; track f) {
+                <button type="button" role="radio" [aria-checked]="f === freq ? 'true' : 'false'" [class]="segCls(f)" (click)="freq = f">{{ f }}</button>
+              }
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <div><p class="text-sm font-medium">Attendees</p><p class="text-muted text-xs">Up to 6 per session</p></div>
+            <div class="border-border rounded-theme flex items-center border">
+              <button type="button" class="text-muted hover:text-fg grid size-9 place-items-center disabled:opacity-40" aria-label="Fewer" [disabled]="guests <= 1" (click)="guests--"><icon name="lucide:minus" class="size-4" /></button>
+              <output class="num w-8 text-center text-sm font-semibold" aria-live="polite">{{ guests }}</output>
+              <button type="button" class="text-muted hover:text-fg grid size-9 place-items-center disabled:opacity-40" aria-label="More" [disabled]="guests >= 6" (click)="guests++"><icon name="lucide:plus" class="size-4" /></button>
+            </div>
+          </div>
+          <div class="divide-border border-border divide-y border-y">
+            @for (s of switches; track s.id) {
+              <div class="flex items-center justify-between gap-4 py-3">
+                <span><span class="block text-sm font-medium">{{ s.label }}</span><span class="text-muted text-xs">{{ s.hint }}</span></span>
+                <button type="button" role="switch" [aria-label]="s.label" [aria-checked]="on.includes(s.id) ? 'true' : 'false'" [class]="track(on.includes(s.id))" (click)="flip(s.id)">
+                  <span [class]="knob(on.includes(s.id))"></span>
+                </button>
+              </div>
+            }
+          </div>
+          <p class="text-muted text-sm">{{ freq }} reminders for {{ guests }} {{ guests === 1 ? 'attendee' : 'attendees' }} via {{ on.length ? on.length + ' channel' + (on.length > 1 ? 's' : '') : 'no channels' }}.</p>
+        }
+        <span class="flex-1"></span>
+      </form>
+
+      <footer class="border-border bg-surface-2/60 flex justify-end gap-2 rounded-b-[var(--radius)] border-t px-6 py-3">
+        <button type="button" class="btn btn-ghost text-sm">Cancel</button>
+        <button type="button" class="btn btn-primary text-sm">
+          @if (variant === "multiselect") { Share } @else if (variant === "datepicker") { Reserve } @else if (variant === "slider") { Show results } @else { Save }
+        </button>
+      </footer>
+    </div>
+  </div>
+</section>

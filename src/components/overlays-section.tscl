@@ -1,0 +1,664 @@
+<script lang="ts">
+  const { variant = "command" } = defProps<{ variant?: string }>();
+
+  const initials = (n: string) => n.split(" ").map((w) => w[0]).join("").slice(0, 2);
+  const norm = (s: string) => s.trim().toLowerCase();
+  // focus moves into an overlay only when the user opened it from inside this stage,
+  // so overlays that start open don't steal focus or scroll the page on load
+  const focusEl = (el: HTMLElement) => {
+    if (el.closest(".stage")?.contains(document.activeElement)) el.focus();
+  };
+  const kbd = "border-border bg-surface text-muted rounded border px-1.5 py-px font-sans text-step-xs leading-4";
+  const menuItem = (hi: boolean) =>
+    "flex w-full cursor-default items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left text-sm outline-none " +
+    (hi ? "bg-surface-2" : "") + " focus:bg-surface-2 hover:bg-surface-2";
+  const panel = "rounded-theme border-border bg-surface border shadow-xl";
+
+  // Every overlay lives inside .stage (position: relative), never fixed to the viewport,
+  // because sections render inside scaled previews.
+
+  // ── command palette ──────────────────────────────────────────────────
+  const commands = [
+    { group: "Suggestions", label: "New appointment", icon: "plus", keys: ["N"] },
+    { group: "Suggestions", label: "Search clients", icon: "search", keys: ["/"] },
+    { group: "Suggestions", label: "Invite a teammate", icon: "user-plus", keys: [] },
+    { group: "Go to", label: "Calendar", icon: "calendar", keys: ["G", "C"] },
+    { group: "Go to", label: "Inbox", icon: "inbox", keys: ["G", "I"] },
+    { group: "Go to", label: "Reports", icon: "chart", keys: ["G", "R"] },
+    { group: "Go to", label: "Settings", icon: "settings", keys: ["G", "S"] },
+    { group: "Actions", label: "Toggle dark mode", icon: "moon", keys: ["⌘", "⇧", "L"] },
+    { group: "Actions", label: "Copy page link", icon: "link", keys: ["⌘", "⇧", "C"] },
+    { group: "Actions", label: "Export as CSV", icon: "download", keys: [] },
+  ];
+  let cmdOpen = state(true);
+  let cmdQuery = state("");
+  let cmdHi = state(0);
+  let cmdRan = state("");
+  const cmdList = derived(() => commands.filter((c) => norm(c.label + " " + c.group).includes(norm(cmdQuery))));
+  const cmdGroups = derived(() =>
+    [...new Set(cmdList.map((c) => c.group))].map((g) => ({ g, items: cmdList.filter((c) => c.group === g) })),
+  );
+  const run = (label: string) => {
+    cmdRan = label;
+    cmdOpen = false;
+    cmdQuery = "";
+    cmdHi = 0;
+  };
+  const cmdKey = (e: KeyboardEvent) => {
+    const n = cmdList.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      cmdHi = (cmdHi + (e.key === "ArrowDown" ? 1 : n - 1)) % Math.max(n, 1);
+      requestAnimationFrame(() =>
+        (e.target as HTMLElement).closest("[role=dialog]")?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }),
+      );
+    } else if (e.key === "Enter" && n) run(cmdList[cmdHi].label);
+    else if (e.key === "Escape") cmdOpen = false;
+  };
+  const stageKey = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      cmdOpen = !cmdOpen;
+    }
+  };
+
+  // ── toasts ───────────────────────────────────────────────────────────
+  type Toast = { id: number; kind: "ok" | "undo" | "err"; title: string; body: string };
+  // one seeded toast (no timer) so the resting preview shows the stack; pushed ones expire
+  let toasts = state<Toast[]>([{ id: 0, kind: "ok", title: "Changes saved", body: "Opening hours updated for all sites." }]);
+  let paused = state(false);
+  let seq = 0;
+  const files = ["Intake form.pdf", "Price list 2027.xlsx", "Waiver template.docx", "Team photo.jpg"];
+  let archived = state<string[]>([]);
+  const dismiss = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
+  const later = (id: number) =>
+    setTimeout(() => (paused ? later(id) : dismiss(id)), 4000); // hovering the stack pauses expiry
+  const push = (t: Omit<Toast, "id">) => {
+    const id = ++seq;
+    toasts = [...toasts, { ...t, id }].slice(-3); // 3 visible, oldest drops
+    later(id);
+  };
+  const archiveSome = () => {
+    const next = files.filter((f) => !archived.includes(f)).slice(0, 2);
+    if (!next.length) return push({ kind: "err", title: "Nothing left to archive", body: "Everything is already archived." });
+    archived = [...archived, ...next];
+    push({ kind: "undo", title: `Archived ${next.length} files`, body: next.join(", ") });
+  };
+  const undo = (t: Toast) => {
+    archived = archived.filter((f) => !t.body.split(", ").includes(f));
+    dismiss(t.id);
+  };
+
+  // ── popover (anchor positioning with absolute fallback) ──────────────
+  let shareOpen = state(true);
+  let filterOpen = state(false);
+  let copied = state(false);
+  const copy = () => {
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  };
+  let access = state("Anyone at Northwind");
+
+  // ── dropdown menu ────────────────────────────────────────────────────
+  let menuOpen = state(true);
+  let subOpen = state(false);
+  let showDone = state(true);
+  let compact = state(false);
+  let moved = state("");
+  const tasks = [
+    { t: "Confirm Friday bookings", done: false, who: "MR" },
+    { t: "Send intake forms to new clients", done: true, who: "JP" },
+    { t: "Update holiday opening hours", done: false, who: "PS" },
+    { t: "Order exam-room supplies", done: true, who: "LV" },
+  ];
+  const visibleTasks = derived(() => (showDone ? tasks : tasks.filter((t) => !t.done)));
+  // roving focus over the open menu's items: arrows move, Right opens submenu, Left/Escape closes
+  const menuKey = (e: KeyboardEvent) => {
+    const menu = (e.target as HTMLElement).closest("[role=menu]") as HTMLElement;
+    const items = [...menu.querySelectorAll<HTMLElement>(":scope > [role^=menuitem], :scope > div > [role^=menuitem]")];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    } else if (e.key === "ArrowRight" && (e.target as HTMLElement).hasAttribute("aria-haspopup")) {
+      subOpen = true;
+      requestAnimationFrame(() => document.querySelector<HTMLElement>("#move-menu [role=menuitem]")?.focus());
+    } else if (e.key === "ArrowLeft" && menu.id === "move-menu") {
+      e.stopPropagation();
+      subOpen = false;
+      document.querySelector<HTMLElement>("[aria-controls=move-menu]")?.focus();
+    } else if (e.key === "Escape") {
+      menuOpen = false;
+      subOpen = false;
+    }
+  };
+  const moveTo = (p: string) => {
+    moved = p;
+    menuOpen = false;
+    subOpen = false;
+  };
+
+  // ── dialog ───────────────────────────────────────────────────────────
+  let keys = state([
+    { name: "Website booking widget", key: "ak_live_••••4f2a", used: "2 min ago" },
+    { name: "Zapier sync", key: "ak_live_••••91cc", used: "Yesterday" },
+    { name: "Old kiosk (lobby)", key: "ak_live_••••0b7e", used: "3 months ago" },
+  ]);
+  let revoking = state("");
+  let revoked = state("");
+  const confirmRevoke = () => {
+    keys = keys.filter((k) => k.name !== revoking);
+    revoked = revoking;
+    revoking = "";
+  };
+
+  // ── drawer ───────────────────────────────────────────────────────────
+  const orders = [
+    { id: "#1042", client: "Northwind Clinic", item: "Annual plan · 12 seats", total: "$2,880", status: "Paid", date: "Dec 8" },
+    { id: "#1041", client: "Globex Studio", item: "Monthly plan · 4 seats", total: "$96", status: "Pending", date: "Dec 7" },
+    { id: "#1040", client: "Stark Interiors", item: "Add-on · SMS reminders", total: "$29", status: "Paid", date: "Dec 5" },
+    { id: "#1039", client: "Umbrella Health", item: "Annual plan · 40 seats", total: "$9,600", status: "Refunded", date: "Dec 2" },
+  ];
+  let drawer = state(-1);
+  let lastDrawer = state(0);
+  const openDrawer = (i: number) => {
+    drawer = i;
+    lastDrawer = i;
+  };
+  const statusCls = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "Paid" ? "bg-success-soft text-success" : s === "Pending" ? "bg-warning-soft text-fg" : "bg-surface-2 text-muted line-through");
+
+  // ── tooltip: open delay, instant when moving between neighbours ──────
+  const tools = [
+    { id: "bold", label: "Bold", keys: "⌘B" },
+    { id: "italic", label: "Italic", keys: "⌘I" },
+    { id: "link", label: "Insert link", keys: "⌘K" },
+    { id: "list", label: "Bulleted list", keys: "⌘⇧8" },
+    { id: "image", label: "Add image", keys: "" },
+    { id: "undo", label: "Undo", keys: "⌘Z" },
+  ];
+  let tip = state("link"); // starts open so the resting preview shows one
+  let tipTimer = 0;
+  let closedAt = 0;
+  const tipIn = (id: string) => {
+    clearTimeout(tipTimer);
+    if (Date.now() - closedAt < 300) tip = id; // warm: skip the delay
+    else tipTimer = setTimeout(() => (tip = id), 600) as unknown as number;
+  };
+  const tipOut = () => {
+    clearTimeout(tipTimer);
+    if (tip) closedAt = Date.now();
+    tip = "";
+  };
+
+  // ── hover card: open delay + close grace so the pointer can reach it ─
+  const users: Record<string, { name: string; role: string; org: string; bio: string; time: string; stats: [string, string][] }> = {
+    maya: { name: "Maya Reyes", role: "Operations lead", org: "Northwind", bio: "Runs scheduling for 4 clinics. Ask me about the new booking flow.", time: "14:20 local", stats: [["128", "Tasks"], ["36", "Docs"], ["4", "Teams"]] },
+    jonah: { name: "Jonah Park", role: "Front desk", org: "Northwind", bio: "Mornings at the Lisbon site. Handles walk-ins and insurance questions.", time: "14:20 local", stats: [["64", "Tasks"], ["9", "Docs"], ["2", "Teams"]] },
+    priya: { name: "Priya Shah", role: "Designer", org: "Globex Studio", bio: "Contractor working on signage and the patient welcome pack.", time: "19:50 local", stats: [["22", "Tasks"], ["14", "Docs"], ["1", "Team"]] },
+  };
+  let card = state("jonah"); // starts open for the preview; closes once the pointer moves through the thread
+  let cardTimer = 0;
+  const cardIn = (id: string) => {
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(() => (card = id), card ? 0 : 500) as unknown as number;
+  };
+  const cardOut = () => {
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(() => (card = ""), 300) as unknown as number;
+  };
+  const cardKeep = () => clearTimeout(cardTimer);
+  const thread = [
+    { who: "maya", text: "Moved the Friday physio slots to the afternoon so the new room is free in the mornings.", when: "9:12" },
+    { who: "jonah", text: "Great. I'll call the three clients who were booked before noon.", when: "9:20" },
+    { who: "priya", text: "Door sign for the new room is ready, attached the print file.", when: "10:02" },
+  ];
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    <div
+      class="stage rounded-theme border-border bg-bg relative isolate flex min-h-[520px] flex-col overflow-hidden border text-step-0"
+      (keydown)="stageKey($event)"
+    >
+      <!-- app chrome behind the overlay -->
+      <header class="border-border flex h-12 shrink-0 items-center gap-3 border-b px-4">
+        <i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i>
+        <span class="text-sm font-semibold">Acme</span>
+        <span class="text-muted text-sm">/</span>
+        <span class="text-sm">
+          @if (variant === "command") { Today }
+          @else if (variant === "toasts") { Files }
+          @else if (variant === "popover") { Q4 opening hours }
+          @else if (variant === "dropdown") { Tasks }
+          @else if (variant === "dialog") { API keys }
+          @else if (variant === "drawer") { Orders }
+          @else if (variant === "tooltip") { Welcome email }
+          @else { #front-desk }
+        </span>
+        <span class="flex-1"></span>
+        @if (variant === "command") {
+          <button type="button" class="rounded-theme border-border bg-surface text-muted hover:text-fg flex items-center gap-2 border px-2.5 py-1 text-sm" (click)="cmdOpen = true">
+            <icon name="lucide:search" class="size-3.5" />Search<span [class]="kbd">⌘K</span>
+          </button>
+        }
+        <span class="bg-accent-soft grid size-7 place-items-center rounded-full text-step-xs font-semibold">MR</span>
+      </header>
+
+      @if (variant === "command") {
+        <div class="grid flex-1 gap-3 p-6 @max-md:p-4">
+          <p class="text-muted text-sm">Wednesday · 6 appointments</p>
+          @for (r of ["09:00 · Ada Okafor · Initial consultation", "10:30 · Leo Varga · Follow-up", "13:00 · Noor Haddad · Sports massage", "15:30 · Sam Lindqvist · Follow-up"]; track r) {
+            <div class="rounded-theme border-border bg-surface border px-4 py-3 text-sm">{{ r }}</div>
+          }
+          @if (cmdRan) {
+            <p class="text-muted text-sm">Ran “<span class="text-fg">{{ cmdRan }}</span>”. Press <span [class]="kbd">⌘K</span> or <span [class]="kbd">Ctrl K</span> to reopen.</p>
+          }
+        </div>
+        @if (cmdOpen) {
+          <div class="absolute inset-0 z-10 bg-black/30 backdrop-blur-[1px]" (click)="cmdOpen = false"></div>
+          <div role="dialog" aria-label="Command palette" [class]="panel + ' animate-fade-up absolute inset-x-0 top-14 z-20 mx-auto w-[min(560px,calc(100%-2rem))] overflow-hidden [animation-duration:180ms]'">
+            <div class="border-border flex items-center gap-2.5 border-b px-4">
+              <icon name="lucide:search" class="text-muted size-4" />
+              <input
+                class="min-w-0 flex-1 bg-transparent py-3.5 outline-none"
+                placeholder="Type a command or search…"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="cmd-list"
+                [value]="cmdQuery"
+                [use]="focusEl"
+                (input)="cmdQuery = $event.target.value; cmdHi = 0"
+                (keydown)="cmdKey($event)"
+              />
+              <span [class]="kbd">esc</span>
+            </div>
+            <div id="cmd-list" role="listbox" class="max-h-72 overflow-y-auto p-1.5">
+              @for (grp of cmdGroups; track grp.g) {
+                <p class="text-muted px-2.5 pt-2 pb-1 text-xs font-medium">{{ grp.g }}</p>
+                @for (c of grp.items; track c.label) {
+                  <div
+                    role="option"
+                    [aria-selected]="cmdList.indexOf(c) === cmdHi ? 'true' : 'false'"
+                    [class]="menuItem(cmdList.indexOf(c) === cmdHi)"
+                    (mousemove)="cmdHi = cmdList.indexOf(c)"
+                    (click)="run(c.label)"
+                  >
+                    <span class="text-muted">
+                      @if (c.icon === "plus") { <icon name="lucide:plus" class="size-4" /> }
+                      @else if (c.icon === "search") { <icon name="lucide:search" class="size-4" /> }
+                      @else if (c.icon === "user-plus") { <icon name="lucide:user-plus" class="size-4" /> }
+                      @else if (c.icon === "calendar") { <icon name="lucide:calendar" class="size-4" /> }
+                      @else if (c.icon === "inbox") { <icon name="lucide:inbox" class="size-4" /> }
+                      @else if (c.icon === "chart") { <icon name="lucide:chart-column" class="size-4" /> }
+                      @else if (c.icon === "settings") { <icon name="lucide:settings" class="size-4" /> }
+                      @else if (c.icon === "moon") { <icon name="lucide:moon" class="size-4" /> }
+                      @else if (c.icon === "link") { <icon name="lucide:link" class="size-4" /> }
+                      @else { <icon name="lucide:download" class="size-4" /> }
+                    </span>
+                    <span class="flex-1">{{ c.label }}</span>
+                    <span class="flex gap-1">
+                      @for (k of c.keys; track $index) { <kbd [class]="kbd">{{ k }}</kbd> }
+                    </span>
+                  </div>
+                }
+              }
+              @if (cmdList.length === 0) {
+                <div class="px-3 py-8 text-center text-sm">
+                  <p class="font-medium">No results for “{{ cmdQuery }}”</p>
+                  <p class="text-muted mt-1">Try “calendar”, “invite” or “export”.</p>
+                </div>
+              }
+            </div>
+            <footer class="border-border bg-surface-2/60 text-muted flex items-center gap-4 border-t px-4 py-2 text-xs">
+              <span class="flex items-center gap-1"><kbd [class]="kbd">↑</kbd><kbd [class]="kbd">↓</kbd> Navigate</span>
+              <span class="flex items-center gap-1"><kbd [class]="kbd">↵</kbd> Run</span>
+              <span class="flex items-center gap-1 @max-md:hidden"><kbd [class]="kbd">esc</kbd> Close</span>
+              <span class="ml-auto">{{ cmdList.length }} commands</span>
+            </footer>
+          </div>
+        }
+      } @else if (variant === "toasts") {
+        <div class="grid flex-1 content-start gap-4 p-6 @max-md:p-4">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-ghost text-sm" (click)="push({ kind: 'ok', title: 'Changes saved', body: 'Opening hours updated for all sites.' })"><icon name="lucide:check" class="size-4" />Save</button>
+            <button type="button" class="btn btn-ghost text-sm" (click)="archiveSome()"><icon name="lucide:archive" class="size-4" />Archive 2 files</button>
+            <button type="button" class="btn btn-ghost text-sm" (click)="push({ kind: 'err', title: 'Upload failed', body: 'Team photo.jpg is over the 10 MB limit.' })"><icon name="lucide:triangle-alert" class="size-4" />Fail an upload</button>
+          </div>
+          <ul class="divide-border border-border rounded-theme bg-surface divide-y border">
+            @for (f of files; track f) {
+              <li [class]="'flex items-center gap-3 px-4 py-3 text-sm transition-opacity ' + (archived.includes(f) ? 'opacity-40' : '')">
+                <icon name="lucide:file-text" class="text-muted size-4" />
+                <span class="flex-1">{{ f }}</span>
+                <span class="text-muted text-xs">{{ archived.includes(f) ? 'Archived' : 'Edited today' }}</span>
+              </li>
+            }
+          </ul>
+          <p class="text-muted text-xs">Toasts expire after 4 s; hovering the stack pauses them. Max 3 visible.</p>
+        </div>
+        <ol
+          class="absolute right-4 bottom-4 z-20 flex w-[min(340px,calc(100%-2rem))] flex-col gap-2"
+          aria-live="polite"
+          (mouseenter)="paused = true"
+          (mouseleave)="paused = false"
+        >
+          @for (t of toasts; track t.id) {
+            <li [class]="panel + ' animate-fade-up flex items-start gap-3 p-3 [animation-duration:200ms] ' + (t.kind === 'err' ? 'border-l-4 border-l-danger' : '')" role="status">
+              <span class="mt-0.5">
+                @if (t.kind === "ok") { <icon name="lucide:circle-check" class="text-accent size-4" /> }
+                @else if (t.kind === "undo") { <icon name="lucide:archive" class="text-muted size-4" /> }
+                @else { <icon name="lucide:circle-alert" class="text-accent-3 size-4" /> }
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium">{{ t.title }}</span>
+                <span class="text-muted block truncate text-xs">{{ t.body }}</span>
+              </span>
+              @if (t.kind === "undo") { <button type="button" class="text-fg text-sm font-semibold underline-offset-2 hover:underline" (click)="undo(t)">Undo</button> }
+              @if (t.kind === "err") { <button type="button" class="text-fg text-sm font-semibold underline-offset-2 hover:underline" (click)="dismiss(t.id)">Retry</button> }
+              <button type="button" class="text-muted hover:text-fg" aria-label="Dismiss" (click)="dismiss(t.id)"><icon name="lucide:x" class="size-4" /></button>
+            </li>
+          }
+        </ol>
+      } @else if (variant === "popover") {
+        <div class="flex flex-1 flex-col gap-4 p-6 @max-md:p-4">
+          <div class="flex items-center gap-2">
+            <h3 class="flex-1 text-lg font-semibold">Q4 opening hours</h3>
+            <div class="relative supports-[anchor-name:--a]:static">
+              <button
+                type="button"
+                class="btn btn-primary text-sm [anchor-name:--share-btn]"
+                aria-haspopup="dialog"
+                [aria-expanded]="shareOpen ? 'true' : 'false'"
+                (click)="shareOpen = !shareOpen"
+              ><icon name="lucide:share-2" class="size-4" />Share</button>
+              @if (shareOpen) {
+                <div
+                  role="dialog"
+                  aria-label="Share"
+                  [class]="panel + ' animate-fade-up absolute top-full right-0 z-20 mt-2.5 w-80 p-4 supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2.5 [animation-duration:160ms] [position-anchor:--share-btn] [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-block,flip-inline] @max-md:w-72'"
+                  (keydown.esc)="shareOpen = false"
+                >
+                  <i class="border-border bg-surface absolute -top-1.5 right-6 size-3 rotate-45 border-t border-l"></i>
+                  <p class="text-sm font-semibold">Share this page</p>
+                  <div class="mt-3 flex gap-2">
+                    <input class="input num text-muted min-w-0 text-xs" value="acme.app/northwind/q4-hours" readonly />
+                    <button type="button" class="btn btn-ghost px-3 text-sm" (click)="copy()">
+                      @if (copied) { <icon name="lucide:check" class="size-4" />Copied } @else { <icon name="lucide:copy" class="size-4" />Copy }
+                    </button>
+                  </div>
+                  <label class="mt-3 block text-xs font-medium">General access
+                    <select class="input mt-1 w-full text-sm" (change)="access = $event.target.value">
+                      <option>Anyone at Northwind</option><option>Only invited people</option><option>Anyone with the link</option>
+                    </select>
+                  </label>
+                  <p class="text-muted mt-3 text-xs">{{ access === "Only invited people" ? "12 people have access" : access + " can view" }}</p>
+                  <div class="mt-2 flex -space-x-2">
+                    @for (p of ["MR", "JP", "PS", "LV"]; track p) {
+                      <span class="bg-accent-soft ring-surface grid size-7 place-items-center rounded-full text-step-xs font-semibold ring-2">{{ p }}</span>
+                    }
+                    <span class="bg-surface-2 ring-surface text-muted grid size-7 place-items-center rounded-full text-step-xs ring-2">+8</span>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+          <div class="divide-border border-border rounded-theme bg-surface divide-y border text-sm">
+            @for (r of [["Mon – Fri", "08:00 – 19:00"], ["Saturday", "09:00 – 14:00"], ["Sunday", "Closed"], ["Dec 24 – 26", "Closed"]]; track r[0]) {
+              <div class="flex justify-between px-4 py-2.5"><span>{{ r[0] }}</span><span class="num text-muted">{{ r[1] }}</span></div>
+            }
+          </div>
+          <span class="flex-1"></span>
+          <div class="relative flex supports-[anchor-name:--a]:static items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost text-sm [anchor-name:--filter-btn]"
+              [aria-expanded]="filterOpen ? 'true' : 'false'"
+              (click)="filterOpen = !filterOpen"
+            ><icon name="lucide:sliders-horizontal" class="size-4" />Site: Lisbon</button>
+            <span class="text-muted text-xs">Near the bottom edge: anchor positioning flips this one upward.</span>
+            @if (filterOpen) {
+              <div
+                role="dialog"
+                aria-label="Choose site"
+                [class]="panel + ' animate-fade-up absolute bottom-full left-0 z-20 mb-2 w-56 p-1.5 supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2 [animation-duration:160ms] [position-anchor:--filter-btn] [position-area:block-end_span-inline-end] [position-try-fallbacks:flip-block]'"
+              >
+                @for (s of ["Lisbon", "Porto", "Leeds", "All sites"]; track s) {
+                  <button type="button" [class]="menuItem(false)" (click)="filterOpen = false">{{ s }}</button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      } @else if (variant === "dropdown") {
+        <div class="flex flex-1 flex-col gap-3 p-6 @max-md:p-4">
+          <div class="flex items-center gap-2">
+            <h3 class="flex-1 text-lg font-semibold">This week</h3>
+            <div class="relative">
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                aria-haspopup="menu"
+                aria-controls="task-menu"
+                [aria-expanded]="menuOpen ? 'true' : 'false'"
+                (click)="menuOpen = !menuOpen; subOpen = false"
+              >View<icon name="lucide:chevron-down" class="size-4" /></button>
+              @if (menuOpen) {
+                <div id="task-menu" role="menu" [class]="panel + ' animate-fade-up absolute top-full right-0 z-20 mt-1.5 w-60 p-1 [animation-duration:140ms]'" (keydown)="menuKey($event)">
+                  <button type="button" role="menuitem" [class]="menuItem(false)" [use]="focusEl" (click)="menuOpen = false"><icon name="lucide:pencil" class="text-muted size-4" /><span class="flex-1">Rename list</span><kbd [class]="kbd">⌘E</kbd></button>
+                  <button type="button" role="menuitem" [class]="menuItem(false)" (click)="menuOpen = false"><icon name="lucide:copy" class="text-muted size-4" /><span class="flex-1">Duplicate</span><kbd [class]="kbd">⌘D</kbd></button>
+                  <div class="relative" (mouseenter)="subOpen = true" (mouseleave)="subOpen = false">
+                    <button type="button" role="menuitem" aria-haspopup="menu" aria-controls="move-menu" [aria-expanded]="subOpen ? 'true' : 'false'" [class]="menuItem(subOpen)" (click)="subOpen = !subOpen">
+                      <icon name="lucide:folder-input" class="text-muted size-4" /><span class="flex-1">Move to</span><icon name="lucide:chevron-right" class="text-muted size-4" />
+                    </button>
+                    @if (subOpen) {
+                      <div id="move-menu" role="menu" [class]="panel + ' absolute top-0 right-full z-30 mr-1 w-44 p-1 @max-md:top-full @max-md:right-0 @max-md:mr-0'" (keydown)="menuKey($event)">
+                        @for (p of ["Front desk", "Clinic ops", "Marketing"]; track p) {
+                          <button type="button" role="menuitem" [class]="menuItem(false)" (click)="moveTo(p)"><icon name="lucide:folder" class="text-muted size-4" />{{ p }}</button>
+                        }
+                      </div>
+                    }
+                  </div>
+                  <div class="border-border my-1 border-t" role="separator"></div>
+                  <p class="text-muted px-2.5 pt-1 pb-0.5 text-xs font-medium">Display</p>
+                  <button type="button" role="menuitemcheckbox" [aria-checked]="showDone ? 'true' : 'false'" [class]="menuItem(false)" (click)="showDone = !showDone">
+                    <span class="grid size-4 place-items-center">@if (showDone) { <icon name="lucide:check" class="size-4" /> }</span><span class="flex-1">Show completed</span>
+                  </button>
+                  <button type="button" role="menuitemcheckbox" [aria-checked]="compact ? 'true' : 'false'" [class]="menuItem(false)" (click)="compact = !compact">
+                    <span class="grid size-4 place-items-center">@if (compact) { <icon name="lucide:check" class="size-4" /> }</span><span class="flex-1">Compact rows</span>
+                  </button>
+                  <div class="border-border my-1 border-t" role="separator"></div>
+                  <button type="button" role="menuitem" [class]="menuItem(false) + ' text-danger'" (click)="menuOpen = false"><icon name="lucide:trash-2" class="size-4" /><span class="flex-1">Delete list</span><kbd [class]="kbd">⌘⌫</kbd></button>
+                </div>
+              }
+            </div>
+          </div>
+          @if (moved) { <p class="text-muted text-sm">Moved to <span class="text-fg font-medium">{{ moved }}</span>.</p> }
+          <ul class="divide-border border-border rounded-theme bg-surface divide-y border">
+            @for (t of visibleTasks; track t.t) {
+              <li [class]="'flex items-center gap-3 px-4 text-sm ' + (compact ? 'py-1.5' : 'py-3')">
+                <span [class]="'grid size-4 place-items-center rounded border ' + (t.done ? 'bg-accent border-accent text-on-accent' : 'border-border')">@if (t.done) { <icon name="lucide:check" class="size-3" /> }</span>
+                <span [class]="'flex-1 ' + (t.done ? 'text-muted line-through' : '')">{{ t.t }}</span>
+                <span class="bg-surface-2 grid size-6 place-items-center rounded-full text-step-xs font-semibold">{{ t.who }}</span>
+              </li>
+            }
+          </ul>
+          <p class="text-muted text-xs">↑↓ move · → opens “Move to” · ← back · esc closes. Checkbox items keep the menu open.</p>
+        </div>
+      } @else if (variant === "dialog") {
+        <div class="flex flex-1 flex-col gap-3 p-6 @max-md:p-4">
+          <div class="flex items-center justify-between">
+            <div><h3 class="text-lg font-semibold">API keys</h3><p class="text-muted text-sm">Keys let other tools read and write your bookings.</p></div>
+            <button type="button" class="btn btn-ghost text-sm @max-md:hidden"><icon name="lucide:plus" class="size-4" />New key</button>
+          </div>
+          @if (revoked) {
+            <p class="rounded-theme bg-surface-2 flex items-center gap-2 px-3 py-2 text-sm"><icon name="lucide:circle-check" class="text-accent size-4" />“{{ revoked }}” was revoked. Requests using it now fail.</p>
+          }
+          <ul class="divide-border border-border rounded-theme bg-surface divide-y border">
+            @for (k of keys; track k.name) {
+              <li class="flex items-center gap-3 px-4 py-3 text-sm @max-md:flex-wrap">
+                <icon name="lucide:key-round" class="text-muted size-4" />
+                <span class="flex-1"><span class="block font-medium">{{ k.name }}</span><span class="num text-muted text-xs">{{ k.key }} · used {{ k.used }}</span></span>
+                <button type="button" class="btn btn-ghost px-3 py-1 text-sm" (click)="revoking = k.name">Revoke</button>
+              </li>
+            }
+          </ul>
+        </div>
+        @if (revoking) {
+          <div class="animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]" (click.self)="revoking = ''">
+            <div role="alertdialog" aria-modal="true" aria-labelledby="revoke-title" [class]="panel + ' w-full max-w-sm p-5'" (keydown.esc)="revoking = ''">
+              <div class="bg-surface-2 text-accent-3 mb-3 grid size-9 place-items-center rounded-full"><icon name="lucide:triangle-alert" class="size-4" /></div>
+              <h4 id="revoke-title" class="font-semibold">Revoke “{{ revoking }}”?</h4>
+              <p class="text-muted mt-1 text-sm">Anything using this key stops working immediately. You can't undo this.</p>
+              <div class="mt-5 flex justify-end gap-2">
+                <button type="button" class="btn btn-ghost text-sm" (click)="revoking = ''">Cancel <kbd [class]="kbd">esc</kbd></button>
+                <button type="button" class="btn bg-danger text-sm text-white hover:opacity-90" [use]="focusEl" (click)="confirmRevoke()">Revoke key <kbd class="rounded border border-current/30 px-1.5 text-step-xs">↵</kbd></button>
+              </div>
+            </div>
+          </div>
+        }
+      } @else if (variant === "drawer") {
+        <div class="flex-1 p-6 @max-md:p-4">
+          <h3 class="mb-3 text-lg font-semibold">Recent orders</h3>
+          <div class="border-border rounded-theme bg-surface overflow-hidden border">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-surface-2 text-muted text-xs"><tr><th class="px-4 py-2 font-medium">Order</th><th class="px-4 py-2 font-medium">Client</th><th class="px-4 py-2 font-medium @max-md:hidden">Date</th><th class="px-4 py-2 text-right font-medium">Total</th></tr></thead>
+              <tbody class="divide-border divide-y">
+                @for (o of orders; track o.id) {
+                  <tr [class]="'hover:bg-surface-2 cursor-pointer ' + (drawer === $index ? 'bg-surface-2' : '')" (click)="openDrawer($index)">
+                    <td class="num px-4 py-3">{{ o.id }}</td>
+                    <td class="px-4 py-3"><button type="button" class="text-left font-medium" [aria-expanded]="drawer === $index ? 'true' : 'false'" aria-controls="order-sheet">{{ o.client }}</button></td>
+                    <td class="text-muted px-4 py-3 @max-md:hidden">{{ o.date }}</td>
+                    <td class="num px-4 py-3 text-right">{{ o.total }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="text-muted mt-3 text-xs">Click a row to open its details in a side sheet.</p>
+        </div>
+        <div [class]="'absolute inset-0 z-10 bg-black/30 transition-opacity duration-300 ' + (drawer >= 0 ? 'opacity-100' : 'pointer-events-none opacity-0')" (click)="drawer = -1"></div>
+        <aside
+          id="order-sheet"
+          role="dialog"
+          aria-label="Order details"
+          [aria-hidden]="drawer < 0 ? 'true' : 'false'"
+          [inert]="drawer < 0"
+          [class]="'border-border bg-surface absolute inset-y-0 right-0 z-20 flex w-[min(380px,90%)] flex-col border-l transition-transform duration-300 ease-out ' + (drawer >= 0 ? 'translate-x-0 shadow-2xl' : 'translate-x-full')"
+          (keydown.esc)="drawer = -1"
+        >
+          <header class="border-border flex items-center gap-3 border-b px-5 py-4">
+            <div class="flex-1"><p class="text-muted num text-xs">Order {{ orders[lastDrawer].id }}</p><h4 class="font-semibold">{{ orders[lastDrawer].client }}</h4></div>
+            <button type="button" class="text-muted hover:text-fg grid size-8 place-items-center" aria-label="Close" (click)="drawer = -1"><icon name="lucide:x" class="size-4" /></button>
+          </header>
+          <div class="grid flex-1 content-start gap-4 overflow-y-auto px-5 py-4 text-sm">
+            <span [class]="statusCls(orders[lastDrawer].status) + ' justify-self-start'">{{ orders[lastDrawer].status }}</span>
+            <dl class="grid grid-cols-[6rem_1fr] gap-y-2">
+              <dt class="text-muted">Item</dt><dd>{{ orders[lastDrawer].item }}</dd>
+              <dt class="text-muted">Date</dt><dd>{{ orders[lastDrawer].date }}, 2026</dd>
+              <dt class="text-muted">Total</dt><dd class="num font-semibold">{{ orders[lastDrawer].total }}</dd>
+              <dt class="text-muted">Payment</dt><dd>Card ending 4242</dd>
+            </dl>
+            <div class="border-border border-t pt-4">
+              <p class="mb-2 font-medium">Timeline</p>
+              <ol class="border-border grid gap-3 border-l pl-4">
+                <li class="relative"><i class="bg-accent absolute top-1.5 -left-[21px] size-2 rounded-full"></i>{{ orders[lastDrawer].status }} <span class="text-muted">· {{ orders[lastDrawer].date }}</span></li>
+                <li class="relative"><i class="bg-border absolute top-1.5 -left-[21px] size-2 rounded-full"></i>Invoice sent <span class="text-muted">· {{ orders[lastDrawer].date }}</span></li>
+                <li class="relative"><i class="bg-border absolute top-1.5 -left-[21px] size-2 rounded-full"></i>Order created</li>
+              </ol>
+            </div>
+          </div>
+          <footer class="border-border flex gap-2 border-t px-5 py-3">
+            <button type="button" class="btn btn-ghost flex-1 text-sm">Refund</button>
+            <button type="button" class="btn btn-primary flex-1 text-sm">Send receipt</button>
+          </footer>
+        </aside>
+      } @else if (variant === "tooltip") {
+        <div class="flex flex-1 flex-col gap-4 p-6 @max-md:p-4">
+          <div class="border-border rounded-theme bg-surface flex items-center gap-0.5 self-start border p-1" role="toolbar" aria-label="Formatting">
+            @for (t of tools; track t.id) {
+              <span class="relative">
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg hover:bg-surface-2 rounded-[calc(var(--radius)*0.6)] grid size-8 place-items-center"
+                  [aria-label]="t.label"
+                  [aria-describedby]="tip === t.id ? 'tip-' + t.id : null"
+                  (mouseenter)="tipIn(t.id)"
+                  (mouseleave)="tipOut()"
+                  (focus)="tipIn(t.id)"
+                  (blur)="tipOut()"
+                  (keydown.esc)="tipOut()"
+                >
+                  @if (t.id === "bold") { <icon name="lucide:bold" class="size-4" /> }
+                  @else if (t.id === "italic") { <icon name="lucide:italic" class="size-4" /> }
+                  @else if (t.id === "link") { <icon name="lucide:link" class="size-4" /> }
+                  @else if (t.id === "list") { <icon name="lucide:list" class="size-4" /> }
+                  @else if (t.id === "image") { <icon name="lucide:image" class="size-4" /> }
+                  @else { <icon name="lucide:undo-2" class="size-4" /> }
+                </button>
+                @if (tip === t.id) {
+                  <span [id]="'tip-' + t.id" role="tooltip" class="bg-fg text-bg animate-fade-up pointer-events-none absolute top-full left-1/2 z-20 mt-2 flex -translate-x-1/2 items-center gap-1.5 rounded-md px-2 py-1 text-xs whitespace-nowrap shadow-lg [animation-duration:120ms]">
+                    <i class="bg-fg absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"></i>
+                    {{ t.label }}
+                    @if (t.keys) { <span class="text-bg/60">{{ t.keys }}</span> }
+                  </span>
+                }
+              </span>
+            }
+          </div>
+          <div class="rounded-theme border-border bg-surface grid gap-3 border p-5 text-sm leading-relaxed">
+            <p class="font-semibold">Welcome to Northwind Clinic</p>
+            <p class="text-muted">Hi {{ "{" }}first_name{{ "}" }}, thanks for booking with us. Please arrive 10 minutes early and bring your referral letter if you have one.</p>
+            <p class="text-muted">See you soon,<br />The front desk team</p>
+          </div>
+          <p class="text-muted text-xs">Tooltips open after 600 ms; moving to a neighbour within 300 ms opens it instantly. Tab to the buttons to see them on focus.</p>
+        </div>
+      } @else {
+        <div class="flex flex-1 flex-col gap-4 p-6 @max-md:p-4" (mouseenter)="cardOut()">
+          @for (m of thread; track m.when) {
+            <div class="flex gap-3">
+              <span class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold">{{ initials(users[m.who].name) }}</span>
+              <div class="min-w-0 text-sm">
+                <p class="flex items-baseline gap-2">
+                  <span class="relative inline-block" (mouseenter)="cardIn(m.who)" (mouseleave)="cardOut()" (focusin)="cardIn(m.who)" (focusout)="cardOut()">
+                    <a href="#" class="font-semibold underline-offset-2 hover:underline" [aria-expanded]="card === m.who ? 'true' : 'false'">{{ users[m.who].name }}</a>
+                    @if (card === m.who) {
+                      <span
+                        [class]="panel + ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-72 p-4 [animation-duration:160ms]'"
+                        role="dialog"
+                        [aria-label]="users[m.who].name"
+                        (mouseenter)="cardKeep()"
+                      >
+                        <span class="flex items-start gap-3">
+                          <span class="bg-accent-soft grid size-12 shrink-0 place-items-center rounded-full font-semibold">{{ initials(users[m.who].name) }}</span>
+                          <span class="min-w-0 flex-1">
+                            <span class="block font-semibold">{{ users[m.who].name }}</span>
+                            <span class="text-muted block text-xs">{{ users[m.who].role }} · {{ users[m.who].org }}</span>
+                            <span class="text-muted mt-1 flex items-center gap-1 text-xs"><icon name="lucide:clock" class="size-3" />{{ users[m.who].time }}</span>
+                          </span>
+                        </span>
+                        <span class="text-muted mt-3 block text-sm font-normal">{{ users[m.who].bio }}</span>
+                        <span class="border-border mt-3 grid grid-cols-3 border-y py-2 text-center">
+                          @for (s of users[m.who].stats; track s[1]) {
+                            <span><span class="num block text-sm font-semibold">{{ s[0] }}</span><span class="text-muted text-xs font-normal">{{ s[1] }}</span></span>
+                          }
+                        </span>
+                        <span class="mt-3 flex gap-2">
+                          <button type="button" class="btn btn-primary flex-1 py-1.5 text-sm">Message</button>
+                          <button type="button" class="btn btn-ghost flex-1 py-1.5 text-sm">View profile</button>
+                        </span>
+                      </span>
+                    }
+                  </span>
+                  <span class="text-muted num text-xs">{{ m.when }}</span>
+                </p>
+                <p class="text-muted mt-0.5">{{ m.text }}</p>
+              </div>
+            </div>
+          }
+          <p class="text-muted mt-auto text-xs">Hover or focus a name: opens after 500 ms, stays 300 ms after you leave so the pointer can reach the card.</p>
+        </div>
+      }
+    </div>
+  </div>
+</section>
