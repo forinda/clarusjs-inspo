@@ -19,6 +19,7 @@ and exports that both people and AI agents can use.
 ![53 components](https://img.shields.io/badge/components-53-111?style=flat-square)
 ![Built with clarusjs](https://img.shields.io/badge/built_with-clarusjs-4f6bed?style=flat-square)
 ![Tailwind v4](https://img.shields.io/badge/tailwind-v4-38bdf8?style=flat-square)
+[![MIT license](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 
 <a href="https://inspo.clarusjs.com"><img src=".github/assets/demo.gif" alt="Composing a page and re-theming it in clarusjs-inspo" width="100%" /></a>
 
@@ -110,11 +111,10 @@ pnpm dev            # http://localhost:5173
 
 Self-checks for the core libraries live in `scripts/*.check.ts`. Run one with `node scripts/<name>.check.ts`. Set `NO_ANALYTICS=1` to build without analytics.
 
-## Adding a gallery category
+## Contributing
 
-1. Create `src/components/<kind>-section.tscl`, taking a `variant` prop.
-2. Register the kind, its label and its variants (`id`, `label`, `note`) in `catalog` in `src/lib/sections.ts`, and add it to a group.
-3. Add a branch for it in `src/components/page-preview.tscl`.
-4. Run `pnpm check` and `node scripts/agent-brief.check.ts`.
+New section variants, categories, components, Learn guides and fixes are all welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, what makes a good variant, how to add a gallery category and the checks to run before a pull request.
 
-The gallery, header menu, Composer and agent files all read from the catalogue, so the new category shows up everywhere.
+## License
+
+[MIT](LICENSE), the same as [clarusjs](https://github.com/forinda/clarusjs).
