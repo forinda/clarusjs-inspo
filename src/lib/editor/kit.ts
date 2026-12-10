@@ -219,11 +219,12 @@ export function setLink(
         TextSelection.create(v.state.doc, at.from, at.to),
       ),
     );
-  if (!href) return ed.run("unlink");
-  const ok = ed.run(
-    "link",
-    /^[a-z][\w+.-]*:|^[/#]/i.test(href) ? href : "https://" + href,
-  );
+  const ok = href
+    ? ed.run(
+        "link",
+        /^[a-z][\w+.-]*:|^[/#]/i.test(href) ? href : "https://" + href,
+      )
+    : ed.run("unlink");
   ed.focus();
   return ok;
 }
