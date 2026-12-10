@@ -184,6 +184,7 @@
         watch(ed, markTyping, () => {}),
       ];
       return () => {
+        stopDictation?.();
         offs.forEach((f) => f());
         curEd = null;
       };
@@ -341,11 +342,15 @@
         ? " "
         : "";
     let len = 0;
+    // [at, at + len] is only valid while the doc is the one the last result left: an edit or teardown ends dictation
+    let mine = v.state.doc;
     listening = true;
     stopDictation = dictate(
       (fin, int) => {
+        if (v.isDestroyed || v.state.doc !== mine) return stopDictation?.();
         const t = fin ? lead + fin : "";
         v.dispatch(v.state.tr.insertText(t, at, at + len));
+        mine = v.state.doc;
         len = t.length;
         interim = int;
       },

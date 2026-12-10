@@ -170,7 +170,8 @@
   const hasChips = () => {
     let found = false;
     ed?.view.state.doc.descendants(
-      (n) => void (found ||= n.isAtom && n.isInline),
+      (n) =>
+        void (found ||= n.type.name === "mention" || n.type.name === "tag"),
     );
     return found;
   };
@@ -206,7 +207,7 @@
     ed.focus();
     const v = ed.view;
     const max = v.state.doc.content.size;
-    const sel = lastSel ?? { from: max, to: max };
+    const sel = lastSel ?? v.state.selection;
     v.dispatch(
       v.state.tr
         .insertText(text, Math.min(sel.from, max), Math.min(sel.to, max))
@@ -332,9 +333,10 @@
               : false,
         },
       }),
-      blockEnter(e), // Enter in a list item adds an item rather than sending (#1142)
-      // Enter sends a message of only files (the package's Enter refuses a blank doc)
+      // Enter sends a message of only files (the package's Enter refuses a blank doc).
+      // ponytail: listed before blockEnter because addPlugin prepends (the last added runs first); remove when https://github.com/forinda/clarusjs/issues/1142 lands
       filesEnter(e, () => atts.length > 0, send),
+      blockEnter(e), // Enter in a list item adds an item rather than sending (#1142)
       watch(e, changed, sync),
     ];
     const list = (sel: string) => wrap?.querySelector<HTMLElement>(sel) ?? null;

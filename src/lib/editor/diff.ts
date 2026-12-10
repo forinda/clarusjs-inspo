@@ -3,8 +3,9 @@ export type DiffPart = { op: "=" | "-" | "+"; text: string };
 
 // ponytail: O(n·m) LCS table; fine for a paragraph, use Myers' diff for whole documents.
 export function wordDiff(a: string, b: string): DiffPart[] {
-  const x = a.match(/\s+|[^\s]+/g) ?? [];
-  const y = b.match(/\s+|[^\s]+/g) ?? [];
+  // U+FFFC (a chip in the text) is a word of its own, so punctuation next to it doesn't replace it
+  const x = a.match(/\s+|\uFFFC|[^\s\uFFFC]+/g) ?? [];
+  const y = b.match(/\s+|\uFFFC|[^\s\uFFFC]+/g) ?? [];
   const n = x.length,
     m = y.length;
   const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));

@@ -63,7 +63,7 @@ export default defineConfig({
       "prosemirror-model",
       "prosemirror-state",
       "prosemirror-view",
-      "prosemirror-transform",
+      "@clarusjs/editor > prosemirror-transform",
     ],
   },
   plugins: [
