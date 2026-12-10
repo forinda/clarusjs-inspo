@@ -29,7 +29,7 @@
   } from "~/lib/editor/voice.ts";
   import { dismissable, focusIn, roveMenu } from "~/lib/prims/overlays.ts";
   import { onEditor, plainText, type Editor } from "@clarusjs/editor";
-  import { watch } from "~/lib/editor/kit.ts";
+  import { filesEnter, watch } from "~/lib/editor/kit.ts";
   import { fakeList } from "~/lib/fake.ts";
   import { browser } from "clarusjs/runtime";
   const { variant = 0 } = defProps<{ variant?: number }>();
@@ -179,6 +179,8 @@
               e.key === "Escape" && busy ? (stop(), true) : false,
           },
         }),
+        // Enter sends a message of only files (the package's Enter refuses a blank doc)
+        filesEnter(ed, () => atts.length > 0, send),
         watch(ed, markTyping, () => {}),
       ];
       return () => {
@@ -459,9 +461,9 @@
           }
           @if (m.text) {
             <p
-              class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap"
+              class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2 text-sm"
             >
-              {{ m.text }}
+              <span class="whitespace-pre-wrap">{{ m.text }}</span>
             </p>
           }
         </div>
@@ -482,13 +484,8 @@
             <p class="text-muted mb-0.5 text-xs">
               {{ m.role === "agent" ? "Ana · Support" : current.label }}
             </p>
-            <p
-              [class]="
-                'text-sm whitespace-pre-wrap ' +
-                (code ? 'font-mono text-[13px]' : '')
-              "
-            >
-              {{ m.text }}@if (phase === "streaming" && m.id === lastAssistant?.id) {<span class="bg-accent ml-0.5 inline-block h-3.5 w-1.5 animate-pulse align-middle"></span>}
+            <p [class]="'text-sm ' + (code ? 'font-mono text-[13px]' : '')">
+              <span class="whitespace-pre-wrap">{{ m.text }}</span>@if (phase === "streaming" && m.id === lastAssistant?.id) {<span class="bg-accent ml-0.5 inline-block h-3.5 w-1.5 animate-pulse align-middle"></span>}
             </p>
             @if (m.stopped) {
               <p class="text-muted mt-1 text-xs italic">Stopped</p>
@@ -650,7 +647,8 @@
       />
     </div>
 
-    <div class="flex items-center gap-1">
+    <div class="flex min-w-0 items-center gap-1">
+      {{-- ponytail: own file input + icon button; remove when https://github.com/forinda/clarusjs/issues/1154 lands --}}
       <input
         type="file"
         multiple
@@ -670,10 +668,10 @@
       </button>
 
       @if (!support) {
-        <div class="relative">
+        <div class="relative flex min-w-0">
           <button
             type="button"
-            class="hover:bg-surface-2 flex max-w-44 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium"
+            class="hover:bg-surface-2 flex max-w-44 min-w-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium"
             aria-haspopup="menu"
             [aria-expanded]="modelOpen"
             (click)="openModel($event)"

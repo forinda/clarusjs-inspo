@@ -246,7 +246,7 @@ ${p.uses.map((u) => `- ${u}`).join("\n")}
 ## Pick something else when
 
 ${p.avoid.map((a) => `- ${a}`).join("\n")}
-${p.keys.length ? `\n## Keyboard\n\n${p.keys.map(([k, d]) => `- \`${k}\`: ${d}`).join("\n")}\n` : ""}
+${p.ui ? `\n## Source\n\nCopyable clarusjs source: ${p.ui}\n` : ""}${p.keys.length ? `\n## Keyboard\n\n${p.keys.map(([k, d]) => `- \`${k}\`: ${d}`).join("\n")}\n` : ""}
 ## Demos
 
 ${p.demos.map((d, i) => `- ${d}${i === demo ? " (reference markup below)" : ""}`).join("\n")}
