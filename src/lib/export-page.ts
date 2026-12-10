@@ -13,6 +13,15 @@ export function cleanMarkup(preview: Element): string {
     for (const a of [...el.attributes])
       if (a.name.startsWith("data-cl")) el.removeAttribute(a.name);
   }
+  // Heroes render their headline as <h2 data-page-title> so the site's own pages keep one h1 each; an exported
+  // page is the real page, so its headline becomes the h1 again.
+  for (const el of [...page.querySelectorAll("[data-page-title]")]) {
+    const h1 = document.createElement("h1");
+    for (const a of [...el.attributes])
+      if (a.name !== "data-page-title") h1.setAttribute(a.name, a.value);
+    h1.append(...el.childNodes);
+    el.replaceWith(h1);
+  }
   return page.outerHTML;
 }
 

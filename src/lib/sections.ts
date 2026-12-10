@@ -56,7 +56,8 @@ export type SectionKind =
   | "aichat"
   | "forex"
   | "clocks"
-  | "wayfinding";
+  | "wayfinding"
+  | "filters";
 
 export interface Variant {
   id: string;
@@ -1697,6 +1698,31 @@ export const catalog: Record<
       },
     ],
   },
+  filters: {
+    label: "CSS filters",
+    variants: [
+      {
+        id: "playground",
+        label: "Filter playground",
+        note: "A slider per filter function, photo-app presets, a draggable before/after split and the shortest filter value to copy (functions at their default left out).",
+      },
+      {
+        id: "glass",
+        label: "Frosted glass",
+        note: "backdrop-filter blur and saturate on a bar, a card and a sheet over a busy photo, a semi-opaque tint as fallback, and a warning when tint and blur are too low for legible text.",
+      },
+      {
+        id: "hover",
+        label: "Hover effects",
+        note: "Grey until hover or focus, a spotlight that blurs and dims the other cards, and blur-up loading from a tiny placeholder; keyboard focus triggers the same, reduced motion drops the transitions.",
+      },
+      {
+        id: "shadow",
+        label: "Shadows and SVG filters",
+        note: "drop-shadow follows a shape's alpha where box-shadow traces its box; duotone through an SVG colour table and a gooey merge from blur plus alpha contrast, via filter: url().",
+      },
+    ],
+  },
   wayfinding: {
     label: "Pagination and breadcrumbs",
     variants: [
@@ -2372,6 +2398,7 @@ const groupList: [string, string[]][] = [
       "contact",
       "cta",
       "footer",
+      "filters",
     ],
   ],
   [
@@ -2704,6 +2731,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "aichat",
     "clocks",
     "wayfinding",
+    "filters",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

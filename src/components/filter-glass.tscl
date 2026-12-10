@@ -1,0 +1,129 @@
+<script lang="ts">
+  // backdrop-filter: frosted glass that blurs whatever is behind it. Controls for blur, saturate and the tint;
+  // a sticky bar, a card and a sheet over a busy photo. Text contrast is checked against the tint, and a solid
+  // fallback covers browsers without backdrop-filter.
+  import { pic } from "~/lib/img.ts";
+
+  const photo = pic("filters-glass", 1000, 700);
+  let blur = state(14);
+  let sat = state(160);
+  let tint = state(55);
+  let on = state(true);
+  const glass = derived(() =>
+    on
+      ? "backdrop-filter: blur(" +
+        blur +
+        "px) saturate(" +
+        sat +
+        "%); -webkit-backdrop-filter: blur(" +
+        blur +
+        "px) saturate(" +
+        sat +
+        "%); background: color-mix(in srgb, var(--bg) " +
+        tint +
+        "%, transparent)"
+      : "background: color-mix(in srgb, var(--bg) " + tint + "%, transparent)",
+  );
+  const weak = derived(() => tint < 45 && blur < 8);
+  const onNum = (e: Event) => +(e.target as HTMLInputElement).value;
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_15rem] gap-5 border p-5 @max-3xl:grid-cols-1"
+>
+  <div class="rounded-theme relative h-[24rem] overflow-hidden" data-stage>
+    <img [src]="photo" alt="" class="absolute inset-0 size-full object-cover" />
+    <div
+      class="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,var(--accent)_0,transparent_35%),radial-gradient(circle_at_80%_70%,var(--accent-2)_0,transparent_35%)] opacity-60"
+      aria-hidden="true"
+    ></div>
+    <div
+      class="absolute inset-x-3 top-3 flex items-center gap-4 rounded-full px-4 py-2 text-sm shadow-sm ring-1 ring-white/30"
+      [style]="glass"
+      data-glass
+    >
+      <b>Acme</b><span class="@max-md:hidden">Product</span
+      ><span class="@max-md:hidden">Pricing</span>
+      <span class="btn btn-primary ml-auto px-3 py-1 text-xs">Sign in</span>
+    </div>
+    <div
+      class="rounded-theme absolute top-24 left-6 grid w-56 gap-1 p-4 shadow-lg ring-1 ring-white/30"
+      [style]="glass"
+    >
+      <span class="text-xs opacity-75">Now playing</span>
+      <b>Rain on tin roofs</b>
+      <span class="text-sm opacity-75">Field recordings · 3:42</span>
+    </div>
+    <div
+      class="absolute inset-x-0 bottom-0 grid gap-1 rounded-t-[calc(var(--radius)*2)] p-4 ring-1 ring-white/30"
+      [style]="glass"
+    >
+      <i class="bg-fg/30 mx-auto h-1 w-10 rounded-full" aria-hidden="true"></i>
+      <b class="text-sm">Sheet over content</b>
+      <span class="text-xs opacity-75"
+        >The page underneath stays legible as colour and shape.</span
+      >
+    </div>
+  </div>
+  <div class="grid content-start gap-3 text-xs">
+    <label class="flex items-center gap-2"
+      ><input
+        type="checkbox"
+        [checked]="on"
+        (change)="on = !on"
+        data-toggle
+      />backdrop-filter on</label
+    >
+    <label class="grid gap-0.5"
+      ><span class="flex justify-between"
+        ><span class="font-mono">blur</span
+        ><span class="num">{{ blur }}px</span></span
+      ><input
+        type="range"
+        min="0"
+        max="40"
+        [value]="blur"
+        (input)="blur = onNum($event)"
+        data-blur
+    /></label>
+    <label class="grid gap-0.5"
+      ><span class="flex justify-between"
+        ><span class="font-mono">saturate</span
+        ><span class="num">{{ sat }}%</span></span
+      ><input
+        type="range"
+        min="100"
+        max="250"
+        [value]="sat"
+        (input)="sat = onNum($event)"
+    /></label>
+    <label class="grid gap-0.5"
+      ><span class="flex justify-between"
+        ><span>Tint</span><span class="num">{{ tint }}%</span></span
+      ><input
+        type="range"
+        min="0"
+        max="95"
+        [value]="tint"
+        (input)="tint = onNum($event)"
+        data-tint
+    /></label>
+    @if (weak) {
+      <p class="flex gap-1.5" style="color: var(--danger)" data-weak>
+        <icon
+          name="lucide:triangle-alert"
+          class="mt-0.5 size-3.5 shrink-0"
+        />Little tint and little blur: text over a busy photo will be hard to
+        read.
+      </p>
+    }
+    <code class="bg-surface-2 rounded-theme block p-2.5 break-words" data-css
+      >backdrop-filter: blur({{ blur }}px) saturate({{ sat }}%);</code
+    >
+    <p class="text-muted">
+      Saturating the blurred backdrop keeps colour from going muddy. Keep a
+      semi-opaque tint as the fallback, and use it sparingly: each glass layer
+      re-blurs everything behind it on every frame.
+    </p>
+  </div>
+</div>

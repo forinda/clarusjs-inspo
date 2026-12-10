@@ -1,0 +1,197 @@
+<script lang="ts">
+  // drop-shadow() versus box-shadow on a shape with transparent parts: box-shadow traces the box, drop-shadow
+  // follows the alpha. Then SVG filters through `filter: url(#…)`: duotone from feColorMatrix-style tables, and
+  // a gooey merge from blur plus alpha contrast.
+  import { pic } from "~/lib/img.ts";
+
+  let dx = state(6);
+  let dy = state(10);
+  let r = state(8);
+  const shadow = derived(
+    () => dx + "px " + dy + "px " + r + "px rgb(0 0 0 / .35)",
+  );
+  const duo = [
+    {
+      id: "duo-ink",
+      name: "Ink and paper",
+      a: [0.1, 0.12, 0.3],
+      b: [0.98, 0.94, 0.85],
+    },
+    { id: "duo-sun", name: "Sunset", a: [0.35, 0.05, 0.3], b: [1, 0.75, 0.35] },
+    {
+      id: "duo-sea",
+      name: "Sea",
+      a: [0.02, 0.15, 0.25],
+      b: [0.55, 0.95, 0.85],
+    },
+  ];
+  let d = state(0);
+  // one channel's table: shadows map to colour a, highlights to colour b
+  const tbl = (c: number) => duo[d].a[c] + " " + duo[d].b[c];
+  // slide one blob into the other and back (skipped under reduced motion)
+  const drift = (el: HTMLElement) => {
+    if (
+      typeof matchMedia === "undefined" ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    el.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(56px)" }],
+      {
+        duration: 1600,
+        direction: "alternate",
+        iterations: Infinity,
+        easing: "ease-in-out",
+      },
+    );
+  };
+  const photo = pic("filters-duo", 600, 400);
+  const onNum = (e: Event) => +(e.target as HTMLInputElement).value;
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-8 border p-5">
+  <svg width="0" height="0" class="absolute" aria-hidden="true">
+    <filter id="cl-duotone" color-interpolation-filters="sRGB">
+      <feColorMatrix
+        type="matrix"
+        values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 1 0"
+      />
+      <feComponentTransfer>
+        <feFuncR type="table" [tableValues]="tbl(0)" />
+        <feFuncG type="table" [tableValues]="tbl(1)" />
+        <feFuncB type="table" [tableValues]="tbl(2)" />
+      </feComponentTransfer>
+    </filter>
+    <!-- ponytail: fixed ids; a second copy on one page (Composer pin) shares the first copy's duotone -->
+    <filter id="cl-goo">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8" result="b" />
+      <feColorMatrix
+        in="b"
+        type="matrix"
+        values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 20 -9"
+      />
+    </filter>
+  </svg>
+
+  <section class="grid gap-3">
+    <h4 class="text-sm font-semibold">drop-shadow() follows the shape</h4>
+    <div class="grid grid-cols-2 gap-4 @max-md:grid-cols-1">
+      @for (k of ["box-shadow", "drop-shadow"]; track k) {
+        <figure
+          class="bg-surface-2 rounded-theme grid justify-items-center gap-3 p-6"
+        >
+          <svg
+            viewBox="0 0 120 120"
+            class="size-28"
+            [style]="
+              k === 'box-shadow'
+                ? 'box-shadow:' + shadow
+                : 'filter: drop-shadow(' + shadow + ')'
+            "
+            aria-hidden="true"
+            [data-kind]="k"
+          >
+            <path
+              d="M60 6l15 34 37 3-28 24 9 36-33-20-33 20 9-36L8 43l37-3z"
+              fill="var(--accent)"
+            />
+          </svg>
+          <figcaption class="font-mono text-xs">{{ k }}</figcaption>
+        </figure>
+      }
+    </div>
+    <div class="grid grid-cols-3 gap-3 text-xs @max-md:grid-cols-1">
+      <label class="grid gap-0.5"
+        ><span class="flex justify-between"
+          >x<span class="num">{{ dx }}px</span></span
+        ><input
+          type="range"
+          min="-20"
+          max="20"
+          [value]="dx"
+          (input)="dx = onNum($event)"
+      /></label>
+      <label class="grid gap-0.5"
+        ><span class="flex justify-between"
+          >y<span class="num">{{ dy }}px</span></span
+        ><input
+          type="range"
+          min="-20"
+          max="20"
+          [value]="dy"
+          (input)="dy = onNum($event)"
+      /></label>
+      <label class="grid gap-0.5"
+        ><span class="flex justify-between"
+          >blur<span class="num">{{ r }}px</span></span
+        ><input
+          type="range"
+          min="0"
+          max="30"
+          [value]="r"
+          (input)="r = onNum($event)"
+      /></label>
+    </div>
+  </section>
+
+  <section class="grid gap-3">
+    <h4 class="text-sm font-semibold">SVG filters: duotone and goo</h4>
+    <div
+      class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4 @max-xl:grid-cols-1"
+    >
+      <figure class="grid gap-2">
+        <img
+          [src]="photo"
+          alt="Harbour photo in duotone"
+          class="rounded-theme aspect-[3/2] w-full object-cover"
+          style="filter: url(#cl-duotone)"
+          data-duo
+        />
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Duotone">
+          @for (x of duo; track x.id) {
+            <button
+              type="button"
+              [class]="
+                'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ' +
+                (d === $index ? 'border-fg' : 'border-border')
+              "
+              [aria-pressed]="d === $index"
+              (click)="d = $index"
+              data-duo-pick
+            >
+              <i
+                class="size-3 rounded-full"
+                [style]="
+                  'background: linear-gradient(90deg, rgb(' +
+                  x.a.map((n) => Math.round(n * 255)).join(' ') +
+                  '), rgb(' +
+                  x.b.map((n) => Math.round(n * 255)).join(' ') +
+                  '))'
+                "
+              ></i
+              >{{ x.name }}
+            </button>
+          }
+        </div>
+      </figure>
+      <figure
+        class="bg-surface-2 rounded-theme grid place-items-center gap-2 p-4"
+      >
+        <div
+          class="relative h-32 w-48"
+          style="filter: url(#cl-goo)"
+          aria-hidden="true"
+        >
+          <i
+            class="bg-accent absolute top-8 left-6 size-16 rounded-full"
+            [use]="drift"
+          ></i>
+          <i class="bg-accent absolute top-8 right-6 size-16 rounded-full"></i>
+        </div>
+        <figcaption class="text-muted text-center text-xs">
+          Blur, then sharpen the alpha: shapes melt together where they meet.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+</div>
