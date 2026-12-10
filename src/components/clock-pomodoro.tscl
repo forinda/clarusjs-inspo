@@ -1,0 +1,336 @@
+<script lang="ts">
+  // Pomodoro: focus 25, short break 5, long break 15 after every fourth focus. The ring and the page colour change
+  // with the phase; finished focus rounds count against the task you picked. "Fast demo" runs a minute a second.
+  import { browser } from "clarusjs/runtime";
+  import { stopwatch } from "~/lib/clock.ts";
+
+  type Phase = "focus" | "short" | "long";
+  const phases: { id: Phase; label: string; min: number }[] = [
+    { id: "focus", label: "Focus", min: 25 },
+    { id: "short", label: "Short break", min: 5 },
+    { id: "long", label: "Long break", min: 15 },
+  ];
+  let phase = state<Phase>("focus");
+  let lengths = state<Record<Phase, number>>({ focus: 25, short: 5, long: 15 });
+  let done = state(0); // focus rounds finished
+  let left = state(25 * 60000);
+  let runningSince = state(0);
+  let leftAtStart = state(0);
+  let auto = state(true);
+  let fast = state(false);
+  let tasks = state([
+    { id: 1, name: "Write release notes", est: 3, got: 1, ok: false },
+    { id: 2, name: "Review rota changes", est: 2, got: 0, ok: false },
+    { id: 3, name: "Inbox to zero", est: 1, got: 0, ok: false },
+  ]);
+  let current = state(1);
+  let draft = state("");
+
+  const running = derived(() => runningSince > 0);
+  const speed = derived(() => (fast ? 60 : 1));
+  const next = (): Phase =>
+    phase === "focus" ? ((done + 1) % 4 === 0 ? "long" : "short") : "focus";
+  const go = (p: Phase, start: boolean) => {
+    phase = p;
+    left = lengths[p] * 60000;
+    runningSince = start ? Date.now() : 0;
+    leftAtStart = left;
+  };
+  const finish = () => {
+    if (phase === "focus") {
+      done = done + 1;
+      const id = current;
+      tasks = tasks.map((t) => (t.id === id ? { ...t, got: t.got + 1 } : t));
+    }
+    go(next(), auto);
+  };
+  effect(() => {
+    if (!browser || !running) return;
+    const id = setInterval(() => {
+      left = Math.max(0, leftAtStart - (Date.now() - runningSince) * speed);
+      if (left === 0) finish();
+    }, 200);
+    return () => clearInterval(id);
+  });
+  const toggle = () => {
+    if (running) runningSince = 0;
+    else {
+      leftAtStart = left;
+      runningSince = Date.now();
+    }
+  };
+  const skip = () => {
+    if (phase === "focus") go(next(), false);
+    else go("focus", false);
+  };
+  const choose = (p: Phase) => go(p, false);
+  const setLen = (p: Phase, e: Event) => {
+    lengths = { ...lengths, [p]: +(e.target as HTMLSelectElement).value };
+    if (phase === p && !running) left = lengths[p] * 60000;
+  };
+  const addTask = (e: Event) => {
+    e.preventDefault();
+    const name = draft.trim();
+    if (!name) return;
+    const id = Math.max(0, ...tasks.map((t) => t.id)) + 1;
+    tasks = [...tasks, { id, name, est: 1, got: 0, ok: false }];
+    current = id;
+    draft = "";
+  };
+  const tick = (id: number) =>
+    (tasks = tasks.map((t) => (t.id === id ? { ...t, ok: !t.ok } : t)));
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+  const C = 2 * Math.PI * 88;
+  const dash = derived(() => C * (left / (lengths[phase] * 60000)) + " " + C);
+  const label = derived(
+    () => (phases.find((x) => x.id === phase) ?? phases[0]).label,
+  );
+  const tint = derived(() =>
+    phase === "focus"
+      ? "var(--accent)"
+      : phase === "short"
+        ? "var(--accent-2)"
+        : "var(--accent-3)",
+  );
+  const curTask = derived(() => tasks.find((t) => t.id === current));
+  const eta = derived(() => {
+    const rounds = tasks
+      .filter((t) => !t.ok)
+      .reduce((a, t) => a + Math.max(0, t.est - t.got), 0);
+    const end = new Date(
+      Date.now() + rounds * (lengths.focus + lengths.short) * 60000,
+    );
+    return {
+      rounds,
+      at: end.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    };
+  });
+</script>
+
+<div
+  class="rounded-theme border-border grid grid-cols-[minmax(0,1fr)_minmax(0,18rem)] overflow-hidden border transition-colors duration-500 @max-3xl:grid-cols-1"
+  [style]="'background: color-mix(in srgb, ' + tint + ' 9%, var(--bg))'"
+  data-phase-root
+  [data-phase]="phase"
+>
+  <div class="grid justify-items-center gap-5 p-6">
+    <div
+      class="bg-bg/70 rounded-theme flex p-0.5"
+      role="tablist"
+      aria-label="Phase"
+    >
+      @for (x of phases; track x.id) {
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="phase === x.id"
+          [class]="
+            'rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors ' +
+            (phase === x.id
+              ? 'bg-surface text-fg font-medium shadow-sm'
+              : 'text-muted hover:text-fg')
+          "
+          (click)="choose(x.id)"
+        >
+          {{ x.label }}
+        </button>
+      }
+    </div>
+    <div class="relative size-60 @max-md:size-52">
+      <svg viewBox="0 0 200 200" class="size-full" aria-hidden="true">
+        <circle
+          cx="100"
+          cy="100"
+          r="88"
+          fill="none"
+          stroke="var(--border)"
+          stroke-width="6"
+        />
+        <circle
+          cx="100"
+          cy="100"
+          r="88"
+          fill="none"
+          [stroke]="tint"
+          stroke-width="6"
+          stroke-linecap="round"
+          [stroke-dasharray]="dash"
+          transform="rotate(-90 100 100)"
+        />
+      </svg>
+      <div
+        class="absolute inset-0 grid place-content-center justify-items-center gap-1"
+        role="timer"
+      >
+        <span class="text-muted text-xs tracking-wide uppercase" data-label>{{
+          label
+        }}</span>
+        <span class="num text-5xl font-semibold tracking-tight" data-left>{{
+          stopwatch(left + 999)
+        }}</span>
+        <span class="text-muted max-w-40 truncate text-xs">{{
+          phase === "focus" && curTask ? curTask.name : "Stand up, look away"
+        }}</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-ghost size-10 p-0"
+        aria-label="Restart this phase"
+        (click)="go(phase, false)"
+      >
+        <icon name="lucide:rotate-ccw" class="size-4" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary min-w-32 px-6 py-2.5"
+        (click)="toggle()"
+        data-toggle
+      >
+        @if (running) {
+          <icon name="lucide:pause" class="size-4" />Pause
+        } @else {
+          <icon name="lucide:play" class="size-4" />Start
+        }
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost size-10 p-0"
+        aria-label="Skip to next phase"
+        (click)="skip()"
+        data-skip
+      >
+        <icon name="lucide:skip-forward" class="size-4" />
+      </button>
+    </div>
+    <div
+      class="flex items-center gap-1.5"
+      [aria-label]="(done % 4) + ' of 4 focus rounds before a long break'"
+      role="img"
+      data-dots
+    >
+      @for (i of [0, 1, 2, 3]; track i) {
+        <i
+          [class]="
+            'size-2.5 rounded-full ' +
+            (i < done % 4 ? 'bg-fg' : 'border-fg/40 border')
+          "
+        ></i>
+      }
+      <span class="text-muted ml-2 text-xs" data-done
+        >#{{ done + 1 }} · {{ done }} done today</span
+      >
+    </div>
+    <div
+      class="text-muted flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs"
+    >
+      <label class="flex items-center gap-1.5"
+        ><input
+          type="checkbox"
+          [checked]="auto"
+          (change)="auto = !auto"
+        />Auto-start next</label
+      >
+      <label class="flex items-center gap-1.5"
+        ><input
+          type="checkbox"
+          [checked]="fast"
+          (change)="fast = !fast"
+          data-fast
+        />Fast demo (1 min = 1 s)</label
+      >
+    </div>
+  </div>
+
+  <aside
+    class="bg-bg/70 border-border grid grid-cols-1 content-start gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+    aria-label="Tasks"
+  >
+    <b class="text-sm">Tasks</b>
+    <ul class="grid gap-1.5" role="radiogroup" aria-label="Working on">
+      @for (t of tasks; track t.id) {
+        <li
+          [class]="
+            'rounded-theme grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border px-2 py-1.5 text-sm ' +
+            (current === t.id ? 'border-fg bg-bg' : 'border-transparent')
+          "
+        >
+          <input
+            type="checkbox"
+            [checked]="t.ok"
+            [aria-label]="'Mark ' + t.name + ' done'"
+            (change)="tick(t.id)"
+          />
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="current === t.id"
+            [class]="
+              'truncate text-left ' + (t.ok ? 'text-muted line-through' : '')
+            "
+            (click)="current = t.id"
+            data-task
+          >
+            {{ t.name }}
+          </button>
+          <span
+            class="num text-muted text-xs"
+            [title]="t.got + ' of ' + t.est + ' rounds'"
+            data-got
+            >{{ t.got }}/{{ t.est }}</span
+          >
+        </li>
+      }
+    </ul>
+    <form class="flex gap-1.5" (submit)="addTask($event)">
+      <input
+        class="input min-w-0 flex-1 py-1 text-sm"
+        placeholder="Add a task"
+        aria-label="New task"
+        [value]="draft"
+        (input)="onDraft($event)"
+      />
+      <button
+        type="submit"
+        class="btn btn-ghost size-8 p-0"
+        aria-label="Add task"
+      >
+        <icon name="lucide:plus" class="size-4" />
+      </button>
+    </form>
+    <p class="text-muted text-xs">
+      {{ eta.rounds }} rounds to go · done around {{ eta.at }}
+    </p>
+    <details class="text-xs">
+      <summary class="text-muted cursor-pointer">Lengths</summary>
+      <div class="mt-2 grid gap-1.5">
+        @for (x of phases; track x.id) {
+          <label class="flex items-center justify-between gap-2">
+            {{ x.label }}
+            <select
+              class="input w-auto py-0.5 text-xs"
+              (change)="setLen(x.id, $event)"
+            >
+              @for (
+                m of x.id === "focus"
+                  ? [15, 20, 25, 30, 45, 50]
+                  : x.id === "short"
+                    ? [3, 5, 10]
+                    : [10, 15, 20, 30];
+                track m
+              ) {
+                <option [value]="m" [selected]="lengths[x.id] === m">
+                  {{ m }} min
+                </option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+    </details>
+  </aside>
+</div>

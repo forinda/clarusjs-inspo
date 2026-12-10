@@ -1,0 +1,174 @@
+<script lang="ts">
+  // Wall clocks: one moment on five faces (station, numerals, roman, minimal, dots). Ticking or sweeping second
+  // hand, day or night dial. Each face reads the same local time, so the styles compare like for like.
+  import { browser } from "clarusjs/runtime";
+  import { DEMO_NOW } from "~/lib/clock.ts";
+
+  let now = state(DEMO_NOW);
+  let sweep = state(false);
+  let night = state(false);
+  let big = state<"station" | "numerals" | "roman" | "minimal" | "dots">(
+    "station",
+  );
+  effect(() => {
+    if (!browser) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), sweep ? 50 : 1000);
+    return () => clearInterval(id);
+  });
+  const t = derived(() => {
+    const d = new Date(now);
+    return {
+      h: d.getHours(),
+      m: d.getMinutes(),
+      s: d.getSeconds(),
+      ms: d.getMilliseconds(),
+    };
+  });
+  const looks: {
+    id: "station" | "numerals" | "roman" | "minimal" | "dots";
+    label: string;
+    note: string;
+  }[] = [
+    {
+      id: "station",
+      label: "Station",
+      note: "Bars, no numerals, a red disc on the seconds: readable across a platform.",
+    },
+    {
+      id: "numerals",
+      label: "Numerals",
+      note: "Every hour written out: easiest for anyone still learning to read a dial.",
+    },
+    {
+      id: "roman",
+      label: "Roman",
+      note: "Classic and formal; IV is written IV here, many dials use IIII.",
+    },
+    {
+      id: "minimal",
+      label: "Minimal",
+      note: "Longer marks at 12, 3, 6 and 9 carry the reading; the rest is quiet.",
+    },
+    {
+      id: "dots",
+      label: "Dots",
+      note: "Soft, friendly; works small, as a widget or a watch face.",
+    },
+  ];
+  const current = derived(() => looks.find((l) => l.id === big) ?? looks[0]);
+  const tab = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-6 border p-5 @max-3xl:grid-cols-1"
+>
+  <figure class="grid content-start justify-items-center gap-3">
+    <div class="w-full max-w-[20rem]" data-big>
+      <clock-face
+        [h]="t.h"
+        [m]="t.m"
+        [s]="t.s"
+        [ms]="t.ms"
+        [look]="big"
+        [sweep]="sweep"
+        [night]="night"
+        label="Local time"
+      />
+    </div>
+    <figcaption class="text-center">
+      <b class="block">{{ current.label }}</b>
+      <span class="text-muted text-sm">{{ current.note }}</span>
+    </figcaption>
+  </figure>
+  <div class="grid content-start gap-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <div
+        class="bg-surface-2 rounded-theme flex p-0.5"
+        role="group"
+        aria-label="Second hand"
+      >
+        <button
+          type="button"
+          [class]="tab(!sweep)"
+          [aria-pressed]="!sweep"
+          (click)="sweep = false"
+          data-tick
+        >
+          Tick
+        </button>
+        <button
+          type="button"
+          [class]="tab(sweep)"
+          [aria-pressed]="sweep"
+          (click)="sweep = true"
+          data-sweep
+        >
+          Sweep
+        </button>
+      </div>
+      <div
+        class="bg-surface-2 rounded-theme flex p-0.5"
+        role="group"
+        aria-label="Dial"
+      >
+        <button
+          type="button"
+          [class]="tab(!night)"
+          [aria-pressed]="!night"
+          (click)="night = false"
+        >
+          <icon name="lucide:sun" class="size-3.5" />Day
+        </button>
+        <button
+          type="button"
+          [class]="tab(night)"
+          [aria-pressed]="night"
+          (click)="night = true"
+          data-night
+        >
+          <icon name="lucide:moon" class="size-3.5" />Night
+        </button>
+      </div>
+    </div>
+    <div
+      class="grid grid-cols-5 gap-3 @max-xl:grid-cols-3"
+      role="radiogroup"
+      aria-label="Face"
+    >
+      @for (l of looks; track l.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="big === l.id"
+          [class]="
+            'rounded-theme grid gap-1.5 border p-2 text-xs transition-colors ' +
+            (big === l.id ? 'border-fg' : 'border-border hover:border-fg/40')
+          "
+          (click)="big = l.id"
+          data-look
+        >
+          <clock-face
+            [h]="t.h"
+            [m]="t.m"
+            [s]="t.s"
+            [look]="l.id"
+            [night]="night"
+            [seconds]="false"
+            [label]="l.label"
+          />
+          {{ l.label }}
+        </button>
+      }
+    </div>
+    <p class="text-muted text-xs">
+      A ticking hand jumps once a second (quartz); a sweep glides (mechanical or
+      station clocks that pause at 12). Thumbnails drop the second hand: at that
+      size it reads as noise.
+    </p>
+  </div>
+</div>

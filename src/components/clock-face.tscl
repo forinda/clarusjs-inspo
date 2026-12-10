@@ -1,0 +1,209 @@
+<script lang="ts">
+  // An analog clock face in SVG. Styles: minimal (hour ticks), numerals, roman, station (railway bars and a red
+  // second hand with a disc) and dots. The hands come from ~/lib/clock.ts angles; colours are theme tokens.
+  const {
+    h = 10,
+    m = 10,
+    s = 30,
+    ms = 0,
+    look = "numerals",
+    sweep = false,
+    seconds = true,
+    night = false,
+    label = "",
+  } = defProps<{
+    h?: number;
+    m?: number;
+    s?: number;
+    ms?: number;
+    look?: "minimal" | "numerals" | "roman" | "station" | "dots";
+    sweep?: boolean;
+    seconds?: boolean;
+    night?: boolean;
+    label?: string;
+  }>();
+  import { hands, pad } from "~/lib/clock.ts";
+
+  const a = derived(() => hands(h, m, s, ms, sweep));
+  const ticks = Array.from({ length: 60 }, (_, i) => i);
+  const arabic = [
+    "12",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+  ];
+  const roman = [
+    "XII",
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI",
+    "VII",
+    "VIII",
+    "IX",
+    "X",
+    "XI",
+  ];
+  const pos = (i: number, r: number) => {
+    const t = ((i * 30 - 90) * Math.PI) / 180;
+    return { x: 100 + r * Math.cos(t), y: 100 + r * Math.sin(t) };
+  };
+  const rot = (deg: number) => "rotate(" + deg.toFixed(2) + " 100 100)";
+  const face = derived(() => (night ? "var(--fg)" : "var(--surface)"));
+  const ink = derived(() => (night ? "var(--bg)" : "var(--fg)"));
+  const secColor = derived(() =>
+    look === "station" ? "var(--danger)" : "var(--accent)",
+  );
+</script>
+
+<svg
+  viewBox="0 0 200 200"
+  class="block w-full"
+  role="img"
+  [aria-label]="(label ? label + ': ' : '') + pad(h) + ':' + pad(m)"
+>
+  <circle
+    cx="100"
+    cy="100"
+    r="96"
+    [fill]="face"
+    [stroke]="ink"
+    [stroke-width]="look === 'station' ? 4 : 2"
+    stroke-opacity="0.9"
+  />
+  @if (look === "station") {
+    @for (i of ticks; track i) {
+      <line
+        x1="100"
+        y1="10"
+        x2="100"
+        [y2]="i % 5 === 0 ? 34 : 17"
+        [stroke]="ink"
+        [stroke-width]="i % 5 === 0 ? 7 : 2.5"
+        [transform]="rot(i * 6)"
+      />
+    }
+  } @else if (look === "dots") {
+    @for (i of ticks; track i) {
+      @if (i % 5 === 0) {
+        <circle
+          cx="100"
+          cy="17"
+          [r]="i % 15 === 0 ? 5 : 3"
+          [fill]="ink"
+          [transform]="rot(i * 6)"
+        />
+      }
+    }
+  } @else if (look === "minimal") {
+    @for (i of ticks; track i) {
+      @if (i % 5 === 0) {
+        <line
+          x1="100"
+          y1="10"
+          x2="100"
+          [y2]="i % 15 === 0 ? 26 : 20"
+          [stroke]="ink"
+          [stroke-width]="i % 15 === 0 ? 3 : 1.5"
+          stroke-linecap="round"
+          [transform]="rot(i * 6)"
+        />
+      }
+    }
+  } @else {
+    @for (i of ticks; track i) {
+      <line
+        x1="100"
+        y1="9"
+        x2="100"
+        [y2]="i % 5 === 0 ? 17 : 13"
+        [stroke]="ink"
+        [stroke-width]="i % 5 === 0 ? 2 : 1"
+        [stroke-opacity]="i % 5 === 0 ? 1 : 0.5"
+        [transform]="rot(i * 6)"
+      />
+    }
+    @for (n of look === "roman" ? roman : arabic; track $index) {
+      <text
+        [x]="pos($index, 70).x"
+        [y]="pos($index, 70).y"
+        text-anchor="middle"
+        dominant-baseline="central"
+        [fill]="ink"
+        [style]="
+          'font-size:' +
+          (look === 'roman' ? 15 : 18) +
+          'px;font-family:' +
+          (look === 'roman' ? 'Georgia, serif' : 'inherit') +
+          ';font-weight:500'
+        "
+      >
+        {{ n }}
+      </text>
+    }
+  }
+  <g [transform]="rot(a.h)">
+    @if (look === "station") {
+      <rect x="95" y="46" width="10" height="66" [fill]="ink" />
+    } @else {
+      <line
+        x1="100"
+        y1="108"
+        x2="100"
+        y2="52"
+        [stroke]="ink"
+        stroke-width="6"
+        stroke-linecap="round"
+      />
+    }
+  </g>
+  <g [transform]="rot(a.m)">
+    @if (look === "station") {
+      <rect x="96.5" y="18" width="7" height="96" [fill]="ink" />
+    } @else {
+      <line
+        x1="100"
+        y1="112"
+        x2="100"
+        y2="24"
+        [stroke]="ink"
+        stroke-width="3.5"
+        stroke-linecap="round"
+      />
+    }
+  </g>
+  @if (seconds) {
+    <g
+      [transform]="rot(a.s)"
+      [class]="sweep ? '' : 'transition-transform duration-150'"
+    >
+      <line
+        x1="100"
+        y1="126"
+        x2="100"
+        [y2]="look === 'station' ? 38 : 18"
+        [stroke]="secColor"
+        [stroke-width]="look === 'station' ? 2.5 : 1.5"
+      />
+      @if (look === "station") {
+        <circle cx="100" cy="38" r="9" [fill]="secColor" />
+      }
+    </g>
+  }
+  <circle
+    cx="100"
+    cy="100"
+    [r]="look === 'station' ? 3 : 4.5"
+    [fill]="seconds ? secColor : ink"
+  />
+</svg>
