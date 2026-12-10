@@ -212,7 +212,17 @@
           attributes: {
             class: "ed-prose relative min-h-56 px-5 py-4 outline-none",
           },
-          handleDOMEvents: { blur: () => void setTimeout(sync) },
+          handleDOMEvents: {
+            blur: () => void setTimeout(sync),
+            // Esc also stops a suggestion mid-stream (before the ghost's own Esc clears what's shown)
+            keydown: (_v, k) => {
+              if (k.key !== "Escape" || status !== "suggesting") return false;
+              clearTimeout(timer);
+              ctrl?.abort();
+              status = "idle";
+              return false;
+            },
+          },
           // ⌘Enter / Esc decide a pending change from the editor too (the bar takes focus once it's ready)
           handleKeyDown: (_v, k) =>
             !!pending &&
