@@ -578,9 +578,11 @@ export function blockAtY(
 
 /** The top-level block holding the selection. */
 export function blockAtSelection(view: EditorView) {
-  const { $from } = view.state.selection;
-  if (!$from.depth) return null;
-  const pos = $from.before(1);
+  const sel = view.state.selection;
+  const { $from } = sel;
+  // a selected image or divider sits at depth 0: the block is the selected node itself
+  if (!$from.depth && !(sel instanceof NodeSelection)) return null;
+  const pos = $from.depth ? $from.before(1) : sel.from;
   return { pos, dom: view.nodeDOM(pos) as HTMLElement };
 }
 
