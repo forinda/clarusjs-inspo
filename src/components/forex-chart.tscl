@@ -1,0 +1,440 @@
+<script lang="ts">
+  // Pair chart: candlesticks (or a close line) per timeframe, 20/50 moving averages, volume, a crosshair readout you
+  // drive with the pointer or the arrow keys, and a last candle that moves with the live price.
+  import { browser } from "clarusjs/runtime";
+  import {
+    candles,
+    flag,
+    liveRate,
+    pairChg,
+    pairs,
+    parts,
+    pct,
+    price,
+    quoteOf,
+    rate,
+    sma,
+    sym,
+  } from "~/lib/fx.ts";
+
+  const shown = [pairs[0], pairs[1], pairs[2], pairs[8]];
+  const frames = [
+    { id: "1m", vol: 0.00008, mins: 1 },
+    { id: "5m", vol: 0.00016, mins: 5 },
+    { id: "15m", vol: 0.00028, mins: 15 },
+    { id: "1H", vol: 0.0005, mins: 60 },
+    { id: "4H", vol: 0.0011, mins: 240 },
+    { id: "1D", vol: 0.0024, mins: 1440 },
+  ];
+  const N = 72;
+  const W = 720;
+  const H = 280;
+  const VH = 56;
+
+  let pi = state(0);
+  let fi = state(3);
+  let kind = state<"candles" | "line">("candles");
+  let ma20 = state(true);
+  let ma50 = state(false);
+  let t = state(0);
+  let hover = state(-1);
+
+  const pair = derived(() => shown[pi]);
+  const mid = derived(() => liveRate(pair.base, pair.quote, t));
+  const prev = derived(() =>
+    liveRate(pair.base, pair.quote, Math.max(0, t - 1)),
+  );
+  const q = derived(() => quoteOf(mid, pair));
+  const series = derived(() => {
+    const f = frames[fi];
+    const cs = candles(N, rate(pair.base, pair.quote), f.vol, pi * 7 + fi + 1);
+    const last = cs[N - 1];
+    cs[N - 1] = {
+      ...last,
+      c: mid,
+      h: Math.max(last.h, mid),
+      l: Math.min(last.l, mid),
+    };
+    return cs;
+  });
+  const lo = derived(() => Math.min(...series.map((c) => c.l)));
+  const hi = derived(() => Math.max(...series.map((c) => c.h)));
+  const pad = derived(() => (hi - lo) * 0.08);
+  const y = (v: number) => ((hi + pad - v) / (hi - lo + pad * 2)) * H;
+  const x = (i: number) => ((i + 0.5) * W) / N;
+  const bw = (W / N) * 0.62;
+  const up = (i: number) => series[i].c >= series[i].o;
+  const color = (on: boolean) =>
+    on ? "color: var(--success)" : "color: var(--danger)";
+  const closes = derived(() => series.map((c) => c.c));
+  const path = (vals: (number | null)[]) =>
+    vals
+      .map((v, i) =>
+        v === null
+          ? ""
+          : (vals[i - 1] == null ? "M" : "L") +
+            x(i).toFixed(1) +
+            " " +
+            y(v).toFixed(1),
+      )
+      .join(" ");
+  const maxVol = derived(() => Math.max(...series.map((c) => c.v)));
+  const ticks = derived(() =>
+    [0, 1, 2, 3, 4].map((k) => {
+      const v = hi + pad - ((hi - lo + pad * 2) * (k + 0.5)) / 5;
+      return { v, top: (((k + 0.5) / 5) * 100).toFixed(2) + "%" };
+    }),
+  );
+  // Bar times count back from a fixed close (Thu 12 Mar 2026, 14:30 UTC), so server and browser agree.
+  const END = Date.UTC(2026, 2, 12, 14, 30);
+  const when = (i: number) => {
+    const d = new Date(END - (N - 1 - i) * frames[fi].mins * 60000);
+    return frames[fi].mins >= 1440
+      ? d.toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+        })
+      : d.toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "UTC",
+        }) +
+          (frames[fi].mins >= 240
+            ? " " +
+              d.toLocaleDateString("en-GB", { day: "numeric", timeZone: "UTC" })
+            : "");
+  };
+  const at = derived(() => (hover >= 0 ? hover : N - 1));
+  const bar = derived(() => series[at]);
+  const barChg = derived(() => (bar.c / bar.o - 1) * 100);
+
+  const onMove = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    hover = Math.max(
+      0,
+      Math.min(N - 1, Math.floor(((e.clientX - r.left) / r.width) * N)),
+    );
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === "ArrowLeft") hover = Math.max(0, at - step);
+    else if (e.key === "ArrowRight") hover = Math.min(N - 1, at + step);
+    else if (e.key === "Home") hover = 0;
+    else if (e.key === "End" || e.key === "Escape") hover = -1;
+    else return;
+    e.preventDefault();
+  };
+  const pick = (i: number) => {
+    pi = i;
+    hover = -1;
+  };
+  const frame = (i: number) => {
+    fi = i;
+    hover = -1;
+  };
+
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (t = t + 1), 1000);
+    return () => clearInterval(id);
+  });
+
+  const chip = (on: boolean) =>
+    "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const toggle = (on: boolean) =>
+    "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors " +
+    (on ? "border-fg text-fg" : "border-border text-muted");
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3"
+  >
+    <div class="flex gap-1" role="tablist" aria-label="Pair">
+      @for (p of shown; track sym(p)) {
+        <button
+          type="button"
+          role="tab"
+          [class]="chip(pi === $index) + ' font-mono'"
+          [aria-selected]="pi === $index"
+          (click)="pick($index)"
+          data-pair
+        >
+          {{ sym(p) }}
+        </button>
+      }
+    </div>
+    <span class="flex-1"></span>
+    <div class="flex items-center gap-2" aria-live="off">
+      <button
+        type="button"
+        class="border-danger/40 hover:bg-danger-soft rounded-theme grid min-w-24 border px-3 py-1 text-left"
+        data-sell
+      >
+        <span class="text-muted text-[11px]">Sell</span>
+        <span class="num font-mono text-sm" style="color: var(--danger)"
+          >{{ parts(q.bid, pair.quote).lead
+          }}<b class="text-base">{{ parts(q.bid, pair.quote).pips }}</b
+          ><sup>{{ parts(q.bid, pair.quote).pipette }}</sup></span
+        >
+      </button>
+      <span class="text-muted num text-[11px]" title="Spread in pips">{{
+        pair.spread.toFixed(1)
+      }}</span>
+      <button
+        type="button"
+        class="border-success/40 hover:bg-success-soft rounded-theme grid min-w-24 border px-3 py-1 text-left"
+        data-buy
+      >
+        <span class="text-muted text-[11px]">Buy</span>
+        <span class="num font-mono text-sm" style="color: var(--success)"
+          >{{ parts(q.ask, pair.quote).lead
+          }}<b class="text-base">{{ parts(q.ask, pair.quote).pips }}</b
+          ><sup>{{ parts(q.ask, pair.quote).pipette }}</sup></span
+        >
+      </button>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pt-3">
+    <h3 class="font-semibold">
+      <span aria-hidden="true"
+        >{{ flag[pair.base] }}{{ flag[pair.quote] }}</span
+      >
+      {{ sym(pair) }}
+    </h3>
+    <span
+      class="num font-mono text-2xl font-semibold tracking-tight"
+      [style]="color(mid >= prev)"
+      data-mid
+      >{{ price(mid, pair.quote) }}</span
+    >
+    <span class="num text-sm" [style]="color(pairChg(pair) >= 0)"
+      >{{ pairChg(pair) >= 0 ? "▲" : "▼" }} {{ pct(pairChg(pair)) }} today</span
+    >
+  </div>
+  <p
+    class="text-muted num flex flex-wrap gap-x-3 px-4 pt-1 font-mono text-xs"
+    data-readout
+  >
+    <span class="text-fg">{{ when(at) }}{{ hover < 0 ? " · live" : "" }}</span>
+    <span>O {{ price(bar.o, pair.quote) }}</span>
+    <span>H {{ price(bar.h, pair.quote) }}</span>
+    <span>L {{ price(bar.l, pair.quote) }}</span>
+    <span>C {{ price(bar.c, pair.quote) }}</span>
+    <span [style]="color(barChg >= 0)">{{ pct(barChg, 3) }}</span>
+  </p>
+
+  <div class="flex flex-wrap items-center gap-2 px-4 pt-3">
+    <div class="flex gap-0.5" role="tablist" aria-label="Timeframe">
+      @for (f of frames; track f.id) {
+        <button
+          type="button"
+          role="tab"
+          [class]="chip(fi === $index)"
+          [aria-selected]="fi === $index"
+          (click)="frame($index)"
+          data-frame
+        >
+          {{ f.id }}
+        </button>
+      }
+    </div>
+    <span class="bg-border mx-1 h-5 w-px"></span>
+    <div class="flex gap-0.5" role="group" aria-label="Chart type">
+      <button
+        type="button"
+        [class]="chip(kind === 'candles')"
+        [aria-pressed]="kind === 'candles'"
+        (click)="kind = 'candles'"
+      >
+        <icon name="lucide:chart-candlestick" class="size-3.5" /><span
+          class="sr-only"
+          >Candles</span
+        >
+      </button>
+      <button
+        type="button"
+        [class]="chip(kind === 'line')"
+        [aria-pressed]="kind === 'line'"
+        (click)="kind = 'line'"
+      >
+        <icon name="lucide:chart-line" class="size-3.5" /><span class="sr-only"
+          >Line</span
+        >
+      </button>
+    </div>
+    <span class="flex-1"></span>
+    <button
+      type="button"
+      [class]="toggle(ma20)"
+      [aria-pressed]="ma20"
+      (click)="ma20 = !ma20"
+      data-ma20
+    >
+      <i class="bg-accent h-0.5 w-3 rounded"></i>MA 20
+    </button>
+    <button
+      type="button"
+      [class]="toggle(ma50)"
+      [aria-pressed]="ma50"
+      (click)="ma50 = !ma50"
+    >
+      <i class="bg-accent-3 h-0.5 w-3 rounded"></i>MA 50
+    </button>
+  </div>
+
+  <div class="px-4 pt-2 pr-20 pb-1">
+    <div
+      class="focus-visible:ring-accent relative cursor-crosshair touch-none rounded outline-none focus-visible:ring-2"
+      tabindex="0"
+      role="img"
+      [aria-label]="
+        sym(pair) +
+        ' ' +
+        frames[fi].id +
+        ' chart. Arrow keys move the crosshair. ' +
+        when(at) +
+        ': close ' +
+        price(bar.c, pair.quote)
+      "
+      (pointermove)="onMove($event)"
+      (pointerleave)="hover = -1"
+      (keydown)="onKey($event)"
+      data-plot
+    >
+      <div class="relative">
+        <svg
+          [viewBox]="'0 0 ' + W + ' ' + H"
+          preserveAspectRatio="none"
+          class="block h-64 w-full @max-md:h-52"
+          aria-hidden="true"
+        >
+          @for (k of ticks; track $index) {
+            <line
+              x1="0"
+              [x2]="W"
+              [y1]="y(k.v)"
+              [y2]="y(k.v)"
+              stroke="var(--border)"
+              vector-effect="non-scaling-stroke"
+            />
+          }
+          @if (kind === "candles") {
+            @for (c of series; track $index) {
+              <g [style]="color(up($index))">
+                <line
+                  [x1]="x($index)"
+                  [x2]="x($index)"
+                  [y1]="y(c.h)"
+                  [y2]="y(c.l)"
+                  stroke="currentColor"
+                  vector-effect="non-scaling-stroke"
+                />
+                <rect
+                  [x]="x($index) - bw / 2"
+                  [width]="bw"
+                  [y]="y(Math.max(c.o, c.c))"
+                  [height]="Math.max(0.8, Math.abs(y(c.o) - y(c.c)))"
+                  fill="currentColor"
+                />
+              </g>
+            }
+          } @else {
+            <path
+              [d]="path(closes)"
+              fill="none"
+              stroke="var(--fg)"
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          }
+          @if (ma20) {
+            <path
+              [d]="path(sma(closes, 20))"
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+              data-ma
+            />
+          }
+          @if (ma50) {
+            <path
+              [d]="path(sma(closes, 50))"
+              fill="none"
+              stroke="var(--accent-3)"
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          }
+          <line
+            x1="0"
+            [x2]="W"
+            [y1]="y(mid)"
+            [y2]="y(mid)"
+            stroke="var(--fg)"
+            stroke-dasharray="3 3"
+            vector-effect="non-scaling-stroke"
+            opacity="0.5"
+          />
+          @if (hover >= 0) {
+            <line
+              [x1]="x(hover)"
+              [x2]="x(hover)"
+              y1="0"
+              [y2]="H"
+              stroke="var(--muted)"
+              stroke-dasharray="2 3"
+              vector-effect="non-scaling-stroke"
+              data-crosshair
+            />
+          }
+        </svg>
+        <div class="absolute inset-y-0 left-full w-16" aria-hidden="true">
+          @for (k of ticks; track $index) {
+            <span
+              class="text-muted num absolute left-2 -translate-y-1/2 font-mono text-[11px]"
+              [style.top]="k.top"
+              >{{ price(k.v, pair.quote) }}</span
+            >
+          }
+          <span
+            class="bg-fg text-bg num absolute left-1 -translate-y-1/2 rounded px-1 font-mono text-[11px]"
+            [style.top]="((y(mid) / H) * 100).toFixed(2) + '%'"
+            data-last
+            >{{ price(mid, pair.quote) }}</span
+          >
+        </div>
+      </div>
+      <svg
+        [viewBox]="'0 0 ' + W + ' ' + VH"
+        preserveAspectRatio="none"
+        class="block h-12 w-full"
+        aria-hidden="true"
+      >
+        @for (c of series; track $index) {
+          <rect
+            [x]="x($index) - bw / 2"
+            [width]="bw"
+            [y]="VH - (c.v / maxVol) * VH"
+            [height]="(c.v / maxVol) * VH"
+            fill="currentColor"
+            [opacity]="$index === hover ? 0.6 : 0.22"
+            [style]="color(up($index))"
+          />
+        }
+      </svg>
+    </div>
+  </div>
+  <div
+    class="text-muted num flex justify-between px-4 pr-20 pb-3 font-mono text-[11px]"
+    aria-hidden="true"
+  >
+    @for (i of [0, 18, 36, 54, 71]; track i) {
+      <span>{{ when(i) }}</span>
+    }
+  </div>
+</div>

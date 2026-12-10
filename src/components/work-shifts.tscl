@@ -1,0 +1,674 @@
+<script lang="ts">
+  // Shift roster that reacts: drag a shift to another person or day (or click it to edit: person, day, hours, role),
+  // click an empty cell to add one, claim open shifts. Hours, cost and coverage recount as you go; overlaps, time
+  // off, short rest and overtime are flagged on the shift itself, and publishing waits until they're resolved.
+  type Role = "Front desk" | "Manager" | "Specialist";
+  type Shift = {
+    id: number;
+    who: string | null;
+    day: number;
+    s: number;
+    e: number;
+    role: Role;
+  };
+  const days = [
+    "Mon 14",
+    "Tue 15",
+    "Wed 16",
+    "Thu 17",
+    "Fri 18",
+    "Sat 19",
+    "Sun 20",
+  ];
+  const roles: { id: Role; cls: string; need: number }[] = [
+    { id: "Front desk", cls: "bg-accent-soft border-accent", need: 2 },
+    { id: "Manager", cls: "bg-surface-2 border-fg", need: 1 },
+    { id: "Specialist", cls: "bg-accent-2/15 border-accent-2", need: 1 },
+  ];
+  const people = [
+    { name: "Maya Reyes", rate: 34, off: [] as number[] },
+    { name: "Kai Moreau", rate: 22, off: [6] },
+    { name: "Rosa Lind", rate: 28, off: [0] },
+    { name: "Sam Ito", rate: 22, off: [] },
+    { name: "Nina Holt", rate: 34, off: [1] },
+    { name: "Leo Varga", rate: 24, off: [] },
+  ];
+  const MAX_H = 40;
+  const MIN_REST = 10;
+
+  let nextId = 100;
+  const S = (
+    who: string | null,
+    day: number,
+    s: number,
+    e: number,
+    role: Role,
+  ): Shift => ({ id: nextId++, who, day, s, e, role });
+  const seed: Shift[] = [
+    S("Maya Reyes", 0, 8, 16, "Manager"),
+    S("Maya Reyes", 1, 8, 16, "Manager"),
+    S("Maya Reyes", 2, 8, 16, "Manager"),
+    S("Maya Reyes", 3, 8, 16, "Manager"),
+    S("Maya Reyes", 4, 8, 16, "Manager"),
+    S("Kai Moreau", 0, 9, 17, "Front desk"),
+    S("Kai Moreau", 1, 9, 17, "Front desk"),
+    S("Kai Moreau", 3, 12, 20, "Front desk"),
+    S("Kai Moreau", 4, 5, 13, "Front desk"),
+    S("Kai Moreau", 5, 9, 15, "Front desk"),
+    S("Rosa Lind", 1, 10, 18, "Specialist"),
+    S("Rosa Lind", 2, 10, 18, "Specialist"),
+    S("Rosa Lind", 4, 10, 18, "Specialist"),
+    S("Rosa Lind", 5, 10, 16, "Specialist"),
+    S("Sam Ito", 0, 12, 20, "Front desk"),
+    S("Sam Ito", 2, 12, 20, "Front desk"),
+    S("Sam Ito", 3, 8, 16, "Specialist"),
+    S("Sam Ito", 6, 10, 16, "Front desk"),
+    S("Nina Holt", 5, 8, 14, "Manager"),
+    S("Nina Holt", 6, 9, 15, "Manager"),
+    S("Leo Varga", 1, 12, 20, "Front desk"),
+    S(null, 2, 16, 20, "Front desk"),
+    S(null, 5, 14, 20, "Specialist"),
+    S(null, 6, 12, 18, "Front desk"),
+  ];
+
+  let shifts = state<Shift[]>(seed);
+  let history = state<Shift[][]>([]);
+  let published = state<string>(JSON.stringify(seed));
+  let sel = state<number | null>(null);
+  let focusRole = state<Role | "">("");
+  let dragId = state<number | null>(null);
+  let over = state("");
+  let toast = state("");
+
+  const commit = (next: Shift[], msg = "") => {
+    history = [...history.slice(-19), shifts];
+    shifts = next;
+    if (msg) {
+      toast = msg;
+      setTimeout(() => toast === msg && (toast = ""), 2200);
+    }
+  };
+  const undo = () => {
+    if (!history.length) return;
+    shifts = history[history.length - 1];
+    history = history.slice(0, -1);
+    sel = null;
+  };
+
+  const hrs = (x: Shift) => x.e - x.s;
+  const of = (who: string | null, d: number) =>
+    shifts
+      .filter((x) => x.who === who && x.day === d)
+      .sort((a, b) => a.s - b.s);
+  const hoursOf = (who: string) =>
+    shifts.filter((x) => x.who === who).reduce((a, x) => a + hrs(x), 0);
+  const costOf = (d: number) =>
+    shifts
+      .filter((x) => x.day === d && x.who)
+      .reduce(
+        (a, x) =>
+          a + hrs(x) * (people.find((p) => p.name === x.who)?.rate ?? 0),
+        0,
+      );
+  const hoursOn = (d: number) =>
+    shifts.filter((x) => x.day === d && x.who).reduce((a, x) => a + hrs(x), 0);
+  const covered = (d: number, r: Role) =>
+    shifts.filter((x) => x.day === d && x.who && x.role === r).length;
+
+  // What's wrong with a shift, in words (empty when fine).
+  const issues = (x: Shift): string[] => {
+    if (!x.who) return [];
+    const out: string[] = [];
+    const p = people.find((q) => q.name === x.who)!;
+    if (p.off.includes(x.day))
+      out.push(p.name.split(" ")[0] + " is on leave " + days[x.day]);
+    if (of(x.who, x.day).some((y) => y.id !== x.id && y.s < x.e && x.s < y.e))
+      out.push("Overlaps another shift");
+    const prev = of(x.who, x.day - 1).at(-1);
+    if (prev && 24 - prev.e + x.s < MIN_REST)
+      out.push(
+        "Only " + (24 - prev.e + x.s) + "h rest since " + days[x.day - 1],
+      );
+    if (hoursOf(x.who) > MAX_H)
+      out.push(
+        p.name.split(" ")[0] + " is at " + hoursOf(x.who) + "h this week",
+      );
+    return out;
+  };
+  const allIssues = derived(() =>
+    shifts.flatMap((x) => issues(x).map((m) => ({ id: x.id, m }))),
+  );
+  const conflictCount = derived(() => new Set(allIssues.map((i) => i.id)).size);
+  // shifts added, removed or edited since the last publish
+  const changes = derived(() => {
+    const was = new Map(
+      (JSON.parse(published) as Shift[]).map((x) => [x.id, JSON.stringify(x)]),
+    );
+    const now = new Map(shifts.map((x) => [x.id, JSON.stringify(x)]));
+    let n = 0;
+    for (const [id, v] of now) if (was.get(id) !== v) n++;
+    for (const id of was.keys()) if (!now.has(id)) n++;
+    return n;
+  });
+  const openCount = derived(() => shifts.filter((x) => !x.who).length);
+  const gaps = derived(() =>
+    days.flatMap((_, d) =>
+      roles
+        .filter((r) => covered(d, r.id) < r.need)
+        .map((r) => ({ d, r: r.id })),
+    ),
+  );
+  const selected = derived(() => shifts.find((x) => x.id === sel) ?? null);
+
+  const moveTo = (id: number, who: string | null, day: number) => {
+    const x = shifts.find((y) => y.id === id);
+    if (!x || (x.who === who && x.day === day)) return;
+    commit(
+      shifts.map((y) => (y.id === id ? { ...y, who, day } : y)),
+      (who ? who.split(" ")[0] + " takes " : "Opened ") +
+        days[day] +
+        " " +
+        t(x.s) +
+        "–" +
+        t(x.e),
+    );
+  };
+  const addAt = (who: string, day: number) => {
+    const usual = shifts.find((x) => x.who === who)?.role ?? "Front desk";
+    // ids from the server render and this browser's counter can overlap: take the next free one
+    const s = {
+      ...S(who, day, 9, 17, usual),
+      id: Math.max(0, ...shifts.map((x) => x.id)) + 1,
+    };
+    commit([...shifts, s], "Added " + who.split(" ")[0] + " " + days[day]);
+    sel = s.id;
+  };
+  const patch = (c: Partial<Shift>) => {
+    if (!selected) return;
+    const next = { ...selected, ...c };
+    if (next.e <= next.s) next.e = Math.min(24, next.s + 1);
+    commit(shifts.map((y) => (y.id === selected.id ? next : y)));
+  };
+  const remove = () => {
+    if (!selected) return;
+    commit(
+      shifts.filter((y) => y.id !== selected.id),
+      "Shift removed",
+    );
+    sel = null;
+  };
+  const publish = () => {
+    if (conflictCount) return;
+    published = JSON.stringify(shifts);
+    history = [];
+    toast = "Published · " + people.length + " people notified";
+    setTimeout(() => (toast = ""), 2400);
+  };
+
+  // drag and drop (mouse); touch and keyboard edit through the panel instead
+  const onDragStart = (e: DragEvent, id: number) => {
+    dragId = id;
+    e.dataTransfer?.setData("text/plain", String(id));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  };
+  const onDragOver = (e: DragEvent, cell: string) => {
+    if (dragId === null) return;
+    e.preventDefault();
+    over = cell;
+  };
+  const onDrop = (e: DragEvent, who: string | null, day: number) => {
+    e.preventDefault();
+    if (dragId !== null) moveTo(dragId, who, day);
+    dragId = null;
+    over = "";
+  };
+  const onDragEnd = () => {
+    dragId = null;
+    over = "";
+  };
+  const num = (e: Event) => +(e.target as HTMLSelectElement).value;
+  const str = (e: Event) => (e.target as HTMLSelectElement).value;
+  const onRole = (e: Event) => patch({ role: str(e) as Role });
+  const shiftCost = (x: Shift) =>
+    hrs(x) * (people.find((p) => p.name === x.who)?.rate ?? 0);
+  const onWho = (e: Event) => patch({ who: str(e) || null });
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") sel = null;
+    if (
+      (e.key === "Delete" || e.key === "Backspace") &&
+      (e.target as HTMLElement).tagName === "BUTTON"
+    )
+      remove();
+  };
+
+  const t = (h: number) =>
+    h === 0 || h === 24
+      ? "12a"
+      : h === 12
+        ? "12p"
+        : h > 12
+          ? h - 12 + "p"
+          : h + "a";
+  const initials = (n: string) =>
+    n
+      .split(" ")
+      .map((w) => w[0])
+      .join("");
+  const roleCls = (r: Role) => roles.find((x) => x.id === r)?.cls ?? "";
+  const cellId = (who: string | null, d: number) => (who ?? "open") + ":" + d;
+  const shiftCls = (x: Shift) =>
+    "w-full cursor-grab rounded-theme border-l-2 px-1.5 py-1 text-left text-step-xs leading-tight transition " +
+    roleCls(x.role) +
+    (x.who ? "" : " border border-l-2 border-dashed bg-transparent") +
+    (issues(x).length ? " ring-2 ring-[var(--danger)]" : "") +
+    (sel === x.id ? " outline-2 outline-offset-1 outline-[var(--fg)]" : "") +
+    (dragId === x.id ? " opacity-40" : "") +
+    (focusRole && focusRole !== x.role ? " opacity-25" : "");
+  const cellCls = (who: string | null, d: number) =>
+    "border-border group grid min-h-14 content-start gap-1 border-l p-1 transition-colors " +
+    (over === cellId(who, d)
+      ? "bg-accent-soft"
+      : who && people.some((p) => p.name === who && p.off.includes(d))
+        ? "bg-[repeating-linear-gradient(135deg,var(--surface-2)_0_6px,transparent_6px_12px)]"
+        : "");
+</script>
+
+<div class="grid" (keydown)="onKey($event)">
+  <div
+    class="border-border text-step-xs flex flex-wrap items-center gap-2 border-b px-4 py-2"
+  >
+    <span class="text-muted">Role</span>
+    @for (r of roles; track r.id) {
+      <button
+        type="button"
+        [class]="
+          'rounded-full border px-2 py-0.5 transition-colors ' +
+          (focusRole === r.id ? 'border-fg' : 'border-border')
+        "
+        [aria-pressed]="focusRole === r.id"
+        (click)="focusRole = focusRole === r.id ? '' : r.id"
+      >
+        <i
+          [class]="'mr-1 inline-block size-2 rounded-sm border-l-2 ' + r.cls"
+        ></i
+        >{{ r.id }}
+      </button>
+    }
+    <span class="flex-1"></span>
+    <button
+      type="button"
+      class="btn btn-ghost text-step-xs px-2 py-1"
+      [disabled]="!history.length"
+      (click)="undo()"
+      data-undo
+    >
+      <icon name="lucide:undo-2" class="size-3.5" />Undo
+    </button>
+    @if (conflictCount) {
+      <span
+        class="inline-flex items-center gap-1"
+        style="color: var(--danger)"
+        data-conflicts
+        ><icon name="lucide:triangle-alert" class="size-3.5" />{{
+          conflictCount
+        }}
+        to fix</span
+      >
+    }
+    <button
+      type="button"
+      class="btn btn-primary text-step-xs px-3 py-1"
+      [disabled]="!!conflictCount || !changes"
+      [title]="conflictCount ? 'Fix the flagged shifts first' : ''"
+      (click)="publish()"
+      data-publish
+    >
+      {{
+        changes
+          ? "Publish " + changes + " change" + (changes === 1 ? "" : "s")
+          : "Published"
+      }}
+    </button>
+  </div>
+
+  <div class="grid grid-cols-[minmax(0,1fr)_17rem] @max-4xl:grid-cols-1">
+    <div class="overflow-x-auto">
+      <div class="min-w-[860px]">
+        <div
+          class="border-border text-muted text-step-xs grid grid-cols-[150px_repeat(7,minmax(0,1fr))] border-b"
+        >
+          <span class="px-4 py-2">Team member</span>
+          @for (d of days; track d) {
+            <span class="border-border border-l px-2 py-2">{{ d }}</span>
+          }
+        </div>
+        <div
+          class="border-border bg-surface-2/50 grid grid-cols-[150px_repeat(7,minmax(0,1fr))] border-b"
+        >
+          <span class="text-step-s px-4 py-2 font-medium"
+            >Open shifts<span class="text-muted text-step-xs block font-normal"
+              >{{ openCount }} unfilled · drag to a person</span
+            ></span
+          >
+          @for (d of days; track d; let di = $index) {
+            <div
+              [class]="cellCls(null, di)"
+              (dragover)="onDragOver($event, cellId(null, di))"
+              (dragleave)="over = ''"
+              (drop)="onDrop($event, null, di)"
+              data-cell="open"
+            >
+              @for (x of of(null, di); track x.id) {
+                <button
+                  type="button"
+                  draggable="true"
+                  [class]="shiftCls(x)"
+                  [aria-label]="
+                    'Open ' +
+                    x.role +
+                    ' shift ' +
+                    days[di] +
+                    ' ' +
+                    t(x.s) +
+                    ' to ' +
+                    t(x.e)
+                  "
+                  (dragstart)="onDragStart($event, x.id)"
+                  (dragend)="onDragEnd()"
+                  (click)="sel = x.id"
+                  data-shift
+                >
+                  <b class="block font-medium">Unassigned</b>{{ t(x.s) }}–{{
+                    t(x.e)
+                  }}
+                  · {{ x.role }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+        @for (p of people; track p.name) {
+          <div
+            class="border-border grid grid-cols-[150px_repeat(7,minmax(0,1fr))] border-b"
+          >
+            <span class="flex items-center gap-2 px-4 py-2">
+              <span
+                class="bg-surface-2 text-step-xs grid size-6 shrink-0 place-items-center rounded-full font-semibold"
+                >{{ initials(p.name) }}</span
+              >
+              <span class="text-step-s min-w-0"
+                ><b class="block truncate font-medium">{{ p.name }}</b
+                ><span
+                  class="num text-step-xs"
+                  [style]="
+                    hoursOf(p.name) > MAX_H
+                      ? 'color: var(--danger)'
+                      : 'color: var(--muted)'
+                  "
+                  data-hours
+                  >{{ hoursOf(p.name) }} / {{ MAX_H }} h</span
+                ></span
+              >
+            </span>
+            @for (d of days; track d; let di = $index) {
+              <div
+                [class]="cellCls(p.name, di)"
+                (dragover)="onDragOver($event, cellId(p.name, di))"
+                (dragleave)="over = ''"
+                (drop)="onDrop($event, p.name, di)"
+                data-cell
+              >
+                @if (p.off.includes(di)) {
+                  <span class="text-muted text-step-xs px-1">Leave</span>
+                }
+                @for (x of of(p.name, di); track x.id) {
+                  <button
+                    type="button"
+                    draggable="true"
+                    [class]="shiftCls(x)"
+                    [aria-label]="
+                      p.name +
+                      ', ' +
+                      x.role +
+                      ' ' +
+                      days[di] +
+                      ' ' +
+                      t(x.s) +
+                      ' to ' +
+                      t(x.e) +
+                      (issues(x).length ? '. ' + issues(x).join('. ') : '')
+                    "
+                    [title]="issues(x).join(' · ')"
+                    (dragstart)="onDragStart($event, x.id)"
+                    (dragend)="onDragEnd()"
+                    (click)="sel = x.id"
+                    data-shift
+                  >
+                    <b class="flex items-center gap-1 font-medium"
+                      >{{ t(x.s) }}–{{ t(x.e) }} @if (issues(x).length) {
+                        <icon name="lucide:triangle-alert" class="size-3" style="color: var(--danger)" />
+                      }</b
+                    >{{ x.role }}
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg hover:border-border text-step-xs rounded-theme border border-dashed border-transparent py-0.5 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+                  [aria-label]="'Add a shift for ' + p.name + ' on ' + days[di]"
+                  (click)="addAt(p.name, di)"
+                  data-add
+                >
+                  +
+                </button>
+              </div>
+            }
+          </div>
+        }
+        <div
+          class="text-muted text-step-xs grid grid-cols-[150px_repeat(7,minmax(0,1fr))]"
+        >
+          <span class="px-4 py-2 font-medium"
+            >Hours · cost<span class="block font-normal"
+              >and coverage gaps</span
+            ></span
+          >
+          @for (d of days; track d; let di = $index) {
+            <span
+              class="num border-border grid gap-0.5 border-l px-2 py-2"
+              data-day-total
+            >
+              <span
+                >{{ hoursOn(di) }} h · ${{
+                  costOf(di).toLocaleString("en-US")
+                }}</span
+              >
+              @for (g of gaps; track g.d + g.r) {
+                @if (g.d === di) {
+                  <span style="color: var(--warning)"
+                    >Needs {{ g.r.toLowerCase() }}</span
+                  >
+                }
+              }
+            </span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <aside
+      class="border-border bg-surface grid content-start gap-3 border-l p-4 @max-4xl:border-t @max-4xl:border-l-0"
+      aria-label="Shift details"
+    >
+      @if (selected) {
+        <div class="flex items-center justify-between">
+          <b>{{ selected.who ? "Edit shift" : "Open shift" }}</b>
+          <button
+            type="button"
+            class="btn btn-ghost size-7 p-0"
+            aria-label="Close"
+            (click)="sel = null"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted text-xs">Person</span>
+          <select class="input py-1" (change)="onWho($event)" data-edit-who>
+            <option value="" [selected]="!selected.who">
+              Unassigned (open)
+            </option>
+            @for (p of people; track p.name) {
+              <option [value]="p.name" [selected]="selected.who === p.name">
+                {{ p.name }} · {{ hoursOf(p.name) }}h{{
+                  p.off.includes(selected.day) ? " · on leave" : ""
+                }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted text-xs">Day</span>
+          <select
+            class="input py-1"
+            (change)="patch({ day: num($event) })"
+            data-edit-day
+          >
+            @for (d of days; track d) {
+              <option [value]="$index" [selected]="selected.day === $index">
+                {{ d }}
+              </option>
+            }
+          </select>
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted text-xs">Start</span>
+            <select
+              class="input py-1"
+              (change)="patch({ s: num($event) })"
+              data-edit-start
+            >
+              @for (
+                h of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+                track h
+              ) {
+                <option [value]="h" [selected]="selected.s === h">
+                  {{ t(h) }}
+                </option>
+              }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted text-xs">End</span>
+            <select
+              class="input py-1"
+              (change)="patch({ e: num($event) })"
+              data-edit-end
+            >
+              @for (
+                h of [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+                track h
+              ) {
+                <option [value]="h" [selected]="selected.e === h">
+                  {{ t(h) }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted text-xs">Role</span>
+          <select class="input py-1" (change)="onRole($event)">
+            @for (r of roles; track r.id) {
+              <option [value]="r.id" [selected]="selected.role === r.id">
+                {{ r.id }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (issues(selected).length) {
+          <ul
+            class="grid gap-1 text-sm"
+            style="color: var(--danger)"
+            data-issues
+          >
+            @for (m of issues(selected); track m) {
+              <li class="flex gap-1.5">
+                <icon
+                  name="lucide:triangle-alert"
+                  class="mt-0.5 size-3.5 shrink-0"
+                />{{ m }}
+              </li>
+            }
+          </ul>
+        }
+        <p class="text-muted text-xs">
+          {{ hrs(selected) }} h{{
+            selected.who ? " · $" + shiftCost(selected) : ""
+          }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost justify-start text-sm"
+          style="color: var(--danger)"
+          (click)="remove()"
+          data-remove
+        >
+          <icon name="lucide:trash-2" class="size-4" />Remove shift
+        </button>
+      } @else {
+        <b>This week</b>
+        <dl class="num grid grid-cols-2 gap-y-1 text-sm">
+          <dt class="text-muted">Scheduled</dt>
+          <dd class="text-right">
+            {{ shifts.filter((x) => x.who).reduce((a, x) => a + hrs(x), 0) }} h
+          </dd>
+          <dt class="text-muted">Labour cost</dt>
+          <dd class="text-right">
+            ${{
+              [0, 1, 2, 3, 4, 5, 6]
+                .reduce((a, d) => a + costOf(d), 0)
+                .toLocaleString("en-US")
+            }}
+          </dd>
+          <dt class="text-muted">Open shifts</dt>
+          <dd class="text-right">{{ openCount }}</dd>
+          <dt class="text-muted">Coverage gaps</dt>
+          <dd class="text-right">{{ gaps.length }}</dd>
+        </dl>
+        @if (allIssues.length) {
+          <p class="text-sm font-medium">To fix before publishing</p>
+          <ul class="grid gap-1.5 text-sm" data-issue-list>
+            @for (i of allIssues; track i.id + i.m) {
+              <li>
+                <button
+                  type="button"
+                  class="flex gap-1.5 text-left hover:underline"
+                  style="color: var(--danger)"
+                  (click)="sel = i.id"
+                >
+                  <icon
+                    name="lucide:triangle-alert"
+                    class="mt-0.5 size-3.5 shrink-0"
+                  />{{ i.m }}
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="text-sm" style="color: var(--success)">
+            <icon
+              name="lucide:circle-check"
+              class="mr-1 inline size-4 align-[-3px]"
+            />No conflicts.
+          </p>
+        }
+        <p class="text-muted text-xs">
+          Drag shifts between people and days, click one to edit it, or + in a
+          cell to add one. Hatched days are leave.
+        </p>
+      }
+      <p class="min-h-5 text-sm" aria-live="polite" data-toast>{{ toast }}</p>
+    </aside>
+  </div>
+</div>
