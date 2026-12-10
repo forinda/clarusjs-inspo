@@ -212,7 +212,7 @@ export function setLink(
   }
   const at = linkAt(v.state);
   // the caret's own link: a collapsed unlink would also take an adjacent link with another href
-  // ponytail: remove the unlink half when the package's collapsed unlink stops at the href (upstream candidate)
+  // ponytail: remove the unlink half when https://github.com/forinda/clarusjs/issues/1232 lands
   if (v.state.selection.empty && at)
     v.dispatch(
       v.state.tr.setSelection(
@@ -282,7 +282,7 @@ export function watch(
  * The doc as HTML, the way the package serializes its value. Read it in `watch` callbacks: they run inside the view
  * update, before the package publishes `ed.value`.
  */
-// ponytail: remove when the package publishes value before plugin views update (upstream candidate)
+// ponytail: remove when https://github.com/forinda/clarusjs/issues/1233 lands
 export function htmlOf(ed: Editor) {
   const div = document.createElement("div");
   div.append(
