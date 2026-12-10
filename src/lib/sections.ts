@@ -54,7 +54,8 @@ export type SectionKind =
   | "automation"
   | "files"
   | "aichat"
-  | "forex";
+  | "forex"
+  | "clocks";
 
 export interface Variant {
   id: string;
@@ -1690,6 +1691,41 @@ export const catalog: Record<
       },
     ],
   },
+  clocks: {
+    label: "Clocks and timers",
+    variants: [
+      {
+        id: "wall",
+        label: "Wall clocks",
+        note: "One live time on five faces (station, numerals, roman, minimal, dots) with tick or sweep seconds and a night dial, so the styles compare like for like.",
+      },
+      {
+        id: "world",
+        label: "World clock",
+        note: "Cities with local time, day shift and offset from home (half-hour zones and daylight saving from Intl); hour strips shade night, day and 9–5 to find a meeting slot, with markers on a UTC offset line.",
+      },
+      {
+        id: "countdown",
+        label: "Countdowns",
+        note: "One deadline as flip tiles, unit rings or a sale banner; presets or a date you pick, leading zero units dropped, and a finished state instead of a stuck 00:00.",
+      },
+      {
+        id: "timer",
+        label: "Timer and stopwatch",
+        note: "Timer with presets, ±1 min and a draining ring; stopwatch with laps naming the fastest and slowest. Both keep timestamps, not tick counts, so background tabs don't drift; Space, L and R work.",
+      },
+      {
+        id: "pomodoro",
+        label: "Pomodoro",
+        note: "Focus, short and long breaks (every fourth), the page tint follows the phase, finished rounds count against the task you picked, auto-start and a fast demo mode.",
+      },
+      {
+        id: "digital",
+        label: "Digital styles",
+        note: "Seven-segment LCD, flip tiles, a word clock to the nearest five minutes, a binary BCD clock and a 24-hour day dial, with a 12/24-hour switch.",
+      },
+    ],
+  },
   investing: {
     label: "Investing",
     variants: [
@@ -2337,6 +2373,7 @@ const groupList: [string, string[]][] = [
       "automation",
       "files",
       "aichat",
+      "clocks",
     ],
   ],
   ["Components", ["inputs", "overlays"]],
@@ -2628,6 +2665,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "automation",
     "files",
     "aichat",
+    "clocks",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)
