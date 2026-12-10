@@ -46,6 +46,8 @@ for (let i = 0; i < cs.length; i++) {
 assert.deepEqual(candles(5, 2, 0.01, 1), candles(5, 2, 0.01, 1));
 assert.deepEqual(sma([1, 2, 3, 4], 2), [null, 1.5, 2.5, 3.5]);
 near(liveRate("EUR", "USD", 0), rate("EUR", "USD"));
+for (const t of [3, 17, 40])
+  near(liveRate("NZD", "CAD", t), 1 / liveRate("CAD", "NZD", t));
 assert.ok(
   Math.abs(liveRate("EUR", "USD", 40) / rate("EUR", "USD") - 1) < 0.003,
 );

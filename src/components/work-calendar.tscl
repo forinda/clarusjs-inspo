@@ -258,11 +258,12 @@
     if ((e.target as HTMLElement).closest("[data-ev]") || e.button !== 0)
       return;
     const p = at(e);
+    const s0 = Math.min(p.m, LAST);
     const x: Ev = {
       id: freeId(),
       day: p.day,
-      s: p.m,
-      e: Math.min(END * 60, p.m + 60),
+      s: s0,
+      e: Math.min(END * 60, s0 + 60),
       title: "",
       kind: "Meeting",
       who: [],
@@ -307,7 +308,7 @@
     evs = evs.map((x) => {
       if (x.id !== d.id) return x;
       if (d.mode === "new")
-        return { ...x, s: Math.min(d.m0, p.m), e: Math.max(d.m0 + SNAP, p.m) };
+        return span(Math.min(d.m0, p.m), Math.max(d.m0, p.m), x);
       if (d.mode === "size")
         return {
           ...x,
@@ -331,14 +332,25 @@
     }
   };
 
+  // the latest an activity may start: it needs at least one slot before the grid ends
+  const LAST = END * 60 - SNAP;
+  // an interval from two times in either order: start at the earlier (no later than LAST), at least one
+  // slot long, ending no later than END
+  const span = (a: number, b: number, x: Ev): Ev => {
+    const s = Math.min(Math.min(a, b), LAST);
+    return {
+      ...x,
+      s,
+      e: Math.min(END * 60, Math.max(s + SNAP, Math.max(a, b))),
+    };
+  };
   const patch = (c: Partial<Ev>) => {
     if (!selected) return;
     const id = selected.id;
     evs = evs.map((x) => {
       if (x.id !== id) return x;
       const n = { ...x, ...c };
-      if (n.e <= n.s) n.e = Math.min(END * 60, n.s + SNAP);
-      return n;
+      return span(n.s, n.e, n);
     });
   };
   const remove = () => {
@@ -429,6 +441,7 @@
     { length: ((END - START) * 60) / SNAP + 1 },
     (_, i) => START * 60 + i * SNAP,
   );
+  const starts = times.slice(0, -1);
   const agenda = derived(() =>
     days.map((d, i) => ({
       d,
@@ -796,7 +809,7 @@
               (change)="patch({ s: num($event) })"
               data-from
             >
-              @for (m of times; track m) {
+              @for (m of starts; track m) {
                 <option [value]="m" [selected]="selected.s === m">
                   {{ clock(m) }}
                 </option>

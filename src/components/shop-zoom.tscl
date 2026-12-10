@@ -2,6 +2,7 @@
   // Product image zoom, three ways: a side pane that mirrors the area under a lens (wide screens), a round loupe
   // that follows the pointer, and zoom in place that pans as you move. Click or Enter locks the zoom; arrows pan,
   // + and − change the level, Esc lets go. Touch: tap to zoom in place, drag to pan.
+  import { browser } from "clarusjs/runtime";
   import { pic } from "~/lib/img.ts";
 
   const photos = [0, 1, 2, 3].map((i) => ({
@@ -31,6 +32,10 @@
   // the side pane's size: it covers the product info column
   let pw = state(1);
   let ph = state(1);
+  let inBag = state(0);
+  let note = state("");
+  // a touch press: where it started and whether it has turned into a drag
+  let touch: { x: number; y: number; drag: boolean } | null = null;
 
   const eff = derived<Mode>(() =>
     mode === "pane" && narrow ? "inline" : mode,
@@ -61,9 +66,25 @@
     ph = slot.offsetHeight;
     return r;
   };
+  // re-measure when the card changes size (a Composer device switch, a window resize), so a locked side pane
+  // falls back to in-place zoom once the layout stacks
+  const watch = (card: HTMLElement) => {
+    if (!browser) return;
+    const ro = new ResizeObserver(() => {
+      const stage = card.querySelector("[data-stage]") as HTMLElement | null;
+      if (!stage) return;
+      measure(stage);
+      px = Math.min(px, w);
+      py = Math.min(py, h);
+    });
+    ro.observe(card);
+  };
   const move = (e: PointerEvent) => {
+    if (e.pointerType === "touch" && touch && !touch.drag)
+      touch.drag = Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 8;
     const r = measure(e.currentTarget as HTMLElement);
     if (locked && e.pointerType !== "touch") return;
+    if (e.pointerType === "touch" && !locked) return;
     px = Math.min(w, Math.max(0, e.clientX - r.left));
     py = Math.min(h, Math.max(0, e.clientY - r.top));
     if (e.pointerType !== "touch") on = true;
@@ -77,13 +98,30 @@
     px = e.clientX - r.left;
     py = e.clientY - r.top;
     if (e.pointerType === "touch") {
-      locked = !locked;
-      on = locked;
-      if (locked) mode = "inline";
+      // decide on release: a tap toggles zoom, a drag over a zoomed image pans it
+      touch = { x: e.clientX, y: e.clientY, drag: false };
       return;
     }
     locked = !locked;
     on = true;
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" || !touch) return;
+    const tap = !touch.drag;
+    touch = null;
+    if (!tap) return;
+    locked = !locked;
+    on = locked;
+    if (locked) mode = "inline";
+  };
+  // the browser took the gesture (a scroll): neither a tap nor a pan
+  const cancelTouch = () => {
+    touch = null;
+  };
+  const addToBag = () => {
+    inBag = inBag + 1;
+    note = "Added the Field jacket to your bag (" + inBag + " in bag).";
+    setTimeout(() => (note = ""), 2400);
   };
   const key = (e: KeyboardEvent) => {
     const el = e.currentTarget as HTMLElement;
@@ -125,6 +163,7 @@
 <div
   class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-8 border p-6 @max-3xl:grid-cols-1 @max-md:p-4"
   data-zoom-card
+  [use]="watch"
 >
   <div class="grid grid-cols-[64px_minmax(0,1fr)] gap-3 @max-md:grid-cols-1">
     <div
@@ -176,6 +215,8 @@
         (pointermove)="move($event)"
         (pointerleave)="leave($event)"
         (pointerdown)="down($event)"
+        (pointerup)="up($event)"
+        (pointercancel)="cancelTouch()"
         (keydown)="key($event)"
         data-stage
       >
@@ -298,8 +339,16 @@
       Click to lock the zoom, arrows pan, + and − change the level, Esc lets go.
       On touch, tap to zoom and drag to pan.
     </p>
-    <button type="button" class="btn btn-primary w-full py-3">
+    <button
+      type="button"
+      class="btn btn-primary w-full py-3"
+      (click)="addToBag()"
+      data-bag
+    >
       <icon name="lucide:shopping-bag" class="size-4" />Add to bag
     </button>
+    <p class="text-muted min-h-5 text-sm" role="status" data-bag-note>
+      {{ note }}
+    </p>
   </div>
 </div>

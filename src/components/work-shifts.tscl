@@ -124,7 +124,13 @@
       out.push(p.name.split(" ")[0] + " is on leave " + days[x.day]);
     if (of(x.who, x.day).some((y) => y.id !== x.id && y.s < x.e && x.s < y.e))
       out.push("Overlaps another shift");
-    const prev = of(x.who, x.day - 1).at(-1);
+    // split shifts count too: the gap since an earlier shift the same day must also reach MIN_REST
+    const before = of(x.who, x.day)
+      .filter((y) => y.id !== x.id && y.e <= x.s)
+      .at(-1);
+    if (before && x.s - before.e < MIN_REST)
+      out.push("Only " + (x.s - before.e) + "h rest since the shift before");
+    const prev = before ? undefined : of(x.who, x.day - 1).at(-1);
     if (prev && 24 - prev.e + x.s < MIN_REST)
       out.push(
         "Only " + (24 - prev.e + x.s) + "h rest since " + days[x.day - 1],
@@ -189,13 +195,15 @@
     if (next.e <= next.s) next.e = Math.min(24, next.s + 1);
     commit(shifts.map((y) => (y.id === selected.id ? next : y)));
   };
-  const remove = () => {
-    if (!selected) return;
+  const removeId = (id: number) => {
     commit(
-      shifts.filter((y) => y.id !== selected.id),
+      shifts.filter((y) => y.id !== id),
       "Shift removed",
     );
-    sel = null;
+    if (sel === id) sel = null;
+  };
+  const remove = () => {
+    if (selected) removeId(selected.id);
   };
   const publish = () => {
     if (conflictCount) return;
@@ -234,11 +242,12 @@
   const onWho = (e: Event) => patch({ who: str(e) || null });
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") sel = null;
-    if (
-      (e.key === "Delete" || e.key === "Backspace") &&
-      (e.target as HTMLElement).tagName === "BUTTON"
-    )
-      remove();
+  };
+  // Delete on a shift removes that shift, whatever is selected in the panel
+  const onShiftKey = (e: KeyboardEvent, id: number) => {
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    e.preventDefault();
+    removeId(id);
   };
 
   const t = (h: number) =>
@@ -376,6 +385,7 @@
                   (dragstart)="onDragStart($event, x.id)"
                   (dragend)="onDragEnd()"
                   (click)="sel = x.id"
+                  (keydown)="onShiftKey($event, x.id)"
                   data-shift
                 >
                   <b class="block font-medium">Unassigned</b>{{ t(x.s) }}–{{
@@ -442,6 +452,7 @@
                     (dragstart)="onDragStart($event, x.id)"
                     (dragend)="onDragEnd()"
                     (click)="sel = x.id"
+                    (keydown)="onShiftKey($event, x.id)"
                     data-shift
                   >
                     <b class="flex items-center gap-1 font-medium"
@@ -453,7 +464,7 @@
                 }
                 <button
                   type="button"
-                  class="text-muted hover:text-fg hover:border-border text-step-xs rounded-theme border border-dashed border-transparent py-0.5 opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
+                  class="text-muted hover:text-fg hover:border-border text-step-xs rounded-theme border border-dashed border-transparent py-0.5 transition [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
                   [aria-label]="'Add a shift for ' + p.name + ' on ' + days[di]"
                   (click)="addAt(p.name, di)"
                   data-add

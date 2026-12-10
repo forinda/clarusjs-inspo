@@ -27,6 +27,10 @@
     open: number;
     sl: number | null;
     tp: number | null;
+    // margin is fixed at entry, at the leverage chosen then
+    lev: number;
+    // a limit order waits until the market reaches its price
+    pending: boolean;
   };
 
   let pi = state(0);
@@ -41,6 +45,8 @@
   let limitPips = state(15);
   let t = state(0);
   let positions = state<Position[]>([]);
+  // P/L locked in by closed positions
+  let realized = state(0);
   let placed = state("");
   let nextId = 1;
 
@@ -68,14 +74,17 @@
       (pr.quote === "JPY" ? 0.01 : 0.0001);
     return { pips, usd: pips * pipValueUsd(p.lots, pr) };
   };
-  const openPl = derived(() => positions.reduce((a, p) => a + plOf(p).usd, 0));
-  const usedMargin = derived(() =>
-    positions.reduce((a, p) => a + marginUsd(p.lots, pairs[p.pair], lev), 0),
+  const openPl = derived(() =>
+    positions.reduce((a, p) => a + (p.pending ? 0 : plOf(p).usd), 0),
   );
-  const free = derived(() => BALANCE + openPl - usedMargin);
+  const balance = derived(() => BALANCE + realized);
+  const usedMargin = derived(() =>
+    positions.reduce((a, p) => a + marginUsd(p.lots, pairs[p.pair], p.lev), 0),
+  );
+  const free = derived(() => balance + openPl - usedMargin);
   const risk = derived(() => (useSl ? slPips * pv : null));
   const riskPct = derived(() =>
-    risk === null ? null : (risk / BALANCE) * 100,
+    risk === null ? null : (risk / balance) * 100,
   );
   const reward = derived(() => (useTp ? tpPips * pv : null));
   const tooBig = derived(() => margin > free);
@@ -105,12 +114,17 @@
         open: entry,
         sl: useSl ? slPrice : null,
         tp: useTp ? tpPrice : null,
+        lev,
+        pending: type === "limit",
       },
       ...positions,
     ];
     placed =
-      (type === "limit" ? "Limit order: " : "") +
-      (side === "buy" ? "Bought " : "Sold ") +
+      (type === "limit"
+        ? "Limit order placed: " + (side === "buy" ? "buy " : "sell ")
+        : side === "buy"
+          ? "Bought "
+          : "Sold ") +
       lots.toFixed(2) +
       " " +
       sym(pair) +
@@ -123,12 +137,29 @@
     place();
   };
   const num = (e: Event) => +(e.target as HTMLSelectElement).value;
-  const close = (id: number) =>
-    (positions = positions.filter((p) => p.id !== id));
+  const close = (id: number) => {
+    const p = positions.find((x) => x.id === id);
+    if (p && !p.pending) realized = realized + plOf(p).usd;
+    positions = positions.filter((x) => x.id !== id);
+  };
+  // a pending buy limit fills once the ask comes down to it, a sell limit once the bid comes up to it
+  const fill = () => {
+    if (!positions.some((p) => p.pending)) return;
+    positions = positions.map((p) => {
+      if (!p.pending) return p;
+      const pr = pairs[p.pair];
+      const cq = quoteOf(liveRate(pr.base, pr.quote, t), pr);
+      const hit = p.side === "buy" ? cq.ask <= p.open : cq.bid >= p.open;
+      return hit ? { ...p, pending: false } : p;
+    });
+  };
 
   effect(() => {
     if (!browser) return;
-    const id = setInterval(() => (t = t + 1), 1000);
+    const id = setInterval(() => {
+      t = t + 1;
+      fill();
+    }, 1000);
     return () => clearInterval(id);
   });
 
@@ -394,11 +425,11 @@
       <h3 class="font-semibold">Open positions</h3>
       <span class="flex-1"></span>
       <span class="num text-sm"
-        ><span class="text-muted">Balance</span> {{ usd(BALANCE) }}</span
+        ><span class="text-muted">Balance</span> {{ usd(balance) }}</span
       >
       <span class="num text-sm"
         ><span class="text-muted">Equity</span>
-        {{ usd(BALANCE + openPl) }}</span
+        {{ usd(balance + openPl) }}</span
       >
       <span class="num text-sm" [style]="tone(openPl)" data-openpl
         ><span class="text-muted">P/L</span> {{ openPl >= 0 ? "+" : ""
@@ -435,20 +466,31 @@
                 {{ p.sl === null ? "—" : price(p.sl, pairs[p.pair].quote) }} /
                 {{ p.tp === null ? "—" : price(p.tp, pairs[p.pair].quote) }}
               </td>
-              <td class="text-right" [style]="tone(plOf(p).usd)">
-                {{ plOf(p).usd >= 0 ? "+" : "" }}{{ usd(plOf(p).usd) }}
-                <span class="text-muted block text-[11px]"
-                  >{{ plOf(p).pips.toFixed(1) }} pips</span
-                >
-              </td>
+              @if (p.pending) {
+                <td class="text-muted text-right text-xs" data-pending>
+                  Pending
+                  <span class="block text-[11px]">waits for the price</span>
+                </td>
+              } @else {
+                <td class="text-right" [style]="tone(plOf(p).usd)">
+                  {{ plOf(p).usd >= 0 ? "+" : "" }}{{ usd(plOf(p).usd) }}
+                  <span class="text-muted block text-[11px]"
+                    >{{ plOf(p).pips.toFixed(1) }} pips</span
+                  >
+                </td>
+              }
               <td class="pl-2 text-right">
                 <button
                   type="button"
                   class="btn btn-ghost px-2 py-1 text-xs"
-                  [aria-label]="'Close ' + sym(pairs[p.pair]) + ' position'"
+                  [aria-label]="
+                    (p.pending ? 'Cancel ' : 'Close ') +
+                    sym(pairs[p.pair]) +
+                    (p.pending ? ' order' : ' position')
+                  "
                   (click)="close(p.id)"
                 >
-                  Close
+                  {{ p.pending ? "Cancel" : "Close" }}
                 </button>
               </td>
             </tr>

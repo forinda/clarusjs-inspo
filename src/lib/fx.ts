@@ -146,7 +146,11 @@ const wob = (c: Ccy, t: number) =>
       0.00005 * noise(t, seedOf(c));
 /** Mid of base in quote at tick `t`; t = 0 is the table rate. */
 export const liveRate = (base: Ccy, quote: Ccy, t: number) =>
-  rate(base, quote) * (1 + wob(base, t) - wob(quote, t));
+  // a ratio of the two drifts, so liveRate(a, b, t) is exactly 1 / liveRate(b, a, t)
+  (rate(base, quote) * (1 + wob(base, t))) / (1 + wob(quote, t));
+/** Day change in % including the live move away from the table rate. */
+export const liveChg = (p: Pair, mid: number) =>
+  pairChg(p) + (mid / rate(p.base, p.quote) - 1) * 100;
 
 /** A price split the way trading screens set it: the lead, the big pip digits, the small pipette. */
 export const parts = (n: number, quote: Ccy) => {

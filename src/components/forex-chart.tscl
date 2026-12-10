@@ -6,7 +6,6 @@
     candles,
     flag,
     liveRate,
-    pairChg,
     pairs,
     parts,
     pct,
@@ -15,6 +14,7 @@
     rate,
     sma,
     sym,
+    liveChg,
   } from "~/lib/fx.ts";
 
   const shown = [pairs[0], pairs[1], pairs[2], pairs[8]];
@@ -45,15 +45,19 @@
     liveRate(pair.base, pair.quote, Math.max(0, t - 1)),
   );
   const q = derived(() => quoteOf(mid, pair));
+  const dayChg = derived(() => liveChg(pair, mid));
+  // live high/low of the current candle for this pair and timeframe, kept across ticks
+  let seen = state({ key: "", h: -Infinity, l: Infinity });
   const series = derived(() => {
     const f = frames[fi];
     const cs = candles(N, rate(pair.base, pair.quote), f.vol, pi * 7 + fi + 1);
     const last = cs[N - 1];
+    const s = seen.key === pi + ":" + fi ? seen : { h: -Infinity, l: Infinity };
     cs[N - 1] = {
       ...last,
       c: mid,
-      h: Math.max(last.h, mid),
-      l: Math.min(last.l, mid),
+      h: Math.max(last.h, mid, s.h),
+      l: Math.min(last.l, mid, s.l),
     };
     return cs;
   });
@@ -136,7 +140,15 @@
 
   effect(() => {
     if (!browser) return;
-    const id = setInterval(() => (t = t + 1), 1000);
+    const id = setInterval(() => {
+      t = t + 1;
+      const k = pi + ":" + fi;
+      const m = mid;
+      seen =
+        seen.key === k
+          ? { key: k, h: Math.max(seen.h, m), l: Math.min(seen.l, m) }
+          : { key: k, h: m, l: m };
+    }, 1000);
     return () => clearInterval(id);
   });
 
@@ -211,8 +223,8 @@
       data-mid
       >{{ price(mid, pair.quote) }}</span
     >
-    <span class="num text-sm" [style]="color(pairChg(pair) >= 0)"
-      >{{ pairChg(pair) >= 0 ? "▲" : "▼" }} {{ pct(pairChg(pair)) }} today</span
+    <span class="num text-sm" [style]="color(dayChg >= 0)"
+      >{{ dayChg >= 0 ? "▲" : "▼" }} {{ pct(dayChg) }} today</span
     >
   </div>
   <p

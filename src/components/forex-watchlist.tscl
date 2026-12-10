@@ -6,7 +6,6 @@
     candles,
     flag,
     liveRate,
-    pairChg,
     pairs,
     parts,
     pct,
@@ -15,6 +14,7 @@
     rate,
     sym,
     type Pair,
+    liveChg,
   } from "~/lib/fx.ts";
 
   const majors = new Set([
@@ -48,10 +48,21 @@
     tk(p, t) === tk(p, t - 1) || t === 0
       ? 0
       : Math.sign(mid(p) - liveRate(p.base, p.quote, tk(p, t) - 1));
-  const lo = (p: Pair) => Math.min(mid(p), ...day[sym(p)].map((c) => c.l));
-  const hi = (p: Pair) => Math.max(mid(p), ...day[sym(p)].map((c) => c.h));
-  const chg = (p: Pair) =>
-    pairChg(p) + (mid(p) / rate(p.base, p.quote) - 1) * 100;
+  // live extremes seen so far today, per pair, so the day range never forgets a printed price
+  let seen = state<Record<string, { h: number; l: number }>>({});
+  const lo = (p: Pair) =>
+    Math.min(
+      mid(p),
+      seen[sym(p)]?.l ?? Infinity,
+      ...day[sym(p)].map((c) => c.l),
+    );
+  const hi = (p: Pair) =>
+    Math.max(
+      mid(p),
+      seen[sym(p)]?.h ?? -Infinity,
+      ...day[sym(p)].map((c) => c.h),
+    );
+  const chg = (p: Pair) => liveChg(p, mid(p));
   const rangeAt = (p: Pair) =>
     (((mid(p) - lo(p)) / (hi(p) - lo(p) || 1)) * 100).toFixed(1) + "%";
   const spark = (p: Pair) => {
@@ -93,7 +104,16 @@
 
   effect(() => {
     if (!browser) return;
-    const id = setInterval(() => (t = t + 1), 1200);
+    const id = setInterval(() => {
+      t = t + 1;
+      const next = { ...seen };
+      for (const p of pairs) {
+        const m = mid(p);
+        const s = next[sym(p)];
+        next[sym(p)] = { h: Math.max(s?.h ?? m, m), l: Math.min(s?.l ?? m, m) };
+      }
+      seen = next;
+    }, 1200);
     return () => clearInterval(id);
   });
 
