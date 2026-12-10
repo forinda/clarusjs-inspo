@@ -55,7 +55,8 @@ export type SectionKind =
   | "files"
   | "aichat"
   | "forex"
-  | "clocks";
+  | "clocks"
+  | "wayfinding";
 
 export interface Variant {
   id: string;
@@ -105,6 +106,11 @@ export const catalog: Record<
         id: "mobile",
         label: "Hamburger drawer",
         note: "Hides links behind a toggle. NN/g: visible nav used by 89%, hidden menus by 44%; use only where space forces it.",
+      },
+      {
+        id: "headroom",
+        label: "Hide on scroll",
+        note: "Slides away while you read down, comes back after a short scroll up (a tolerance stops trackpad flicker), stays near the top and on focus; with shrink and reading-progress versions.",
       },
     ],
   },
@@ -1691,6 +1697,36 @@ export const catalog: Record<
       },
     ],
   },
+  wayfinding: {
+    label: "Pagination and breadcrumbs",
+    variants: [
+      {
+        id: "numbered",
+        label: "Numbered pages",
+        note: "First, last and a window around the current page with gaps, a constant button count so nothing jumps, the range in words, page size that keeps your row, go-to-page; narrow screens get Page 3 of 20.",
+      },
+      {
+        id: "loadmore",
+        label: "Load more or infinite",
+        note: "The same catalogue with a Load more button (says how many are left, footer stays reachable) or infinite scroll on a sentinel with a back-to-top; both end with that's everything.",
+      },
+      {
+        id: "cursor",
+        label: "Cursor (Newer / Older)",
+        note: "For feeds with no stable total: Newer and Older with the cursor in the URL, and a new-events pill rather than shifting the list while you read.",
+      },
+      {
+        id: "trail",
+        label: "Breadcrumb trail",
+        note: "Home first, current page as text with aria-current, the middle folded into a … menu on long paths, a single back link on narrow screens, and the matching BreadcrumbList JSON-LD.",
+      },
+      {
+        id: "switcher",
+        label: "Path switcher",
+        note: "Team / project / environment where each crumb is also a filterable menu of its siblings; switching a level resets the levels below to their defaults.",
+      },
+    ],
+  },
   clocks: {
     label: "Clocks and timers",
     variants: [
@@ -2348,6 +2384,7 @@ const groupList: [string, string[]][] = [
       "onboarding",
       "profile",
       "changelog",
+      "wayfinding",
     ],
   ],
   [
@@ -2666,6 +2703,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "files",
     "aichat",
     "clocks",
+    "wayfinding",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

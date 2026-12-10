@@ -1,0 +1,177 @@
+<script lang="ts">
+  // Load more versus infinite scroll on the same catalogue. Load more keeps the footer reachable and says how
+  // many are left; infinite scroll loads as a sentinel comes into view and shows its count and a way back up.
+  // Both end with a clear "that's everything".
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+
+  const TOTAL = 40;
+  const STEP = 8;
+  const names = [
+    "Field jacket",
+    "Canvas tote",
+    "Merino crew",
+    "Trail cap",
+    "Linen shirt",
+    "Wool scarf",
+    "Chore coat",
+    "Rain shell",
+  ];
+  const item = (i: number) => ({
+    i,
+    name: names[i % names.length],
+    price: 24 + ((i * 17) % 160),
+    img: pic("loadmore-" + i, 300, 360),
+  });
+  let mode = state<"button" | "infinite">("button");
+  let shown = state(STEP);
+  let loading = state(false);
+  let scroller: HTMLElement | null = null;
+  const list = derived(() => Array.from({ length: shown }, (_, i) => item(i)));
+  const left = derived(() => TOTAL - shown);
+  const more = () => {
+    if (loading || shown >= TOTAL) return;
+    loading = true;
+    // a short delay stands in for the request
+    setTimeout(() => {
+      shown = Math.min(TOTAL, shown + STEP);
+      loading = false;
+    }, 450);
+  };
+  const setScroller = (el: HTMLElement) => {
+    scroller = el;
+  };
+  // the sentinel sits after the last card; when it scrolls into view, load the next batch
+  const watch = (el: HTMLElement) => {
+    if (!browser) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((x) => x.isIntersecting) && mode === "infinite") more();
+      },
+      { root: scroller, rootMargin: "120px" },
+    );
+    io.observe(el);
+  };
+  const pick = (m: "button" | "infinite") => {
+    mode = m;
+    shown = STEP;
+    scroller?.scrollTo({ top: 0 });
+  };
+  const top = () => scroller?.scrollTo({ top: 0, behavior: "smooth" });
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div class="rounded-theme border-border bg-bg grid border">
+  <div
+    class="border-border flex flex-wrap items-center gap-3 border-b px-4 py-2"
+  >
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Loading"
+    >
+      <button
+        type="button"
+        [class]="seg(mode === 'button')"
+        [aria-pressed]="mode === 'button'"
+        (click)="pick('button')"
+      >
+        Load more button
+      </button>
+      <button
+        type="button"
+        [class]="seg(mode === 'infinite')"
+        [aria-pressed]="mode === 'infinite'"
+        (click)="pick('infinite')"
+        data-infinite
+      >
+        Infinite scroll
+      </button>
+    </div>
+    <span class="text-muted num ml-auto text-xs" aria-live="polite" data-count
+      >{{ shown }} of {{ TOTAL }} shown</span
+    >
+  </div>
+  <div
+    class="relative h-[30rem] overflow-y-auto"
+    [use]="setScroller"
+    data-scroller
+  >
+    <ul class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4 p-4">
+      @for (x of list; track x.i) {
+        <li class="grid gap-1.5 text-sm" data-card>
+          <img
+            [src]="x.img"
+            alt=""
+            class="bg-surface-2 rounded-theme aspect-[5/6] w-full object-cover"
+            loading="lazy"
+          />
+          <span class="truncate">{{ x.name }}</span>
+          <b class="num">${{ x.price }}</b>
+        </li>
+      }
+    </ul>
+    <div class="grid justify-items-center gap-2 px-4 pb-6 text-center">
+      @if (shown >= TOTAL) {
+        <p class="text-muted text-sm" data-end>
+          <icon name="lucide:check" class="mr-1 inline size-4" />That's all
+          {{ TOTAL }} products.
+        </p>
+        <button type="button" class="btn btn-ghost text-sm" (click)="top()">
+          <icon name="lucide:arrow-up" class="size-4" />Back to top
+        </button>
+      } @else if (mode === "button") {
+        <span class="text-muted text-xs">{{ left }} more</span>
+        <button
+          type="button"
+          class="btn btn-ghost border-border min-w-40 border"
+          [disabled]="loading"
+          (click)="more()"
+          data-more
+        >
+          @if (loading) {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 animate-spin"
+            />Loading
+          } @else {
+            Load {{ Math.min(8, left) }} more
+          }
+        </button>
+      } @else {
+        <i
+          class="block h-px w-full"
+          [use]="watch"
+          aria-hidden="true"
+          data-sentinel
+        ></i>
+        <span class="text-muted flex items-center gap-2 text-xs" role="status">
+          @if (loading) {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 animate-spin"
+            />Loading more
+          }
+        </span>
+      }
+    </div>
+    @if (mode === "infinite" && shown > STEP) {
+      <button
+        type="button"
+        class="btn btn-primary sticky bottom-3 left-full mr-3 mb-3 size-10 rounded-full p-0 shadow-lg"
+        aria-label="Back to top"
+        (click)="top()"
+      >
+        <icon name="lucide:arrow-up" class="size-4" />
+      </button>
+    }
+  </div>
+  <p class="text-muted border-border border-t px-4 py-2 text-xs">
+    Infinite scroll suits browsing feeds; a catalogue people compare and come
+    back to does better with load more or numbers, and footers stay reachable.
+  </p>
+</div>
