@@ -1,9 +1,24 @@
 <script lang="ts">
-  // Rich text editor: toolbar, bubble menu on selection, markdown input rules, / block menu, undo/redo,
-  // HTML + Markdown output. Variants: 0 doc, 1 comment, 2 email. Core: lib/editor (framework-free).
-  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
-  import { matchTrigger, type BlockTag } from "~/lib/editor/rules.ts";
-  import { plainText, toHtml, toMarkdown } from "~/lib/editor/serialize.ts";
+  // Rich text editor on @clarusjs/editor: toolbar with More overflow, bubble menu on selection, markdown input
+  // rules, / block menu (the package's suggestion()), links, undo/redo, HTML (the editor's own value) and Markdown.
+  // Variants: 0 doc, 1 comment, 2 email. Extensions and workarounds: lib/editor/kit.ts.
+  import { content, editor, editorOf, type Editor } from "@clarusjs/editor";
+  import {
+    blockEnter,
+    iconFrom,
+    isMark,
+    kit,
+    option,
+    selectionRect,
+    setBlock,
+    setLink,
+    stateOf,
+    suggest,
+    toMarkdown,
+    toggleMarkTag,
+    watch,
+    type BlockTag,
+  } from "~/lib/editor/kit.ts";
   import { fake, initials } from "~/lib/fake.ts";
   import {
     filesFrom,
@@ -23,36 +38,33 @@
     co: f.company.name(),
   }));
   const seeds = [
-    `<h1>Q3 launch plan</h1><p>We ship the <strong>new onboarding</strong> on <em>September 14</em>. ${p.a} owns the rollout.</p><ul><li>Finish the empty states</li><li>Record the walkthrough video</li></ul><blockquote>Keep the scope small: cut anything that is not on this page.</blockquote><p>Type <code>/</code> for blocks, or start a line with <code>## </code>, <code>- </code> or <code>&gt; </code>. Wrap words in <code>**</code>, <code>_</code> or backticks.</p>`,
+    `<h1>Q3 launch plan</h1><p>We ship the <strong>new onboarding</strong> on <em>September 14</em>. ${p.a} owns the rollout.</p><ul><li><p>Finish the empty states</p></li><li><p>Record the walkthrough video</p></li></ul><blockquote><p>Keep the scope small: cut anything that is not on this page.</p></blockquote><p>Type <code>/</code> for blocks, or start a line with <code>## </code>, <code>- </code> or <code>&gt; </code>. Wrap words in <code>**</code>, <code>_</code> or backticks.</p>`,
     `<p>Looks good! One nit on the <code>retry()</code> helper: can we cap it at <strong>3</strong> attempts?</p>`,
-    `<p>Hi ${p.a},</p><p>Thanks for the call today. A quick summary of what we agreed:</p><ol><li>Pilot with the <strong>support team</strong> first</li><li>Review results on <a href="https://example.com/review">the shared board</a></li></ol><p>Best,<br>${p.me.split(" ")[0]}</p>`,
+    `<p>Hi ${p.a},</p><p>Thanks for the call today. A quick summary of what we agreed:</p><ol><li><p>Pilot with the <strong>support team</strong> first</p></li><li><p>Review results on <a href="https://example.com/review">the shared board</a></p></li></ol><p>Best,<br>${p.me.split(" ")[0]}</p>`,
   ];
+  const extensions = kit("rich", "Write something, or type / for blocks");
 
-  type Act = ReturnType<Editor["active"]>;
   let ed: Editor | null = null;
   let wrap: HTMLElement | null = null;
-  let act = state<Act>({
+  let act = state({
     strong: false,
     em: false,
     code: false,
     s: false,
-    link: null,
-    block: "P",
+    link: null as string | null,
+    block: "P" as BlockTag,
     collapsed: true,
     undo: false,
     redo: false,
   });
   let bubble = state<{ x: number; y: number } | null>(null);
-  let slash = state<{ q: string; x: number; y: number } | null>(null);
-  let slashOff = ""; // text-before at which Esc closed the menu
-  let hi = state(0);
   let linking = state(false);
   let href = state("");
-  let linkBm: ReturnType<Editor["bookmark"]> = null;
+  let linkSel: { from: number; to: number } | null = null;
   let out = state<"" | "html" | "md">("");
   let html = state("");
   let md = state("");
-  let empty = state(false);
+  let empty = state(true);
   let words = state(0);
   let posted = state<{ id: number; html: string }[]>([]);
   let sent = state(false);
@@ -98,6 +110,7 @@
         icon: "square-code",
       },
     ];
+  const icons = blocks.map((b) => b.icon);
   type Tool = {
     id: string;
     label: string;
@@ -108,7 +121,7 @@
   const marks: Tool[] = [
     { id: "STRONG", label: "Bold", icon: "bold", keys: "⌘B" },
     { id: "EM", label: "Italic", icon: "italic", keys: "⌘I" },
-    { id: "S", label: "Strikethrough", icon: "strikethrough" },
+    { id: "S", label: "Strikethrough", icon: "strikethrough", keys: "⇧⌘X" },
     { id: "CODE", label: "Inline code", icon: "code", keys: "⌘E" },
     { id: "link", label: "Link", icon: "link", keys: "⌘K" },
   ];
@@ -155,16 +168,15 @@
   );
   function onTool(id: string) {
     if (!ed) return;
-    if (id === "undo") return ed.undo();
-    if (id === "redo") return ed.redo();
+    if (id === "undo" || id === "redo") return void ed.run(id);
     if (id === "link") return startLink();
     if (id === "attach")
       return void wrap
         ?.querySelector<HTMLInputElement>("[data-rich-file]")
         ?.click();
-    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE")
-      return ed.toggleMark(id);
-    run(id as BlockTag);
+    if (isMark(id)) return void toggleMarkTag(ed, id);
+    setBlock(ed, id as BlockTag);
+    ed.focus();
   }
 
   // ── attachments (picker, drop, paste) ──
@@ -181,9 +193,11 @@
     addFiles([...(input.files ?? [])]);
     input.value = "";
   };
+  // Files dropped on the editor reach onFiles (the editor handles that drop); the rest of the card handles its own.
   const onDrop = (e: DragEvent) => {
-    e.preventDefault();
     over = false;
+    if (e.defaultPrevented) return;
+    e.preventDefault();
     addFiles(filesFrom(e.dataTransfer));
   };
   const onDragOver = (e: DragEvent) => {
@@ -196,88 +210,45 @@
     const id = setInterval(() => (atts = tickUploads(atts)), 200);
     return () => clearInterval(id);
   });
-  const items = derived(() => {
-    const q = (slash?.q ?? "").toLowerCase();
-    return blocks.filter((b) =>
-      (b.label + " " + b.id).toLowerCase().includes(q),
-    );
-  });
 
+  // ponytail: own bubble placement; remove when https://github.com/forinda/clarusjs/issues/1151 lands
   function sync() {
     if (!ed || !wrap) return;
-    act = ed.active();
+    act = stateOf(ed);
+    if (linking) return;
+    const s = ed.view.state.selection;
+    if (s.empty || !ed.view.hasFocus()) return void (bubble = null);
     const box = wrap.getBoundingClientRect();
-    const r = ed.range();
-    if (!linking) {
-      if (r && !r.collapsed) {
-        const rr = r.getBoundingClientRect();
-        bubble = {
-          x: Math.max(
-            110,
-            Math.min(box.width - 110, rr.left + rr.width / 2 - box.left),
-          ),
-          y: Math.max(4, rr.top - box.top),
-        };
-      } else bubble = null;
-    }
-    const tb = ed.textBefore();
-    const q = tb === null || tb === slashOff ? null : matchTrigger(tb, "/");
-    if (q === null) {
-      slash = null;
-      return;
-    }
-    const c = ed.caretRect()!;
-    if (slash?.q !== q) hi = 0;
-    slash = {
-      q,
-      x: Math.max(0, Math.min(box.width - 240, c.left - box.left)),
-      y: c.bottom - box.top + 6,
+    const r = selectionRect(ed.view);
+    bubble = {
+      x: Math.max(
+        110,
+        Math.min(box.width - 110, (r.left + r.right) / 2 - box.left),
+      ),
+      y: Math.max(4, r.top - box.top),
     };
   }
   function changed() {
     if (!ed) return;
-    html = toHtml(ed.root);
-    md = toMarkdown(ed.root);
-    const t = plainText(ed.root);
+    html = String(ed.value.get());
+    md = toMarkdown(ed.view.state.doc);
+    const t = ed.view.state.doc.textContent.trim();
     empty = !t;
     words = t ? t.split(/\s+/).length : 0;
     sync();
   }
-  const run = (id: BlockTag) => {
-    ed?.focus();
-    ed?.setBlock(id);
-  };
-  const pick = (b: { id: BlockTag }) => {
-    if (!ed || !slash) return;
-    ed.deleteBefore(slash.q.length + 1);
-    slash = null;
-    ed.setBlock(b.id);
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (!slash) return false;
-    const n = items.length;
-    if (e.key === "Escape") {
-      slashOff = ed?.textBefore() ?? "";
-      slash = null;
-      return true;
-    }
-    if (!n) return false;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp")
-      hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-    else if (e.key === "Enter" || e.key === "Tab") pick(items[hi]);
-    else return false;
-    return true;
-  };
+  // ponytail: own link field in the bubble; remove when https://github.com/forinda/clarusjs/issues/1149 lands
   function startLink() {
     if (!ed || (act.collapsed && act.link === null)) return;
-    linkBm = ed.bookmark();
+    const { from, to } = ed.view.state.selection;
+    linkSel = { from, to };
     href = act.link ?? "https://";
     if (!bubble && wrap) {
-      const c = ed.caretRect()!;
       const box = wrap.getBoundingClientRect();
+      const r = selectionRect(ed.view);
       bubble = {
-        x: Math.max(110, Math.min(box.width - 110, c.left - box.left)),
-        y: c.top - box.top,
+        x: Math.max(110, Math.min(box.width - 110, r.left - box.left)),
+        y: r.top - box.top,
       };
     }
     linking = true;
@@ -285,8 +256,8 @@
   const endLink = (save: boolean) => {
     linking = false;
     if (!ed) return;
-    if (save) ed.setLink(href.trim(), linkBm);
-    else (ed.focus(), ed.restore(linkBm));
+    if (save) setLink(ed, href.trim(), linkSel);
+    else ed.focus();
   };
   const linkKey = (e: KeyboardEvent) => {
     if (e.key === "Enter") (e.preventDefault(), endLink(true));
@@ -295,22 +266,65 @@
 
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
-    slashOff = "";
-    ed = createEditor(el, {
-      html: seeds[variant] ?? seeds[0],
-      onChange: changed,
-      onSelect: sync,
-      onKey,
-      onLink: startLink,
+    const stop = editor(el, {
+      extensions,
+      format: "html",
+      value: seeds[variant] ?? seeds[0],
+      label: "Editor",
+      enterSends: false,
+      // ponytail: remove when https://github.com/forinda/clarusjs/issues/1164 lands (without onSend, ⌘Enter clears the document)
+      onSend: () => false,
       onFiles: addFiles,
     });
+    const e = (ed = editorOf(el)!);
+    const offs = [
+      e.addPlugin({
+        props: {
+          attributes: {
+            class:
+              "ed-prose relative outline-none " +
+              (variant === 1
+                ? "min-h-20 px-3 py-2.5 text-sm"
+                : "min-h-56 px-5 py-4"),
+          },
+          handleKeyDown: (_v, k) =>
+            k.key.toLowerCase() === "k" && (k.metaKey || k.ctrlKey)
+              ? (startLink(), true)
+              : false,
+          handleDOMEvents: { blur: () => void setTimeout(sync) },
+        },
+      }),
+      blockEnter(e),
+      watch(e, changed, sync),
+    ];
+    const list = wrap?.querySelector<HTMLElement>("[data-slash]");
+    if (list)
+      offs.push(
+        suggest(list, el, {
+          char: "/",
+          search: (q) =>
+            blocks.filter((b) =>
+              (b.label + " " + b.id).toLowerCase().includes(q.toLowerCase()),
+            ),
+          pick: (b, range, x) => {
+            x.view.dispatch(x.view.state.tr.delete(range.from, range.to));
+            setBlock(x, b.id);
+          },
+          decorate: (li, b) =>
+            option(li, b.label, b.hint, iconFrom(wrap, b.icon)),
+        }),
+      );
     changed();
-    return () => ed?.destroy();
+    return () => {
+      offs.forEach((f) => f());
+      stop();
+      ed = null;
+    };
   };
   const post = () => {
     if (!ed || empty) return;
     posted = [...posted, { id: Date.now(), html }];
-    ed.setHtml("<p><br></p>");
+    ed.clear();
     ed.focus();
   };
   // Toolbar/bubble buttons must not steal the editor selection; inputs still take focus.
@@ -318,7 +332,9 @@
     (e.target as HTMLElement).tagName !== "INPUT" && e.preventDefault();
   const selectSoon = (el: HTMLInputElement) =>
     void requestAnimationFrame(() => el.select());
-  const setHtml = (el: HTMLElement, h: string) => void (el.innerHTML = h);
+  // Posted comments render through the same schema (the package's content() behaviour).
+  const show = (el: HTMLElement, value: string) =>
+    content(el, { value, format: "html", extensions });
   const bb =
     "grid size-7 place-items-center rounded-[calc(var(--radius)*0.5)] hover:bg-bg/15 aria-pressed:bg-bg/25";
 </script>
@@ -337,10 +353,7 @@
           <p class="text-muted mb-1 text-xs">
             <b class="text-fg">{{ p.me }}</b> · just now
           </p>
-          <div
-            class="ed-prose text-sm"
-            [use]="(el) => setHtml(el, c.html)"
-          ></div>
+          <div class="ed-prose text-sm" [use]="(el) => show(el, c.html)"></div>
         </div>
       </div>
     }
@@ -386,7 +399,7 @@
           (variant === 1 ? 'border-t' : 'border-b')
         "
       >
-        <editor-toolbar
+        <kit-toolbar
           [items]="toolItems"
           [pressed]="pressed"
           [disabled]="disabledIds"
@@ -402,21 +415,10 @@
           data-rich-file
         />
       </div>
-      <div
-        [class]="
-          'ed-prose relative ' +
-          (variant === 1
-            ? 'min-h-20 px-3 py-2.5 text-sm'
-            : 'min-h-56 px-5 py-4')
-        "
-        aria-label="Editor"
-        data-placeholder="Write something, or type / for blocks"
-        [data-empty]="empty ? 'true' : 'false'"
-        [use]="mount"
-      ></div>
+      <div [use]="mount"></div>
       @if (atts.length) {
         <div class="px-3 pb-3">
-          <editor-chips [atts]="atts" (remove)="removeId($event)" />
+          <kit-chips [atts]="atts" (remove)="removeId($event)" />
         </div>
       }
 
@@ -447,7 +449,7 @@
               <icon name="lucide:check" class="size-4" />
             </button>
           } @else {
-            <editor-toolbar
+            <kit-toolbar
               label="Selection formatting"
               tone="bubble"
               [items]="bubbleItems"
@@ -458,46 +460,16 @@
         </div>
       }
 
-      @if (slash && items.length) {
-        <ul
-          class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid w-60 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]"
-          [style]="'left:' + slash.x + 'px;top:' + slash.y + 'px'"
-          role="listbox"
-          aria-label="Insert block"
-          (mousedown)="$event.preventDefault()"
-        >
-          <li
-            class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
-            role="presentation"
-          >
-            Turn into
-          </li>
-          @for (b of items; track b.id) {
-            <li
-              role="option"
-              [aria-selected]="$index === hi ? 'true' : 'false'"
-              [class]="
-                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
-                ($index === hi ? 'bg-surface-2' : '')
-              "
-              (mousemove)="hi = $index"
-              (click)="pick(b)"
-            >
-              <span
-                class="border-border bg-bg text-muted grid size-7 shrink-0 place-items-center rounded-md border"
-                ><editor-icon [name]="b.icon"
-              /></span>
-              <span class="min-w-0"
-                ><span class="block">{{ b.label }}</span
-                ><span
-                  class="text-muted block truncate font-mono text-[11px]"
-                  >{{ b.hint }}</span
-                ></span
-              >
-            </li>
-          }
-        </ul>
-      }
+      <ul
+        data-slash
+        aria-label="Turn into"
+        class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-60 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+      ></ul>
+      <div hidden>
+        @for (n of icons; track n) {
+          <span [data-kit-icon]="n"><kit-icon [name]="n" /></span>
+        }
+      </div>
     </div>
   </div>
 

@@ -1,5 +1,9 @@
+@import editorField from '@clarusjs/editor/components/field.tscl'
+
 <script lang="ts">
-  // Chat / prompt composer: growing textarea, attachments (picker, drop, paste), dictation and voice notes,
+  // Chat / prompt composer on the package's <editor-field> (a textarea until the editor loads, Enter sends,
+  // Shift+Enter breaks a line, files pasted or dropped come out as (files)); onEditor() wires dictation, Esc and
+  // typing presence to it. Also: attachments (picker, drop, paste), dictation and voice notes,
   // model picker + settings popover, send / stop / regenerate, presence and activity indicators.
   // Variants: 0 AI assistant, 1 support chat (human agent), 2 code assistant. AI is the local mock provider.
   import {
@@ -24,6 +28,8 @@
     type VoiceError,
   } from "~/lib/editor/voice.ts";
   import { dismissable, focusIn, roveMenu } from "~/lib/prims/overlays.ts";
+  import { onEditor, plainText, type Editor } from "@clarusjs/editor";
+  import { filesEnter, watch } from "~/lib/editor/kit.ts";
   import { fakeList } from "~/lib/fake.ts";
   import { browser } from "clarusjs/runtime";
   const { variant = 0 } = defProps<{ variant?: number }>();
@@ -106,7 +112,14 @@
   );
 
   // ── composer state ──
-  let text = state("");
+  // the field's value: '' (or the textarea's text) until the editor runs, then ProseMirror JSON
+  let draft = state<any>("");
+  // ponytail: the string branch stands in for plainText(draft, "text"), fixed in #1035 but not released in 0.1.8
+  const text = derived(() =>
+    typeof draft === "string" ? draft : plainText(draft, "json"),
+  );
+  const fieldId = "composer-" + variant;
+  let curEd: Editor | null = null;
   let atts = state<Attachment[]>([]);
   let over = state(false);
   let phase = state<"idle" | "thinking" | "streaming">("idle");
@@ -124,7 +137,6 @@
   let levels = state<number[]>(Array(28).fill(0.05));
   let voiceErr = state("");
   let ctrl: AbortController | null = null;
-  let ta: HTMLTextAreaElement | null = null;
   let thread: HTMLElement | null = null;
   let back: HTMLElement | null = null;
   let typingT = 0;
@@ -145,31 +157,41 @@
   const dictateOk = browser && canDictate();
   const recordOk = browser && canRecord();
 
-  // ── textarea ──
-  const fit = () => {
-    if (!ta) return;
-    ta.style.height = "auto";
-    ta.style.height = Math.min(ta.scrollHeight, 200) + "px";
-  };
-  const grow = (el: HTMLTextAreaElement) => {
-    ta = el;
-    fit();
-  };
-  const onInput = (e: Event) => {
-    text = (e.target as HTMLTextAreaElement).value;
-    fit();
+  // ── the field ──
+  const markTyping = () => {
     typing = true;
     clearTimeout(typingT);
     typingT = setTimeout(() => (typing = false), 1200) as unknown as number;
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      void send();
-    } else if (e.key === "Escape" && busy) {
-      e.preventDefault();
-      stop();
-    }
+  const wire = () =>
+    onEditor(fieldId, (ed) => {
+      curEd = ed;
+      const offs = [
+        ed.addPlugin({
+          props: {
+            attributes: {
+              class:
+                "ed-prose relative max-h-[200px] min-h-10 overflow-y-auto px-2 py-1.5 text-sm outline-none" +
+                (code ? " font-mono text-[13px]" : ""),
+            },
+            // Esc stops a streaming reply. ponytail: remove when https://github.com/forinda/clarusjs/issues/1155 lands
+            handleKeyDown: (_v, e) =>
+              e.key === "Escape" && busy ? (stop(), true) : false,
+          },
+        }),
+        // Enter sends a message of only files (the package's Enter refuses a blank doc)
+        filesEnter(ed, () => atts.length > 0, send),
+        watch(ed, markTyping, () => {}),
+      ];
+      return () => {
+        offs.forEach((f) => f());
+        curEd = null;
+      };
+    });
+  // (send) from the field: Enter, or ⌘Enter. Cancelled while a reply streams or files upload (the text stays).
+  const onSend = (info: { cancel(): void }) => {
+    if (!canSend) return info.cancel();
+    void send();
   };
   const scrollDown = () =>
     requestAnimationFrame(() => thread?.scrollTo({ top: thread.scrollHeight }));
@@ -185,13 +207,10 @@
     atts.filter((x) => x.id === id).forEach(release);
     atts = atts.filter((x) => x.id !== id);
   };
-  const onPaste = (e: ClipboardEvent) => {
-    const files = filesFrom(e.clipboardData);
-    if (files.length) (e.preventDefault(), add(files));
-  };
   const onDrop = (e: DragEvent) => {
-    e.preventDefault();
     over = false;
+    if (e.defaultPrevented) return; // dropped on the editor: it went to (files)
+    e.preventDefault();
     add(filesFrom(e.dataTransfer));
   };
   const onDragLeave = (e: DragEvent) => {
@@ -221,6 +240,8 @@
         once: true,
       });
     });
+  // ponytail: own send/stop button; remove when https://github.com/forinda/clarusjs/issues/1155 lands
+  const sendClick = () => void (curEd?.send() || send());
   async function send() {
     if (!canSend) return;
     stopDictation?.();
@@ -235,9 +256,9 @@
     ];
     atts.forEach(release);
     atts = [];
-    text = "";
+    draft = "";
+    curEd?.clear();
     typing = false;
-    requestAnimationFrame(fit);
     scrollDown();
     await reply();
   }
@@ -305,17 +326,28 @@
   });
 
   // ── voice ──
+  // Dictation types into the editor at the caret: each result replaces the text the last one put there.
   function toggleDictation() {
     voiceErr = "";
     if (listening) return stopDictation?.();
     if (!dictateOk) return void (voiceErr = voiceMessage.unsupported);
-    const base = text ? text.replace(/\s*$/, " ") : "";
+    const ed = curEd;
+    if (!ed) return;
+    ed.focus();
+    const v = ed.view;
+    const at = v.state.selection.from;
+    const lead =
+      at > 1 && !/\s$/.test(v.state.doc.textBetween(0, at, "\n", " "))
+        ? " "
+        : "";
+    let len = 0;
     listening = true;
     stopDictation = dictate(
       (fin, int) => {
-        text = base + fin;
+        const t = fin ? lead + fin : "";
+        v.dispatch(v.state.tr.insertText(t, at, at + len));
+        len = t.length;
         interim = int;
-        requestAnimationFrame(fit);
       },
       (err?: VoiceError) => {
         listening = false;
@@ -429,9 +461,9 @@
           }
           @if (m.text) {
             <p
-              class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap"
+              class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2 text-sm"
             >
-              {{ m.text }}
+              <span class="whitespace-pre-wrap">{{ m.text }}</span>
             </p>
           }
         </div>
@@ -452,13 +484,8 @@
             <p class="text-muted mb-0.5 text-xs">
               {{ m.role === "agent" ? "Ana · Support" : current.label }}
             </p>
-            <p
-              [class]="
-                'text-sm whitespace-pre-wrap ' +
-                (code ? 'font-mono text-[13px]' : '')
-              "
-            >
-              {{ m.text }}@if (phase === "streaming" && m.id === lastAssistant?.id) {<span class="bg-accent ml-0.5 inline-block h-3.5 w-1.5 animate-pulse align-middle"></span>}
+            <p [class]="'text-sm ' + (code ? 'font-mono text-[13px]' : '')">
+              <span class="whitespace-pre-wrap">{{ m.text }}</span>@if (phase === "streaming" && m.id === lastAssistant?.id) {<span class="bg-accent ml-0.5 inline-block h-3.5 w-1.5 animate-pulse align-middle"></span>}
             </p>
             @if (m.stopped) {
               <p class="text-muted mt-1 text-xs italic">Stopped</p>
@@ -566,7 +593,7 @@
     }
     @if (atts.length) {
       <div class="px-1 pt-1">
-        <editor-chips [atts]="atts" (remove)="removeId($event)" />
+        <kit-chips [atts]="atts" (remove)="removeId($event)" />
       </div>
     }
 
@@ -605,24 +632,23 @@
           <icon name="lucide:check" class="size-4" />
         </button>
       </div>
-    } @else {
-      <textarea
-        rows="1"
-        [class]="
-          'placeholder:text-muted max-h-[200px] min-h-10 w-full resize-none bg-transparent px-2 py-1.5 text-sm outline-none ' +
-          (code ? 'font-mono text-[13px]' : '')
-        "
-        [placeholder]="listening ? 'Listening… speak now' : placeholder"
-        aria-label="Message"
-        [value]="text"
-        (input)="onInput($event)"
-        (keydown)="onKey($event)"
-        (paste)="onPaste($event)"
-        [use]="grow"
-      ></textarea>
     }
+    <div [hidden]="!!rec" [use]="wire">
+      <editorField
+        [id]="fieldId"
+        label="Message"
+        [placeholder]="placeholder"
+        format="json"
+        [mentions]="false"
+        [rows]="1"
+        [(value)]="draft"
+        (send)="onSend($info)"
+        (files)="add($event.files)"
+      />
+    </div>
 
-    <div class="flex items-center gap-1">
+    <div class="flex min-w-0 items-center gap-1">
+      {{-- ponytail: own file input + icon button; remove when https://github.com/forinda/clarusjs/issues/1154 lands --}}
       <input
         type="file"
         multiple
@@ -642,10 +668,10 @@
       </button>
 
       @if (!support) {
-        <div class="relative">
+        <div class="relative flex min-w-0">
           <button
             type="button"
-            class="hover:bg-surface-2 flex max-w-44 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium"
+            class="hover:bg-surface-2 flex max-w-44 min-w-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium"
             aria-haspopup="menu"
             [aria-expanded]="modelOpen"
             (click)="openModel($event)"
@@ -855,7 +881,7 @@
           class="bg-accent text-on-accent grid size-8 place-items-center rounded-full disabled:opacity-40"
           aria-label="Send"
           [disabled]="!canSend"
-          (click)="send()"
+          (click)="sendClick()"
           data-send
         >
           <icon name="lucide:arrow-up" class="size-4" />

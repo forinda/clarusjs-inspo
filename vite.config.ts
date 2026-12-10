@@ -47,6 +47,25 @@ export default defineConfig({
   // externalizes them: bundle both for SSR.
   // ponytail: remove when https://github.com/forinda/clarusjs/issues/1163 lands
   ssr: { noExternal: ["@clarusjs/editor", "@clarusjs/ui-primitives"] },
+  // The editor's parts (.tscl under node_modules, e.g. field.tscl) import its subpaths, which the dependency scan
+  // never sees: unoptimized, they load a second prosemirror-model next to the pre-bundled one. Pre-bundle them together.
+  // ponytail: remove when https://github.com/forinda/clarusjs/issues/1166 lands
+  optimizeDeps: {
+    include: [
+      "@clarusjs/editor",
+      "@clarusjs/editor/editor",
+      "@clarusjs/editor/extensions",
+      "@clarusjs/editor/plain-text",
+      "@clarusjs/editor/registry",
+      "@clarusjs/editor/suggestion",
+      "@clarusjs/editor/toolbar",
+      "@clarusjs/editor/content",
+      "prosemirror-model",
+      "prosemirror-state",
+      "prosemirror-view",
+      "prosemirror-transform",
+    ],
+  },
   plugins: [
     agentFiles(),
     tailwind(),
