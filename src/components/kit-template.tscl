@@ -80,7 +80,15 @@
               ? [...hits, { id: q, label: q, hint: "New variable" }]
               : hits;
           },
-          pick: (it, range, x) => x.run("variable", it.id, range),
+          // ponytail: remove when https://github.com/forinda/clarusjs/issues/1230 lands.
+          // The package's range starts one character before the query, so a "{{" trigger leaves a "{".
+          pick: (it, range, x) => {
+            const from = range.from - (open.length - 1);
+            const widen =
+              from >= 0 &&
+              x.view.state.doc.textBetween(from, range.from + 1) === open;
+            x.run("variable", it.id, widen ? { ...range, from } : range);
+          },
           decorate: (li, it) => option(li, it.label, String(it.hint)),
         }),
       );
@@ -197,11 +205,8 @@
           <span class="text-muted text-xs">Swift 2 · simulated</span>
         </div>
         @if (output) {
-          <p
-            class="bg-surface-2 rounded-theme p-3 text-sm whitespace-pre-wrap"
-            data-run-output
-          >
-            {{ output }}
+          <p class="bg-surface-2 rounded-theme p-3 text-sm" data-run-output>
+            <span class="whitespace-pre-wrap">{{ output }}</span>
           </p>
         }
       }
