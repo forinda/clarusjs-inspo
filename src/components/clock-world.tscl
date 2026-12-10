@@ -1,0 +1,351 @@
+<script lang="ts">
+  // World clock and meeting planner. Cities show local time, day shift and offset from home; the hour strips line
+  // each city's day up under home's, shaded night / day / working hours, with a marker you move by clicking an
+  // hour or with the slider. Offsets come from Intl, so half-hour zones and daylight saving are right.
+  import { browser } from "clarusjs/runtime";
+  import {
+    DEMO_NOW,
+    hhmm,
+    isDay,
+    offsetLabel,
+    offsetMin,
+    partsIn,
+    pad,
+  } from "~/lib/clock.ts";
+
+  type City = { name: string; tz: string };
+  const all: City[] = [
+    { name: "Nairobi", tz: "Africa/Nairobi" },
+    { name: "London", tz: "Europe/London" },
+    { name: "New York", tz: "America/New_York" },
+    { name: "San Francisco", tz: "America/Los_Angeles" },
+    { name: "Mumbai", tz: "Asia/Kolkata" },
+    { name: "Tokyo", tz: "Asia/Tokyo" },
+    { name: "Sydney", tz: "Australia/Sydney" },
+    { name: "São Paulo", tz: "America/Sao_Paulo" },
+    { name: "Berlin", tz: "Europe/Berlin" },
+    { name: "Kathmandu", tz: "Asia/Kathmandu" },
+    { name: "Auckland", tz: "Pacific/Auckland" },
+  ];
+  let list = state<string[]>([
+    "Africa/Nairobi",
+    "Europe/London",
+    "America/New_York",
+    "Asia/Kolkata",
+    "Asia/Tokyo",
+  ]);
+  let home = state("Africa/Nairobi");
+  let now = state(DEMO_NOW);
+  // planner: minutes added to now (0 = live)
+  let shift = state(0);
+  effect(() => {
+    if (!browser) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+
+  const at = derived(() => now + shift * 60000);
+  const cityOf = (tz: string) =>
+    all.find((c) => c.tz === tz) ?? { name: tz, tz };
+  const homeOff = derived(() => offsetMin(home, at));
+  const rows = derived(() =>
+    list.map((tz) => {
+      const off = offsetMin(tz, at);
+      const p = partsIn(tz, at);
+      const utcMin = Math.floor(at / 60000);
+      const dayDiff =
+        Math.floor((utcMin + off) / 1440) -
+        Math.floor((utcMin + homeOff) / 1440);
+      return { ...cityOf(tz), off, rel: off - homeOff, p, dayDiff };
+    }),
+  );
+  const homeP = derived(() => partsIn(home, at));
+  const hours = Array.from({ length: 24 }, (_, i) => i);
+  // the local hour in a city when home's clock reads `h:00`
+  const localAt = (rel: number, h: number) =>
+    (((h * 60 + rel) % 1440) + 1440) % 1440;
+  const cellCls = (min: number, marked: boolean) => {
+    const h = Math.floor(min / 60);
+    const work = h >= 9 && h < 17;
+    return (
+      "relative grid h-8 place-items-center border-r border-bg text-[10px] num transition-colors " +
+      (work
+        ? "bg-accent-soft text-fg"
+        : isDay(h)
+          ? "bg-surface-2 text-muted"
+          : "bg-fg/80 text-bg") +
+      (marked ? " outline-2 outline-fg -outline-offset-2 z-10" : "")
+    );
+  };
+  const dayWord = (d: number) =>
+    d === 0
+      ? "Today"
+      : d === 1
+        ? "Tomorrow"
+        : d === -1
+          ? "Yesterday"
+          : (d > 0 ? "+" : "") + d + " days";
+  const goHour = (h: number) => {
+    const hp = partsIn(home, now);
+    shift = (h - hp.h) * 60 - hp.m;
+  };
+  const onShift = (e: Event) => (shift = +(e.target as HTMLInputElement).value);
+  const add = (e: Event) => {
+    const v = (e.target as HTMLSelectElement).value;
+    if (v && !list.includes(v)) list = [...list, v];
+    (e.target as HTMLSelectElement).value = "";
+  };
+  const drop = (tz: string) => (list = list.filter((x) => x !== tz));
+  const overlap = derived(() =>
+    hours.filter((h) =>
+      rows.every((r) => {
+        const l = Math.floor(localAt(r.rel, h) / 60);
+        return l >= 9 && l < 17;
+      }),
+    ),
+  );
+  // UTC offset ruler −12…+14 with a marker per city
+  const rulerPct = (off: number) => ((off / 60 + 12) / 26) * 100;
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-5 border p-5">
+  <div class="flex flex-wrap items-center gap-3">
+    <b>World clock</b>
+    @if (shift === 0) {
+      <span class="flex items-center gap-1.5 text-xs" data-live-badge
+        ><i class="relative flex size-2"
+          ><i
+            class="bg-accent absolute inline-flex size-full animate-ping rounded-full opacity-60"
+          ></i
+          ><i class="bg-accent relative inline-flex size-2 rounded-full"></i></i
+        >Live</span
+      >
+    } @else {
+      <span class="text-muted text-xs"
+        >Planning: {{ shift > 0 ? "+" : "−" }}{{ Math.abs(shift / 60) }} h</span
+      >
+    }
+    <span class="text-muted text-sm"
+      >Home: {{ cityOf(home).name }} · {{ hhmm(homeP.h, homeP.m) }}</span
+    >
+    <span class="flex-1"></span>
+    @if (shift !== 0) {
+      <button
+        type="button"
+        class="btn btn-ghost px-2 py-1 text-xs"
+        (click)="shift = 0"
+        data-live
+      >
+        <icon name="lucide:rotate-ccw" class="size-3.5" />Back to now
+      </button>
+    }
+    <select
+      class="input w-auto py-1 text-sm"
+      aria-label="Add a city"
+      (change)="add($event)"
+      data-add
+    >
+      <option value="">Add a city…</option>
+      @for (c of all; track c.tz) {
+        @if (!list.includes(c.tz)) {
+          <option [value]="c.tz">{{ c.name }}</option>
+        }
+      }
+    </select>
+  </div>
+
+  <ul class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+    @for (r of rows; track r.tz) {
+      <li
+        [class]="
+          'rounded-theme relative grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 border p-3 ' +
+          (r.tz === home ? 'border-fg' : 'border-border')
+        "
+        data-city
+      >
+        <clock-face
+          [h]="r.p.h"
+          [m]="r.p.m"
+          [s]="r.p.s"
+          look="minimal"
+          [seconds]="shift === 0"
+          [night]="!isDay(r.p.h)"
+          [label]="r.name"
+        />
+        <div class="min-w-0">
+          <b class="flex items-center gap-1 truncate text-sm">
+            {{ r.name }}
+            @if (isDay(r.p.h)) {
+              <icon
+                name="lucide:sun"
+                class="text-muted size-3"
+                aria-label="day"
+              />
+            } @else {
+              <icon
+                name="lucide:moon"
+                class="text-muted size-3"
+                aria-label="night"
+              />
+            }
+          </b>
+          <span class="num block text-xl font-semibold" data-time
+            >{{ hhmm(r.p.h, r.p.m)
+            }}<span class="text-muted text-sm font-normal"
+              >:{{ pad(r.p.s) }}</span
+            ></span
+          >
+          <span class="text-muted text-xs"
+            >{{ dayWord(r.dayDiff) }} ·
+            {{ r.tz === home ? "home" : offsetLabel(r.rel) + " h" }}</span
+          >
+        </div>
+        <span class="flex flex-col gap-0.5 self-start">
+          @if (r.tz !== home) {
+            <button
+              type="button"
+              class="btn btn-ghost size-6 p-0"
+              [aria-label]="'Make ' + r.name + ' home'"
+              (click)="home = r.tz"
+              data-home
+            >
+              <icon name="lucide:house" class="size-3" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost size-6 p-0"
+              [aria-label]="'Remove ' + r.name"
+              (click)="drop(r.tz)"
+              data-drop
+            >
+              <icon name="lucide:x" class="size-3" />
+            </button>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+
+  <section class="grid gap-2" aria-label="Meeting planner">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <b class="text-sm">Plan across zones</b>
+      <span class="text-muted text-xs" data-overlap>
+        @if (overlap.length) {
+          Everyone in working hours: {{ pad(overlap[0]) }}:00–{{
+            pad(overlap[overlap.length - 1] + 1)
+          }}:00 {{ cityOf(home).name }} time
+        } @else {
+          No hour where everyone is between 9 and 5
+        }
+      </span>
+    </div>
+    <div class="overflow-x-auto">
+      <div class="grid min-w-[44rem] gap-1">
+        @for (r of rows; track r.tz) {
+          <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2">
+            <span class="truncate text-xs"
+              >{{ r.name }}
+              <span class="text-muted">{{
+                r.tz === home ? "" : offsetLabel(r.rel)
+              }}</span></span
+            >
+            <div class="rounded-theme grid grid-cols-24 overflow-hidden">
+              @for (h of hours; track h) {
+                <button
+                  type="button"
+                  [class]="cellCls(localAt(r.rel, h), h === homeP.h)"
+                  [aria-label]="
+                    r.name +
+                    ' ' +
+                    hhmm(
+                      Math.floor(localAt(r.rel, h) / 60),
+                      localAt(r.rel, h) % 60
+                    ) +
+                    ' when ' +
+                    cityOf(home).name +
+                    ' is ' +
+                    pad(h) +
+                    ':00'
+                  "
+                  (click)="goHour(h)"
+                  data-cell
+                >
+                  {{
+                    localAt(r.rel, h) % 60
+                      ? Math.floor(localAt(r.rel, h) / 60) + "½"
+                      : Math.floor(localAt(r.rel, h) / 60)
+                  }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+    <label class="flex items-center gap-3 text-xs">
+      <span class="text-muted shrink-0">Shift time</span>
+      <input
+        type="range"
+        class="flex-1"
+        min="-720"
+        max="720"
+        step="30"
+        [value]="shift"
+        (input)="onShift($event)"
+        aria-label="Shift planner time"
+        data-shift
+      />
+      <span class="num w-14 text-right">{{
+        shift === 0
+          ? "now"
+          : (shift > 0 ? "+" : "−") + Math.abs(shift / 60) + " h"
+      }}</span>
+    </label>
+    <p class="text-muted flex flex-wrap gap-3 text-[11px]">
+      <span class="flex items-center gap-1"
+        ><i class="bg-accent-soft size-2.5 rounded-sm"></i>9–5</span
+      >
+      <span class="flex items-center gap-1"
+        ><i class="bg-surface-2 border-border size-2.5 rounded-sm border"></i
+        >Day</span
+      >
+      <span class="flex items-center gap-1"
+        ><i class="bg-fg/80 size-2.5 rounded-sm"></i>Night</span
+      >
+      <span>Click an hour to plan for it.</span>
+    </p>
+  </section>
+
+  <section class="grid gap-1" aria-label="UTC offsets">
+    <span class="text-muted text-xs">Zone markers on the UTC offset line</span>
+    <div class="relative h-12">
+      <i class="bg-border absolute inset-x-0 top-6 h-px"></i>
+      @for (o of [-12, -8, -4, 0, 4, 8, 12]; track o) {
+        <span
+          class="text-muted num absolute top-8 -translate-x-1/2 text-[10px]"
+          [style]="'left:' + rulerPct(o * 60) + '%'"
+          >{{ o === 0 ? "UTC" : (o > 0 ? "+" : "−") + Math.abs(o) }}</span
+        >
+      }
+      @for (r of rows; track r.tz) {
+        <span
+          class="absolute top-6 grid -translate-x-1/2 -translate-y-1/2 justify-items-center"
+          [style]="'left:' + rulerPct(r.off) + '%'"
+          [title]="r.name + ' UTC' + offsetLabel(r.off)"
+          data-marker
+        >
+          <i
+            [class]="
+              'border-bg size-3 rounded-full border-2 ' +
+              (r.tz === home ? 'bg-fg' : 'bg-accent')
+            "
+          ></i>
+          <span class="absolute bottom-3 text-[10px] whitespace-nowrap">{{
+            r.name
+          }}</span>
+        </span>
+      }
+    </div>
+  </section>
+</div>

@@ -53,7 +53,9 @@ export type SectionKind =
   | "table"
   | "automation"
   | "files"
-  | "aichat";
+  | "aichat"
+  | "forex"
+  | "clocks";
 
 export interface Variant {
   id: string;
@@ -1050,7 +1052,12 @@ export const catalog: Record<
       {
         id: "shifts",
         label: "Shift schedule",
-        note: "Person × day roster coloured by role, open shifts, publish step.",
+        note: "Drag shifts between people and days or click one to edit; open shifts, leave, hours, cost and coverage recount live, and overlaps, short rest and overtime are flagged on the shift and block publishing until fixed.",
+      },
+      {
+        id: "calendar",
+        label: "Team calendar",
+        note: "Drag on empty time to slot in an activity, drag to move, pull the edge to resize (15-minute snap); click to view or edit beside the grid. Overlaps sit side by side, double-booked people are flagged; week, day and agenda views.",
       },
       {
         id: "payroll",
@@ -1649,6 +1656,76 @@ export const catalog: Record<
       },
     ],
   },
+  forex: {
+    label: "Forex trading",
+    variants: [
+      {
+        id: "chart",
+        label: "Pair chart",
+        note: "Candles per timeframe with 20/50 moving averages, volume and a crosshair OHLC readout (pointer or arrow keys); the last candle moves with the live price, and sell/buy sit on the bid and ask.",
+      },
+      {
+        id: "watchlist",
+        label: "Pairs watchlist",
+        note: "Bid and ask set the way traders read them (big pip digits, small pipette), spread in pips, day range and change; cells flash on each tick by direction, with arrows so colour isn't the only cue.",
+      },
+      {
+        id: "ticket",
+        label: "Order ticket",
+        note: "Sell or buy at the live bid/ask, lots, leverage, stop-loss and take-profit in pips with the prices and dollar amounts they mean, margin and risk against the balance; a placed order joins the open positions with live P/L.",
+      },
+      {
+        id: "strength",
+        label: "Currency strength",
+        note: "A base × quote heatmap of pair moves and a ranked strength bar per currency, per period; the strongest against the weakest is the pair to look at, and every cell states its sign in text.",
+      },
+      {
+        id: "calendar",
+        label: "Economic calendar",
+        note: "Releases by day with impact as bars and a word, actual against forecast and previous (beat or miss said in text), filters by impact and currency, and a countdown to the next high-impact event.",
+      },
+      {
+        id: "converter",
+        label: "Currency converter",
+        note: "Amount, swap and live mid-market rate with its inverse, then what the recipient gets through a bank, a card and a transfer service once markups and fees are in; the cheapest is marked.",
+      },
+    ],
+  },
+  clocks: {
+    label: "Clocks and timers",
+    variants: [
+      {
+        id: "wall",
+        label: "Wall clocks",
+        note: "One live time on five faces (station, numerals, roman, minimal, dots) with tick or sweep seconds and a night dial, so the styles compare like for like.",
+      },
+      {
+        id: "world",
+        label: "World clock",
+        note: "Cities with local time, day shift and offset from home (half-hour zones and daylight saving from Intl); hour strips shade night, day and 9–5 to find a meeting slot, with markers on a UTC offset line.",
+      },
+      {
+        id: "countdown",
+        label: "Countdowns",
+        note: "One deadline as flip tiles, unit rings or a sale banner; presets or a date you pick, leading zero units dropped, and a finished state instead of a stuck 00:00.",
+      },
+      {
+        id: "timer",
+        label: "Timer and stopwatch",
+        note: "Timer with presets, ±1 min and a draining ring; stopwatch with laps naming the fastest and slowest. Both keep timestamps, not tick counts, so background tabs don't drift; Space, L and R work.",
+      },
+      {
+        id: "pomodoro",
+        label: "Pomodoro",
+        note: "Focus, short and long breaks (every fourth), the page tint follows the phase, finished rounds count against the task you picked, auto-start and a fast demo mode.",
+      },
+      {
+        id: "digital",
+        label: "Digital styles",
+        note: "Seven-segment LCD, flip tiles, a word clock to the nearest five minutes, a binary BCD clock and a 24-hour day dial, with a 12/24-hour switch.",
+      },
+    ],
+  },
   investing: {
     label: "Investing",
     variants: [
@@ -1921,6 +1998,16 @@ export const catalog: Record<
         id: "product",
         label: "Product detail",
         note: "Thumbnails, colour swatches, size picker with sold-out sizes, quantity stepper; add to cart bumps the bag count.",
+      },
+      {
+        id: "colorway",
+        label: "Colour and size variants",
+        note: "Every view of the product recolours with the swatch (hover previews it); stock is per colour × size, so a sold-out size is struck through, a colour without your size gets a slash, and the button becomes Notify me.",
+      },
+      {
+        id: "zoom",
+        label: "Image zoom",
+        note: "A side pane mirrors the area under a lens on wide screens, a loupe follows the pointer, or the photo zooms in place; click locks, arrows pan, and touch taps to zoom and drags to pan.",
       },
       {
         id: "cart",
@@ -2274,6 +2361,7 @@ const groupList: [string, string[]][] = [
       "maps",
       "finance",
       "investing",
+      "forex",
       "photography",
       "music",
       "sports",
@@ -2285,6 +2373,7 @@ const groupList: [string, string[]][] = [
       "automation",
       "files",
       "aichat",
+      "clocks",
     ],
   ],
   ["Components", ["inputs", "overlays"]],
@@ -2518,6 +2607,15 @@ export const presets: Record<string, Preset> = {
       ["aichat", "agent"],
     ],
   },
+  trading: {
+    label: "Forex trading desk",
+    sections: [
+      ["forex", "watchlist"],
+      ["forex", "chart"],
+      ["forex", "ticket"],
+      ["forex", "calendar"],
+    ],
+  },
 };
 
 export const fromPreset = (key: string) =>
@@ -2552,6 +2650,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "maps",
     "finance",
     "investing",
+    "forex",
     "shop",
     "profile",
     "social",
@@ -2566,6 +2665,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "automation",
     "files",
     "aichat",
+    "clocks",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

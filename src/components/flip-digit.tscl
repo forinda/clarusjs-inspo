@@ -1,0 +1,116 @@
+<script lang="ts">
+  // A split-flap tile. On a new value the upper flap (old value) folds down to the middle, then the lower flap
+  // (new value) lands from the middle, as on a railway board. Web Animations API; instant under reduced motion.
+  import { browser } from "clarusjs/runtime";
+  const {
+    value = "00",
+    size = "md",
+    label = "",
+  } = defProps<{
+    value?: string;
+    size?: "sm" | "md" | "lg";
+    label?: string;
+  }>();
+
+  // `old` is what the lower half shows until the new value has landed
+  let old = state(value);
+  let last = value;
+  let upper: HTMLElement | null = null;
+  let lower: HTMLElement | null = null;
+  const setUpper = (el: HTMLElement) => {
+    upper = el;
+  };
+  const setLower = (el: HTMLElement) => {
+    lower = el;
+  };
+  effect(() => {
+    const v = value;
+    if (!browser || v === last) return;
+    const from = last;
+    last = v;
+    if (
+      !upper ||
+      !lower ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      old = v;
+      return;
+    }
+    old = from;
+    upper.getAnimations().forEach((a) => a.cancel());
+    lower.getAnimations().forEach((a) => a.cancel());
+    const fold = upper.animate(
+      [{ transform: "rotateX(0deg)" }, { transform: "rotateX(-90deg)" }],
+      {
+        duration: 220,
+        easing: "ease-in",
+        fill: "forwards",
+      },
+    );
+    const land = lower.animate(
+      [{ transform: "rotateX(90deg)" }, { transform: "rotateX(0deg)" }],
+      {
+        duration: 260,
+        delay: 220,
+        easing: "cubic-bezier(.3,1.4,.6,1)",
+        fill: "backwards",
+      },
+    );
+    land.finished
+      .then(() => {
+        if (last !== v) return;
+        old = v;
+        fold.cancel();
+      })
+      .catch(() => {});
+  });
+  const box = derived(() =>
+    size === "lg"
+      ? "h-24 w-20 text-6xl"
+      : size === "sm"
+        ? "h-12 w-11 text-2xl"
+        : "h-[4.5rem] w-16 text-4xl",
+  );
+  const half = "absolute inset-x-0 h-1/2 overflow-hidden backface-hidden";
+  const face =
+    "num grid h-[200%] place-items-center font-semibold leading-none";
+</script>
+
+<span
+  [class]="'relative inline-block rounded-[var(--radius)] shadow-md ' + box"
+  style="perspective: 300px"
+  role="img"
+  [aria-label]="label ? value + ' ' + label : value"
+  [data-flip]="value"
+>
+  <span
+    [class]="half + ' bg-fg text-bg top-0 rounded-t-[var(--radius)]'"
+    aria-hidden="true"
+    ><span [class]="face">{{ value }}</span></span
+  >
+  <span
+    [class]="half + ' bg-fg text-bg bottom-0 rounded-b-[var(--radius)]'"
+    aria-hidden="true"
+    ><span [class]="face + ' -translate-y-1/2'">{{ old }}</span></span
+  >
+  <span
+    [class]="
+      half + ' bg-fg text-bg top-0 origin-bottom rounded-t-[var(--radius)]'
+    "
+    [use]="setUpper"
+    aria-hidden="true"
+    ><span [class]="face">{{ old }}</span></span
+  >
+  <span
+    [class]="
+      half + ' bg-fg text-bg bottom-0 origin-top rounded-b-[var(--radius)]'
+    "
+    [use]="setLower"
+    aria-hidden="true"
+    ><span [class]="face + ' -translate-y-1/2'">{{ value }}</span></span
+  >
+  <i
+    class="bg-bg/40 absolute inset-x-0 top-1/2 z-10 h-px"
+    aria-hidden="true"
+  ></i>
+</span>

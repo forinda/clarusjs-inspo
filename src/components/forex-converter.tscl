@@ -1,0 +1,240 @@
+<script lang="ts">
+  // Currency converter: amount, swap, the live mid-market rate and its inverse, a 30-day rate line, then what the
+  // recipient actually gets through a bank, a card and a transfer service once markups and fees are in.
+  import { browser } from "clarusjs/runtime";
+  import {
+    candles,
+    ccyName,
+    ccys,
+    flag,
+    liveRate,
+    rate,
+    type Ccy,
+  } from "~/lib/fx.ts";
+
+  let amount = state(1000);
+  let from = state<Ccy>("USD");
+  let to = state<Ccy>("EUR");
+  let t = state(0);
+
+  const mid = derived(() => liveRate(from, to, t));
+  const dp = (c: Ccy) => (c === "JPY" ? 0 : 2);
+  const money = (n: number, c: Ccy) =>
+    n.toLocaleString("en-US", {
+      minimumFractionDigits: dp(c),
+      maximumFractionDigits: dp(c),
+    }) +
+    " " +
+    c;
+  const rateTxt = (n: number) => n.toFixed(n >= 10 ? 3 : 5);
+  // ponytail: markups and fees are typical published figures, not quotes; a real app fetches them per corridor
+  const providers = [
+    { name: "Your bank", markup: 0.031, fee: 25, eta: "1–3 business days" },
+    { name: "Debit card abroad", markup: 0.0275, fee: 0, eta: "Instant" },
+    {
+      name: "Tallyway transfer",
+      markup: 0.0045,
+      fee: 3.5,
+      eta: "Within an hour",
+    },
+  ];
+  // fees are in USD; convert into the sending currency
+  const feeIn = (usdFee: number) => usdFee * rate("USD", from);
+  const gets = (p: (typeof providers)[number]) =>
+    Math.max(0, (amount - feeIn(p.fee)) * mid * (1 - p.markup));
+  const best = derived(() =>
+    providers.reduce((a, p) => (gets(p) > gets(a) ? p : a), providers[0]),
+  );
+  const hist = derived(() =>
+    candles(
+      30,
+      rate(from, to),
+      0.003,
+      ccys.indexOf(from) * 9 + ccys.indexOf(to),
+    ).map((c) => c.c),
+  );
+  const histPath = derived(() => {
+    const xs = [...hist, mid];
+    const mn = Math.min(...xs);
+    const mx = Math.max(...xs);
+    return xs
+      .map(
+        (v, i) =>
+          (i ? "L" : "M") +
+          ((i * 300) / (xs.length - 1)).toFixed(1) +
+          " " +
+          (4 + 52 * (1 - (v - mn) / (mx - mn || 1))).toFixed(1),
+      )
+      .join(" ");
+  });
+  const monthChg = derived(() => (mid / hist[0] - 1) * 100);
+
+  const onAmount = (e: Event) => {
+    const v = parseFloat(
+      (e.target as HTMLInputElement).value.replace(/,/g, ""),
+    );
+    amount = isNaN(v) ? 0 : Math.max(0, v);
+  };
+  const pickFrom = (e: Event) => {
+    const c = (e.target as HTMLSelectElement).value as Ccy;
+    if (c === to) to = from;
+    from = c;
+  };
+  const pickTo = (e: Event) => {
+    const c = (e.target as HTMLSelectElement).value as Ccy;
+    if (c === from) from = to;
+    to = c;
+  };
+  const swap = () => {
+    const f = from;
+    from = to;
+    to = f;
+  };
+
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (t = t + 1), 2000);
+    return () => clearInterval(id);
+  });
+  const GAIN = "color: var(--success)";
+  const LOSS = "color: var(--danger)";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] overflow-hidden border @max-3xl:grid-cols-1"
+>
+  <div
+    class="border-border grid content-start gap-4 border-r p-5 @max-3xl:border-r-0 @max-3xl:border-b"
+  >
+    <h3 class="font-semibold">Convert</h3>
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted text-xs">You send</span>
+        <input
+          class="input num text-lg font-semibold"
+          inputmode="decimal"
+          [value]="amount.toLocaleString('en-US')"
+          (change)="onAmount($event)"
+          data-amount
+        />
+      </label>
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted text-xs">From</span>
+        <select class="input font-mono" (change)="pickFrom($event)" data-from>
+          @for (c of ccys; track c) {
+            <option [value]="c" [selected]="c === from">
+              {{ flag[c] }} {{ c }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="bg-border h-px flex-1"></span>
+      <button
+        type="button"
+        class="btn btn-ghost size-9 rounded-full p-0"
+        aria-label="Swap currencies"
+        (click)="swap()"
+        data-swap
+      >
+        <icon name="lucide:arrow-up-down" class="size-4" />
+      </button>
+      <span class="bg-border h-px flex-1"></span>
+    </div>
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <div class="grid gap-1 text-sm">
+        <span class="text-muted text-xs">At the mid-market rate</span>
+        <output
+          class="bg-surface-2 rounded-theme num px-3 py-2 text-lg font-semibold"
+          aria-live="polite"
+          data-result
+          >{{ money(amount * mid, to) }}</output
+        >
+      </div>
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted text-xs">To</span>
+        <select class="input font-mono" (change)="pickTo($event)" data-to>
+          @for (c of ccys; track c) {
+            <option [value]="c" [selected]="c === to">
+              {{ flag[c] }} {{ c }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    <p class="num text-sm" data-rate>
+      1 {{ from }} = <b>{{ rateTxt(mid) }} {{ to }}</b>
+      <span class="text-muted">
+        · 1 {{ to }} = {{ rateTxt(1 / mid) }} {{ from }}</span
+      >
+    </p>
+    <div>
+      <div class="flex items-baseline justify-between text-xs">
+        <span class="text-muted"
+          >{{ ccyName[from] }} to {{ ccyName[to] }}, 30 days</span
+        >
+        <span class="num" [style]="monthChg >= 0 ? GAIN : LOSS"
+          >{{ monthChg >= 0 ? "▲ +" : "▼ −"
+          }}{{ Math.abs(monthChg).toFixed(2) }}%</span
+        >
+      </div>
+      <svg
+        viewBox="0 0 300 60"
+        preserveAspectRatio="none"
+        class="mt-1 h-16 w-full"
+        [style]="monthChg >= 0 ? GAIN : LOSS"
+        aria-hidden="true"
+      >
+        <path
+          [d]="histPath"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+    </div>
+  </div>
+  <div class="grid content-start gap-3 p-5">
+    <h3 class="font-semibold">What arrives</h3>
+    <p class="text-muted text-sm">
+      Sending {{ money(amount, from) }}. Markups are how far each rate sits from
+      mid-market.
+    </p>
+    <ul class="grid gap-2" data-providers>
+      @for (p of providers; track p.name) {
+        <li
+          [class]="
+            'rounded-theme grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border p-3 ' +
+            (best.name === p.name
+              ? 'border-success bg-success-soft'
+              : 'border-border')
+          "
+          data-provider
+        >
+          <span class="font-medium">
+            {{ p.name }}
+            @if (best.name === p.name) {
+              <span class="chip ml-1 text-[11px]">Cheapest</span>
+            }
+          </span>
+          <b class="num text-right">{{ money(gets(p), to) }}</b>
+          <span class="text-muted num text-xs">
+            {{ (p.markup * 100).toFixed(2) }}% markup ·
+            {{ p.fee ? money(feeIn(p.fee), from) + " fee" : "no fee" }} ·
+            {{ p.eta }}
+          </span>
+          <span
+            class="num text-right text-xs"
+            [style]="best.name === p.name ? '' : LOSS"
+          >
+            {{
+              best.name === p.name ? "" : "−" + money(gets(best) - gets(p), to)
+            }}
+          </span>
+        </li>
+      }
+    </ul>
+  </div>
+</div>

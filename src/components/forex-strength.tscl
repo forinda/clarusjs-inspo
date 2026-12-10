@@ -1,0 +1,196 @@
+<script lang="ts">
+  // Currency strength: each currency's move against the basket, ranked, and a base × quote heatmap of what that means
+  // for every pair. The strongest row against the weakest column is the pair to look at. Cells say their sign in text.
+  import {
+    ccyName,
+    ccys,
+    dayChg,
+    flag,
+    rate,
+    price,
+    pct,
+    type Ccy,
+  } from "~/lib/fx.ts";
+
+  // How each period scales today's move (seeded so it isn't a plain multiple per currency).
+  const periods = [
+    { id: "1H", k: 0.18, skew: 0.9 },
+    { id: "1D", k: 1, skew: 0 },
+    { id: "1W", k: 2.6, skew: -0.7 },
+    { id: "1M", k: 5.1, skew: 1.3 },
+  ];
+  let pi = state(1);
+  let hover = state<[Ccy, Ccy] | null>(null);
+
+  const move = (c: Ccy) => {
+    const p = periods[pi];
+    const i = ccys.indexOf(c);
+    return p.k * (dayChg[c] + p.skew * 0.08 * Math.sin(i * 2.1 + pi));
+  };
+  const ranked = derived(() => [...ccys].sort((a, b) => move(b) - move(a)));
+  const maxAbs = derived(() => Math.max(...ccys.map((c) => Math.abs(move(c)))));
+  const cell = (b: Ccy, q: Ccy) => move(b) - move(q);
+  const maxCell = derived(() => maxAbs * 2);
+  // colour strength by size, hue by sign; text carries the sign too
+  const bg = (v: number) => {
+    const a = Math.min(1, Math.abs(v) / maxCell);
+    return (
+      "background: color-mix(in srgb, var(" +
+      (v >= 0 ? "--success" : "--danger") +
+      ") " +
+      Math.round(8 + a * 62) +
+      "%, var(--bg))"
+    );
+  };
+  const strong = derived(() => ranked[0]);
+  const weak = derived(() => ranked[ranked.length - 1]);
+  const pairName = (b: Ccy, q: Ccy) => b + "/" + q;
+  const focus = derived(() => hover ?? [strong, weak]);
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const GAIN = "color: var(--success)";
+  const LOSS = "color: var(--danger)";
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-3"
+  >
+    <h3 class="mr-2 font-semibold">Currency strength</h3>
+    <span class="flex-1"></span>
+    <div class="flex gap-1" role="tablist" aria-label="Period">
+      @for (p of periods; track p.id) {
+        <button
+          type="button"
+          role="tab"
+          [class]="chip(pi === $index)"
+          [aria-selected]="pi === $index"
+          (click)="pi = $index"
+          data-period
+        >
+          {{ p.id }}
+        </button>
+      }
+    </div>
+  </div>
+  <div
+    class="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] @max-4xl:grid-cols-1"
+  >
+    <ol
+      class="border-border grid content-start gap-2 border-r p-4 @max-4xl:border-r-0 @max-4xl:border-b"
+      aria-label="Strongest to weakest"
+      data-ranking
+    >
+      @for (c of ranked; track c) {
+        <li
+          class="grid grid-cols-[1.25rem_4.25rem_minmax(0,1fr)_3.75rem] items-center gap-2 text-sm"
+        >
+          <span class="text-muted num text-xs">{{ $index + 1 }}</span>
+          <span
+            class="font-mono font-semibold whitespace-nowrap"
+            [title]="ccyName[c]"
+            ><span aria-hidden="true">{{ flag[c] }}</span> {{ c }}</span
+          >
+          <span
+            class="bg-surface-2 relative h-2 rounded-full"
+            aria-hidden="true"
+          >
+            <i
+              class="absolute inset-y-0 rounded-full"
+              [style]="
+                (move(c) >= 0
+                  ? 'left: 50%; background: var(--success);'
+                  : 'right: 50%; background: var(--danger);') +
+                'width:' +
+                ((Math.abs(move(c)) / maxAbs) * 50).toFixed(1) +
+                '%'
+              "
+            ></i>
+            <i class="bg-border absolute inset-y-[-2px] left-1/2 w-px"></i>
+          </span>
+          <span
+            class="num text-right text-xs"
+            [style]="move(c) >= 0 ? GAIN : LOSS"
+            >{{ pct(move(c)) }}</span
+          >
+        </li>
+      }
+    </ol>
+    <div class="grid content-start gap-3 p-4">
+      <p class="text-sm" aria-live="polite" data-focus>
+        <b class="font-mono">{{ pairName(focus[0], focus[1]) }}</b>
+        <span class="text-muted">
+          {{ price(rate(focus[0], focus[1]), focus[1]) }} ·</span
+        >
+        <span [style]="cell(focus[0], focus[1]) >= 0 ? GAIN : LOSS">{{
+          pct(cell(focus[0], focus[1]))
+        }}</span>
+        @if (!hover) {
+          <span class="text-muted"
+            >· strongest against weakest this period</span
+          >
+        }
+      </p>
+      <div class="overflow-x-auto">
+        <table
+          class="num w-full min-w-[520px] table-fixed border-separate border-spacing-0.5 text-center text-xs"
+          data-heatmap
+        >
+          <caption class="sr-only">
+            Pair moves: base currency down the side, quote currency across the
+            top
+          </caption>
+          <thead>
+            <tr>
+              <th class="w-12"><span class="sr-only">Base</span></th>
+              @for (q of ccys; track q) {
+                <th scope="col" class="text-muted py-1 font-mono font-medium">
+                  {{ q }}
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of ccys; track b) {
+              <tr>
+                <th
+                  scope="row"
+                  class="text-muted pr-1 text-right font-mono font-medium"
+                >
+                  {{ b }}
+                </th>
+                @for (q of ccys; track q) {
+                  @if (b === q) {
+                    <td class="bg-surface-2 rounded" aria-hidden="true"></td>
+                  } @else {
+                    <td class="p-0">
+                      <button
+                        type="button"
+                        [class]="
+                          'w-full rounded py-2 font-medium outline-offset-1 ' +
+                          (focus[0] === b && focus[1] === q
+                            ? 'ring-fg ring-2'
+                            : '')
+                        "
+                        [style]="bg(cell(b, q))"
+                        [aria-label]="pairName(b, q) + ' ' + pct(cell(b, q))"
+                        (pointerenter)="hover = [b, q]"
+                        (pointerleave)="hover = null"
+                        (focus)="hover = [b, q]"
+                        (blur)="hover = null"
+                        data-cell
+                      >
+                        {{ pct(cell(b, q), 1) }}
+                      </button>
+                    </td>
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>

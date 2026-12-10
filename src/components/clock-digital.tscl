@@ -1,0 +1,350 @@
+<script lang="ts">
+  // Digital clock collection on one live time: seven-segment LCD, flip tiles, a word clock, a binary (BCD) clock
+  // and a 24-hour day dial. 12/24-hour toggle applies to the ones that show hours as numbers.
+  import { browser } from "clarusjs/runtime";
+  import { DEMO_NOW, pad } from "~/lib/clock.ts";
+
+  let now = state(DEMO_NOW);
+  let h24 = state(true);
+  effect(() => {
+    if (!browser) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  const t = derived(() => {
+    const d = new Date(now);
+    return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds() };
+  });
+  const shownH = derived(() => (h24 ? t.h : t.h % 12 || 12));
+  const ampm = derived(() => (t.h < 12 ? "AM" : "PM"));
+  const digits = derived(() =>
+    (pad(shownH) + pad(t.m) + pad(t.s)).split("").map(Number),
+  );
+
+  // seven segments a–g per digit
+  const SEG = [
+    "abcdef",
+    "bc",
+    "abdeg",
+    "abcdg",
+    "bcfg",
+    "acdfg",
+    "acdefg",
+    "abc",
+    "abcdefg",
+    "abcdfg",
+  ];
+  const segs = [
+    { k: "a", x: 4, y: 0, w: 22, h: 4 },
+    { k: "b", x: 26, y: 4, w: 4, h: 22 },
+    { k: "c", x: 26, y: 30, w: 4, h: 22 },
+    { k: "d", x: 4, y: 52, w: 22, h: 4 },
+    { k: "e", x: 0, y: 30, w: 4, h: 22 },
+    { k: "f", x: 0, y: 4, w: 4, h: 22 },
+    { k: "g", x: 4, y: 26, w: 22, h: 4 },
+  ];
+  const on = (n: number, k: string) => SEG[n].includes(k);
+
+  // word clock, to the nearest five minutes
+  const W = [
+    "twelve",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+  ];
+  const words = derived(() => {
+    const r = Math.round((t.m + t.s / 60) / 5) * 5;
+    const hr = (t.h + (r > 30 ? 1 : 0)) % 12;
+    const lead = [
+      "",
+      "five past",
+      "ten past",
+      "quarter past",
+      "twenty past",
+      "twenty-five past",
+      "half past",
+      "twenty-five to",
+      "twenty to",
+      "quarter to",
+      "ten to",
+      "five to",
+      "",
+    ][r / 5];
+    const hour = W[hr];
+    const exact = r % 60 === 0;
+    return exact
+      ? (r === 60 ? W[(t.h + 1) % 12] : hour) + " o'clock"
+      : lead + " " + hour;
+  });
+  const near = derived(() => {
+    const r = Math.round((t.m + t.s / 60) / 5) * 5;
+    const off = t.m + t.s / 60 - r;
+    return Math.abs(off) < 0.5 ? "" : off < 0 ? "nearly" : "just gone";
+  });
+
+  // BCD: each of 6 digits as 4 bits (8,4,2,1); first digits never need all four
+  const bits = [8, 4, 2, 1];
+  const lit = (n: number, b: number) => (n & b) > 0;
+  const maxBits = [2, 4, 3, 4, 3, 4];
+
+  // day dial: 24h ring with the sun's place
+  const dayAngle = derived(() => ((t.h * 60 + t.m) / 1440) * 360);
+  const dot = (deg: number, r: number) => {
+    const a = ((deg + 90) * Math.PI) / 180;
+    return { x: 60 + r * Math.cos(a), y: 60 + r * Math.sin(a) };
+  };
+  const arc = (from: number, to: number, r: number) => {
+    const a = dot((from / 24) * 360, r);
+    const b = dot((to / 24) * 360, r);
+    const large = to - from > 12 ? 1 : 0;
+    return (
+      "M" +
+      a.x +
+      " " +
+      a.y +
+      " A" +
+      r +
+      " " +
+      r +
+      " 0 " +
+      large +
+      " 1 " +
+      b.x +
+      " " +
+      b.y
+    );
+  };
+  const tab = (on2: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on2
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const card =
+    "rounded-theme border-border grid content-between gap-3 border p-4";
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-4 border p-5">
+  <div class="flex items-center justify-between gap-2">
+    <b>Digital clocks</b>
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Hour format"
+    >
+      <button
+        type="button"
+        [class]="tab(!h24)"
+        [aria-pressed]="!h24"
+        (click)="h24 = false"
+        data-12
+      >
+        12 h
+      </button>
+      <button
+        type="button"
+        [class]="tab(h24)"
+        [aria-pressed]="h24"
+        (click)="h24 = true"
+        data-24
+      >
+        24 h
+      </button>
+    </div>
+  </div>
+  <div class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
+    <figure [class]="card + ' bg-fg text-bg'">
+      <figcaption class="text-xs opacity-70">Seven-segment</figcaption>
+      <svg
+        viewBox="-8 -2 254 60"
+        class="w-full"
+        role="img"
+        [aria-label]="pad(shownH) + ':' + pad(t.m) + ':' + pad(t.s)"
+        data-lcd
+      >
+        @for (n of digits; track $index) {
+          <g
+            [transform]="
+              'translate(' +
+              ($index * 36 + Math.floor($index / 2) * 16) +
+              ' 0) skewX(-6)'
+            "
+          >
+            @for (sg of segs; track sg.k) {
+              <rect
+                [x]="sg.x"
+                [y]="sg.y"
+                [width]="sg.w"
+                [height]="sg.h"
+                rx="1.5"
+                fill="var(--accent)"
+                [opacity]="on(n, sg.k) ? 1 : 0.1"
+              />
+            }
+          </g>
+        }
+        <circle
+          cx="79"
+          cy="18"
+          r="2.5"
+          fill="var(--accent)"
+          [opacity]="t.s % 2 ? 0.25 : 1"
+        />
+        <circle
+          cx="79"
+          cy="38"
+          r="2.5"
+          fill="var(--accent)"
+          [opacity]="t.s % 2 ? 0.25 : 1"
+        />
+        <circle cx="167" cy="18" r="2.5" fill="var(--accent)" />
+        <circle cx="167" cy="38" r="2.5" fill="var(--accent)" />
+      </svg>
+      <span class="text-right text-xs opacity-70">{{ h24 ? "" : ampm }}</span>
+    </figure>
+
+    <figure [class]="card">
+      <figcaption class="text-muted text-xs">Flip</figcaption>
+      <div
+        class="flex items-end justify-center gap-2"
+        role="img"
+        [aria-label]="pad(shownH) + ':' + pad(t.m) + ':' + pad(t.s)"
+      >
+        <flip-digit [value]="pad(shownH)" label="hours" />
+        <flip-digit [value]="pad(t.m)" label="minutes" />
+        <flip-digit [value]="pad(t.s)" size="sm" label="seconds" />
+        @if (!h24) {
+          <span class="text-muted text-xs font-semibold">{{ ampm }}</span>
+        }
+      </div>
+    </figure>
+
+    <figure [class]="card">
+      <figcaption class="text-muted text-xs">Word clock</figcaption>
+      <p
+        class="text-step-1 leading-tight font-semibold text-balance"
+        data-words
+      >
+        It's
+        @if (near) {
+          <span class="text-muted font-normal">{{ near }}</span>
+        }
+        {{ words }}
+      </p>
+      <span class="text-muted text-xs"
+        >To the nearest five minutes: how people say the time.</span
+      >
+    </figure>
+
+    <figure [class]="card">
+      <figcaption class="text-muted text-xs">Binary (BCD)</figcaption>
+      <div
+        class="flex justify-center gap-3"
+        role="img"
+        [aria-label]="'Binary ' + pad(t.h) + ':' + pad(t.m) + ':' + pad(t.s)"
+        data-binary
+      >
+        @for (
+          n of (pad(t.h) + pad(t.m) + pad(t.s)).split("").map(Number);
+          track $index
+        ) {
+          <span
+            [class]="
+              'grid gap-1.5 ' + ($index % 2 === 1 && $index < 5 ? 'mr-2' : '')
+            "
+          >
+            @for (b of bits; track b) {
+              @if (bits.indexOf(b) >= 4 - maxBits[$index]) {
+                <i
+                  [class]="
+                    'size-3.5 rounded-full transition-colors ' +
+                    (lit(n, b) ? 'bg-accent' : 'bg-surface-2')
+                  "
+                ></i>
+              } @else {
+                <i class="size-3.5"></i>
+              }
+            }
+            <span class="num text-muted text-center text-[10px]">{{ n }}</span>
+          </span>
+        }
+      </div>
+    </figure>
+
+    <figure [class]="card">
+      <figcaption class="text-muted text-xs">24-hour day</figcaption>
+      <svg
+        viewBox="0 0 120 120"
+        class="mx-auto w-36"
+        role="img"
+        [aria-label]="'Day dial at ' + pad(t.h) + ':' + pad(t.m)"
+      >
+        <circle
+          cx="60"
+          cy="60"
+          r="46"
+          fill="none"
+          stroke="var(--fg)"
+          stroke-opacity="0.75"
+          stroke-width="10"
+        />
+        <path
+          [d]="arc(6.5, 18.5, 46)"
+          fill="none"
+          stroke="var(--accent-soft)"
+          stroke-width="10"
+        />
+        <path
+          [d]="arc(9, 17, 46)"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="3"
+          stroke-opacity="0.6"
+        />
+        @for (hh of [0, 6, 12, 18]; track hh) {
+          <text
+            [x]="dot((hh / 24) * 360, 30).x"
+            [y]="dot((hh / 24) * 360, 30).y"
+            text-anchor="middle"
+            dominant-baseline="central"
+            fill="var(--muted)"
+            style="font-size: 9px"
+          >
+            {{ hh }}
+          </text>
+        }
+        <circle
+          [cx]="dot(dayAngle, 46).x"
+          [cy]="dot(dayAngle, 46).y"
+          r="6"
+          fill="var(--warning, orange)"
+          stroke="var(--bg)"
+          stroke-width="2"
+        />
+        <text
+          x="60"
+          y="60"
+          text-anchor="middle"
+          dominant-baseline="central"
+          fill="var(--fg)"
+          style="font-size: 15px; font-weight: 600"
+          class="num"
+        >
+          {{ pad(t.h) }}:{{ pad(t.m) }}
+        </text>
+      </svg>
+      <span class="text-muted text-xs"
+        >Midnight at the bottom, noon at the top; the light band is daylight,
+        the line is the working day.</span
+      >
+    </figure>
+  </div>
+</div>

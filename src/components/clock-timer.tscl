@@ -1,0 +1,293 @@
+<script lang="ts">
+  // Timer and stopwatch. Both keep a start timestamp rather than counting ticks, so a throttled background tab
+  // never drifts. Timer: presets, ±1 min, ring, pause, "time's up". Stopwatch: laps with fastest and slowest
+  // named. Keys on the panel: Space start/pause, L lap, R reset.
+  import { browser } from "clarusjs/runtime";
+  import { stopwatch } from "~/lib/clock.ts";
+
+  let mode = state<"timer" | "stopwatch">("timer");
+  let now = state(0);
+  // timer
+  let total = state(5 * 60000);
+  let endAt = state(0); // running when > 0
+  let rest = state(5 * 60000); // remaining while paused
+  // stopwatch
+  let swStart = state(0); // running when > 0
+  let swBank = state(0);
+  let laps = state<number[]>([]);
+
+  const running = derived(() => (mode === "timer" ? endAt > 0 : swStart > 0));
+  effect(() => {
+    if (!browser || !running) return;
+    now = Date.now();
+    const id = setInterval(() => {
+      now = Date.now();
+      if (endAt > 0 && now >= endAt) {
+        endAt = 0;
+        rest = 0;
+      }
+    }, 100);
+    return () => clearInterval(id);
+  });
+
+  const left = derived(() => (endAt > 0 ? Math.max(0, endAt - now) : rest));
+  const up = derived(() => rest === 0 && endAt === 0);
+  const elapsed = derived(() => swBank + (swStart > 0 ? now - swStart : 0));
+  const C = 2 * Math.PI * 88;
+  const dash = derived(() => C * (total ? left / total : 0) + " " + C);
+
+  const setTotal = (ms: number) => {
+    total = Math.max(60000, Math.min(99 * 60000, ms));
+    endAt = 0;
+    rest = total;
+  };
+  const nudge = (d: number) => {
+    if (endAt > 0) {
+      endAt = endAt + d;
+      total = Math.max(total + d, 1);
+    } else setTotal(rest + d);
+  };
+  const toggle = () => {
+    const t = Date.now();
+    now = t;
+    if (mode === "timer") {
+      if (endAt > 0) {
+        rest = Math.max(0, endAt - t);
+        endAt = 0;
+      } else {
+        if (rest === 0) rest = total;
+        endAt = t + rest;
+      }
+    } else if (swStart > 0) {
+      swBank = swBank + t - swStart;
+      swStart = 0;
+    } else swStart = t;
+  };
+  const reset = () => {
+    if (mode === "timer") {
+      endAt = 0;
+      rest = total;
+    } else {
+      swStart = 0;
+      swBank = 0;
+      laps = [];
+    }
+  };
+  const lap = () => {
+    if (swStart > 0) laps = [elapsed, ...laps];
+  };
+  const lapTime = (i: number) => laps[i] - (laps[i + 1] ?? 0);
+  const splits = derived(() => laps.map((_, i) => lapTime(i)));
+  const best = derived(() => (laps.length > 1 ? Math.min(...splits) : -1));
+  const worst = derived(() => (laps.length > 1 ? Math.max(...splits) : -1));
+  const onKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === "INPUT" || tag === "BUTTON") return;
+    if (e.key === " ") {
+      e.preventDefault();
+      toggle();
+    } else if (e.key === "l" || e.key === "L") lap();
+    else if (e.key === "r" || e.key === "R") reset();
+  };
+  const tab = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-[calc(var(--radius)-2px)] px-4 py-1.5 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid justify-items-center gap-5 border p-5 outline-offset-2"
+  tabindex="0"
+  aria-label="Timer and stopwatch. Space starts or pauses, L laps, R resets."
+  (keydown)="onKey($event)"
+  data-timer-root
+>
+  <div
+    class="bg-surface-2 rounded-theme flex p-0.5"
+    role="tablist"
+    aria-label="Mode"
+  >
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="mode === 'timer'"
+      [class]="tab(mode === 'timer')"
+      (click)="mode = 'timer'"
+      data-mode-timer
+    >
+      <icon name="lucide:hourglass" class="size-4" />Timer
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="mode === 'stopwatch'"
+      [class]="tab(mode === 'stopwatch')"
+      (click)="mode = 'stopwatch'"
+      data-mode-sw
+    >
+      <icon name="lucide:timer" class="size-4" />Stopwatch
+    </button>
+  </div>
+
+  @if (mode === "timer") {
+    <div class="relative size-64 @max-md:size-56">
+      <svg viewBox="0 0 200 200" class="size-full" aria-hidden="true">
+        <circle
+          cx="100"
+          cy="100"
+          r="88"
+          fill="none"
+          stroke="var(--surface-2)"
+          stroke-width="8"
+        />
+        <circle
+          cx="100"
+          cy="100"
+          r="88"
+          fill="none"
+          [stroke]="up ? 'var(--danger)' : 'var(--accent)'"
+          stroke-width="8"
+          stroke-linecap="round"
+          [stroke-dasharray]="dash"
+          transform="rotate(-90 100 100)"
+        />
+      </svg>
+      <div
+        class="absolute inset-0 grid place-content-center justify-items-center gap-1"
+        role="timer"
+        aria-live="off"
+      >
+        @if (up) {
+          <icon
+            name="lucide:bell-ring"
+            class="size-7 animate-bounce"
+            style="color: var(--danger)"
+          />
+          <b class="text-step-1" data-up>Time's up</b>
+        } @else {
+          <span class="num text-5xl font-semibold tracking-tight" data-left>{{
+            stopwatch(left + 999)
+          }}</span>
+          <span class="text-muted text-xs"
+            >of {{ Math.round(total / 60000) }} min</span
+          >
+        }
+      </div>
+    </div>
+    <div class="flex flex-wrap justify-center gap-2">
+      @for (m of [1, 3, 5, 10, 25]; track m) {
+        <button
+          type="button"
+          [class]="
+            'rounded-full border px-3 py-1 text-xs transition-colors ' +
+            (total === m * 60000
+              ? 'border-fg'
+              : 'border-border hover:border-fg/40')
+          "
+          (click)="setTotal(m * 60000)"
+          data-min
+        >
+          {{ m }} min
+        </button>
+      }
+    </div>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-ghost px-3 text-sm"
+        (click)="nudge(-60000)"
+        aria-label="One minute less"
+      >
+        −1 min
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary min-w-28 px-5"
+        (click)="toggle()"
+        data-toggle
+      >
+        @if (running) {
+          <icon name="lucide:pause" class="size-4" />Pause
+        } @else {
+          <icon name="lucide:play" class="size-4" />{{
+            up || rest === total ? "Start" : "Resume"
+          }}
+        }
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost px-3 text-sm"
+        (click)="nudge(60000)"
+        aria-label="One minute more"
+      >
+        +1 min
+      </button>
+    </div>
+    <button
+      type="button"
+      class="text-muted hover:text-fg text-xs"
+      (click)="reset()"
+      data-reset
+    >
+      Reset
+    </button>
+  } @else {
+    <span
+      class="num py-6 font-mono text-6xl font-semibold tracking-tight @max-md:text-5xl"
+      role="timer"
+      data-elapsed
+      >{{ stopwatch(elapsed, true) }}</span
+    >
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-ghost min-w-24 text-sm"
+        [disabled]="!running && !elapsed"
+        (click)="running ? lap() : reset()"
+        data-lap
+      >
+        {{ running ? "Lap" : "Reset" }}
+      </button>
+      <button
+        type="button"
+        [class]="
+          'btn min-w-28 px-5 ' +
+          (running ? 'btn-ghost border-border border' : 'btn-primary')
+        "
+        (click)="toggle()"
+        data-sw-toggle
+      >
+        @if (running) {
+          <icon name="lucide:pause" class="size-4" />Stop
+        } @else {
+          <icon name="lucide:play" class="size-4" />{{
+            elapsed ? "Resume" : "Start"
+          }}
+        }
+      </button>
+    </div>
+    @if (laps.length) {
+      <ol class="divide-border grid w-full max-w-sm divide-y text-sm" data-laps>
+        @for (_l of laps; track $index) {
+          <li
+            class="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2 py-1.5"
+          >
+            <span class="text-muted">Lap {{ laps.length - $index }}</span>
+            <span class="text-xs">
+              @if (lapTime($index) === best) {
+                <span class="text-accent font-medium" data-best>fastest</span>
+              } @else if (lapTime($index) === worst) {
+                <span style="color: var(--danger)" data-worst>slowest</span>
+              }
+            </span>
+            <span class="num font-mono">{{
+              stopwatch(lapTime($index), true)
+            }}</span>
+          </li>
+        }
+      </ol>
+    }
+  }
+  <p class="text-muted text-[11px]">Space start / pause · L lap · R reset</p>
+</div>

@@ -1,0 +1,509 @@
+<script lang="ts">
+  // FX order ticket: sell or buy at the live bid/ask, lots, leverage, stop-loss and take-profit in pips (shown as
+  // prices and dollars), margin and risk against the balance. A placed order joins the open positions with live P/L.
+  import { browser } from "clarusjs/runtime";
+  import {
+    LOT,
+    liveRate,
+    marginUsd,
+    offset,
+    pairs,
+    parts,
+    pipValueUsd,
+    price,
+    quoteOf,
+    sym,
+    usd,
+  } from "~/lib/fx.ts";
+
+  const BALANCE = 10_000;
+  const levers = [10, 20, 30, 50, 100];
+  type Side = "sell" | "buy";
+  type Position = {
+    id: number;
+    pair: number;
+    side: Side;
+    lots: number;
+    open: number;
+    sl: number | null;
+    tp: number | null;
+    // margin is fixed at entry, at the leverage chosen then
+    lev: number;
+    // a limit order waits until the market reaches its price
+    pending: boolean;
+  };
+
+  let pi = state(0);
+  let side = state<Side>("buy");
+  let type = state<"market" | "limit">("market");
+  let lots = state(0.5);
+  let lev = state(30);
+  let useSl = state(true);
+  let slPips = state(20);
+  let useTp = state(true);
+  let tpPips = state(40);
+  let limitPips = state(15);
+  let t = state(0);
+  let positions = state<Position[]>([]);
+  // P/L locked in by closed positions
+  let realized = state(0);
+  let placed = state("");
+  let nextId = 1;
+
+  const pair = derived(() => pairs[pi]);
+  const q = derived(() => quoteOf(liveRate(pair.base, pair.quote, t), pair));
+  const sign = derived(() => (side === "buy" ? 1 : -1));
+  // a limit buys below the market or sells above it
+  const entry = derived(() =>
+    type === "limit"
+      ? offset(side === "buy" ? q.ask : q.bid, -sign * limitPips, pair.quote)
+      : side === "buy"
+        ? q.ask
+        : q.bid,
+  );
+  const slPrice = derived(() => offset(entry, -sign * slPips, pair.quote));
+  const tpPrice = derived(() => offset(entry, sign * tpPips, pair.quote));
+  const pv = derived(() => pipValueUsd(lots, pair));
+  const margin = derived(() => marginUsd(lots, pair, lev));
+  const plOf = (p: Position) => {
+    const pr = pairs[p.pair];
+    const cq = quoteOf(liveRate(pr.base, pr.quote, t), pr);
+    const exit = p.side === "buy" ? cq.bid : cq.ask;
+    const pips =
+      ((exit - p.open) * (p.side === "buy" ? 1 : -1)) /
+      (pr.quote === "JPY" ? 0.01 : 0.0001);
+    return { pips, usd: pips * pipValueUsd(p.lots, pr) };
+  };
+  const openPl = derived(() =>
+    positions.reduce((a, p) => a + (p.pending ? 0 : plOf(p).usd), 0),
+  );
+  const balance = derived(() => BALANCE + realized);
+  const usedMargin = derived(() =>
+    positions.reduce((a, p) => a + marginUsd(p.lots, pairs[p.pair], p.lev), 0),
+  );
+  const free = derived(() => balance + openPl - usedMargin);
+  const risk = derived(() => (useSl ? slPips * pv : null));
+  const riskPct = derived(() =>
+    risk === null ? null : (risk / balance) * 100,
+  );
+  const reward = derived(() => (useTp ? tpPips * pv : null));
+  const tooBig = derived(() => margin > free);
+
+  const step = (d: number) =>
+    (lots = Math.min(10, Math.max(0.01, Math.round((lots + d) * 100) / 100)));
+  const onLots = (e: Event) => {
+    const v = parseFloat((e.target as HTMLInputElement).value);
+    if (!isNaN(v))
+      lots = Math.min(10, Math.max(0.01, Math.round(v * 100) / 100));
+  };
+  const onPips = (e: Event, which: "sl" | "tp" | "limit") => {
+    const v = parseInt((e.target as HTMLInputElement).value, 10);
+    if (isNaN(v)) return;
+    if (which === "sl") slPips = Math.max(1, v);
+    else if (which === "tp") tpPips = Math.max(1, v);
+    else limitPips = Math.max(0, v);
+  };
+  const place = () => {
+    if (tooBig) return;
+    positions = [
+      {
+        id: nextId++,
+        pair: pi,
+        side,
+        lots,
+        open: entry,
+        sl: useSl ? slPrice : null,
+        tp: useTp ? tpPrice : null,
+        lev,
+        pending: type === "limit",
+      },
+      ...positions,
+    ];
+    placed =
+      (type === "limit"
+        ? "Limit order placed: " + (side === "buy" ? "buy " : "sell ")
+        : side === "buy"
+          ? "Bought "
+          : "Sold ") +
+      lots.toFixed(2) +
+      " " +
+      sym(pair) +
+      " at " +
+      price(entry, pair.quote);
+    setTimeout(() => (placed = ""), 2400);
+  };
+  const onSubmit = (e: Event) => {
+    e.preventDefault();
+    place();
+  };
+  const num = (e: Event) => +(e.target as HTMLSelectElement).value;
+  const close = (id: number) => {
+    const p = positions.find((x) => x.id === id);
+    if (p && !p.pending) realized = realized + plOf(p).usd;
+    positions = positions.filter((x) => x.id !== id);
+  };
+  // a pending buy limit fills once the ask comes down to it, a sell limit once the bid comes up to it
+  const fill = () => {
+    if (!positions.some((p) => p.pending)) return;
+    positions = positions.map((p) => {
+      if (!p.pending) return p;
+      const pr = pairs[p.pair];
+      const cq = quoteOf(liveRate(pr.base, pr.quote, t), pr);
+      const hit = p.side === "buy" ? cq.ask <= p.open : cq.bid >= p.open;
+      return hit ? { ...p, pending: false } : p;
+    });
+  };
+
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => {
+      t = t + 1;
+      fill();
+    }, 1000);
+    return () => clearInterval(id);
+  });
+
+  const GAIN = "color: var(--success)";
+  const LOSS = "color: var(--danger)";
+  const tone = (n: number) => (n >= 0 ? GAIN : LOSS);
+  const sideCls = (s: Side) =>
+    "rounded-theme grid gap-0.5 border-2 px-3 py-2 text-left transition-colors " +
+    (side === s
+      ? s === "buy"
+        ? "border-success bg-success-soft"
+        : "border-danger bg-danger-soft"
+      : "border-border hover:border-fg/30");
+  const seg = (on: boolean) =>
+    "flex-1 rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,22rem)_minmax(0,1fr)] overflow-hidden border @max-4xl:grid-cols-1"
+>
+  <form
+    class="border-border grid content-start gap-4 border-r p-5 @max-4xl:border-r-0 @max-4xl:border-b"
+    aria-label="New order"
+    (submit)="onSubmit($event)"
+  >
+    <label class="grid gap-1 text-sm">
+      <span class="text-muted text-xs">Instrument</span>
+      <select
+        class="input font-mono"
+        (change)="pi = num($event)"
+        data-instrument
+      >
+        @for (p of pairs; track sym(p)) {
+          <option [value]="$index" [selected]="$index === pi">
+            {{ sym(p) }}
+          </option>
+        }
+      </select>
+    </label>
+    <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Side">
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="side === 'sell'"
+        [class]="sideCls('sell')"
+        (click)="side = 'sell'"
+        data-side-sell
+      >
+        <span class="text-xs font-medium" [style]="LOSS">Sell</span>
+        <span class="num font-mono text-sm"
+          >{{ parts(q.bid, pair.quote).lead
+          }}<b class="text-xl">{{ parts(q.bid, pair.quote).pips }}</b
+          ><sup>{{ parts(q.bid, pair.quote).pipette }}</sup></span
+        >
+      </button>
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="side === 'buy'"
+        [class]="sideCls('buy')"
+        (click)="side = 'buy'"
+        data-side-buy
+      >
+        <span class="text-xs font-medium" [style]="GAIN">Buy</span>
+        <span class="num font-mono text-sm"
+          >{{ parts(q.ask, pair.quote).lead
+          }}<b class="text-xl">{{ parts(q.ask, pair.quote).pips }}</b
+          ><sup>{{ parts(q.ask, pair.quote).pipette }}</sup></span
+        >
+      </button>
+    </div>
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Order type"
+    >
+      <button
+        type="button"
+        [class]="seg(type === 'market')"
+        [aria-pressed]="type === 'market'"
+        (click)="type = 'market'"
+      >
+        Market
+      </button>
+      <button
+        type="button"
+        [class]="seg(type === 'limit')"
+        [aria-pressed]="type === 'limit'"
+        (click)="type = 'limit'"
+        data-limit
+      >
+        Limit
+      </button>
+    </div>
+    @if (type === "limit") {
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted text-xs"
+          >Limit, pips
+          {{ side === "buy" ? "below the ask" : "above the bid" }}</span
+        >
+        <span class="flex items-center gap-2">
+          <input
+            type="number"
+            class="input num w-24"
+            aria-label="Limit distance in pips"
+            [value]="limitPips"
+            (input)="onPips($event, 'limit')"
+          />
+          <span class="num font-mono">{{ price(entry, pair.quote) }}</span>
+        </span>
+      </label>
+    }
+    <div class="grid grid-cols-2 gap-3">
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted text-xs">Volume (lots)</span>
+        <span class="flex">
+          <button
+            type="button"
+            class="btn btn-ghost px-2"
+            aria-label="Fewer lots"
+            (click)="step(-0.01)"
+          >
+            −
+          </button>
+          <input
+            class="input num w-full text-center"
+            inputmode="decimal"
+            [value]="lots.toFixed(2)"
+            (change)="onLots($event)"
+            data-lots
+          />
+          <button
+            type="button"
+            class="btn btn-ghost px-2"
+            aria-label="More lots"
+            (click)="step(0.01)"
+          >
+            +
+          </button>
+        </span>
+        <span class="text-muted num text-[11px]"
+          >{{ (lots * LOT).toLocaleString("en-US") }} {{ pair.base }}</span
+        >
+      </label>
+      <label class="grid content-start gap-1 text-sm">
+        <span class="text-muted text-xs">Leverage</span>
+        <select class="input" (change)="lev = num($event)" data-lev>
+          @for (l of levers; track l) {
+            <option [value]="l" [selected]="l === lev">{{ l }}:1</option>
+          }
+        </select>
+      </label>
+    </div>
+    <fieldset class="grid gap-2">
+      <legend class="sr-only">Protection</legend>
+      <div class="flex items-center gap-2 text-sm">
+        <label class="flex w-28 shrink-0 items-center gap-2 @max-sm:w-24">
+          <input
+            type="checkbox"
+            [checked]="useSl"
+            (change)="useSl = !useSl"
+          />Stop-loss
+        </label>
+        <input
+          type="number"
+          class="input num w-16 py-1"
+          aria-label="Stop-loss in pips"
+          [value]="slPips"
+          [disabled]="!useSl"
+          (input)="onPips($event, 'sl')"
+          data-sl
+        />
+        <span class="text-muted text-xs">pips</span>
+        @if (useSl) {
+          <span class="num ml-auto text-right font-mono text-xs"
+            >{{ price(slPrice, pair.quote)
+            }}<span class="block" [style]="LOSS"
+              >−{{ usd(risk ?? 0) }}</span
+            ></span
+          >
+        }
+      </div>
+      <div class="flex items-center gap-2 text-sm">
+        <label class="flex w-28 shrink-0 items-center gap-2 @max-sm:w-24">
+          <input
+            type="checkbox"
+            [checked]="useTp"
+            (change)="useTp = !useTp"
+          />Take-profit
+        </label>
+        <input
+          type="number"
+          class="input num w-16 py-1"
+          aria-label="Take-profit in pips"
+          [value]="tpPips"
+          [disabled]="!useTp"
+          (input)="onPips($event, 'tp')"
+        />
+        <span class="text-muted text-xs">pips</span>
+        @if (useTp) {
+          <span class="num ml-auto text-right font-mono text-xs"
+            >{{ price(tpPrice, pair.quote)
+            }}<span class="block" [style]="GAIN"
+              >+{{ usd(reward ?? 0) }}</span
+            ></span
+          >
+        }
+      </div>
+    </fieldset>
+    <dl
+      class="num bg-surface-2 rounded-theme grid grid-cols-2 gap-x-4 gap-y-1.5 p-3 text-xs"
+      data-summary
+    >
+      <dt class="text-muted">Pip value</dt>
+      <dd class="text-right">{{ usd(pv) }}</dd>
+      <dt class="text-muted">Margin</dt>
+      <dd class="text-right" [style]="tooBig ? LOSS : ''">{{ usd(margin) }}</dd>
+      <dt class="text-muted">Free margin</dt>
+      <dd class="text-right">{{ usd(free) }}</dd>
+      @if (riskPct !== null) {
+        <dt class="text-muted">Risk</dt>
+        <dd class="text-right" [style]="riskPct > 2 ? LOSS : ''" data-risk>
+          {{ riskPct.toFixed(1) }}% of balance{{
+            riskPct > 2 ? " · above 2%" : ""
+          }}
+        </dd>
+      }
+      @if (risk !== null && reward !== null) {
+        <dt class="text-muted">Reward : risk</dt>
+        <dd class="text-right">{{ (reward / risk).toFixed(1) }} : 1</dd>
+      }
+    </dl>
+    @if (tooBig) {
+      <p class="text-sm" [style]="LOSS" role="alert">
+        Not enough free margin. Lower the volume or raise the leverage.
+      </p>
+    }
+    <button
+      type="submit"
+      class="btn w-full py-2.5 font-semibold text-white"
+      [style]="
+        side === 'buy'
+          ? 'background: var(--success)'
+          : 'background: var(--danger)'
+      "
+      [disabled]="tooBig"
+      data-place
+    >
+      {{ side === "buy" ? "Buy" : "Sell" }} {{ lots.toFixed(2) }}
+      {{ sym(pair) }}
+      {{ type === "limit" ? "at " + price(entry, pair.quote) : "at market" }}
+    </button>
+    <p class="text-muted min-h-5 text-sm" aria-live="polite" data-placed>
+      {{ placed }}
+    </p>
+  </form>
+
+  <div class="grid content-start gap-4 p-5">
+    <div class="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+      <h3 class="font-semibold">Open positions</h3>
+      <span class="flex-1"></span>
+      <span class="num text-sm"
+        ><span class="text-muted">Balance</span> {{ usd(balance) }}</span
+      >
+      <span class="num text-sm"
+        ><span class="text-muted">Equity</span>
+        {{ usd(balance + openPl) }}</span
+      >
+      <span class="num text-sm" [style]="tone(openPl)" data-openpl
+        ><span class="text-muted">P/L</span> {{ openPl >= 0 ? "+" : ""
+        }}{{ usd(openPl) }}</span
+      >
+    </div>
+    <div class="overflow-x-auto">
+      <table class="num w-full min-w-[520px] text-sm">
+        <thead class="text-muted text-left text-xs">
+          <tr class="border-border border-b">
+            <th class="py-2 font-medium">Pair</th>
+            <th class="font-medium">Side</th>
+            <th class="text-right font-medium">Lots</th>
+            <th class="text-right font-medium">Open</th>
+            <th class="text-right font-medium">SL / TP</th>
+            <th class="text-right font-medium">P/L</th>
+            <th><span class="sr-only">Close</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (p of positions; track p.id) {
+            <tr class="border-border border-b" data-position>
+              <td class="py-2 font-mono font-medium">
+                {{ sym(pairs[p.pair]) }}
+              </td>
+              <td [style]="p.side === 'buy' ? GAIN : LOSS">
+                {{ p.side === "buy" ? "Buy" : "Sell" }}
+              </td>
+              <td class="text-right">{{ p.lots.toFixed(2) }}</td>
+              <td class="text-right font-mono">
+                {{ price(p.open, pairs[p.pair].quote) }}
+              </td>
+              <td class="text-muted text-right font-mono text-xs">
+                {{ p.sl === null ? "—" : price(p.sl, pairs[p.pair].quote) }} /
+                {{ p.tp === null ? "—" : price(p.tp, pairs[p.pair].quote) }}
+              </td>
+              @if (p.pending) {
+                <td class="text-muted text-right text-xs" data-pending>
+                  Pending
+                  <span class="block text-[11px]">waits for the price</span>
+                </td>
+              } @else {
+                <td class="text-right" [style]="tone(plOf(p).usd)">
+                  {{ plOf(p).usd >= 0 ? "+" : "" }}{{ usd(plOf(p).usd) }}
+                  <span class="text-muted block text-[11px]"
+                    >{{ plOf(p).pips.toFixed(1) }} pips</span
+                  >
+                </td>
+              }
+              <td class="pl-2 text-right">
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  [aria-label]="
+                    (p.pending ? 'Cancel ' : 'Close ') +
+                    sym(pairs[p.pair]) +
+                    (p.pending ? ' order' : ' position')
+                  "
+                  (click)="close(p.id)"
+                >
+                  {{ p.pending ? "Cancel" : "Close" }}
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="text-muted py-10 text-center">
+                No open positions. Place an order and it shows here with live
+                P/L.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

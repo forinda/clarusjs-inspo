@@ -289,98 +289,6 @@
   const pending = (k: string) =>
     inbox.filter((i) => (k === "All" || i.kind === k) && !decided[i.id]).length;
 
-  // ---- shifts ----
-  const shiftDays = [
-    "Mon 14",
-    "Tue 15",
-    "Wed 16",
-    "Thu 17",
-    "Fri 18",
-    "Sat 19",
-    "Sun 20",
-  ];
-  const roles = [
-    { id: "Front desk", cls: "bg-accent-soft border-accent" },
-    { id: "Manager", cls: "bg-surface-2 border-fg" },
-    { id: "Specialist", cls: "bg-accent-2/15 border-accent-2" },
-  ];
-  const roleCls = (r: string) => roles.find((x) => x.id === r)?.cls ?? "";
-  // [day, start, end, role]
-  const roster = [
-    {
-      name: "Maya Reyes",
-      shifts: [
-        [0, 8, 16, "Manager"],
-        [1, 8, 16, "Manager"],
-        [2, 8, 16, "Manager"],
-        [3, 8, 16, "Manager"],
-      ],
-    },
-    {
-      name: "Kai Moreau",
-      shifts: [
-        [0, 9, 17, "Front desk"],
-        [1, 9, 17, "Front desk"],
-        [3, 12, 20, "Front desk"],
-        [4, 12, 20, "Front desk"],
-        [5, 9, 15, "Front desk"],
-      ],
-    },
-    {
-      name: "Rosa Lind",
-      shifts: [
-        [1, 10, 18, "Specialist"],
-        [2, 10, 18, "Specialist"],
-        [4, 10, 18, "Specialist"],
-        [5, 10, 16, "Specialist"],
-      ],
-    },
-    {
-      name: "Sam Ito",
-      shifts: [
-        [0, 12, 20, "Front desk"],
-        [2, 12, 20, "Front desk"],
-        [3, 8, 16, "Specialist"],
-        [6, 10, 16, "Front desk"],
-      ],
-    },
-    {
-      name: "Nina Holt",
-      shifts: [
-        [4, 8, 16, "Manager"],
-        [5, 8, 14, "Manager"],
-        [6, 9, 15, "Manager"],
-      ],
-    },
-  ] as { name: string; shifts: [number, number, number, string][] }[];
-  let open = state([
-    { day: 2, s: 16, e: 20, role: "Front desk", taken: "" },
-    { day: 5, s: 14, e: 20, role: "Specialist", taken: "" },
-  ]);
-  let focus = state("");
-  let published = state(false);
-  const fill = (i: number) =>
-    (open = open.map((o, j) =>
-      j === i ? { ...o, taken: o.taken ? "" : "Leo Varga" } : o,
-    ));
-  const shiftsOn = (p: (typeof roster)[number], d: number) =>
-    p.shifts.filter((s) => s[0] === d);
-  const personHours = (p: (typeof roster)[number]) =>
-    p.shifts.reduce((a, s) => a + s[2] - s[1], 0);
-  const dayHours = (d: number) =>
-    roster.reduce(
-      (a, p) => a + shiftsOn(p, d).reduce((b, s) => b + s[2] - s[1], 0),
-      0,
-    ) +
-    open
-      .filter((o) => o.day === d && o.taken)
-      .reduce((a, o) => a + o.e - o.s, 0);
-  const t = (h: number) => (h === 12 ? "12p" : h > 12 ? h - 12 + "p" : h + "a");
-  const shiftCls = (role: string) =>
-    "rounded-theme border-l-2 px-1.5 py-1 text-step-xs leading-tight transition-opacity " +
-    roleCls(role) +
-    (focus && focus !== role ? " opacity-25" : "");
-
   // ---- payroll ----
   const steps = ["Hours", "Time off", "Review", "Submit"];
   let step = state(2);
@@ -486,6 +394,7 @@
     timesheet: "Timesheet",
     approvals: "Approvals",
     shifts: "Schedule",
+    calendar: "Calendar",
     payroll: "Payroll",
     orgchart: "Org chart",
     onboarding: "Onboarding",
@@ -511,25 +420,6 @@
           </button>
         } @else if (variant === "timesheet") {
           <span class="text-muted text-step-s">Week of Dec 7</span>
-        } @else if (variant === "shifts") {
-          @if (published) {
-            <span class="text-muted text-step-s inline-flex items-center gap-1"
-              ><icon name="lucide:circle-check" class="size-3.5" />Published ·
-              team notified</span
-            >
-          } @else {
-            <span
-              class="border-border text-muted text-step-xs rounded-full border px-2 py-0.5"
-              >Draft</span
-            >
-            <button
-              type="button"
-              class="btn btn-primary text-step-s px-3 py-1"
-              (click)="published = true"
-            >
-              Publish
-            </button>
-          }
         } @else if (variant === "payroll") {
           <span class="text-muted text-step-s">Dec 1 – 15 · pays Dec 19</span>
         } @else if (variant === "approvals") {
@@ -1023,111 +913,9 @@
           </p>
         }
       } @else if (variant === "shifts") {
-        {{-- SHIFTS: person × day roster, colored by role, open shifts --}}
-        <div
-          class="border-border text-step-xs flex flex-wrap items-center gap-2 border-b px-4 py-2"
-        >
-          <span class="text-muted">Highlight role</span>
-          @for (r of roles; track r.id) {
-            <button
-              type="button"
-              [class]="
-                'rounded-full border px-2 py-0.5 transition-colors ' +
-                (focus === r.id ? 'border-fg' : 'border-border')
-              "
-              [aria-pressed]="focus === r.id"
-              (click)="focus = focus === r.id ? '' : r.id"
-            >
-              <i
-                [class]="
-                  'mr-1 inline-block size-2 rounded-sm border-l-2 ' + r.cls
-                "
-              ></i
-              >{{ r.id }}
-            </button>
-          }
-        </div>
-        <div class="overflow-x-auto">
-          <div class="min-w-[820px]">
-            <div
-              class="border-border text-muted text-step-xs grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b"
-            >
-              <span class="px-4 py-2">Team member</span>
-              @for (d of shiftDays; track d) {<span [class]="'border-border border-l px-2 py-2 ' + ($index === 2 ? 'text-fg font-medium' : '')">{{ d }}</span>}
-            </div>
-            <div
-              class="border-border bg-surface-2/50 grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b"
-            >
-              <span class="text-step-s px-4 py-2 font-medium"
-                >Open shifts<span
-                  class="text-muted text-step-xs block font-normal"
-                  >Click to assign</span
-                ></span
-              >
-              @for (d of shiftDays; track d; let di = $index) {
-                <div
-                  class="border-border grid content-start gap-1 border-l p-1"
-                >
-                  @for (o of open; track $index) {
-                    @if (o.day === di) {
-                      <button
-                        type="button"
-                        [class]="
-                          shiftCls(o.role) +
-                          ' text-left ' +
-                          (o.taken
-                            ? ''
-                            : 'border border-l-2 border-dashed bg-transparent')
-                        "
-                        (click)="fill($index)"
-                      >
-                        <b class="block font-medium">{{
-                          o.taken ? o.taken.split(" ")[0] : "Unassigned"
-                        }}</b>{{ t(o.s) }}–{{ t(o.e) }} · {{ o.role }}
-                      </button>
-                    }
-                  }
-                </div>
-              }
-            </div>
-            @for (p of roster; track p.name) {
-              <div
-                class="border-border grid grid-cols-[160px_repeat(7,minmax(0,1fr))] border-b"
-              >
-                <span class="flex items-center gap-2 px-4 py-2">
-                  <span [class]="avatar(p.name, 'size-6')">{{
-                    initials(p.name)
-                  }}</span>
-                  <span class="text-step-s min-w-0"
-                    ><b class="block truncate font-medium">{{ p.name }}</b
-                    ><span class="text-muted num text-step-xs"
-                      >{{ personHours(p) }} h</span
-                    ></span
-                  >
-                </span>
-                @for (d of shiftDays; track d; let di = $index) {
-                  <div
-                    class="border-border grid content-start gap-1 border-l p-1"
-                  >
-                    @for (s of shiftsOn(p, di); track s[1]) {
-                      <span [class]="shiftCls(s[3])"
-                        ><b class="block font-medium"
-                          >{{ t(s[1]) }}–{{ t(s[2]) }}</b
-                        >{{ s[3] }}</span
-                      >
-                    }
-                  </div>
-                }
-              </div>
-            }
-            <div
-              class="text-muted text-step-xs grid grid-cols-[160px_repeat(7,minmax(0,1fr))]"
-            >
-              <span class="px-4 py-2 font-medium">Scheduled hours</span>
-              @for (d of shiftDays; track d) {<span class="num border-border border-l px-2 py-2">{{ dayHours($index) }} h</span>}
-            </div>
-          </div>
-        </div>
+        <work-shifts />
+      } @else if (variant === "calendar") {
+        <work-calendar />
       } @else if (variant === "payroll") {
         {{-- PAYROLL: steps, summary strip, employee table --}}
         <ol

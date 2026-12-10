@@ -1,0 +1,343 @@
+<script lang="ts">
+  // Pairs watchlist: bid/ask set the way traders read them, spread in pips, day range and change, a sparkline per
+  // pair. Each tick flashes the cells that moved (with an arrow, so colour isn't the only cue).
+  import { browser } from "clarusjs/runtime";
+  import {
+    candles,
+    flag,
+    liveRate,
+    pairs,
+    parts,
+    pct,
+    price,
+    quoteOf,
+    rate,
+    sym,
+    type Pair,
+    liveChg,
+  } from "~/lib/fx.ts";
+
+  const majors = new Set([
+    "EUR/USD",
+    "GBP/USD",
+    "USD/JPY",
+    "USD/CHF",
+    "AUD/USD",
+    "USD/CAD",
+    "NZD/USD",
+  ]);
+  const tabs = ["All", "Majors", "Crosses", "Starred"] as const;
+  let tab = state<(typeof tabs)[number]>("All");
+  let stars = state<string[]>(["EUR/USD", "GBP/JPY"]);
+  let sort = state<"" | "up" | "down">("");
+  let t = state(0);
+  let sel = state("EUR/USD");
+
+  // the day's bars for each pair: the sparkline and the day range
+  const day = Object.fromEntries(
+    pairs.map((p, i) => [
+      sym(p),
+      candles(24, rate(p.base, p.quote), 0.0009, i + 3),
+    ]),
+  );
+  // Pairs don't all tick together: each moves on its own beat (every 1–3 ticks), so only some cells flash at once.
+  const beat = (p: Pair) => 1 + (pairs.indexOf(p) % 3);
+  const tk = (p: Pair, at: number) => Math.floor(at / beat(p));
+  const mid = (p: Pair) => liveRate(p.base, p.quote, tk(p, t));
+  const dir = (p: Pair) =>
+    tk(p, t) === tk(p, t - 1) || t === 0
+      ? 0
+      : Math.sign(mid(p) - liveRate(p.base, p.quote, tk(p, t) - 1));
+  // live extremes seen so far today, per pair, so the day range never forgets a printed price
+  let seen = state<Record<string, { h: number; l: number }>>({});
+  const lo = (p: Pair) =>
+    Math.min(
+      mid(p),
+      seen[sym(p)]?.l ?? Infinity,
+      ...day[sym(p)].map((c) => c.l),
+    );
+  const hi = (p: Pair) =>
+    Math.max(
+      mid(p),
+      seen[sym(p)]?.h ?? -Infinity,
+      ...day[sym(p)].map((c) => c.h),
+    );
+  const chg = (p: Pair) => liveChg(p, mid(p));
+  const rangeAt = (p: Pair) =>
+    (((mid(p) - lo(p)) / (hi(p) - lo(p) || 1)) * 100).toFixed(1) + "%";
+  const spark = (p: Pair) => {
+    const xs = [...day[sym(p)].map((c) => c.c), mid(p)];
+    const mn = Math.min(...xs);
+    const mx = Math.max(...xs);
+    return xs
+      .map(
+        (v, i) =>
+          (i ? "L" : "M") +
+          ((i * 80) / (xs.length - 1)).toFixed(1) +
+          " " +
+          (2 + 20 * (1 - (v - mn) / (mx - mn || 1))).toFixed(1),
+      )
+      .join(" ");
+  };
+
+  const rows = derived(() => {
+    let list = pairs.filter((p) =>
+      tab === "Majors"
+        ? majors.has(sym(p))
+        : tab === "Crosses"
+          ? !majors.has(sym(p))
+          : tab === "Starred"
+            ? stars.includes(sym(p))
+            : true,
+    );
+    if (sort)
+      list = [...list].sort(
+        (a, b) => (sort === "up" ? 1 : -1) * (chg(b) - chg(a)),
+      );
+    return list;
+  });
+  const selPair = derived(() => pairs.find((p) => sym(p) === sel) ?? pairs[0]);
+  const star = (s: string) =>
+    (stars = stars.includes(s) ? stars.filter((x) => x !== s) : [...stars, s]);
+  const cycleSort = () =>
+    (sort = sort === "" ? "up" : sort === "up" ? "down" : "");
+
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => {
+      t = t + 1;
+      const next = { ...seen };
+      for (const p of pairs) {
+        const m = mid(p);
+        const s = next[sym(p)];
+        next[sym(p)] = { h: Math.max(s?.h ?? m, m), l: Math.min(s?.l ?? m, m) };
+      }
+      seen = next;
+    }, 1200);
+    return () => clearInterval(id);
+  });
+
+  const GAIN = "color: var(--success)";
+  const LOSS = "color: var(--danger)";
+  const tone = (n: number) => (n >= 0 ? GAIN : LOSS);
+  const flash = (d: number) =>
+    "rounded px-1 transition-colors duration-500 " +
+    (d > 0 ? "bg-success-soft" : d < 0 ? "bg-danger-soft" : "");
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-3"
+  >
+    <h3 class="mr-2 font-semibold">Watchlist</h3>
+    <div class="flex gap-1" role="tablist" aria-label="Pairs">
+      @for (k of tabs; track k) {
+        <button
+          type="button"
+          role="tab"
+          [class]="chip(tab === k)"
+          [aria-selected]="tab === k"
+          (click)="tab = k"
+          data-tab
+        >
+          {{ k }}
+        </button>
+      }
+    </div>
+    <span class="flex-1"></span>
+    <span class="text-muted flex items-center gap-1.5 text-xs"
+      ><i class="bg-success size-1.5 animate-pulse rounded-full"></i>Live ·
+      London session</span
+    >
+  </div>
+  <div class="overflow-x-auto">
+    <table class="num w-full min-w-160 text-sm">
+      <thead class="text-muted text-left text-xs">
+        <tr class="border-border border-b">
+          <th class="py-2 pr-2 pl-4 font-medium">Pair</th>
+          <th class="px-2 font-medium">Bid</th>
+          <th class="px-2 font-medium">Ask</th>
+          <th class="px-2 text-right font-medium">Spread</th>
+          <th class="px-2 font-medium @max-2xl:hidden">Day range</th>
+          <th class="px-2 font-medium @max-xl:hidden">24h</th>
+          <th class="pr-4 pl-2 text-right font-medium">
+            <button
+              type="button"
+              class="hover:text-fg inline-flex items-center gap-1"
+              (click)="cycleSort()"
+              data-sort
+            >
+              Change
+              @if (sort === "up") {
+                <icon
+                  name="lucide:arrow-down-wide-narrow"
+                  class="size-3.5"
+                /><span class="sr-only">, biggest gain first</span>
+              } @else if (sort === "down") {
+                <icon
+                  name="lucide:arrow-up-narrow-wide"
+                  class="size-3.5"
+                /><span class="sr-only">, biggest loss first</span>
+              } @else {
+                <icon name="lucide:arrow-up-down" class="size-3.5 opacity-50" />
+              }
+            </button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of rows; track sym(p)) {
+          <tr
+            [class]="
+              'border-border cursor-pointer border-b last:border-0 ' +
+              (sel === sym(p) ? 'bg-surface-2' : 'hover:bg-surface-2/60')
+            "
+            (click)="sel = sym(p)"
+            data-row
+          >
+            <td class="py-2 pr-2 pl-4">
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  [class]="
+                    'grid size-6 place-items-center rounded-full ' +
+                    (stars.includes(sym(p))
+                      ? 'text-warning'
+                      : 'text-muted hover:text-fg')
+                  "
+                  [aria-label]="
+                    (stars.includes(sym(p)) ? 'Unstar ' : 'Star ') + sym(p)
+                  "
+                  [aria-pressed]="stars.includes(sym(p))"
+                  (click)="star(sym(p))"
+                  data-star
+                >
+                  <icon
+                    name="lucide:star"
+                    [class]="
+                      'size-3.5 ' +
+                      (stars.includes(sym(p)) ? 'fill-current' : '')
+                    "
+                  />
+                </button>
+                <span aria-hidden="true"
+                  >{{ flag[p.base] }}{{ flag[p.quote] }}</span
+                >
+                <button
+                  type="button"
+                  class="font-mono font-semibold"
+                  [aria-pressed]="sel === sym(p)"
+                  (click)="sel = sym(p)"
+                >
+                  {{ sym(p) }}
+                </button>
+              </span>
+            </td>
+            <td class="px-2 font-mono" data-bid>
+              <span
+                [class]="flash(dir(p))"
+                [style]="dir(p) < 0 ? LOSS : dir(p) > 0 ? GAIN : ''"
+                >{{ parts(quoteOf(mid(p), p).bid, p.quote).lead
+                }}<b class="text-base">{{
+                  parts(quoteOf(mid(p), p).bid, p.quote).pips
+                }}</b
+                ><sup>{{
+                  parts(quoteOf(mid(p), p).bid, p.quote).pipette
+                }}</sup></span
+              >
+            </td>
+            <td class="px-2 font-mono">
+              <span
+                [class]="flash(dir(p))"
+                [style]="dir(p) < 0 ? LOSS : dir(p) > 0 ? GAIN : ''"
+                >{{ parts(quoteOf(mid(p), p).ask, p.quote).lead
+                }}<b class="text-base">{{
+                  parts(quoteOf(mid(p), p).ask, p.quote).pips
+                }}</b
+                ><sup>{{
+                  parts(quoteOf(mid(p), p).ask, p.quote).pipette
+                }}</sup></span
+              >
+              <span class="sr-only">{{
+                dir(p) > 0 ? "up" : dir(p) < 0 ? "down" : ""
+              }}</span>
+              <span
+                class="text-[10px]"
+                aria-hidden="true"
+                [style]="dir(p) < 0 ? LOSS : GAIN"
+                >{{ dir(p) > 0 ? "▲" : dir(p) < 0 ? "▼" : "" }}</span
+              >
+            </td>
+            <td class="text-muted px-2 text-right">
+              {{ p.spread.toFixed(1) }}
+            </td>
+            <td class="px-2 @max-2xl:hidden">
+              <span
+                class="text-muted flex items-center gap-2 font-mono text-[11px]"
+              >
+                {{ price(lo(p), p.quote) }}
+                <span class="bg-surface-2 relative h-1 w-16 rounded-full">
+                  <i
+                    class="bg-fg absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    [style.left]="rangeAt(p)"
+                  ></i>
+                </span>
+                {{ price(hi(p), p.quote) }}
+              </span>
+            </td>
+            <td class="px-2 @max-xl:hidden">
+              <svg
+                viewBox="0 0 80 24"
+                class="h-6 w-20"
+                [style]="tone(chg(p))"
+                aria-hidden="true"
+              >
+                <path
+                  [d]="spark(p)"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+              </svg>
+            </td>
+            <td
+              class="pr-4 pl-2 text-right font-medium"
+              [style]="tone(chg(p))"
+              data-chg
+            >
+              {{ pct(chg(p)) }}
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7" class="text-muted px-4 py-8 text-center">
+              No starred pairs yet. Star a pair to keep it here.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div
+    class="border-border bg-surface flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-4 py-3 text-sm"
+    data-detail
+  >
+    <b class="font-mono">{{ sym(selPair) }}</b>
+    <span class="num font-mono"
+      >Mid {{ price(mid(selPair), selPair.quote) }}</span
+    >
+    <span class="text-muted"
+      >Day {{ price(lo(selPair), selPair.quote) }} –
+      {{ price(hi(selPair), selPair.quote) }}</span
+    >
+    <span [style]="tone(chg(selPair))">{{ pct(chg(selPair)) }} today</span>
+    <span class="flex-1"></span>
+    <button type="button" class="btn btn-ghost px-3 py-1 text-sm">Chart</button>
+    <button type="button" class="btn btn-primary px-3 py-1 text-sm">
+      Trade
+    </button>
+  </div>
+</div>

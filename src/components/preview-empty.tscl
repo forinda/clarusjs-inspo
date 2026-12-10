@@ -1,0 +1,135 @@
+<script lang="ts">
+  // Shown in the preview when the page has no sections: says a page needs at least one section variant, and offers
+  // a preset or a single section to start from. Writes the shared sections store, so Composer updates with it.
+  import * as store from "~/stores/design.ts";
+  import {
+    catalog,
+    fromPreset,
+    makeSection,
+    presets,
+    type SectionKind,
+  } from "~/lib/sections.ts";
+
+  // Only the live preview may start a page: a pinned copy that is empty must not overwrite the working page.
+  const { editable = false } = defProps<{ editable?: boolean }>();
+  let sections = shared(store.sections);
+
+  const starters = ["saas", "store", "assistant", "trading"].map((key) => ({
+    key,
+  }));
+  const singles = (
+    ["nav", "hero", "features", "pricing", "footer"] as SectionKind[]
+  ).map((kind) => ({ kind }));
+  const usePreset = (k: string) => {
+    if (editable) sections = fromPreset(k);
+  };
+  const addOne = (k: SectionKind) => {
+    if (editable) sections = [makeSection(k)];
+  };
+</script>
+
+<div
+  class="grid place-items-center px-6 py-16 text-center @max-md:py-12"
+  [data-sections]="sections.length"
+  data-preview-empty
+>
+  <div class="relative mb-6 h-24 w-40" aria-hidden="true">
+    <span
+      class="bg-surface border-border rounded-theme absolute top-3 left-0 grid size-14 -rotate-12 place-items-center border shadow-sm"
+      ><icon name="lucide:panel-top" class="text-muted size-6"
+    /></span>
+    <span
+      class="bg-surface border-border rounded-theme absolute top-3 right-0 grid size-14 rotate-12 place-items-center border shadow-sm"
+      ><icon name="lucide:layout-grid" class="text-muted size-6"
+    /></span>
+    <span
+      class="bg-accent text-on-accent rounded-theme absolute top-0 left-1/2 grid size-16 -translate-x-1/2 place-items-center shadow-lg"
+      ><icon name="lucide:layers" class="size-7"
+    /></span>
+    <span
+      class="bg-bg border-border absolute right-9 bottom-0 grid size-8 place-items-center rounded-full border shadow-sm"
+      ><icon name="lucide:mouse-pointer-click" class="size-4"
+    /></span>
+  </div>
+  <h2 class="t-h3">Nothing on the page yet</h2>
+  @if (!editable) {
+    <p class="text-muted mt-2 max-w-md" data-readonly>
+      This page had no sections when it was pinned.
+    </p>
+  } @else {
+    <p class="text-muted mt-2 max-w-md">
+      Pick at least one section variant to see your page. Start from a preset,
+      or add a single section and build from there.
+    </p>
+
+    <div class="mt-8 grid w-full max-w-2xl gap-3">
+      <p
+        class="text-muted text-left text-xs font-medium tracking-wide uppercase"
+      >
+        Start from a preset
+      </p>
+      <div class="grid grid-cols-4 gap-2 @max-2xl:grid-cols-2">
+        @for (s of starters; track s.key) {
+          <button
+            type="button"
+            class="rounded-theme border-border bg-surface hover:border-accent group grid justify-items-start gap-2 border p-3 text-left transition-colors"
+            (click)="usePreset(s.key)"
+            data-start-preset
+          >
+            <span
+              class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full transition-transform group-hover:scale-110"
+            >
+              @if (s.key === "saas") {
+                <icon name="lucide:rocket" class="size-4" />
+              } @else if (s.key === "store") {
+                <icon name="lucide:shopping-bag" class="size-4" />
+              } @else if (s.key === "assistant") {
+                <icon name="lucide:sparkles" class="size-4" />
+              } @else {
+                <icon name="lucide:chart-candlestick" class="size-4" />
+              }
+            </span>
+            <span class="text-sm font-medium">{{ presets[s.key].label }}</span>
+            <span class="text-muted text-xs"
+              >{{ presets[s.key].sections.length }} sections</span
+            >
+          </button>
+        }
+      </div>
+      <p
+        class="text-muted mt-3 text-left text-xs font-medium tracking-wide uppercase"
+      >
+        Or add one section
+      </p>
+      <div class="flex flex-wrap gap-2">
+        @for (s of singles; track s.kind) {
+          <button
+            type="button"
+            class="border-border bg-bg hover:bg-surface-2 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors"
+            (click)="addOne(s.kind)"
+            data-start-section
+          >
+            @if (s.kind === "nav") {
+            <icon name="lucide:panel-top" class="text-muted size-4" />
+          } @else if (s.kind === "hero") {
+            <icon name="lucide:layout-template" class="text-muted size-4" />
+          } @else if (s.kind === "features") {
+            <icon name="lucide:layout-grid" class="text-muted size-4" />
+          } @else if (s.kind === "pricing") {
+            <icon name="lucide:badge-dollar-sign" class="text-muted size-4" />
+          } @else {
+            <icon name="lucide:panel-bottom" class="text-muted size-4" />
+          }{{ catalog[s.kind].label }}
+          </button>
+        }
+      </div>
+      <p class="text-muted mt-4 text-xs text-balance">
+        <icon
+          name="lucide:info"
+          class="mr-1 inline size-3.5 align-[-2px]"
+        />Every category and variant is under
+        <b class="text-fg">Add section</b> in the left panel.
+      </p>
+    </div>
+  }
+</div>

@@ -1,0 +1,944 @@
+<script lang="ts">
+  // Team calendar: drag on empty time to slot in an activity (or click for an hour), drag one to move it, drag its
+  // bottom edge to resize; everything snaps to 15 minutes. Click to view or edit it beside the grid. Overlaps sit
+  // side by side, double-booked people are flagged. Week, day and agenda views, filters by type, keyboard moves.
+  type Kind = "Meeting" | "Focus" | "Training" | "Interview" | "Travel";
+  type Ev = {
+    id: number;
+    day: number;
+    s: number;
+    e: number;
+    title: string;
+    kind: Kind;
+    who: string[];
+    where: string;
+  };
+  const days = [
+    "Mon 14",
+    "Tue 15",
+    "Wed 16",
+    "Thu 17",
+    "Fri 18",
+    "Sat 19",
+    "Sun 20",
+  ];
+  const START = 7;
+  const END = 20;
+  const HOUR = 48;
+  const SNAP = 15;
+  const kinds: { id: Kind; cls: string }[] = [
+    { id: "Meeting", cls: "bg-accent-soft border-accent" },
+    { id: "Focus", cls: "bg-surface-2 border-fg/50" },
+    { id: "Training", cls: "bg-accent-2/15 border-accent-2" },
+    { id: "Interview", cls: "bg-accent-3/15 border-accent-3" },
+    { id: "Travel", cls: "bg-accent-4/15 border-accent-4" },
+  ];
+  const people = [
+    "Maya Reyes",
+    "Kai Moreau",
+    "Rosa Lind",
+    "Sam Ito",
+    "Nina Holt",
+    "Leo Varga",
+  ];
+  // The demo's "now": Wed 16, 11:20.
+  const NOW = { day: 2, m: 11 * 60 + 20 };
+
+  let nextId = 50;
+  const E = (
+    day: number,
+    s: string,
+    e: string,
+    title: string,
+    kind: Kind,
+    who: string[],
+    where = "",
+  ): Ev => {
+    const m = (x: string) => +x.split(":")[0] * 60 + +x.split(":")[1];
+    return { id: nextId++, day, s: m(s), e: m(e), title, kind, who, where };
+  };
+  let evs = state<Ev[]>([
+    E(
+      0,
+      "09:00",
+      "09:30",
+      "Team stand-up",
+      "Meeting",
+      ["Maya Reyes", "Kai Moreau", "Rosa Lind", "Sam Ito"],
+      "Room 2",
+    ),
+    E(0, "10:00", "12:00", "Roadmap writing", "Focus", ["Maya Reyes"]),
+    E(
+      0,
+      "13:00",
+      "14:00",
+      "Candidate: front desk",
+      "Interview",
+      ["Maya Reyes", "Nina Holt"],
+      "Room 1",
+    ),
+    E(
+      1,
+      "09:00",
+      "09:30",
+      "Team stand-up",
+      "Meeting",
+      ["Maya Reyes", "Kai Moreau", "Rosa Lind", "Sam Ito"],
+      "Room 2",
+    ),
+    E(
+      1,
+      "11:00",
+      "15:00",
+      "First-aid course",
+      "Training",
+      ["Kai Moreau", "Sam Ito"],
+      "Community hall",
+    ),
+    E(1, "14:00", "15:00", "1:1 Rosa", "Meeting", ["Maya Reyes", "Rosa Lind"]),
+    E(
+      2,
+      "08:00",
+      "10:30",
+      "Supplier visit",
+      "Travel",
+      ["Nina Holt"],
+      "Northfield depot",
+    ),
+    E(
+      2,
+      "10:00",
+      "11:00",
+      "Rota planning",
+      "Meeting",
+      ["Maya Reyes", "Nina Holt"],
+      "Room 2",
+    ),
+    E(2, "13:30", "16:30", "Deep work: pricing", "Focus", ["Leo Varga"]),
+    E(
+      3,
+      "09:00",
+      "09:30",
+      "Team stand-up",
+      "Meeting",
+      ["Maya Reyes", "Kai Moreau", "Rosa Lind", "Sam Ito"],
+      "Room 2",
+    ),
+    E(
+      3,
+      "10:00",
+      "11:30",
+      "Booking system demo",
+      "Training",
+      ["Rosa Lind", "Sam Ito", "Leo Varga"],
+      "Online",
+    ),
+    E(3, "10:30", "11:00", "Call with landlord", "Meeting", ["Nina Holt"]),
+    E(
+      4,
+      "15:00",
+      "16:00",
+      "Week review",
+      "Meeting",
+      [
+        "Maya Reyes",
+        "Kai Moreau",
+        "Rosa Lind",
+        "Sam Ito",
+        "Nina Holt",
+        "Leo Varga",
+      ],
+      "Room 2",
+    ),
+  ]);
+  let view = state<"week" | "day" | "agenda">("week");
+  let dayIdx = state(NOW.day);
+  let hidden = state<Kind[]>([]);
+  let sel = state<number | null>(null);
+  // a pointer gesture in progress: drawing a new slot, moving or resizing one
+  let drag = state<{
+    mode: "new" | "move" | "size";
+    id: number;
+    day0: number;
+    m0: number;
+    s0: number;
+    e0: number;
+    moved: boolean;
+  } | null>(null);
+  let grid: HTMLElement | null = null;
+  let titleInput: HTMLInputElement | null = null;
+  const setGrid = (el: HTMLElement) => {
+    grid = el;
+  };
+  // narrow screens open on the day view, as phone calendars do
+  const setRoot = (el: HTMLElement) => {
+    if (el.offsetWidth < 640 && view === "week") view = "day";
+  };
+  const setTitle = (el: HTMLInputElement) => {
+    titleInput = el;
+  };
+
+  // State comes back from the server render but this counter restarts in the browser: take the next free id.
+  const freeId = () => Math.max(0, ...evs.map((x) => x.id)) + 1;
+  const cols = derived(() =>
+    view === "day" ? [dayIdx] : [0, 1, 2, 3, 4, 5, 6],
+  );
+  const shown = derived(() => evs.filter((x) => !hidden.includes(x.kind)));
+  const selected = derived(() => evs.find((x) => x.id === sel) ?? null);
+  const hours = Array.from({ length: END - START }, (_, i) => START + i);
+
+  // overlapping activities share the column: each gets a lane and the cluster's lane count
+  const lanes = derived(() => {
+    const out: Record<number, { lane: number; of: number }> = {};
+    for (let d = 0; d < 7; d++) {
+      const list = shown
+        .filter((x) => x.day === d)
+        .sort((a, b) => a.s - b.s || b.e - a.e);
+      let cluster: Ev[] = [];
+      let clusterEnd = -1;
+      const ends: number[] = [];
+      const flush = () => {
+        const n = Math.max(1, ...cluster.map((x) => out[x.id].lane + 1));
+        cluster.forEach((x) => (out[x.id].of = n));
+        cluster = [];
+        ends.length = 0;
+      };
+      for (const x of list) {
+        if (x.s >= clusterEnd && cluster.length) flush();
+        let lane = ends.findIndex((e) => e <= x.s);
+        if (lane < 0) lane = ends.length;
+        ends[lane] = x.e;
+        out[x.id] = { lane, of: 1 };
+        cluster.push(x);
+        clusterEnd = Math.max(clusterEnd, x.e);
+      }
+      if (cluster.length) flush();
+    }
+    return out;
+  });
+  const clash = (x: Ev) =>
+    x.who.filter((p) =>
+      evs.some(
+        (y) =>
+          y.id !== x.id &&
+          y.day === x.day &&
+          y.s < x.e &&
+          x.s < y.e &&
+          y.who.includes(p),
+      ),
+    );
+
+  const top = (m: number) => ((m - START * 60) / 60) * HOUR;
+  const clock = (m: number) =>
+    String(Math.floor(m / 60)).padStart(2, "0") +
+    ":" +
+    String(m % 60).padStart(2, "0");
+  const dur = (x: Ev) => {
+    const m = x.e - x.s;
+    return (
+      (m >= 60 ? Math.floor(m / 60) + "h" : "") + (m % 60 ? (m % 60) + "m" : "")
+    );
+  };
+  const snap = (m: number) => Math.round(m / SNAP) * SNAP;
+  const clamp = (m: number) => Math.max(START * 60, Math.min(END * 60, m));
+  const at = (e: PointerEvent) => {
+    const r = grid!.getBoundingClientRect();
+    const colW = r.width / cols.length;
+    const ci = Math.max(
+      0,
+      Math.min(cols.length - 1, Math.floor((e.clientX - r.left) / colW)),
+    );
+    return {
+      day: cols[ci],
+      m: clamp(snap(START * 60 + ((e.clientY - r.top) / HOUR) * 60)),
+    };
+  };
+
+  const onGridDown = (e: PointerEvent) => {
+    if ((e.target as HTMLElement).closest("[data-ev]") || e.button !== 0)
+      return;
+    const p = at(e);
+    const s0 = Math.min(p.m, LAST);
+    const x: Ev = {
+      id: freeId(),
+      day: p.day,
+      s: s0,
+      e: Math.min(END * 60, s0 + 60),
+      title: "",
+      kind: "Meeting",
+      who: [],
+      where: "",
+    };
+    evs = [...evs, x];
+    drag = {
+      mode: "new",
+      id: x.id,
+      day0: p.day,
+      m0: p.m,
+      s0: x.s,
+      e0: x.e,
+      moved: false,
+    };
+    grid!.setPointerCapture(e.pointerId);
+  };
+  const onEvDown = (e: PointerEvent, x: Ev) => {
+    if (e.button !== 0) return;
+    // the bottom edge resizes, the rest moves (one handler: a child's stopPropagation doesn't reach delegated events)
+    const mode = (e.target as HTMLElement).closest("[data-resize]")
+      ? "size"
+      : "move";
+    const p = at(e);
+    drag = {
+      mode,
+      id: x.id,
+      day0: p.day,
+      m0: p.m,
+      s0: x.s,
+      e0: x.e,
+      moved: false,
+    };
+    grid!.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    const p = at(e);
+    const d = drag;
+    if (!d.moved && Math.abs(p.m - d.m0) < SNAP && p.day === d.day0) return;
+    drag = { ...d, moved: true };
+    evs = evs.map((x) => {
+      if (x.id !== d.id) return x;
+      if (d.mode === "new")
+        return span(Math.min(d.m0, p.m), Math.max(d.m0, p.m), x);
+      if (d.mode === "size")
+        return {
+          ...x,
+          e: Math.min(END * 60, Math.max(d.s0 + SNAP, d.e0 + p.m - d.m0)),
+        };
+      const len = d.e0 - d.s0;
+      const s = Math.max(
+        START * 60,
+        Math.min(END * 60 - len, d.s0 + p.m - d.m0),
+      );
+      return { ...x, day: p.day, s, e: s + len };
+    });
+  };
+  const onUp = () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.mode === "new" || !d.moved) {
+      sel = d.id;
+      if (d.mode === "new") setTimeout(() => titleInput?.focus());
+    }
+  };
+
+  // the latest an activity may start: it needs at least one slot before the grid ends
+  const LAST = END * 60 - SNAP;
+  // an interval from two times in either order: start at the earlier (no later than LAST), at least one
+  // slot long, ending no later than END
+  const span = (a: number, b: number, x: Ev): Ev => {
+    const s = Math.min(Math.min(a, b), LAST);
+    return {
+      ...x,
+      s,
+      e: Math.min(END * 60, Math.max(s + SNAP, Math.max(a, b))),
+    };
+  };
+  const patch = (c: Partial<Ev>) => {
+    if (!selected) return;
+    const id = selected.id;
+    evs = evs.map((x) => {
+      if (x.id !== id) return x;
+      const n = { ...x, ...c };
+      return span(n.s, n.e, n);
+    });
+  };
+  const remove = () => {
+    evs = evs.filter((x) => x.id !== sel);
+    sel = null;
+  };
+  const close = () => {
+    // an activity left without a title is named after its type rather than dropped
+    if (selected && !selected.title.trim())
+      patch({ title: "New " + selected.kind.toLowerCase() });
+    sel = null;
+  };
+  const newAt = () => {
+    const d = view === "day" ? dayIdx : NOW.day;
+    const x: Ev = {
+      id: freeId(),
+      day: d,
+      s: 15 * 60,
+      e: 16 * 60,
+      title: "",
+      kind: "Meeting",
+      who: [],
+      where: "",
+    };
+    evs = [...evs, x];
+    sel = x.id;
+    setTimeout(() => titleInput?.focus());
+  };
+  const onEvKey = (e: KeyboardEvent, x: Ev) => {
+    const step = SNAP;
+    let c: Partial<Ev> | null = null;
+    if (e.key === "Enter") return void (sel = x.id);
+    if (e.key === "Delete" || e.key === "Backspace") {
+      sel = x.id;
+      return remove();
+    }
+    if (e.altKey && e.key === "ArrowUp")
+      c = {
+        s: Math.max(START * 60, x.s - step),
+        e: x.e - (x.s - Math.max(START * 60, x.s - step)),
+      };
+    else if (e.altKey && e.key === "ArrowDown")
+      c = {
+        e: Math.min(END * 60, x.e + step),
+        s: x.s + (Math.min(END * 60, x.e + step) - x.e),
+      };
+    else if (e.altKey && e.key === "ArrowLeft")
+      c = { day: Math.max(0, x.day - 1) };
+    else if (e.altKey && e.key === "ArrowRight")
+      c = { day: Math.min(6, x.day + 1) };
+    else if (e.shiftKey && e.key === "ArrowDown")
+      c = { e: Math.min(END * 60, x.e + step) };
+    else if (e.shiftKey && e.key === "ArrowUp")
+      c = { e: Math.max(x.s + step, x.e - step) };
+    if (!c) return;
+    e.preventDefault();
+    const id = x.id;
+    evs = evs.map((y) => (y.id === id ? { ...y, ...c } : y));
+  };
+  const onGridKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && sel !== null) close();
+    else if (
+      (e.key === "n" || e.key === "N") &&
+      (e.target as HTMLElement).tagName !== "INPUT"
+    )
+      newAt();
+  };
+  const onTitle = (e: Event) =>
+    patch({ title: (e.target as HTMLInputElement).value });
+  const onWhere = (e: Event) =>
+    patch({ where: (e.target as HTMLInputElement).value });
+  const onKind = (e: Event) =>
+    patch({ kind: (e.target as HTMLSelectElement).value as Kind });
+  const num = (e: Event) => +(e.target as HTMLSelectElement).value;
+  const toggleWho = (p: string) => {
+    if (!selected) return;
+    patch({
+      who: selected.who.includes(p)
+        ? selected.who.filter((q) => q !== p)
+        : [...selected.who, p],
+    });
+  };
+  const toggleKind = (k: Kind) =>
+    (hidden = hidden.includes(k)
+      ? hidden.filter((x) => x !== k)
+      : [...hidden, k]);
+  const times = Array.from(
+    { length: ((END - START) * 60) / SNAP + 1 },
+    (_, i) => START * 60 + i * SNAP,
+  );
+  const starts = times.slice(0, -1);
+  const agenda = derived(() =>
+    days.map((d, i) => ({
+      d,
+      i,
+      items: shown.filter((x) => x.day === i).sort((a, b) => a.s - b.s),
+    })),
+  );
+
+  const kindCls = (k: Kind) => kinds.find((x) => x.id === k)?.cls ?? "";
+  const evStyle = (x: Ev) => {
+    const l = lanes[x.id] ?? { lane: 0, of: 1 };
+    return (
+      "top:" +
+      top(x.s) +
+      "px;height:" +
+      Math.max(18, top(x.e) - top(x.s) - 2) +
+      "px;" +
+      "left:calc(" +
+      (l.lane * 100) / l.of +
+      "% + 2px);width:calc(" +
+      100 / l.of +
+      "% - 4px)"
+    );
+  };
+  const evCls = (x: Ev) =>
+    "absolute overflow-hidden rounded-[calc(var(--radius)*0.6)] border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm outline-offset-1 touch-none select-none " +
+    kindCls(x.kind) +
+    (sel === x.id ? " ring-2 ring-[var(--fg)] z-10" : "") +
+    (drag?.id === x.id
+      ? " z-20 opacity-90 shadow-lg cursor-grabbing"
+      : " cursor-grab") +
+    (clash(x).length
+      ? " outline-2 outline-dashed outline-[var(--danger)]"
+      : "");
+  const tab = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div class="grid" [use]="setRoot" (keydown)="onGridKey($event)">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2"
+  >
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="tablist"
+      aria-label="View"
+    >
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="view === 'week'"
+        [class]="tab(view === 'week')"
+        (click)="view = 'week'"
+        data-view-week
+      >
+        Week
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="view === 'day'"
+        [class]="tab(view === 'day')"
+        (click)="view = 'day'"
+        data-view-day
+      >
+        Day
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="view === 'agenda'"
+        [class]="tab(view === 'agenda')"
+        (click)="view = 'agenda'"
+        data-view-agenda
+      >
+        Agenda
+      </button>
+    </div>
+    @if (view === "day") {
+      <span class="flex items-center gap-1">
+        <button
+          type="button"
+          class="btn btn-ghost size-7 p-0"
+          aria-label="Previous day"
+          [disabled]="dayIdx === 0"
+          (click)="dayIdx = dayIdx - 1"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <b class="w-16 text-center text-sm">{{ days[dayIdx] }}</b>
+        <button
+          type="button"
+          class="btn btn-ghost size-7 p-0"
+          aria-label="Next day"
+          [disabled]="dayIdx === 6"
+          (click)="dayIdx = dayIdx + 1"
+        >
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </span>
+    } @else {
+      <b class="text-sm">14 – 20 December</b>
+    }
+    <span class="flex-1"></span>
+    @for (k of kinds; track k.id) {
+      <button
+        type="button"
+        [class]="
+          'flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors ' +
+          (hidden.includes(k.id)
+            ? 'border-border text-muted line-through'
+            : 'border-fg/30')
+        "
+        [aria-pressed]="!hidden.includes(k.id)"
+        (click)="toggleKind(k.id)"
+        data-kind
+      >
+        <i [class]="'size-2 rounded-sm border-l-2 ' + k.cls"></i>{{ k.id }}
+      </button>
+    }
+    <button
+      type="button"
+      class="btn btn-primary px-3 py-1 text-xs"
+      (click)="newAt()"
+      data-new
+    >
+      <icon name="lucide:plus" class="size-3.5" />New activity
+    </button>
+  </div>
+
+  <div class="grid grid-cols-[minmax(0,1fr)_17rem] @max-4xl:grid-cols-1">
+    @if (view === "agenda") {
+      <div class="grid content-start gap-4 p-4" data-agenda>
+        @for (g of agenda; track g.i) {
+          @if (g.items.length) {
+            <section class="grid gap-1">
+              <h4 class="text-muted text-xs font-semibold">
+                {{ g.d }}{{ g.i === NOW.day ? " · today" : "" }}
+              </h4>
+              @for (x of g.items; track x.id) {
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-3 border-l-[3px] px-3 py-2 text-left text-sm ' +
+                    kindCls(x.kind) +
+                    (sel === x.id ? ' ring-2 ring-[var(--fg)]' : '')
+                  "
+                  (click)="sel = x.id"
+                  data-agenda-item
+                >
+                  <span class="num text-muted font-mono text-xs"
+                    >{{ clock(x.s) }}–{{ clock(x.e) }}</span
+                  >
+                  <span class="min-w-0"
+                    ><b class="block truncate font-medium">{{
+                      x.title || "Untitled"
+                    }}</b
+                    ><span class="text-muted text-xs"
+                      >{{ x.kind }}{{ x.where ? " · " + x.where : "" }}</span
+                    ></span
+                  >
+                  <span class="text-muted text-xs"
+                    >{{ x.who.length }}
+                    {{ x.who.length === 1 ? "person" : "people" }}</span
+                  >
+                </button>
+              }
+            </section>
+          }
+        }
+      </div>
+    } @else {
+      <div class="overflow-x-auto">
+        <div [class]="view === 'week' ? 'min-w-[760px]' : ''">
+          <div
+            class="border-border grid border-b"
+            [style]="
+              'grid-template-columns: 3.25rem repeat(' +
+              cols.length +
+              ', minmax(0,1fr))'
+            "
+          >
+            <span></span>
+            @for (d of cols; track d) {
+              <span
+                [class]="
+                  'border-border border-l px-2 py-1.5 text-xs ' +
+                  (d === NOW.day ? 'text-accent font-semibold' : 'text-muted')
+                "
+                >{{ days[d] }}</span
+              >
+            }
+          </div>
+          <div
+            class="grid max-h-[30rem] overflow-y-auto"
+            [style]="'grid-template-columns: 3.25rem minmax(0,1fr)'"
+            data-scroll
+          >
+            <div
+              class="relative"
+              [style]="'height:' + (END - START) * HOUR + 'px'"
+              aria-hidden="true"
+            >
+              @for (h of hours; track h) {
+                <span
+                  class="text-muted num absolute right-2 -translate-y-1/2 text-[10px]"
+                  [style]="'top:' + (h - START) * HOUR + 'px'"
+                  >{{ h === START ? "" : clock(h * 60) }}</span
+                >
+              }
+            </div>
+            <div
+              class="relative grid cursor-cell touch-none"
+              [style]="
+                'height:' +
+                (END - START) * HOUR +
+                'px; grid-template-columns: repeat(' +
+                cols.length +
+                ', minmax(0,1fr))'
+              "
+              [use]="setGrid"
+              (pointerdown)="onGridDown($event)"
+              (pointermove)="onMove($event)"
+              (pointerup)="onUp()"
+              (pointercancel)="onUp()"
+              role="grid"
+              aria-label="Week timeline. Drag on empty time to add an activity; N adds one too."
+              data-grid
+            >
+              @for (d of cols; track d) {
+                <div
+                  class="border-border relative border-l bg-[repeating-linear-gradient(to_bottom,transparent_0_47px,var(--border)_47px_48px)]"
+                  role="gridcell"
+                  [aria-label]="days[d]"
+                >
+                  @if (d === NOW.day) {
+                    <i
+                      class="pointer-events-none absolute inset-x-0 z-30 h-0.5 bg-[var(--danger)]"
+                      [style]="'top:' + top(NOW.m) + 'px'"
+                      aria-hidden="true"
+                      ><i
+                        class="absolute -top-1 -left-1 size-2.5 rounded-full bg-[var(--danger)]"
+                      ></i
+                    ></i>
+                  }
+                  @for (x of shown; track x.id) {
+                    @if (x.day === d) {
+                      <div
+                        role="button"
+                        tabindex="0"
+                        [class]="evCls(x)"
+                        [style]="evStyle(x)"
+                        [aria-label]="
+                          (x.title || 'Untitled') +
+                          ', ' +
+                          x.kind +
+                          ', ' +
+                          days[x.day] +
+                          ' ' +
+                          clock(x.s) +
+                          ' to ' +
+                          clock(x.e) +
+                          (clash(x).length
+                            ? '. Double-booked: ' + clash(x).join(', ')
+                            : '') +
+                          '. Alt+arrows move, Shift+arrows resize.'
+                        "
+                        (pointerdown)="onEvDown($event, x)"
+                        (keydown)="onEvKey($event, x)"
+                        data-ev
+                      >
+                        @if (x.e - x.s < 45) {
+                          <span class="block truncate"
+                            ><b class="font-medium">{{
+                              x.title || "New activity"
+                            }}</b>
+                            <span class="num opacity-75">{{
+                              clock(x.s)
+                            }}</span></span
+                          >
+                        } @else {
+                          <b class="block truncate font-medium">{{
+                            x.title || "New activity"
+                          }}</b>
+                          <span class="num block truncate opacity-75"
+                            >{{ clock(x.s) }}–{{ clock(x.e) }}</span
+                          >
+                        }
+                        @if (x.where && x.e - x.s >= 60) {
+                          <span class="block truncate opacity-75">{{
+                            x.where
+                          }}</span>
+                        }
+                        <i
+                          class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+                          aria-hidden="true"
+                          data-resize
+                        ></i>
+                      </div>
+                    }
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <aside
+      class="border-border bg-surface grid content-start gap-3 border-l p-4 @max-4xl:border-t @max-4xl:border-l-0"
+      aria-label="Activity"
+      data-panel
+    >
+      @if (selected) {
+        <div class="flex items-center justify-between gap-2">
+          <span
+            [class]="
+              'rounded-full border-l-2 px-2 py-0.5 text-[11px] ' +
+              kindCls(selected.kind)
+            "
+            >{{ selected.kind }}</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost size-7 p-0"
+            aria-label="Close"
+            (click)="close()"
+            data-close
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <input
+          class="input font-semibold"
+          placeholder="Add a title"
+          aria-label="Title"
+          [value]="selected.title"
+          [use]="setTitle"
+          (input)="onTitle($event)"
+          data-title
+        />
+        <div class="grid grid-cols-[1fr_auto_auto] items-end gap-2">
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted text-xs">Day</span>
+            <select
+              class="input py-1"
+              (change)="patch({ day: num($event) })"
+              data-day
+            >
+              @for (d of days; track d) {
+                <option [value]="$index" [selected]="selected.day === $index">
+                  {{ d }}
+                </option>
+              }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted text-xs">From</span>
+            <select
+              class="input py-1"
+              (change)="patch({ s: num($event) })"
+              data-from
+            >
+              @for (m of starts; track m) {
+                <option [value]="m" [selected]="selected.s === m">
+                  {{ clock(m) }}
+                </option>
+              }
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted text-xs">To</span>
+            <select
+              class="input py-1"
+              (change)="patch({ e: num($event) })"
+              data-to
+            >
+              @for (m of times; track m) {
+                @if (m > selected.s) {
+                  <option [value]="m" [selected]="selected.e === m">
+                    {{ clock(m) }}
+                  </option>
+                }
+              }
+            </select>
+          </label>
+        </div>
+        <p class="text-muted text-xs">{{ dur(selected) }}</p>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted text-xs">Type</span>
+          <select class="input py-1" (change)="onKind($event)">
+            @for (k of kinds; track k.id) {
+              <option [value]="k.id" [selected]="selected.kind === k.id">
+                {{ k.id }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted text-xs">Where</span>
+          <input
+            class="input py-1"
+            placeholder="Room, link or address"
+            [value]="selected.where"
+            (input)="onWhere($event)"
+          />
+        </label>
+        <fieldset class="grid gap-1.5">
+          <legend class="text-muted mb-1 text-xs">People</legend>
+          <div class="flex flex-wrap gap-1.5">
+            @for (p of people; track p) {
+              <button
+                type="button"
+                [class]="
+                  'rounded-full border px-2 py-0.5 text-xs transition-colors ' +
+                  (selected.who.includes(p)
+                    ? clash(selected).includes(p)
+                      ? 'border-[var(--danger)] text-[var(--danger)]'
+                      : 'border-fg bg-fg text-bg'
+                    : 'border-border text-muted hover:text-fg')
+                "
+                [aria-pressed]="selected.who.includes(p)"
+                (click)="toggleWho(p)"
+                data-person
+              >
+                {{ p.split(" ")[0] }}
+              </button>
+            }
+          </div>
+        </fieldset>
+        @if (clash(selected).length) {
+          <p
+            class="flex gap-1.5 text-sm"
+            style="color: var(--danger)"
+            data-clash
+          >
+            <icon
+              name="lucide:triangle-alert"
+              class="mt-0.5 size-3.5 shrink-0"
+            />Double-booked: {{ clash(selected).join(", ") }}
+          </p>
+        }
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="btn btn-primary flex-1 text-sm"
+            (click)="close()"
+          >
+            Done
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            style="color: var(--danger)"
+            (click)="remove()"
+            data-delete
+          >
+            <icon name="lucide:trash-2" class="size-4" />Delete
+          </button>
+        </div>
+      } @else {
+        <b>{{ view === "day" ? days[dayIdx] : "This week" }}</b>
+        <p class="text-muted text-sm">
+          {{ shown.filter((x) => view !== "day" || x.day === dayIdx).length }}
+          activities ·
+          {{
+            Math.round(
+              shown
+                .filter((x) => view !== "day" || x.day === dayIdx)
+                .reduce((a, x) => a + x.e - x.s, 0) / 60
+            )
+          }}
+          h booked
+        </p>
+        <ul class="grid gap-1.5 text-sm">
+          @for (k of kinds; track k.id) {
+            <li class="flex items-center gap-2">
+              <i [class]="'size-2.5 rounded-sm border-l-2 ' + k.cls"></i
+              >{{ k.id }}
+              <span class="text-muted num ml-auto">{{
+                shown.filter(
+                  (x) => x.kind === k.id && (view !== "day" || x.day === dayIdx)
+                ).length
+              }}</span>
+            </li>
+          }
+        </ul>
+        <p class="text-muted text-xs">
+          Drag on empty time to slot in an activity, drag one to move it, pull
+          its bottom edge to resize. Click one to open it. Keys: N new, Enter
+          open, Alt+arrows move, Shift+arrows resize, Delete removes.
+        </p>
+      }
+    </aside>
+  </div>
+</div>

@@ -1,0 +1,354 @@
+<script lang="ts">
+  // Product image zoom, three ways: a side pane that mirrors the area under a lens (wide screens), a round loupe
+  // that follows the pointer, and zoom in place that pans as you move. Click or Enter locks the zoom; arrows pan,
+  // + and − change the level, Esc lets go. Touch: tap to zoom in place, drag to pan.
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+
+  const photos = [0, 1, 2, 3].map((i) => ({
+    small: pic("shop-zoom-" + i, 160, 200),
+    view: pic("shop-zoom-" + i, 800, 1000),
+    big: pic("shop-zoom-" + i, 1600, 2000),
+  }));
+  const modes = [
+    { id: "pane", label: "Side pane" },
+    { id: "lens", label: "Loupe" },
+    { id: "inline", label: "In place" },
+  ] as const;
+  type Mode = (typeof modes)[number]["id"];
+  const LOUPE = 180;
+
+  let pi = state(0);
+  let mode = state<Mode>("pane");
+  let z = state(2.5);
+  let on = state(false);
+  let locked = state(false);
+  // pointer within the image, in px, and the image's size
+  let px = state(0);
+  let py = state(0);
+  let w = state(1);
+  let h = state(1);
+  let narrow = state(false);
+  // the side pane's size: it covers the product info column
+  let pw = state(1);
+  let ph = state(1);
+  let inBag = state(0);
+  let note = state("");
+  // a touch press: where it started and whether it has turned into a drag
+  let touch: { x: number; y: number; drag: boolean } | null = null;
+
+  const eff = derived<Mode>(() =>
+    mode === "pane" && narrow ? "inline" : mode,
+  );
+  // the side pane's lens: the slice of the image the pane shows, kept inside the image
+  const lw = derived(() => Math.min(w, pw / z));
+  const lh = derived(() => Math.min(h, ph / z));
+  const lx = derived(() => Math.min(w - lw, Math.max(0, px - lw / 2)));
+  const ly = derived(() => Math.min(h - lh, Math.max(0, py - lh / 2)));
+  const bgSize = derived(() => w * z + "px " + h * z + "px");
+  const paneBg = derived(() => -lx * z + "px " + -ly * z + "px");
+  const loupeBg = derived(
+    () => -(px * z - LOUPE / 2) + "px " + -(py * z - LOUPE / 2) + "px",
+  );
+  const inlineBg = derived(
+    () => -(px * (z - 1)) + "px " + -(py * (z - 1)) + "px",
+  );
+
+  const measure = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    w = r.width;
+    h = r.height;
+    // the side pane covers the info column, so it needs the two-column layout
+    const card = el.closest("[data-zoom-card]") as HTMLElement;
+    narrow = card.offsetWidth < 768;
+    const slot = card.querySelector("[data-pane-slot]") as HTMLElement;
+    pw = slot.offsetWidth;
+    ph = slot.offsetHeight;
+    return r;
+  };
+  // re-measure when the card changes size (a Composer device switch, a window resize), so a locked side pane
+  // falls back to in-place zoom once the layout stacks
+  const watch = (card: HTMLElement) => {
+    if (!browser) return;
+    const ro = new ResizeObserver(() => {
+      const stage = card.querySelector("[data-stage]") as HTMLElement | null;
+      if (!stage) return;
+      measure(stage);
+      px = Math.min(px, w);
+      py = Math.min(py, h);
+    });
+    ro.observe(card);
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerType === "touch" && touch && !touch.drag)
+      touch.drag = Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 8;
+    const r = measure(e.currentTarget as HTMLElement);
+    if (locked && e.pointerType !== "touch") return;
+    if (e.pointerType === "touch" && !locked) return;
+    px = Math.min(w, Math.max(0, e.clientX - r.left));
+    py = Math.min(h, Math.max(0, e.clientY - r.top));
+    if (e.pointerType !== "touch") on = true;
+  };
+  const leave = (e: PointerEvent) => {
+    if (e.pointerType === "touch" || locked) return;
+    on = false;
+  };
+  const down = (e: PointerEvent) => {
+    const r = measure(e.currentTarget as HTMLElement);
+    px = e.clientX - r.left;
+    py = e.clientY - r.top;
+    if (e.pointerType === "touch") {
+      // decide on release: a tap toggles zoom, a drag over a zoomed image pans it
+      touch = { x: e.clientX, y: e.clientY, drag: false };
+      return;
+    }
+    locked = !locked;
+    on = true;
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" || !touch) return;
+    const tap = !touch.drag;
+    touch = null;
+    if (!tap) return;
+    locked = !locked;
+    on = locked;
+    if (locked) mode = "inline";
+  };
+  // the browser took the gesture (a scroll): neither a tap nor a pan
+  const cancelTouch = () => {
+    touch = null;
+  };
+  const addToBag = () => {
+    inBag = inBag + 1;
+    note = "Added the Field jacket to your bag (" + inBag + " in bag).";
+    setTimeout(() => (note = ""), 2400);
+  };
+  const key = (e: KeyboardEvent) => {
+    const el = e.currentTarget as HTMLElement;
+    const step = (e.shiftKey ? 0.2 : 0.06) * Math.max(w, h);
+    if (e.key === "Enter" || e.key === " ") {
+      measure(el);
+      if (!on) {
+        px = w / 2;
+        py = h / 2;
+      }
+      locked = !locked;
+      on = locked;
+    } else if (e.key === "Escape") {
+      locked = false;
+      on = false;
+    } else if (e.key === "+" || e.key === "=") z = Math.min(4, z + 0.5);
+    else if (e.key === "-") z = Math.max(1.5, z - 0.5);
+    else if (on && e.key.startsWith("Arrow")) {
+      if (e.key === "ArrowLeft") px = Math.max(0, px - step);
+      if (e.key === "ArrowRight") px = Math.min(w, px + step);
+      if (e.key === "ArrowUp") py = Math.max(0, py - step);
+      if (e.key === "ArrowDown") py = Math.min(h, py + step);
+    } else return;
+    e.preventDefault();
+  };
+  const onLevel = (e: Event) => (z = +(e.target as HTMLInputElement).value);
+  const pick = (i: number) => {
+    pi = i;
+    locked = false;
+    on = false;
+  };
+  const seg = (sel: boolean) =>
+    "flex-1 rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (sel
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-8 border p-6 @max-3xl:grid-cols-1 @max-md:p-4"
+  data-zoom-card
+  [use]="watch"
+>
+  <div class="grid grid-cols-[64px_minmax(0,1fr)] gap-3 @max-md:grid-cols-1">
+    <div
+      class="grid content-start gap-2 @max-md:order-2 @max-md:grid-cols-4"
+      role="group"
+      aria-label="Product photos"
+    >
+      @for (p of photos; track $index) {
+        <button
+          type="button"
+          [class]="
+            'overflow-hidden rounded-[calc(var(--radius)/1.5)] border-2 transition-colors ' +
+            (pi === $index
+              ? 'border-fg'
+              : 'hover:border-border border-transparent')
+          "
+          [aria-pressed]="pi === $index"
+          [aria-label]="'Photo ' + ($index + 1)"
+          (click)="pick($index)"
+          data-thumb
+        >
+          <img
+            [src]="p.small"
+            alt=""
+            class="bg-surface-2 aspect-[4/5] w-full object-cover"
+          />
+        </button>
+      }
+    </div>
+    <div class="relative">
+      <div
+        [class]="
+          'bg-surface-2 rounded-theme focus-visible:ring-accent relative overflow-hidden outline-none focus-visible:ring-2 ' +
+          (on && eff === 'inline'
+            ? 'cursor-zoom-out touch-none'
+            : 'cursor-zoom-in') +
+          (locked ? ' ring-fg ring-1' : '')
+        "
+        tabindex="0"
+        role="img"
+        [aria-label]="
+          'Photo ' +
+          (pi + 1) +
+          ' of the Field jacket. ' +
+          (locked
+            ? 'Zoomed ' + z + ' times; arrows pan, Esc to leave.'
+            : 'Press Enter to zoom.')
+        "
+        (pointermove)="move($event)"
+        (pointerleave)="leave($event)"
+        (pointerdown)="down($event)"
+        (pointerup)="up($event)"
+        (pointercancel)="cancelTouch()"
+        (keydown)="key($event)"
+        data-stage
+      >
+        <img
+          [src]="photos[pi].view"
+          alt=""
+          class="aspect-[4/5] w-full object-cover"
+          draggable="false"
+        />
+        @if (on && eff === "inline") {
+          <div
+            class="absolute inset-0 bg-no-repeat"
+            [style.background-image]="
+              'url(' + photos[pi].big + '), url(' + photos[pi].view + ')'
+            "
+            [style.background-size]="bgSize"
+            [style.background-position]="inlineBg"
+            data-inline
+          ></div>
+        }
+        @if (on && eff === "pane") {
+          <div
+            class="pointer-events-none absolute border border-[var(--fg)] bg-[color-mix(in_srgb,var(--bg)_35%,transparent)]"
+            [style.left]="lx + 'px'"
+            [style.top]="ly + 'px'"
+            [style.width]="lw + 'px'"
+            [style.height]="lh + 'px'"
+            data-lens
+          ></div>
+        }
+        @if (on && eff === "lens") {
+          <div
+            class="pointer-events-none absolute rounded-full border-2 border-[var(--bg)] bg-no-repeat shadow-xl"
+            [style.left]="px - LOUPE / 2 + 'px'"
+            [style.top]="py - LOUPE / 2 + 'px'"
+            [style.width]="LOUPE + 'px'"
+            [style.height]="LOUPE + 'px'"
+            [style.background-image]="
+              'url(' + photos[pi].big + '), url(' + photos[pi].view + ')'
+            "
+            [style.background-size]="bgSize"
+            [style.background-position]="loupeBg"
+            data-loupe
+          ></div>
+        }
+        <span
+          class="bg-bg/90 text-muted pointer-events-none absolute right-3 bottom-3 flex items-center gap-1 rounded-full px-2.5 py-1 text-xs"
+          aria-hidden="true"
+        >
+          <icon name="lucide:zoom-in" class="size-3.5" />{{
+            locked ? "Locked · Esc" : on ? z + "×" : "Hover to zoom"
+          }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="relative grid content-start gap-5" data-pane-slot>
+    @if (on && eff === "pane") {
+      <div
+        class="border-border rounded-theme bg-surface-2 pointer-events-none absolute inset-0 z-20 border bg-no-repeat shadow-xl"
+        [style.background-image]="
+          'url(' + photos[pi].big + '), url(' + photos[pi].view + ')'
+        "
+        [style.background-size]="bgSize"
+        [style.background-position]="paneBg"
+        aria-hidden="true"
+        data-pane
+      ></div>
+    }
+    <span class="text-muted text-sm">Apparel / Outerwear</span>
+    <div class="grid gap-1">
+      <h2 class="t-h2">Field jacket</h2>
+      <p class="num text-step-2 font-semibold">$148.00</p>
+    </div>
+    <p class="text-muted max-w-prose">
+      Waxed cotton shell, corduroy collar and brass snaps. Zoom in to check the
+      weave, the stitching and the hardware before you buy.
+    </p>
+    <div class="grid gap-2">
+      <span class="text-sm">Zoom style</span>
+      <div
+        class="bg-surface-2 rounded-theme flex p-0.5"
+        role="group"
+        aria-label="Zoom style"
+      >
+        @for (m of modes; track m.id) {
+          <button
+            type="button"
+            [class]="seg(mode === m.id)"
+            [aria-pressed]="mode === m.id"
+            (click)="mode = m.id"
+            data-mode
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+      @if (mode === "pane" && narrow) {
+        <p class="text-muted text-xs">
+          No room for a side pane here, so it zooms in place.
+        </p>
+      }
+    </div>
+    <label class="grid gap-1 text-sm">
+      <span class="flex justify-between"
+        ><span>Magnification</span><b class="num">{{ z }}×</b></span
+      >
+      <input
+        type="range"
+        min="1.5"
+        max="4"
+        step="0.5"
+        [value]="z"
+        (input)="onLevel($event)"
+        data-level
+      />
+    </label>
+    <p class="text-muted text-xs">
+      Click to lock the zoom, arrows pan, + and − change the level, Esc lets go.
+      On touch, tap to zoom and drag to pan.
+    </p>
+    <button
+      type="button"
+      class="btn btn-primary w-full py-3"
+      (click)="addToBag()"
+      data-bag
+    >
+      <icon name="lucide:shopping-bag" class="size-4" />Add to bag
+    </button>
+    <p class="text-muted min-h-5 text-sm" role="status" data-bag-note>
+      {{ note }}
+    </p>
+  </div>
+</div>
