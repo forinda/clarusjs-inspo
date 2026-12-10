@@ -34,6 +34,12 @@
           o.toLowerCase().includes(q.toLowerCase()),
         ),
   );
+  // Ids for the combobox wiring; the menu only renders in the browser, so a random prefix is safe.
+  const uid = "cs" + Math.random().toString(36).slice(2, 8);
+  const optId = (i: number) => uid + "-o" + i;
+  // closing removes the focused search box: give focus back to that level's switch button
+  const refocus = (root: Element | null, lvl: number) =>
+    root?.querySelectorAll<HTMLElement>("[data-switch]")[lvl]?.focus();
   const choose = (lvl: number, v: string) => {
     if (lvl === 0) {
       team = v;
@@ -58,18 +64,36 @@
   const focusEl = (el: HTMLElement) => setTimeout(() => el.focus());
   const onKey = (e: KeyboardEvent) => {
     if (open < 0) return;
-    if (e.key === "Escape") open = -1;
-    else if (e.key === "ArrowDown") hi = Math.min(matches.length - 1, hi + 1);
+    const root = e.currentTarget as HTMLElement;
+    const lvl = open;
+    if (e.key === "Escape") {
+      open = -1;
+      refocus(root, lvl);
+      return;
+    }
+    // arrows and Enter belong to the search box; other controls keep their own keys
+    if (!(e.target as HTMLElement).matches("[data-find]")) return;
+    if (e.key === "ArrowDown") hi = Math.min(matches.length - 1, hi + 1);
     else if (e.key === "ArrowUp") hi = Math.max(0, hi - 1);
-    else if (e.key === "Enter" && matches[hi]) choose(open, matches[hi]);
-    else return;
+    else if (e.key === "Enter" && matches[hi]) {
+      choose(lvl, matches[hi]);
+      refocus(root, lvl);
+    } else return;
     e.preventDefault();
+  };
+  const pickOption = (e: MouseEvent, lvl: number, v: string) => {
+    const root = (e.currentTarget as HTMLElement).closest(
+      "[data-switcher-root]",
+    );
+    choose(lvl, v);
+    refocus(root, lvl);
   };
 </script>
 
 <div
   class="rounded-theme border-border bg-bg grid gap-6 border p-5"
   (keydown)="onKey($event)"
+  data-switcher-root
 >
   <nav aria-label="Breadcrumb" data-switcher>
     <ol class="flex flex-wrap items-center gap-1 text-sm">
@@ -115,6 +139,11 @@
               <input
                 class="input py-1 text-sm"
                 placeholder="Find…"
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                [aria-controls]="uid + '-list'"
+                [aria-activedescendant]="matches.length ? optId(hi) : null"
                 [aria-label]="
                   'Find ' + ['team', 'project', 'environment'][$index]
                 "
@@ -123,23 +152,25 @@
                 [use]="focusEl"
                 data-find
               />
-              <ul class="grid" role="listbox">
+              <ul class="grid" role="listbox" [id]="uid + '-list'">
                 @for (o of matches; track o) {
-                  <li role="option" [aria-selected]="o === l.label">
-                    <button
-                      type="button"
-                      [class]="
-                        'flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm ' +
-                        (isHi(o) ? 'bg-surface-2' : '')
-                      "
-                      (click)="choose($index, o)"
-                      data-option
-                    >
-                      {{ o }}
-                      @if (o === l.label) {
-                        <icon name="lucide:check" class="size-3.5" />
-                      }
-                    </button>
+                  <!-- Combobox model: focus stays in the search box, aria-activedescendant names the active option. -->
+                  <li
+                    role="option"
+                    [id]="optId(matches.indexOf(o))"
+                    [aria-selected]="isHi(o)"
+                    [class]="
+                      'flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-sm ' +
+                      (isHi(o) ? 'bg-surface-2' : 'hover:bg-surface-2')
+                    "
+                    (click)="pickOption($event, open, o)"
+                    data-option
+                  >
+                    {{ o }}
+                    @if (o === l.label) {
+                      <icon name="lucide:check" class="size-3.5" />
+                      <span class="sr-only">(current)</span>
+                    }
                   </li>
                 } @empty {
                   <li class="text-muted px-2 py-1.5 text-sm">No match</li>

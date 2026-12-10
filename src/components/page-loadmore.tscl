@@ -27,13 +27,14 @@
   let shown = state(STEP);
   let loading = state(false);
   let scroller: HTMLElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const list = derived(() => Array.from({ length: shown }, (_, i) => item(i)));
   const left = derived(() => TOTAL - shown);
   const more = () => {
     if (loading || shown >= TOTAL) return;
     loading = true;
     // a short delay stands in for the request
-    setTimeout(() => {
+    timer = setTimeout(() => {
       shown = Math.min(TOTAL, shown + STEP);
       loading = false;
     }, 450);
@@ -51,10 +52,13 @@
       { root: scroller, rootMargin: "120px" },
     );
     io.observe(el);
+    return () => io.disconnect();
   };
   const pick = (m: "button" | "infinite") => {
+    clearTimeout(timer); // a batch still loading belongs to the old mode
     mode = m;
     shown = STEP;
+    loading = false;
     scroller?.scrollTo({ top: 0 });
   };
   const top = () => scroller?.scrollTo({ top: 0, behavior: "smooth" });
