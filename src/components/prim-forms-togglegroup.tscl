@@ -1,0 +1,221 @@
+<script lang="ts">
+  // ToggleGroup demos on the clarusjs part <cl-toggle-group> (click, ← → Home End, aria-pressed, data-state),
+  // styled in src/prims.css. Its own island, so the groups sit outside prim-forms' @if branches, which re-render
+  // whole on any change and would replace the group under focus.
+  import { fakeList } from "~/lib/fake.ts";
+
+  const { demo = 0 } = defProps<{ demo?: number }>();
+  const card =
+    "card grid w-full min-w-0 max-w-md grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm";
+  const help = "text-muted text-xs";
+  let markOn = state<string[]>(["bold"]);
+  let align = state("left");
+  let view = state("grid");
+  const projects = fakeList(110, 6, (f) => ({
+    name: f.commerce.productName(),
+    owner: `${f.person.firstName()} ${f.person.lastName()}`,
+    status: f.helpers.arrayElement(["To do", "In progress", "Done"]),
+  }));
+  const statusCls = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium " +
+    (s === "Done"
+      ? "bg-success-soft text-success"
+      : s === "In progress"
+        ? "bg-warning-soft text-warning"
+        : "bg-surface-2 text-muted");
+</script>
+
+<div class="contents">
+  {{-- Both demos stay rendered, shown by [hidden]: an @if branch re-renders whole on any change it reads. --}}
+  <div [hidden]="demo !== 0" [class]="card">
+    <div
+      class="border-border flex flex-wrap items-center gap-2 border-b pb-3"
+      role="toolbar"
+      aria-label="Formatting"
+    >
+      <cl-toggle-group
+        class="flex gap-0.5"
+        label="Text style"
+        type="multiple"
+        [(values)]="markOn"
+      >
+        {{-- ponytail: plain buttons with data-part="toggle-item", not <cl-toggle-item>: inside an island each press re-renders the context-reading items and focus drops to <body> (upstream gap, see the report); the group's own wire() sets aria-pressed / data-state either way. Remove when https://github.com/forinda/clarusjs/issues/844 lands. --}}
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="bold"
+          [aria-pressed]="String(markOn.includes('bold'))"
+          [data-state]="markOn.includes('bold') ? 'on' : 'off'"
+          aria-label="Bold"
+        >
+          <icon name="lucide:bold" class="size-4" />
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="italic"
+          [aria-pressed]="String(markOn.includes('italic'))"
+          [data-state]="markOn.includes('italic') ? 'on' : 'off'"
+          aria-label="Italic"
+        >
+          <icon name="lucide:italic" class="size-4" />
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="underline"
+          [aria-pressed]="String(markOn.includes('underline'))"
+          [data-state]="markOn.includes('underline') ? 'on' : 'off'"
+          aria-label="Underline"
+        >
+          <icon name="lucide:underline" class="size-4" />
+        </button>
+      </cl-toggle-group>
+      <span class="bg-border h-5 w-px"></span>
+      <cl-toggle-group class="flex gap-0.5" label="Alignment" [(value)]="align">
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="left"
+          [aria-pressed]="String(align === 'left')"
+          [data-state]="align === 'left' ? 'on' : 'off'"
+          aria-label="Align left"
+        >
+          <icon name="lucide:align-left" class="size-4" />
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="center"
+          [aria-pressed]="String(align === 'center')"
+          [data-state]="align === 'center' ? 'on' : 'off'"
+          aria-label="Align center"
+        >
+          <icon name="lucide:align-center" class="size-4" />
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="right"
+          [aria-pressed]="String(align === 'right')"
+          [data-state]="align === 'right' ? 'on' : 'off'"
+          aria-label="Align right"
+        >
+          <icon name="lucide:align-right" class="size-4" />
+        </button>
+      </cl-toggle-group>
+    </div>
+    <p
+      [class]="
+        (markOn.includes('bold') ? 'font-semibold ' : '') +
+        (markOn.includes('italic') ? 'italic ' : '') +
+        (markOn.includes('underline') ? 'underline ' : '') +
+        'text-' +
+        align
+      "
+    >
+      Ship notes go out every Friday. Keep them short, link the ticket, and
+      credit whoever did the work.
+    </p>
+    <p [class]="help">
+      Style is multiple (any can be on); alignment is single. ← → move inside a
+      group, Tab jumps between groups.
+    </p>
+  </div>
+  <div
+    [hidden]="demo !== 1"
+    class="card grid w-full max-w-xl min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm"
+  >
+    <div class="flex items-center justify-between gap-3">
+      <h3 class="text-step-1 font-semibold">Projects</h3>
+      <cl-toggle-group
+        class="bg-surface-2 flex gap-0.5 rounded-[calc(var(--radius)*0.8)] p-0.5"
+        label="View"
+        [(value)]="view"
+      >
+        {{-- ponytail: plain buttons with data-part="toggle-item", not <cl-toggle-item>: inside an island each press re-renders the context-reading items and focus drops to <body> (upstream gap, see the report); the group's own wire() sets aria-pressed / data-state either way. Remove when https://github.com/forinda/clarusjs/issues/844 lands. --}}
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="list"
+          [aria-pressed]="String(view === 'list')"
+          [data-state]="view === 'list' ? 'on' : 'off'"
+          class="data-[state=on]:bg-surface data-[state=on]:text-fg h-7 px-2.5 text-xs capitalize data-[state=on]:shadow-sm"
+        >
+          <icon name="lucide:list" class="size-3.5" /><span
+            class="max-sm:sr-only"
+            >list</span
+          >
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="grid"
+          [aria-pressed]="String(view === 'grid')"
+          [data-state]="view === 'grid' ? 'on' : 'off'"
+          class="data-[state=on]:bg-surface data-[state=on]:text-fg h-7 px-2.5 text-xs capitalize data-[state=on]:shadow-sm"
+        >
+          <icon name="lucide:layout-grid" class="size-3.5" /><span
+            class="max-sm:sr-only"
+            >grid</span
+          >
+        </button>
+        <button
+          type="button"
+          data-part="toggle-item"
+          data-value="board"
+          [aria-pressed]="String(view === 'board')"
+          [data-state]="view === 'board' ? 'on' : 'off'"
+          class="data-[state=on]:bg-surface data-[state=on]:text-fg h-7 px-2.5 text-xs capitalize data-[state=on]:shadow-sm"
+        >
+          <icon name="lucide:columns-3" class="size-3.5" /><span
+            class="max-sm:sr-only"
+            >board</span
+          >
+        </button>
+      </cl-toggle-group>
+    </div>
+    @if (view === "list") {
+      <ul class="divide-border divide-y">
+        @for (p of projects; track p.name) {
+          <li class="flex items-center gap-3 py-2">
+            <span class="min-w-0 flex-1 truncate font-medium">{{
+              p.name
+            }}</span><span class="text-muted text-xs max-sm:hidden">{{
+              p.owner
+            }}</span
+            ><span [class]="statusCls(p.status)">{{ p.status }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (view === "grid") {
+      <div class="grid grid-cols-3 gap-2 max-sm:grid-cols-2">
+        @for (p of projects; track p.name) {
+          <div class="border-border rounded-theme grid gap-2 border p-2.5">
+            <span class="bg-surface-2 h-10 rounded"></span>
+            <span class="truncate text-xs font-medium">{{ p.name }}</span>
+            <span [class]="statusCls(p.status) + ' justify-self-start'">{{
+              p.status
+            }}</span>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="grid grid-cols-3 gap-2">
+        @for (col of ["To do", "In progress", "Done"]; track col) {
+          <div
+            class="bg-surface-2 rounded-theme grid content-start gap-1.5 p-2"
+          >
+            <span class="text-muted text-xs font-medium">{{ col }}</span>
+            @for (p of projects.filter((x) => x.status === col); track p.name) {
+              <span
+                class="bg-surface border-border truncate rounded border px-2 py-1.5 text-xs"
+                >{{ p.name }}</span
+              >
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>

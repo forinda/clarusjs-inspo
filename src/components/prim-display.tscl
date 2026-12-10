@@ -60,6 +60,7 @@
     (f) => `${f.person.firstName()} ${f.person.lastName()}`,
   );
 
+  // ponytail: inspo's own accordion: clarusjs accordion-item is a <details> with no ↑ ↓ Home End between headers (https://github.com/forinda/clarusjs/issues/1243).
   // ── accordion ─────────────────────────────────────────────────────────
   const faqs = [
     {
@@ -106,22 +107,23 @@
   }));
   let moreReplies = state(false);
   const clients = fakeList(402, 5, (f) => f.company.name());
-  let sideOpen = state<string[]>(["fav", "clients"]);
-  const toggleSide = (id: string) =>
-    (sideOpen = sideOpen.includes(id)
-      ? sideOpen.filter((x) => x !== id)
-      : [...sideOpen, id]);
   let sideActive = state("Inbox");
 
   // ── tabs ──────────────────────────────────────────────────────────────
+  // <cl-tabs> selects by data-value, keeps aria-selected / tabindex / hidden in step and moves with the arrow keys.
   const tabNames = ["Overview", "Activity", "Members", "Settings"];
-  let tab = state(0);
+  let tab = state("Overview");
   const billing = ["Monthly", "Quarterly", "Yearly"];
-  let pill = state(2);
+  let period = state("Yearly");
   const plans = [
     { name: "Starter", price: [12, 11, 9.6], note: "For individuals" },
     { name: "Team", price: [29, 27, 23.2], note: "Up to 25 members" },
   ];
+  const planPrice = (price: number[], b: string) => {
+    const v = price[billing.indexOf(b)];
+    return v % 1 ? v.toFixed(2) : v;
+  };
+
   const activity = fakeList(403, 4, (f, i) => ({
     who: `${f.person.firstName()} ${f.person.lastName()}`,
     what: [
@@ -132,13 +134,7 @@
     ][i],
     when: ["12 min ago", "1 h ago", "3 h ago", "Yesterday"][i],
   }));
-  const tabKey = (e: KeyboardEvent, which: "u" | "p") => {
-    const j = rove(e);
-    if (j < 0) return;
-    if (which === "u") tab = j;
-    else pill = j;
-  };
-
+  // ponytail: inspo's own menubar: clarusjs menu parts have no submenus or checkbox / radio items yet (https://github.com/forinda/clarusjs/issues/1241).
   // ── menubar ───────────────────────────────────────────────────────────
   type MItem = {
     label: string;
@@ -311,57 +307,10 @@
   ];
   let docCur = state("Theming");
 
-  // ── navigation menu (hover opens after a delay, leaving closes after a grace period) ──
-  let nmOpen = state("");
-  let nmTimer = 0;
-  let nmAt = 0;
-  const nmSet = (id: string) => {
-    nmOpen = id;
-    nmAt = Date.now();
-  };
-  const nmEnter = (id: string) => {
-    if (demo !== 0) return;
-    clearTimeout(nmTimer);
-    nmTimer = setTimeout(
-      () => nmSet(id),
-      nmOpen ? 0 : 150,
-    ) as unknown as number;
-  };
-  const nmLeave = () => {
-    if (demo !== 0) return;
-    clearTimeout(nmTimer);
-    nmTimer = setTimeout(() => (nmOpen = ""), 250) as unknown as number;
-  };
-  // a click right after hover opened it keeps it open instead of toggling it shut
-  const nmClick = (id: string) =>
-    nmOpen === id && Date.now() - nmAt > 400 ? (nmOpen = "") : nmSet(id);
-  const nmKey = (e: KeyboardEvent, id: string) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      nmSet(id);
-      raf(() => q("#pd-nm-panel a")?.focus());
-    }
-  };
-  const nmEsc = () => {
-    if (!nmOpen) return;
-    const id = nmOpen;
-    nmOpen = "";
-    q(`#pd-nm-${id}`)?.focus();
-  };
-
   // ── toolbar ───────────────────────────────────────────────────────────
-  let tbTab = state(0);
   let fmt = state({ b: false, i: true, u: false });
   let align = state("start");
   let linked = state(false);
-  const tbKey = (e: KeyboardEvent) => {
-    const j = rove(e);
-    if (j >= 0) tbTab = j;
-  };
-  const tbIn = (e: FocusEvent) => {
-    const i = itemIndex(e);
-    if (i >= 0) tbTab = i;
-  };
   const rowsAll = fakeList(405, 5, (f, i) => ({
     id: i,
     name: `${f.person.firstName()} ${f.person.lastName()}`,
@@ -388,6 +337,9 @@
     if (remove) rows = rows.filter((r) => !picked.includes(r.id));
     picked = [];
   };
+  // ponytail: remove when https://github.com/forinda/clarusjs/issues/1259 lands
+  // ponytail: the bulk-actions toolbar keeps inspo's roving focus: clarusjs rovingFocus skips aria-disabled items, so with
+  // nothing selected the toolbar would lose its Tab stop (APG keeps disabled toolbar items focusable; upstream gap).
   const bbKey = (e: KeyboardEvent) => {
     const j = rove(e);
     if (j >= 0) bbTab = j;
@@ -1176,21 +1128,17 @@
               <icon name="lucide:inbox" class="text-muted size-4" />{{ l }}
             </a>
           }
-          <button
-            class="text-muted hover:text-fg mt-3 flex w-full items-center gap-1 px-2 py-1 text-xs font-semibold tracking-wide uppercase"
-            [aria-expanded]="sideOpen.includes('fav')"
-            aria-controls="pd-side-fav"
-            (click)="toggleSide('fav')"
+          {{-- <cl-accordion-item> without a group: a native <details>, so Enter / Space on the summary toggle it with no JavaScript. --}}
+          <cl-accordion-item
+            [open]="true"
+            class="[&>summary]:text-muted [&>summary]:hover:text-fg mt-3 [&>summary]:flex [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:items-center [&>summary]:gap-1 [&>summary]:px-2 [&>summary]:py-1 [&>summary]:text-xs [&>summary]:font-semibold [&>summary]:tracking-wide [&>summary]:uppercase [&>summary::-webkit-details-marker]:hidden [&[open]_.chev]:rotate-90"
           >
-            <icon
-              name="lucide:chevron-right"
-              [class]="
-                'size-3.5 transition-transform rtl:-scale-x-100 ' +
-                (sideOpen.includes('fav') ? 'rotate-90' : '')
-              "
-            />Favourites
-          </button>
-          <div id="pd-side-fav" [hidden]="!sideOpen.includes('fav')">
+            @slot("trigger") {
+              <icon
+                name="lucide:chevron-right"
+                class="chev size-3.5 transition-transform rtl:-scale-x-100"
+              />Favourites
+            }
             @for (l of ["Launch checklist", "Q1 roadmap"]; track l) {
               <a
                 href="#"
@@ -1201,26 +1149,21 @@
                 <icon name="lucide:star" class="text-muted size-4" />{{ l }}
               </a>
             }
-          </div>
-          <button
-            class="text-muted hover:text-fg mt-3 flex w-full items-center gap-1 px-2 py-1 text-xs font-semibold tracking-wide uppercase"
-            [aria-expanded]="sideOpen.includes('clients')"
-            aria-controls="pd-side-clients"
-            (click)="toggleSide('clients')"
+          </cl-accordion-item>
+          <cl-accordion-item
+            [open]="true"
+            class="[&>summary]:text-muted [&>summary]:hover:text-fg mt-3 [&>summary]:flex [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:items-center [&>summary]:gap-1 [&>summary]:px-2 [&>summary]:py-1 [&>summary]:text-xs [&>summary]:font-semibold [&>summary]:tracking-wide [&>summary]:uppercase [&>summary::-webkit-details-marker]:hidden [&[open]_.chev]:rotate-90"
           >
-            <icon
-              name="lucide:chevron-right"
-              [class]="
-                'size-3.5 transition-transform rtl:-scale-x-100 ' +
-                (sideOpen.includes('clients') ? 'rotate-90' : '')
-              "
-            />Clients
-            <span
-              class="bg-surface-2 ms-auto rounded-full px-1.5 normal-case"
-              >{{ clients.length }}</span
-            >
-          </button>
-          <div id="pd-side-clients" [hidden]="!sideOpen.includes('clients')">
+            @slot("trigger") {
+              <icon
+                name="lucide:chevron-right"
+                class="chev size-3.5 transition-transform rtl:-scale-x-100"
+              />Clients
+              <span
+                class="bg-surface-2 ms-auto rounded-full px-1.5 normal-case"
+                >{{ clients.length }}</span
+              >
+            }
             @for (c of clients; track c) {
               <a
                 href="#"
@@ -1234,12 +1177,16 @@
                 /><span class="truncate">{{ c }}</span>
               </a>
             }
-          </div>
+          </cl-accordion-item>
         </nav>
       }
     } @else if (name === "tabs") {
+      {{-- ponytail: plain tabs and panels with data-part / role, not <cl-tab> / <cl-tab-panel>: those read the group from context and re-render on every change inside an island, dropping focus (upstream gap); <cl-tabs> wires these by data-value and id either way. Remove when https://github.com/forinda/clarusjs/issues/844 lands. --}}
       @if (demo === 0) {
-        <div
+        <cl-tabs
+          id="pd-tabs"
+          label="Project"
+          [(value)]="tab"
           class="bg-surface border-border rounded-theme w-full max-w-xl border"
         >
           <div class="px-4 pt-4">
@@ -1248,20 +1195,20 @@
           <div
             role="tablist"
             aria-label="Project"
+            data-part="list"
             class="border-border flex [scrollbar-width:none] gap-4 overflow-x-auto border-b px-4"
-            data-rove
-            (keydown)="tabKey($event, 'u')"
           >
             @for (n of tabNames; track n) {
               <button
+                type="button"
                 role="tab"
-                data-item
-                [id]="'pd-tab-' + $index"
-                aria-controls="pd-tabpanel"
-                [aria-selected]="tab === $index"
-                [tabindex]="tab === $index ? 0 : -1"
+                data-part="tab"
+                [data-value]="n"
+                [id]="'pd-tabs-tab-' + n"
+                [aria-controls]="'pd-tabs-panel-' + n"
+                [aria-selected]="tab === n"
+                [tabindex]="tab === n ? 0 : -1"
                 class="text-muted hover:text-fg aria-selected:border-accent aria-selected:text-fg -mb-px flex items-center gap-1.5 border-b-2 border-transparent py-2.5 text-sm font-medium whitespace-nowrap"
-                (click)="tab = $index"
               >
                 {{ n }}
                 @if (n === "Activity") {
@@ -1274,81 +1221,112 @@
             }
           </div>
           <div
-            id="pd-tabpanel"
+            id="pd-tabs-panel-Overview"
             role="tabpanel"
-            [aria-labelledby]="'pd-tab-' + tab"
+            data-part="panel"
+            aria-labelledby="pd-tabs-tab-Overview"
             tabindex="0"
+            [hidden]="tab !== 'Overview'"
             class="min-h-44 p-4 text-sm outline-none"
           >
-            @if (tab === 0) {
-              <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
-                <div class="bg-surface-2 rounded-theme p-3">
-                  <p class="text-muted text-xs">Open tasks</p>
-                  <p class="t-h3 num">18</p>
-                </div>
-                <div class="bg-surface-2 rounded-theme p-3">
-                  <p class="text-muted text-xs">Due this week</p>
-                  <p class="t-h3 num">5</p>
-                </div>
-                <div class="bg-surface-2 rounded-theme p-3">
-                  <p class="text-muted text-xs">Launch</p>
-                  <p class="t-h3">Jan 14</p>
-                </div>
+            <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
+              <div class="bg-surface-2 rounded-theme p-3">
+                <p class="text-muted text-xs">Open tasks</p>
+                <p class="t-h3 num">18</p>
               </div>
-            } @else if (tab === 1) {
-              <ul class="grid gap-2">
-                @for (a of activity; track a.what) {
-                  <li class="flex items-start gap-2">
-                    <prim-display-avatar [name]="a.who" size="xs" /><span
-                      class="flex-1"
-                      ><b class="font-semibold">{{ a.who }}</b>
-                      {{ a.what }}</span
-                    ><span class="text-muted text-xs whitespace-nowrap">{{
-                      a.when
-                    }}</span>
-                  </li>
-                }
-              </ul>
-            } @else if (tab === 2) {
-              <ul class="grid gap-2">
-                @for (p of people.slice(0, 4); track p) {
-                  <li class="flex items-center gap-2">
-                    <prim-display-avatar [name]="p" size="sm" /><span
-                      class="flex-1"
-                      >{{ p }}</span
-                    ><span class="text-muted text-xs">{{
-                      $index === 0 ? "Owner" : "Editor"
-                    }}</span>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <label class="grid max-w-sm gap-1"
-                ><span class="font-medium">Project name</span
-                ><input class="input" value="Website relaunch"
-              /></label>
-            }
+              <div class="bg-surface-2 rounded-theme p-3">
+                <p class="text-muted text-xs">Due this week</p>
+                <p class="t-h3 num">5</p>
+              </div>
+              <div class="bg-surface-2 rounded-theme p-3">
+                <p class="text-muted text-xs">Launch</p>
+                <p class="t-h3">Jan 14</p>
+              </div>
+            </div>
           </div>
-        </div>
+          <div
+            id="pd-tabs-panel-Activity"
+            role="tabpanel"
+            data-part="panel"
+            aria-labelledby="pd-tabs-tab-Activity"
+            tabindex="0"
+            [hidden]="tab !== 'Activity'"
+            class="min-h-44 p-4 text-sm outline-none"
+          >
+            <ul class="grid gap-2">
+              @for (a of activity; track a.what) {
+                <li class="flex items-start gap-2">
+                  <prim-display-avatar [name]="a.who" size="xs" /><span
+                    class="flex-1"
+                    ><b class="font-semibold">{{ a.who }}</b> {{ a.what }}</span
+                  ><span class="text-muted text-xs whitespace-nowrap">{{
+                    a.when
+                  }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+          <div
+            id="pd-tabs-panel-Members"
+            role="tabpanel"
+            data-part="panel"
+            aria-labelledby="pd-tabs-tab-Members"
+            tabindex="0"
+            [hidden]="tab !== 'Members'"
+            class="min-h-44 p-4 text-sm outline-none"
+          >
+            <ul class="grid gap-2">
+              @for (p of people.slice(0, 4); track p) {
+                <li class="flex items-center gap-2">
+                  <prim-display-avatar [name]="p" size="sm" /><span
+                    class="flex-1"
+                    >{{ p }}</span
+                  ><span class="text-muted text-xs">{{
+                    $index === 0 ? "Owner" : "Editor"
+                  }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+          <div
+            id="pd-tabs-panel-Settings"
+            role="tabpanel"
+            data-part="panel"
+            aria-labelledby="pd-tabs-tab-Settings"
+            tabindex="0"
+            [hidden]="tab !== 'Settings'"
+            class="min-h-44 p-4 text-sm outline-none"
+          >
+            <label class="grid max-w-sm gap-1"
+              ><span class="font-medium">Project name</span
+              ><input class="input" value="Website relaunch"
+            /></label>
+          </div>
+        </cl-tabs>
       } @else {
-        <div class="grid w-full max-w-xl justify-items-center gap-5">
+        <cl-tabs
+          id="pd-bill"
+          label="Billing period"
+          [(value)]="period"
+          class="grid w-full max-w-xl justify-items-center gap-5"
+        >
           <div
             role="tablist"
             aria-label="Billing period"
+            data-part="list"
             class="bg-surface border-border flex rounded-full border p-1"
-            data-rove
-            (keydown)="tabKey($event, 'p')"
           >
             @for (b of billing; track b) {
               <button
+                type="button"
                 role="tab"
-                data-item
-                [id]="'pd-bill-' + $index"
-                aria-controls="pd-bill-panel"
-                [aria-selected]="pill === $index"
-                [tabindex]="pill === $index ? 0 : -1"
+                data-part="tab"
+                [data-value]="b"
+                [id]="'pd-bill-tab-' + b"
+                [aria-controls]="'pd-bill-panel-' + b"
+                [aria-selected]="period === b"
+                [tabindex]="period === b ? 0 : -1"
                 class="text-muted aria-selected:bg-accent aria-selected:text-on-accent rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap transition-colors @max-md:px-3"
-                (click)="pill = $index"
               >
                 {{ b }}
                 @if (b === "Yearly") {
@@ -1357,32 +1335,30 @@
               </button>
             }
           </div>
-          <div
-            id="pd-bill-panel"
-            role="tabpanel"
-            [aria-labelledby]="'pd-bill-' + pill"
-            class="grid w-full grid-cols-2 gap-3 @max-md:grid-cols-1"
-          >
-            @for (p of plans; track p.name) {
-              <div class="card grid grid-cols-1 gap-1">
-                <p class="font-semibold">{{ p.name }}</p>
-                <p>
-                  <span class="t-h2 num"
-                    >${{
-                      p.price[pill] % 1
-                        ? p.price[pill].toFixed(2)
-                        : p.price[pill]
-                    }}</span
-                  >
-                  <span class="text-muted text-sm">/ member / mo</span>
-                </p>
-                <p class="text-muted text-sm">
-                  {{ p.note }} · billed {{ billing[pill].toLowerCase() }}
-                </p>
-              </div>
-            }
-          </div>
-        </div>
+          @for (b of billing; track b) {
+            <div
+              [id]="'pd-bill-panel-' + b"
+              role="tabpanel"
+              data-part="panel"
+              [aria-labelledby]="'pd-bill-tab-' + b"
+              [hidden]="period !== b"
+              class="grid w-full grid-cols-2 gap-3 @max-md:grid-cols-1"
+            >
+              @for (p of plans; track p.name) {
+                <div class="card grid grid-cols-1 gap-1">
+                  <p class="font-semibold">{{ p.name }}</p>
+                  <p>
+                    <span class="t-h2 num">${{ planPrice(p.price, b) }}</span>
+                    <span class="text-muted text-sm">/ member / mo</span>
+                  </p>
+                  <p class="text-muted text-sm">
+                    {{ p.note }} · billed {{ b.toLowerCase() }}
+                  </p>
+                </div>
+              }
+            </div>
+          }
+        </cl-tabs>
       }
     } @else if (name === "menubar") {
       <div
@@ -1624,12 +1600,9 @@
         </div>
       }
     } @else if (name === "navigation-menu") {
+      {{-- <cl-nav-menu>: disclosure navigation (links stay links, Tab goes through them). Each trigger opens its panel as a popover, so click, Enter / Space, Esc, a click outside and one panel at a time are the browser's; the island adds hover with delays and the indicator. --}}
       <div
         class="bg-surface border-border rounded-theme relative min-h-80 w-full max-w-2xl border"
-        data-nm
-        (mouseleave)="nmLeave()"
-        (focusout)="onLeave($event, '[data-nm]', () => (nmOpen = ''))"
-        (keydown.esc)="nmEsc()"
       >
         <header
           class="border-border relative flex items-center gap-4 border-b px-4 py-2.5"
@@ -1638,47 +1611,24 @@
             ><span class="bg-accent size-5 rounded-md"></span
             ><span class="@max-md:hidden">Acme</span></span
           >
-          <nav aria-label="Main" class="min-w-0 flex-1">
-            <ul class="flex flex-wrap gap-0.5 text-sm">
-              @for (it of ["Products", "Solutions", "Resources"]; track it) {
-                <li>
-                  <button
-                    [id]="'pd-nm-' + it"
-                    class="hover:bg-surface-2 aria-expanded:bg-surface-2 flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium"
-                    [aria-expanded]="nmOpen === it"
-                    aria-controls="pd-nm-panel"
-                    (mouseenter)="nmEnter(it)"
-                    (click)="nmClick(it)"
-                    (keydown)="nmKey($event, it)"
-                  >
-                    {{ it
-                    }}<icon
-                      name="lucide:chevron-down"
-                      [class]="
-                        'text-muted size-3.5 transition-transform ' +
-                        (nmOpen === it ? 'rotate-180' : '')
-                      "
-                    />
-                  </button>
-                </li>
-              }
-              <li>
-                <a
-                  href="#"
-                  class="hover:bg-surface-2 block rounded-md px-2.5 py-1.5 font-medium"
-                  (mouseenter)="nmEnter('')"
-                  >Pricing</a
-                >
-              </li>
-            </ul>
-          </nav>
-          <a href="#" class="btn btn-primary text-sm @max-md:hidden">Sign up</a>
-          @if (nmOpen) {
-            <div
-              id="pd-nm-panel"
-              class="bg-surface border-border rounded-theme animate-fade-up absolute inset-x-2 top-full z-20 mt-1 border p-3 shadow-xl [animation-duration:160ms]"
-            >
-              @if (nmOpen === "Products") {
+          {{-- Click-to-open: a hover delay no pointer waits out. ponytail: the part has no "hover off" switch (upstream gap). Remove when https://github.com/forinda/clarusjs/issues/1260 lands. --}}
+          <cl-nav-menu
+            id="pd-nm"
+            label="Main"
+            [openDelay]="demo === 0 ? 150 : 600000"
+            class="relative min-w-0 flex-1 text-sm [&>ul]:flex [&>ul]:flex-wrap [&>ul]:gap-0.5"
+          >
+            <li>
+              <cl-nav-menu-trigger
+                target="pd-nm-Products"
+                class="hover:bg-surface-2 aria-expanded:bg-surface-2 flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium [&[aria-expanded=true]>svg]:rotate-180"
+              >
+                Products<icon
+                  name="lucide:chevron-down"
+                  class="text-muted size-3.5 transition-transform"
+                />
+              </cl-nav-menu-trigger>
+              <cl-nav-menu-panel id="pd-nm-Products">
                 <div
                   class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_170px] gap-1 @max-xl:grid-cols-2 @max-md:grid-cols-1"
                 >
@@ -1753,7 +1703,19 @@
                     >
                   </a>
                 </div>
-              } @else if (nmOpen === "Solutions") {
+              </cl-nav-menu-panel>
+            </li>
+            <li>
+              <cl-nav-menu-trigger
+                target="pd-nm-Solutions"
+                class="hover:bg-surface-2 aria-expanded:bg-surface-2 flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium [&[aria-expanded=true]>svg]:rotate-180"
+              >
+                Solutions<icon
+                  name="lucide:chevron-down"
+                  class="text-muted size-3.5 transition-transform"
+                />
+              </cl-nav-menu-trigger>
+              <cl-nav-menu-panel id="pd-nm-Solutions">
                 <div class="grid grid-cols-2 gap-1 text-sm @max-md:grid-cols-1">
                   @for (
                     s of [
@@ -1776,7 +1738,19 @@
                     >
                   }
                 </div>
-              } @else {
+              </cl-nav-menu-panel>
+            </li>
+            <li>
+              <cl-nav-menu-trigger
+                target="pd-nm-Resources"
+                class="hover:bg-surface-2 aria-expanded:bg-surface-2 flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium [&[aria-expanded=true]>svg]:rotate-180"
+              >
+                Resources<icon
+                  name="lucide:chevron-down"
+                  class="text-muted size-3.5 transition-transform"
+                />
+              </cl-nav-menu-trigger>
+              <cl-nav-menu-panel id="pd-nm-Resources">
                 <div class="grid grid-cols-3 gap-1 text-sm @max-md:grid-cols-1">
                   <a
                     href="#"
@@ -1803,9 +1777,17 @@
                     />Help center</a
                   >
                 </div>
-              }
-            </div>
-          }
+              </cl-nav-menu-panel>
+            </li>
+            <li>
+              <a
+                href="#"
+                class="hover:bg-surface-2 block rounded-md px-2.5 py-1.5 font-medium"
+                >Pricing</a
+              >
+            </li>
+          </cl-nav-menu>
+          <a href="#" class="btn btn-primary text-sm @max-md:hidden">Sign up</a>
         </header>
         <div class="grid gap-3 p-6" aria-hidden="true">
           <span class="bg-muted/30 block h-5 w-1/2 rounded-full"></span>
@@ -1815,7 +1797,7 @@
         <p class="text-muted absolute inset-x-0 bottom-3 text-center text-xs">
           {{
             demo === 0
-              ? "Hover or click a menu · ↓ opens · Esc closes"
+              ? "Hover or click a menu · Tab into its links · Esc closes"
               : "Click or Enter to open · Esc closes"
           }}
         </p>
@@ -1825,17 +1807,13 @@
         <div
           class="bg-surface border-border rounded-theme w-full max-w-lg border"
         >
-          <div
-            role="toolbar"
-            aria-label="Formatting"
+          {{-- <cl-toolbar>: one Tab stop, ← → Home End between the controls (rovingFocus), RTL-aware. --}}
+          <cl-toolbar
+            label="Formatting"
             class="border-border flex flex-wrap items-center gap-0.5 border-b p-1.5"
-            data-rove
-            (keydown)="tbKey($event)"
-            (focusin)="tbIn($event)"
           >
             <button
-              data-item
-              [tabindex]="tbTab === 0 ? 0 : -1"
+              type="button"
               aria-label="Bold"
               title="Bold ⌘B"
               [aria-pressed]="fmt.b"
@@ -1845,8 +1823,7 @@
               <icon name="lucide:bold" class="size-4" />
             </button>
             <button
-              data-item
-              [tabindex]="tbTab === 1 ? 0 : -1"
+              type="button"
               aria-label="Italic"
               title="Italic ⌘I"
               [aria-pressed]="fmt.i"
@@ -1856,8 +1833,7 @@
               <icon name="lucide:italic" class="size-4" />
             </button>
             <button
-              data-item
-              [tabindex]="tbTab === 2 ? 0 : -1"
+              type="button"
               aria-label="Underline"
               title="Underline ⌘U"
               [aria-pressed]="fmt.u"
@@ -1873,9 +1849,7 @@
             ></div>
             <div role="radiogroup" aria-label="Alignment" class="flex gap-0.5">
               <button
-                data-item
                 role="radio"
-                [tabindex]="tbTab === 3 ? 0 : -1"
                 aria-label="Align start"
                 [aria-checked]="align === 'start'"
                 class="aria-checked:bg-accent-soft hover:bg-surface-2 grid size-8 place-items-center rounded-md"
@@ -1884,9 +1858,7 @@
                 <icon name="lucide:align-left" class="size-4" />
               </button>
               <button
-                data-item
                 role="radio"
-                [tabindex]="tbTab === 4 ? 0 : -1"
                 aria-label="Align center"
                 [aria-checked]="align === 'center'"
                 class="aria-checked:bg-accent-soft hover:bg-surface-2 grid size-8 place-items-center rounded-md"
@@ -1895,9 +1867,7 @@
                 <icon name="lucide:align-center" class="size-4" />
               </button>
               <button
-                data-item
                 role="radio"
-                [tabindex]="tbTab === 5 ? 0 : -1"
                 aria-label="Align end"
                 [aria-checked]="align === 'end'"
                 class="aria-checked:bg-accent-soft hover:bg-surface-2 grid size-8 place-items-center rounded-md"
@@ -1912,8 +1882,7 @@
               class="bg-border mx-1 h-5 w-px"
             ></div>
             <button
-              data-item
-              [tabindex]="tbTab === 6 ? 0 : -1"
+              type="button"
               aria-label="Link"
               title="Link ⌘K"
               [aria-pressed]="linked"
@@ -1923,8 +1892,6 @@
               <icon name="lucide:link" class="size-4" />
             </button>
             <button
-              data-item
-              [tabindex]="tbTab === 7 ? 0 : -1"
               class="hover:bg-surface-2 ms-auto flex h-8 items-center gap-1.5 rounded-md px-2 text-sm"
               (click)="
                 fmt = { b: false, i: false, u: false };
@@ -1934,7 +1901,7 @@
             >
               <icon name="lucide:remove-formatting" class="size-4" />Clear
             </button>
-          </div>
+          </cl-toolbar>
           <p
             [class]="
               'p-4 text-sm ' +

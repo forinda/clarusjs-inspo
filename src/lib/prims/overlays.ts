@@ -3,6 +3,7 @@ import type { Prim } from "./types.ts";
 export const overlays: Prim[] = [
   {
     id: "dialog",
+    ui: "https://ui.clarusjs.com/components/dialog/",
     name: "Dialog",
     group: "overlays",
     summary:
@@ -19,7 +20,7 @@ export const overlays: Prim[] = [
       "A small, non-blocking choice next to a button: use Popover",
     ],
     keys: [
-      ["Tab / ⇧Tab", "Cycle focus inside the dialog (trapped)"],
+      ["Tab / ⇧Tab", "Move focus inside the dialog (the page behind is inert)"],
       ["Esc", "Close and return focus to the trigger"],
       ["Enter", "Submit the form"],
     ],
@@ -27,6 +28,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "alert-dialog",
+    ui: "https://ui.clarusjs.com/components/alert-dialog/",
     name: "AlertDialog",
     group: "overlays",
     summary:
@@ -41,7 +43,7 @@ export const overlays: Prim[] = [
       "Non-destructive tasks or forms: use Dialog",
     ],
     keys: [
-      ["Tab / ⇧Tab", "Cycle between the actions (trapped)"],
+      ["Tab / ⇧Tab", "Move between the actions (the page behind is inert)"],
       ["Esc", "Cancel"],
       ["Enter", "Activate the focused button (Cancel by default)"],
     ],
@@ -49,6 +51,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "drawer",
+    ui: "https://ui.clarusjs.com/components/sheet/",
     name: "Drawer",
     group: "overlays",
     summary:
@@ -71,6 +74,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "popover",
+    ui: "https://ui.clarusjs.com/components/popover/",
     name: "Popover",
     group: "overlays",
     summary:
@@ -112,6 +116,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "preview-card",
+    ui: "https://ui.clarusjs.com/components/preview-card/",
     name: "PreviewCard",
     group: "overlays",
     summary:
@@ -133,6 +138,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "tooltip",
+    ui: "https://ui.clarusjs.com/components/tooltip/",
     name: "Tooltip",
     group: "overlays",
     summary:
@@ -154,6 +160,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "toast",
+    ui: "https://ui.clarusjs.com/components/toast/",
     name: "Toast",
     group: "overlays",
     summary:
@@ -175,6 +182,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "menu",
+    ui: "https://ui.clarusjs.com/components/menu/",
     name: "Menu",
     group: "overlays",
     summary:
@@ -201,6 +209,7 @@ export const overlays: Prim[] = [
   },
   {
     id: "context-menu",
+    ui: "https://ui.clarusjs.com/components/context-menu/",
     name: "ContextMenu",
     group: "overlays",
     summary:

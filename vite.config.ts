@@ -72,6 +72,8 @@ export default defineConfig({
     clarus({
       // /spec.md (src/pages/spec.md.ts) runs as a Netlify Function; every page stays a static file.
       adapter: "netlify",
+      // Headless parts as <cl-*> tags (cl-switch, cl-tabs…); inspo styles them by data-part in src/prims.css.
+      components: { libraries: [{ from: "@clarusjs/ui-primitives", prefix: "cl" }] },
       // Public origin for canonical links, Open Graph/Twitter cards, sitemap.xml and robots.txt.
       site: { url: "https://inspo.clarusjs.com", name: "clarusjs-inspo", image: "/og.png" },
       // Concept pages under src/pages/learn are Markdown, with live components inside.

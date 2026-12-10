@@ -27,17 +27,6 @@
     "text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-[calc(var(--radius)*0.6)] outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
   const sk = "bg-muted/30 h-1.5 rounded";
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const track = (b: boolean) =>
-    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 " +
-    (b ? "bg-accent" : "bg-border");
-  const knob = (b: boolean) =>
-    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " +
-    (b ? "translate-x-4" : "translate-x-0");
-  const tgl = (on: boolean) =>
-    "inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-[calc(var(--radius)*0.6)] px-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40 " +
-    (on
-      ? "bg-accent-soft text-fg"
-      : "text-muted hover:bg-surface-2 hover:text-fg");
   const toggleIn = (list: string[], v: string) =>
     list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
   const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
@@ -153,6 +142,14 @@
   let cErrors = state<{ id: string; msg: string }[]>([]);
   let cState = state<"idle" | "pending" | "sent">("idle");
   const cErr = (id: string) => cErrors.find((e) => e.id === id)?.msg ?? "";
+  // <cl-form-errors> takes the forms engine's shape; each link focuses its field by id.
+  const cSummary = derived(() =>
+    cErrors.map((e) => ({ path: e.id, message: e.msg })),
+  );
+  const cSummaryTitle = derived(
+    () =>
+      `Fix ${cErrors.length} ${cErrors.length === 1 ? "problem" : "problems"} to send:`,
+  );
   const cSubmit = async (e: SubmitEvent) => {
     const errs = [
       !cName.trim() && { id: "pf-c-name", msg: "Enter your name." },
@@ -169,7 +166,7 @@
     if (errs.length) {
       requestAnimationFrame(() =>
         (e.target as HTMLElement)
-          .querySelector<HTMLElement>("[data-summary]")
+          .querySelector<HTMLElement>('[data-part="form-errors"]')
           ?.focus(),
       );
       return;
@@ -281,13 +278,8 @@
     "Archive projects",
     "Manage members",
   ]);
-  const groupAll = (items: string[]) => items.every((i) => permOn.includes(i));
-  const groupSome = (items: string[]) =>
-    items.some((i) => permOn.includes(i)) && !groupAll(items);
-  const groupFlip = (items: string[]) =>
-    (permOn = groupAll(items)
-      ? permOn.filter((p) => !items.includes(p))
-      : [...new Set([...permOn, ...items])]);
+  const permCount = (items: string[]) =>
+    items.filter((i) => permOn.includes(i)).length + "/" + items.length;
   const cats = fake(107, (f) =>
     ["Electronics", "Home", "Garden", "Sports", "Books"].map((c) => ({
       c,
@@ -295,7 +287,7 @@
     })),
   );
   let catOn = state<string[]>(["Home", "Garden"]);
-  const catAll = derived(() => catOn.length === cats.length);
+  const catNames = cats.map((c) => c.c);
   const catTotal = derived(() =>
     cats.filter((c) => catOn.includes(c.c)).reduce((s, c) => s + c.n, 0),
   );
@@ -329,24 +321,32 @@
     { id: "email", label: "Email digest", hint: "A summary every morning" },
     { id: "sms", label: "Text message", hint: "Only for urgent incidents" },
   ];
-  let chOn = state<string[]>(["push", "email"]);
+  let chOn = state<Record<string, boolean>>({
+    push: true,
+    email: true,
+    sms: false,
+  });
   let chSaved = state("");
-  const chFlip = (id: string) => {
-    chOn = toggleIn(chOn, id);
-    const c = channels.find((x) => x.id === id)!;
-    chSaved = `${c.label} ${chOn.includes(id) ? "on" : "off"}. Saved.`;
+  // The switch part owns the checkbox; its change bubbles here for the status line.
+  const chSave = (e: Event, label: string) => {
+    const on = (e.target as HTMLInputElement).checked;
+    chSaved = `${label} ${on ? "on" : "off"}. Saved.`;
   };
   const envs = [
     { id: "dev", label: "Development" },
     { id: "staging", label: "Staging" },
     { id: "prod", label: "Production", locked: true },
   ];
-  let flagOn = state<string[]>(["dev"]);
+  let flagOn = state<Record<string, boolean>>({
+    dev: true,
+    staging: false,
+    prod: false,
+  });
   let flagBusy = state("");
-  const flagFlip = async (id: string) => {
+  // Optimistic: the switch flips at once, the row shows it saving and the others wait.
+  const flagSave = async (id: string) => {
     flagBusy = id;
     await wait(800);
-    flagOn = toggleIn(flagOn, id);
     flagBusy = "";
   };
 
@@ -364,9 +364,9 @@
       .recent({ days: 20, refDate: "2026-12-01" })
       .toLocaleDateString("en-US", { month: "short", day: "numeric" }),
   }));
-  let pinned = state<number[]>([1]);
+  let pinned = state<Record<number, boolean>>({ 1: true });
   const noteList = derived(() =>
-    [...notes].sort((a, b) => +pinned.includes(b.id) - +pinned.includes(a.id)),
+    [...notes].sort((a, b) => +!!pinned[b.id] - +!!pinned[a.id]),
   );
   const person = fake(109, (f) => ({
     name: `${f.person.firstName()} ${f.person.lastName()}`,
@@ -377,117 +377,16 @@
   let following = state(false);
   let starred = state(true);
 
-  // ── toggle-group ─────────────────────────────────────────────────────
-  const marks = [
-    { id: "bold", label: "Bold" },
-    { id: "italic", label: "Italic" },
-    { id: "underline", label: "Underline" },
-  ];
-  const aligns = ["left", "center", "right"];
-  const views = ["list", "grid", "board"];
-  let markOn = state<string[]>(["bold"]);
-  let align = state("left");
-  let view = state("grid");
-  // roving tabindex: one tab stop per group, arrows move it
-  let rove = state<Record<string, number>>({ marks: 0, align: 0, view: 1 });
-  const roveKey = (
-    e: KeyboardEvent,
-    g: string,
-    n: number,
-    pick?: (i: number) => void,
-  ) => {
-    const d =
-      e.key === "ArrowRight" || e.key === "ArrowDown"
-        ? 1
-        : e.key === "ArrowLeft" || e.key === "ArrowUp"
-          ? -1
-          : 0;
-    const i =
-      e.key === "Home"
-        ? 0
-        : e.key === "End"
-          ? n - 1
-          : d
-            ? (rove[g] + d + n) % n
-            : -1;
-    if (i < 0) return;
-    e.preventDefault();
-    rove = { ...rove, [g]: i };
-    (
-      (e.currentTarget as HTMLElement).querySelectorAll("button")[
-        i
-      ] as HTMLElement
-    ).focus();
-    pick?.(i);
-  };
-  const projects = fakeList(110, 6, (f) => ({
-    name: f.commerce.productName(),
-    owner: `${f.person.firstName()} ${f.person.lastName()}`,
-    status: f.helpers.arrayElement(["To do", "In progress", "Done"]),
-  }));
-  const statusCls = (s: string) =>
-    "rounded-full px-2 py-0.5 text-xs font-medium " +
-    (s === "Done"
-      ? "bg-success-soft text-success"
-      : s === "In progress"
-        ? "bg-warning-soft text-warning"
-        : "bg-surface-2 text-muted");
-
   // ── number-field ─────────────────────────────────────────────────────
-  type NK = "qty" | "price" | "temp";
-  const nfCfg: Record<NK, { min: number; max: number; step: number }> = {
-    qty: { min: 1, max: 10, step: 1 },
-    price: { min: 0, max: 10000, step: 1 },
-    temp: { min: 16, max: 28, step: 0.5 },
-  };
-  let nf = state<Record<NK, number>>({ qty: 2, price: 49, temp: 21.5 });
-  const nfSet = (k: NK, v: number) => {
-    const c = nfCfg[k];
-    const r = Math.round(v / c.step) * c.step;
-    nf = {
-      ...nf,
-      [k]: Math.min(
-        c.max,
-        Math.max(c.min, Number.isFinite(r) ? +r.toFixed(2) : nf[k]),
-      ),
-    };
-  };
-  const nfKey = (e: KeyboardEvent, k: NK) => {
-    const c = nfCfg[k];
-    const big = e.shiftKey ? 10 : 1;
-    const to =
-      e.key === "ArrowUp"
-        ? nf[k] + c.step * big
-        : e.key === "ArrowDown"
-          ? nf[k] - c.step * big
-          : e.key === "Home"
-            ? c.min
-            : e.key === "End"
-              ? c.max
-              : null;
-    if (to === null) return;
-    e.preventDefault();
-    nfSet(k, to);
-  };
-  // typed text commits on blur/Enter; invalid text snaps back
-  const nfCommit = (e: Event, k: NK) => {
-    const el = e.target as HTMLInputElement;
-    const v = parseFloat(el.value.replace(/[^\d.-]/g, ""));
-    nfSet(k, Number.isNaN(v) ? nf[k] : v);
-    el.value = nfShow(k);
-  };
-  const nfShow = (k: NK) =>
-    k === "price"
-      ? nf.price.toFixed(2)
-      : k === "temp"
-        ? nf.temp.toFixed(1)
-        : String(nf[k]);
+  // <cl-number-field> owns stepping, snapping, min/max and the keys; its value is null while the field is empty.
+  let qty = state<number | null>(2);
+  let price = state<number | null>(49);
+  let temp = state<number | null>(21.5);
+  const usd = { style: "currency", currency: "USD" } as const;
   const item = fake(111, (f) => ({
     name: f.commerce.productName(),
     price: +f.commerce.price({ min: 12, max: 90 }),
   }));
-  const stepBtn =
-    "text-muted hover:text-fg hover:bg-surface-2 grid h-full w-9 place-items-center outline-none disabled:cursor-not-allowed disabled:opacity-40";
 
   // ── otp-field ────────────────────────────────────────────────────────
   const codes = fake(112, (f) => [f.string.numeric(6), f.string.numeric(6)]);
@@ -1022,32 +921,18 @@
     @if (demo === 0) {
       <div [class]="card">
         <div class="grid gap-1.5">
-          <label for="pf-f-email" [class]="lbl">Work email</label>
-          <input
+          <cl-field
             id="pf-f-email"
+            label="Work email"
             type="email"
-            [class]="inp"
-            [value]="fEmail"
-            (input)="fEmail = $event.target.value"
-            (blur)="fEmailTouched = true"
-            [aria-invalid]="fEmailErr ? 'true' : 'false'"
-            aria-describedby="pf-f-email-d pf-f-email-e"
             autocomplete="email"
+            description="We'll send the sign-in link here."
+            [error]="fEmailErr"
+            [(value)]="fEmail"
+            (blur)="fEmailTouched = true"
           />
-          <p id="pf-f-email-d" [class]="help">
-            We'll send the sign-in link here.
-          </p>
-          @if (fEmailErr) {
-            <p id="pf-f-email-e" [class]="errCls">
-              <icon name="lucide:circle-alert" class="size-3.5" />{{
-                fEmailErr
-              }}
-            </p>
-          } @else if (fEmailTouched) {
-            <p
-              id="pf-f-email-e"
-              class="text-success flex items-center gap-1 text-xs"
-            >
+          @if (fEmailTouched && !fEmailErr) {
+            <p class="text-success flex items-center gap-1 text-xs">
               <icon name="lucide:circle-check" class="size-3.5" />Looks good.
             </p>
           }
@@ -1135,6 +1020,7 @@
     }
   } @else if (name === "fieldset") {
     @if (demo === 0) {
+      {{-- <cl-fieldset> for the address; the SSO demo keeps a native fieldset, since the part's legend is plain text and this one carries the plan chip. ponytail: remove when https://github.com/forinda/clarusjs/issues/1252 lands. --}}
       <div [class]="card">
         <label class="flex items-center gap-2 font-medium"
           ><input
@@ -1144,11 +1030,11 @@
             (change)="sameAsBilling = $event.target.checked"
           />Ship to my billing address</label
         >
-        <fieldset
-          class="rounded-theme border-border grid gap-3 border p-4 pt-2 transition-opacity disabled:opacity-60"
+        <cl-fieldset
+          class="rounded-theme border-border grid gap-3 border p-4 pt-2 transition-opacity disabled:opacity-60 [&>legend]:float-none [&>legend]:w-auto [&>legend]:px-1 [&>legend]:font-[inherit] [&>legend]:text-sm"
+          legend="Shipping address"
           [disabled]="sameAsBilling"
         >
-          <legend class="px-1 text-sm font-semibold">Shipping address</legend>
           <label class="grid gap-1"
             ><span [class]="help">Street</span
             ><input
@@ -1174,7 +1060,7 @@
                 inputmode="numeric"
             /></label>
           </div>
-        </fieldset>
+        </cl-fieldset>
         <p [class]="help">
           {{
             sameAsBilling
@@ -1273,27 +1159,7 @@
       } @else {
         <form [class]="card" novalidate (submit.prevent)="cSubmit($event)">
           <h3 class="text-step-1 font-semibold">Contact support</h3>
-          @if (cErrors.length) {
-            <div
-              data-summary
-              tabindex="-1"
-              role="alert"
-              class="bg-danger-soft rounded-theme grid gap-1 p-3 outline-none"
-            >
-              <p class="text-danger flex items-center gap-1.5 font-medium">
-                <icon name="lucide:circle-alert" class="size-4" />Fix
-                {{ cErrors.length }}
-                {{ cErrors.length === 1 ? "problem" : "problems" }} to send:
-              </p>
-              <ul class="list-disc pl-6">
-                @for (er of cErrors; track er.id) {
-                  <li>
-                    <a [href]="'#' + er.id" class="underline">{{ er.msg }}</a>
-                  </li>
-                }
-              </ul>
-            </div>
-          }
+          <cl-form-errors [errors]="cSummary" [title]="cSummaryTitle" />
           <fieldset class="grid gap-3" [disabled]="cState === 'pending'">
             <label class="grid gap-1"
               ><span [class]="lbl">Name</span
@@ -1570,73 +1436,62 @@
       </div>
     }
   } @else if (name === "checkbox-group") {
+    {{-- <cl-checkbox-group> keeps the boxes and its "all" box (mixed when some are checked) in step with [(value)]; the rows are inspo's own labels (data-part="checkbox"), since <cl-checkbox-item> takes a plain-text label only. ponytail: remove when https://github.com/forinda/clarusjs/issues/1252 lands. --}}
     @if (demo === 0) {
       <div [class]="card">
         <h3 class="text-step-1 font-semibold">Role: Project lead</h3>
         @for (g of perms; track g.group) {
-          <fieldset class="grid gap-2">
-            <legend class="sr-only">{{ g.group }}</legend>
-            <label class="flex items-center gap-2 font-medium">
-              <input
-                type="checkbox"
-                [class]="box"
-                [checked]="groupAll(g.items)"
-                [indeterminate]="groupSome(g.items)"
-                (change)="groupFlip(g.items)"
-              />
-              {{ g.group }}
-              <span class="text-muted ml-auto text-xs font-normal"
-                >{{ g.items.filter((i) => permOn.includes(i)).length }}/{{
-                  g.items.length
-                }}</span
-              >
-            </label>
+          {{-- Both groups bind the one permOn list; each syncs only its own boxes. --}}
+          <cl-checkbox-group
+            class="relative grid gap-2 [&>[data-all]]:font-medium [&>legend]:sr-only"
+            [name]="'pf-perm-' + g.group"
+            [label]="g.group"
+            [all]="g.group"
+            [allValues]="g.items"
+            [(value)]="permOn"
+          >
+            <span class="text-muted absolute top-0 right-0 text-xs">{{
+              permCount(g.items)
+            }}</span>
             <div class="border-border ml-2 grid gap-2 border-l pl-4">
               @for (it of g.items; track it) {
-                <label class="flex items-center gap-2"
+                <label data-part="checkbox"
                   ><input
                     type="checkbox"
-                    [class]="box"
+                    [name]="'pf-perm-' + g.group"
+                    [value]="it"
                     [checked]="permOn.includes(it)"
-                    (change)="permOn = toggleIn(permOn, it)"
                   />{{ it }}</label
                 >
               }
             </div>
-          </fieldset>
+          </cl-checkbox-group>
         }
       </div>
     } @else {
       <div class="flex w-full max-w-lg gap-4 max-sm:flex-col">
-        <fieldset
-          class="card grid w-48 shrink-0 content-start gap-2 text-sm shadow-sm max-sm:w-full"
+        <cl-checkbox-group
+          class="card [&>[data-all]]:border-border [&>legend]:text-step-0 grid w-48 shrink-0 content-start gap-2 text-sm shadow-sm max-sm:w-full [&>[data-all]]:border-b [&>[data-all]]:pb-2 [&>[data-all]]:font-medium [&>legend]:mb-1"
+          name="pf-cat"
+          label="Category"
+          all="All"
+          [allValues]="catNames"
+          [(value)]="catOn"
         >
-          <legend class="float-left mb-1 w-full font-semibold">Category</legend>
-          <label
-            class="border-border flex items-center gap-2 border-b pb-2 font-medium"
-          >
-            <input
-              type="checkbox"
-              [class]="box"
-              [checked]="catAll"
-              [indeterminate]="catOn.length > 0 && !catAll"
-              (change)="catOn = catAll ? [] : cats.map((c) => c.c)"
-            />All
-          </label>
           @for (c of cats; track c.c) {
-            <label class="flex items-center gap-2"
+            <label data-part="checkbox"
               ><input
                 type="checkbox"
-                [class]="box"
+                name="pf-cat"
+                [value]="c.c"
                 [checked]="catOn.includes(c.c)"
-                (change)="catOn = toggleIn(catOn, c.c)"
               />{{ c.c
               }}<span class="text-muted num ml-auto text-xs">{{
                 c.n
               }}</span></label
             >
           }
-        </fieldset>
+        </cl-checkbox-group>
         <div
           class="card grid flex-1 content-start gap-2 text-sm"
           aria-live="polite"
@@ -1660,14 +1515,18 @@
       </div>
     }
   } @else if (name === "radio-group") {
+    {{-- <cl-radio-group> keeps the native radios in step with [(value)]; the rows are inspo's own labels (data-part="radio"), since <cl-radio> takes a plain-text label only. ponytail: remove when https://github.com/forinda/clarusjs/issues/1252 lands. --}}
     @if (demo === 0) {
-      <fieldset [class]="card">
-        <legend class="text-step-1 float-left mb-1 w-full font-semibold">
-          Shipping speed
-        </legend>
+      <cl-radio-group
+        class="card grid w-full max-w-md min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm"
+        name="pf-speed"
+        label="Shipping speed"
+        [(value)]="speed"
+      >
         <div class="grid gap-2">
           @for (s of speeds; track s.id) {
             <label
+              data-part="radio"
               [class]="
                 'rounded-theme border-border has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-accent/40 flex items-center gap-3 border p-3 has-[:focus-visible]:ring-2 ' +
                 (s.off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')
@@ -1680,7 +1539,6 @@
                 [value]="s.id"
                 [checked]="speed === s.id"
                 [disabled]="!!s.off"
-                (change)="speed = s.id"
               />
               <span class="flex-1"
                 ><span class="block font-medium">{{ s.label }}</span
@@ -1698,31 +1556,31 @@
             money(subtotal + speedCost)
           }}</span>
         </p>
-      </fieldset>
+      </cl-radio-group>
     } @else {
-      <fieldset [class]="card">
-        <legend class="text-step-1 float-left mb-1 w-full font-semibold">
-          Billing interval
-        </legend>
-        <label class="flex items-center gap-2"
+      <cl-radio-group
+        class="card grid w-full max-w-md min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm"
+        name="pf-int"
+        label="Billing interval"
+        [(value)]="interval"
+      >
+        <label data-part="radio" class="flex items-center gap-2"
           ><input
             type="radio"
             name="pf-int"
             [class]="box"
             value="month"
             [checked]="interval === 'month'"
-            (change)="interval = 'month'"
           />Monthly
           <span class="text-muted num ml-auto">$24 / seat</span></label
         >
-        <label class="flex items-center gap-2"
+        <label data-part="radio" class="flex items-center gap-2"
           ><input
             type="radio"
             name="pf-int"
             [class]="box"
             value="year"
             [checked]="interval === 'year'"
-            (change)="interval = 'year'"
           />Yearly <span class="chip bg-success-soft">Save 20%</span
           ><span class="text-muted num ml-auto">$19 / seat</span></label
         >
@@ -1734,7 +1592,7 @@
               : "$24 per seat every month"
           }}. Tab into the group, then use the arrow keys.
         </p>
-      </fieldset>
+      </cl-radio-group>
     }
   } @else if (name === "switch") {
     @if (demo === 0) {
@@ -1742,24 +1600,11 @@
         <h3 class="text-step-1 mb-2 font-semibold">Notifications</h3>
         @for (c of channels; track c.id) {
           <div
-            class="border-border flex items-center justify-between gap-4 border-t py-3"
+            class="border-border grid gap-0.5 border-t py-3"
+            (change)="chSave($event, c.label)"
           >
-            <span
-              ><span [id]="'pf-sw-' + c.id" class="block font-medium">{{
-                c.label
-              }}</span
-              ><span [class]="help">{{ c.hint }}</span></span
-            >
-            <button
-              type="button"
-              role="switch"
-              [aria-labelledby]="'pf-sw-' + c.id"
-              [aria-checked]="chOn.includes(c.id) ? 'true' : 'false'"
-              [class]="track(chOn.includes(c.id))"
-              (click)="chFlip(c.id)"
-            >
-              <span [class]="knob(chOn.includes(c.id))"></span>
-            </button>
+            <cl-switch [label]="c.label" [(checked)]="chOn[c.id]" />
+            <span [class]="help">{{ c.hint }}</span>
           </div>
         }
         <p class="text-muted h-4 pt-1 text-xs" role="status">{{ chSaved }}</p>
@@ -1772,39 +1617,26 @@
         </div>
         @for (env of envs; track env.id) {
           <div
-            class="border-border flex items-center justify-between gap-4 border-t py-3"
+            class="border-border grid gap-0.5 border-t py-3"
+            (change)="flagSave(env.id)"
           >
-            <span class="flex items-center gap-2">
-              <span [id]="'pf-env-' + env.id" class="font-medium">{{
-                env.label
-              }}</span>
-              @if (env.locked) {
-                <span class="text-muted flex items-center gap-1 text-xs"
-                  ><icon name="lucide:lock" class="size-3" />Needs
-                  approval</span
-                >
-              }
-            </span>
-            <span class="flex items-center gap-2">
-              @if (flagBusy === env.id) {
-                <icon
+            <cl-switch
+              [label]="env.label"
+              [disabled]="!!env.locked || flagBusy !== ''"
+              [(checked)]="flagOn[env.id]"
+            />
+            @if (flagBusy === env.id) {
+              <span class="text-muted flex items-center gap-1 text-xs"
+                ><icon
                   name="lucide:loader-circle"
-                  class="text-muted size-4 animate-spin"
-                />
-              }
-              <button
-                type="button"
-                role="switch"
-                [aria-labelledby]="'pf-env-' + env.id"
-                [aria-checked]="flagOn.includes(env.id) ? 'true' : 'false'"
-                [aria-busy]="flagBusy === env.id ? 'true' : 'false'"
-                [disabled]="!!env.locked || flagBusy !== ''"
-                [class]="track(flagOn.includes(env.id))"
-                (click)="flagFlip(env.id)"
+                  class="size-3 animate-spin"
+                />Saving…</span
               >
-                <span [class]="knob(flagOn.includes(env.id))"></span>
-              </button>
-            </span>
+            } @else if (env.locked) {
+              <span class="text-muted flex items-center gap-1 text-xs"
+                ><icon name="lucide:lock" class="size-3" />Needs approval</span
+              >
+            }
           </div>
         }
       </div>
@@ -1824,24 +1656,12 @@
               ><span class="block truncate font-medium">{{ n.title }}</span
               ><span [class]="help">{{ n.by }} · {{ n.when }}</span></span
             >
-            <button
-              type="button"
-              [class]="tgl(pinned.includes(n.id))"
-              [aria-pressed]="pinned.includes(n.id) ? 'true' : 'false'"
+            <cl-toggle
               [aria-label]="'Pin ' + n.title"
-              [title]="pinned.includes(n.id) ? 'Unpin' : 'Pin'"
-              (click)="
-                pinned = pinned.includes(n.id)
-                  ? pinned.filter((x) => x !== n.id)
-                  : [...pinned, n.id]
-              "
+              [(pressed)]="pinned[n.id]"
             >
-              @if (pinned.includes(n.id)) {
-                <icon name="lucide:pin" class="text-accent size-4" />
-              } @else {
-                <icon name="lucide:pin" class="size-4" />
-              }
-            </button>
+              <icon name="lucide:pin" class="size-4" />
+            </cl-toggle>
           </li>
         }
       </ul>
@@ -1858,13 +1678,7 @@
               {{ person.job }} · {{ person.city }}
             </p>
           </div>
-          <button
-            type="button"
-            [class]="tgl(starred)"
-            [aria-pressed]="starred ? 'true' : 'false'"
-            aria-label="Add to favorites"
-            (click)="starred = !starred"
-          >
+          <cl-toggle aria-label="Add to favorites" [(pressed)]="starred">
             @if (starred) {
               <icon
                 name="lucide:star"
@@ -1873,7 +1687,7 @@
             } @else {
               <icon name="lucide:star" class="size-4" />
             }
-          </button>
+          </cl-toggle>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-muted num text-xs"
@@ -1882,191 +1696,21 @@
             }}
             followers</span
           >
-          <button
-            type="button"
-            [class]="
-              'btn min-w-28 ' + (following ? 'btn-ghost' : 'btn-primary')
-            "
-            [aria-pressed]="following ? 'true' : 'false'"
-            (click)="following = !following"
+          <cl-toggle
+            class="btn btn-primary data-[state=on]:border-border data-[state=on]:bg-surface data-[state=on]:text-fg min-w-28"
+            [(pressed)]="following"
           >
             @if (following) {
               <icon name="lucide:check" class="size-4" />Following
             } @else {
               <icon name="lucide:user-plus" class="size-4" />Follow
             }
-          </button>
+          </cl-toggle>
         </div>
       </div>
     }
   } @else if (name === "toggle-group") {
-    @if (demo === 0) {
-      <div [class]="card">
-        <div
-          class="border-border flex flex-wrap items-center gap-2 border-b pb-3"
-          role="toolbar"
-          aria-label="Formatting"
-        >
-          <div
-            class="flex gap-0.5"
-            role="group"
-            aria-label="Text style"
-            (keydown)="roveKey($event, 'marks', 3)"
-          >
-            @for (m of marks; track m.id) {
-              <button
-                type="button"
-                [class]="tgl(markOn.includes(m.id))"
-                [aria-pressed]="markOn.includes(m.id) ? 'true' : 'false'"
-                [aria-label]="m.label"
-                [title]="m.label"
-                [tabindex]="rove.marks === $index ? 0 : -1"
-                (click)="
-                  markOn = toggleIn(markOn, m.id);
-                  rove = { ...rove, marks: $index }
-                "
-              >
-                @if (m.id === "bold") {
-                  <icon name="lucide:bold" class="size-4" />
-                } @else if (m.id === "italic") {
-                  <icon name="lucide:italic" class="size-4" />
-                } @else {
-                  <icon name="lucide:underline" class="size-4" />
-                }
-              </button>
-            }
-          </div>
-          <span class="bg-border h-5 w-px"></span>
-          <div
-            class="flex gap-0.5"
-            role="radiogroup"
-            aria-label="Alignment"
-            (keydown)="roveKey($event, 'align', 3, (i) => (align = aligns[i]))"
-          >
-            @for (a of aligns; track a) {
-              <button
-                type="button"
-                role="radio"
-                [class]="tgl(align === a)"
-                [aria-checked]="align === a ? 'true' : 'false'"
-                [aria-label]="'Align ' + a"
-                [title]="'Align ' + a"
-                [tabindex]="rove.align === $index ? 0 : -1"
-                (click)="align = a; rove = { ...rove, align: $index }"
-              >
-                @if (a === "left") {
-                  <icon name="lucide:align-left" class="size-4" />
-                } @else if (a === "center") {
-                  <icon name="lucide:align-center" class="size-4" />
-                } @else {
-                  <icon name="lucide:align-right" class="size-4" />
-                }
-              </button>
-            }
-          </div>
-        </div>
-        <p
-          [class]="
-            (markOn.includes('bold') ? 'font-semibold ' : '') +
-            (markOn.includes('italic') ? 'italic ' : '') +
-            (markOn.includes('underline') ? 'underline ' : '') +
-            'text-' +
-            align
-          "
-        >
-          Ship notes go out every Friday. Keep them short, link the ticket, and
-          credit whoever did the work.
-        </p>
-        <p [class]="help">
-          Style is multiple (any can be on); alignment is single. ← → move
-          inside a group, Tab jumps between groups.
-        </p>
-      </div>
-    } @else {
-      <div
-        class="card grid w-full max-w-xl min-w-0 grid-cols-[minmax(0,1fr)] gap-4 text-sm shadow-sm"
-      >
-        <div class="flex items-center justify-between gap-3">
-          <h3 class="text-step-1 font-semibold">Projects</h3>
-          <div
-            class="bg-surface-2 flex gap-0.5 rounded-[calc(var(--radius)*0.8)] p-0.5"
-            role="radiogroup"
-            aria-label="View"
-            (keydown)="roveKey($event, 'view', 3, (i) => (view = views[i]))"
-          >
-            @for (v of views; track v) {
-              <button
-                type="button"
-                role="radio"
-                [class]="
-                  'focus-visible:ring-accent/40 inline-flex h-7 items-center gap-1.5 rounded-[calc(var(--radius)*0.6)] px-2.5 text-xs font-medium capitalize outline-none focus-visible:ring-2 ' +
-                  (view === v
-                    ? 'bg-surface text-fg shadow-sm'
-                    : 'text-muted hover:text-fg')
-                "
-                [aria-checked]="view === v ? 'true' : 'false'"
-                [tabindex]="rove.view === $index ? 0 : -1"
-                (click)="view = v; rove = { ...rove, view: $index }"
-              >
-                @if (v === "list") {
-                  <icon name="lucide:list" class="size-3.5" />
-                } @else if (v === "grid") {
-                  <icon name="lucide:layout-grid" class="size-3.5" />
-                } @else {
-                  <icon name="lucide:columns-3" class="size-3.5" />
-                }
-                <span class="max-sm:sr-only">{{ v }}</span>
-              </button>
-            }
-          </div>
-        </div>
-        @if (view === "list") {
-          <ul class="divide-border divide-y">
-            @for (p of projects; track p.name) {
-              <li class="flex items-center gap-3 py-2">
-                <span class="min-w-0 flex-1 truncate font-medium">{{
-                  p.name
-                }}</span><span class="text-muted text-xs max-sm:hidden">{{
-                  p.owner
-                }}</span
-                ><span [class]="statusCls(p.status)">{{ p.status }}</span>
-              </li>
-            }
-          </ul>
-        } @else if (view === "grid") {
-          <div class="grid grid-cols-3 gap-2 max-sm:grid-cols-2">
-            @for (p of projects; track p.name) {
-              <div class="border-border rounded-theme grid gap-2 border p-2.5">
-                <span class="bg-surface-2 h-10 rounded"></span>
-                <span class="truncate text-xs font-medium">{{ p.name }}</span>
-                <span [class]="statusCls(p.status) + ' justify-self-start'">{{
-                  p.status
-                }}</span>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="grid grid-cols-3 gap-2">
-            @for (col of ["To do", "In progress", "Done"]; track col) {
-              <div
-                class="bg-surface-2 rounded-theme grid content-start gap-1.5 p-2"
-              >
-                <span class="text-muted text-xs font-medium">{{ col }}</span>
-                @for (
-                  p of projects.filter((x) => x.status === col);
-                  track p.name
-                ) {
-                  <span
-                    class="bg-surface border-border truncate rounded border px-2 py-1.5 text-xs"
-                    >{{ p.name }}</span
-                  >
-                }
-              </div>
-            }
-          </div>
-        }
-      </div>
-    }
+    <prim-forms-togglegroup [demo]="demo" />
   } @else if (name === "number-field") {
     @if (demo === 0) {
       <div [class]="card">
@@ -2081,50 +1725,21 @@
           </div>
         </div>
         <div class="flex items-center justify-between gap-3">
-          <div
-            class="rounded-theme border-border bg-surface focus-within:border-accent focus-within:ring-accent/30 flex h-9 items-stretch overflow-hidden border focus-within:ring-2"
-          >
-            <button
-              type="button"
-              [class]="stepBtn"
-              tabindex="-1"
-              aria-label="Decrease quantity"
-              [disabled]="nf.qty <= nfCfg.qty.min"
-              (click)="nfSet('qty', nf.qty - 1)"
-            >
-              <icon name="lucide:minus" class="size-4" />
-            </button>
-            <input
-              role="spinbutton"
-              inputmode="numeric"
-              aria-label="Quantity"
-              class="num border-border w-12 border-x bg-transparent text-center font-medium outline-none"
-              [value]="nfShow('qty')"
-              [aria-valuenow]="nf.qty"
-              aria-valuemin="1"
-              aria-valuemax="10"
-              (keydown)="nfKey($event, 'qty')"
-              (keydown.enter)="nfCommit($event, 'qty')"
-              (blur)="nfCommit($event, 'qty')"
-            />
-            <button
-              type="button"
-              [class]="stepBtn"
-              tabindex="-1"
-              aria-label="Increase quantity"
-              [disabled]="nf.qty >= nfCfg.qty.max"
-              (click)="nfSet('qty', nf.qty + 1)"
-            >
-              <icon name="lucide:plus" class="size-4" />
-            </button>
-          </div>
+          <cl-number-field
+            class="[&_[data-part=input]]:w-12 [&_[data-part=label]]:sr-only"
+            id="pf-nf-qty"
+            label="Quantity"
+            [min]="1"
+            [max]="10"
+            [(value)]="qty"
+          />
           <span class="num text-step-1 font-semibold">{{
-            money(item.price * nf.qty)
+            money(item.price * (qty ?? 0))
           }}</span>
         </div>
         <p [class]="help" aria-live="polite">
           {{
-            nf.qty >= 10
+            qty !== null && qty >= 10
               ? "Limit 10 per order."
               : "Use ↑ ↓ in the field, Home/End for min/max."
           }}
@@ -2132,58 +1747,27 @@
       </div>
     } @else if (demo === 1) {
       <div [class]="card">
-        <label class="grid gap-1.5">
-          <span [class]="lbl">Listing price</span>
-          <span [class]="wrapInp + ' pr-0'">
-            <span class="text-muted">$</span>
-            <input
-              role="spinbutton"
-              inputmode="decimal"
-              [class]="bare + ' num'"
-              [value]="nfShow('price')"
-              [aria-valuenow]="nf.price"
-              aria-valuemin="0"
-              aria-valuemax="10000"
-              (keydown)="nfKey($event, 'price')"
-              (keydown.enter)="nfCommit($event, 'price')"
-              (blur)="nfCommit($event, 'price')"
-            />
-            <span class="text-muted text-xs">USD</span>
-            <span class="border-border ml-2 grid self-stretch border-l">
-              <button
-                type="button"
-                [class]="stepBtn + ' h-auto'"
-                tabindex="-1"
-                aria-label="Increase price"
-                (click)="nfSet('price', nf.price + 1)"
-              >
-                <icon name="lucide:chevron-up" class="size-3.5" />
-              </button>
-              <button
-                type="button"
-                [class]="stepBtn + ' border-border h-auto border-t'"
-                tabindex="-1"
-                aria-label="Decrease price"
-                [disabled]="nf.price <= 0"
-                (click)="nfSet('price', nf.price - 1)"
-              >
-                <icon name="lucide:chevron-down" class="size-3.5" />
-              </button>
-            </span>
-          </span>
-        </label>
+        <cl-number-field
+          class="justify-items-stretch [&_[data-part=input]]:flex-1 [&_[data-part=input]]:px-3 [&_[data-part=input]]:text-left"
+          id="pf-nf-price"
+          label="Listing price (USD)"
+          [min]="0"
+          [max]="10000"
+          [format]="usd"
+          [(value)]="price"
+        />
         <div class="bg-surface-2 rounded-theme grid gap-1 p-3 text-xs">
           <p class="flex justify-between">
             <span class="text-muted">Platform fee (5%)</span
-            ><span class="num">−{{ money(nf.price * 0.05) }}</span>
+            ><span class="num">−{{ money((price ?? 0) * 0.05) }}</span>
           </p>
           <p class="flex justify-between font-medium">
             <span>You receive</span
-            ><span class="num">{{ money(nf.price * 0.95) }}</span>
+            ><span class="num">{{ money((price ?? 0) * 0.95) }}</span>
           </p>
         </div>
         <p [class]="help">
-          ↑ ↓ step $1, Shift for $10. Type a value and press Enter.
+          ↑ ↓ step $1, PageUp / PageDown $10. Type a value to set it.
         </p>
       </div>
     } @else {
@@ -2191,45 +1775,24 @@
         <p class="text-muted text-xs font-medium tracking-wide uppercase">
           Living room
         </p>
-        <div class="flex items-center gap-4">
-          <button
-            type="button"
-            class="btn btn-ghost size-11 rounded-full p-0 disabled:opacity-40"
-            aria-label="Cooler"
-            [disabled]="nf.temp <= nfCfg.temp.min"
-            (click)="nfSet('temp', nf.temp - 0.5)"
-          >
-            <icon name="lucide:minus" class="size-5" />
-          </button>
-          <span class="flex items-start">
-            <input
-              role="spinbutton"
-              inputmode="decimal"
-              aria-label="Target temperature, degrees Celsius"
-              class="num text-step-5 w-[4ch] bg-transparent text-center font-semibold outline-none focus-visible:underline"
-              [value]="nfShow('temp')"
-              [aria-valuenow]="nf.temp"
-              [aria-valuetext]="nf.temp + ' degrees Celsius'"
-              aria-valuemin="16"
-              aria-valuemax="28"
-              (keydown)="nfKey($event, 'temp')"
-              (keydown.enter)="nfCommit($event, 'temp')"
-              (blur)="nfCommit($event, 'temp')"
-            />
-            <span class="text-muted text-step-1 mt-1">°C</span>
-          </span>
-          <button
-            type="button"
-            class="btn btn-ghost size-11 rounded-full p-0 disabled:opacity-40"
-            aria-label="Warmer"
-            [disabled]="nf.temp >= nfCfg.temp.max"
-            (click)="nfSet('temp', nf.temp + 0.5)"
-          >
-            <icon name="lucide:plus" class="size-5" />
-          </button>
-        </div>
+        {{-- Every part restyled from outside: round ghost buttons, a large borderless input. --}}
+        <cl-number-field
+          class="[&_[data-part=decrement]]:border-border [&_[data-part=increment]]:border-border [&_[data-part=input]]:text-step-5 [&_[data-part=decrement]]:size-11 [&_[data-part=decrement]]:rounded-full [&_[data-part=decrement]]:border [&_[data-part=group]]:h-auto [&_[data-part=group]]:gap-4 [&_[data-part=group]]:border-0 [&_[data-part=group]]:bg-transparent [&_[data-part=group]]:shadow-none [&_[data-part=increment]]:size-11 [&_[data-part=increment]]:rounded-full [&_[data-part=increment]]:border [&_[data-part=input]]:w-[4ch] [&_[data-part=input]]:font-semibold [&_[data-part=label]]:sr-only"
+          id="pf-nf-temp"
+          label="Target temperature, °C"
+          [min]="16"
+          [max]="28"
+          [step]="0.5"
+          [(value)]="temp"
+        />
         <p [class]="help">
-          {{ nf.temp > 23 ? "Heating" : nf.temp < 19 ? "Cooling" : "Holding" }}
+          {{
+            (temp ?? 0) > 23
+              ? "Heating"
+              : (temp ?? 0) < 19
+                ? "Cooling"
+                : "Holding"
+          }}
           · range 16–28 °C in 0.5° steps
         </p>
       </div>

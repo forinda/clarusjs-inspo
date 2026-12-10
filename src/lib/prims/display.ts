@@ -5,6 +5,7 @@ const g = "display" as const;
 export const display: Prim[] = [
   {
     id: "accordion",
+    ui: "https://ui.clarusjs.com/components/accordion/",
     name: "Accordion",
     group: g,
     summary: "A stack of headings that each show or hide a section of content.",
@@ -28,6 +29,7 @@ export const display: Prim[] = [
   },
   {
     id: "collapsible",
+    ui: "https://ui.clarusjs.com/components/collapsible/",
     name: "Collapsible",
     group: g,
     summary: "One trigger that shows or hides one region.",
@@ -46,6 +48,7 @@ export const display: Prim[] = [
   },
   {
     id: "tabs",
+    ui: "https://ui.clarusjs.com/components/tabs/",
     name: "Tabs",
     group: g,
     summary:
@@ -70,6 +73,7 @@ export const display: Prim[] = [
   },
   {
     id: "menubar",
+    ui: "https://ui.clarusjs.com/components/menubar/",
     name: "Menubar",
     group: g,
     summary:
@@ -110,6 +114,7 @@ export const display: Prim[] = [
   },
   {
     id: "navigation-menu",
+    ui: "https://ui.clarusjs.com/components/nav-menu/",
     name: "NavigationMenu",
     group: g,
     summary: "Site header whose items open larger panels of grouped links.",
@@ -123,7 +128,7 @@ export const display: Prim[] = [
       "App commands (not links): use Menubar or a dropdown menu",
     ],
     keys: [
-      ["Enter / Space / ↓", "Open the panel"],
+      ["Enter / Space", "Open the panel"],
       ["Tab", "Move into and through the panel's links"],
       ["Esc", "Close and return to the trigger"],
     ],
@@ -131,6 +136,7 @@ export const display: Prim[] = [
   },
   {
     id: "toolbar",
+    ui: "https://ui.clarusjs.com/components/toolbar/",
     name: "Toolbar",
     group: g,
     summary: "A group of controls with one tab stop; arrows move inside it.",
@@ -152,6 +158,7 @@ export const display: Prim[] = [
   },
   {
     id: "avatar",
+    ui: "https://ui.clarusjs.com/components/avatar/",
     name: "Avatar",
     group: g,
     summary:
@@ -170,6 +177,7 @@ export const display: Prim[] = [
   },
   {
     id: "meter",
+    ui: "https://ui.clarusjs.com/components/meter/",
     name: "Meter",
     group: g,
     summary:
@@ -188,6 +196,7 @@ export const display: Prim[] = [
   },
   {
     id: "progress",
+    ui: "https://ui.clarusjs.com/components/progress/",
     name: "Progress",
     group: g,
     summary: "How far a task has got; indeterminate when the end is unknown.",
@@ -205,6 +214,7 @@ export const display: Prim[] = [
   },
   {
     id: "scroll-area",
+    ui: "https://ui.clarusjs.com/components/scroll-area/",
     name: "ScrollArea",
     group: g,
     summary:
@@ -226,6 +236,7 @@ export const display: Prim[] = [
   },
   {
     id: "separator",
+    ui: "https://ui.clarusjs.com/components/separator/",
     name: "Separator",
     group: g,
     summary:
@@ -244,6 +255,7 @@ export const display: Prim[] = [
   },
   {
     id: "direction-provider",
+    ui: "https://ui.clarusjs.com/components/direction/",
     name: "DirectionProvider",
     group: g,
     summary:
