@@ -1,0 +1,506 @@
+<script lang="ts">
+  // Agent run: a plan checklist beside a live step log. Tool calls run one by one and expand to show their input
+  // and output; the step with side effects (sending email) stops for approve / edit / deny, and a denial changes
+  // the next step instead of failing the run. Pause, stop and restart.
+  import { browser } from "clarusjs/runtime";
+  import { fakeList } from "~/lib/fake.ts";
+
+  type Tool =
+    "search" | "file" | "terminal" | "mail" | "send" | "crm" | "summary";
+  type Step = {
+    tool: Tool;
+    title: string;
+    input: string;
+    output: string;
+    ms: number;
+    approve?: boolean;
+  };
+  type Phase = "running" | "paused" | "waiting" | "done" | "stopped";
+  const accounts = fakeList(915, 14, (f) => ({
+    name: f.company.name(),
+    owner: f.person.firstName(),
+    drop: f.number.int({ min: 31, max: 72 }),
+    score: f.number.float({ min: 0.55, max: 0.97, fractionDigits: 2 }),
+  })).sort((a, b) => b.score - a.score);
+  const from = "mara@fieldnote.example";
+  let subject = state("Checking in before your renewal");
+  let decision = state<"" | "approved" | "denied">("");
+  const steps = derived<Step[]>(() => [
+    {
+      tool: "search",
+      title: "Find accounts whose usage dropped over 30%",
+      input: `usage.query({ drop: ">30%", window: "30d" })`,
+      output: `14 accounts matched\n${accounts
+        .slice(0, 3)
+        .map((a) => `${a.name}  −${a.drop}%`)
+        .join("\n")}\n…`,
+      ms: 1800,
+    },
+    {
+      tool: "file",
+      title: "Read renewal-calendar.csv",
+      input: `read_file("renewal-calendar.csv")`,
+      output: "212 rows · 14 of the matched accounts renew within 60 days",
+      ms: 1200,
+    },
+    {
+      tool: "terminal",
+      title: "Score churn risk",
+      input: "$ python score_risk.py --top 14",
+      output:
+        accounts
+          .slice(0, 5)
+          .map((a) => `${a.score.toFixed(2)}  ${a.name}`)
+          .join("\n") + "\n… 9 more",
+      ms: 2200,
+    },
+    {
+      tool: "mail",
+      title: "Draft 14 check-in emails",
+      input: `draft_emails(template: "check-in", to: owners(14))`,
+      output: `Subject: ${subject}\n\nHi ${accounts[0].owner}, I noticed the team has been using the workspace less this month. Could we find 20 minutes to see what changed?`,
+      ms: 2000,
+    },
+    {
+      tool: "send",
+      title: `Send 14 emails from ${from}`,
+      input: `send_emails(drafts, from: "${from}")`,
+      output:
+        decision === "denied" ? "Skipped: not approved" : "14 sent · 0 bounced",
+      ms: 1400,
+      approve: true,
+    },
+    decision === "denied"
+      ? {
+          tool: "file",
+          title: "Save the 14 drafts to Outbox for review",
+          input: `save_drafts(folder: "Outbox")`,
+          output: "14 drafts saved · nothing was sent",
+          ms: 1000,
+        }
+      : {
+          tool: "crm",
+          title: "Log follow-up tasks in the CRM",
+          input: `crm.tasks.create(14, due: "+3d")`,
+          output: "14 tasks created, assigned to each account owner",
+          ms: 1200,
+        },
+    {
+      tool: "summary",
+      title: "Write the run summary",
+      input: "summarise(run)",
+      output:
+        decision === "denied"
+          ? "Found 14 at-risk accounts and drafted emails. Sending was declined, so the drafts wait in Outbox."
+          : "Found 14 at-risk accounts, emailed every owner and logged a follow-up for each.",
+      ms: 900,
+    },
+  ]);
+
+  let cur = state(0);
+  let phase = state<Phase>("running");
+  let spent = 0;
+  // ponytail: simulated clock and step durations from a fixed start (0s); a real run streams events from the agent
+  let elapsed = state(0);
+  let open = state<number[]>([]);
+  let editing = state(false);
+  const TICK = 250;
+
+  function tick() {
+    if (phase !== "running") return;
+    elapsed += TICK;
+    const s = steps[cur];
+    if (!s) return;
+    if (s.approve && !decision) {
+      phase = "waiting";
+      return;
+    }
+    spent += TICK;
+    if (spent < s.ms) return;
+    spent = 0;
+    cur++;
+    if (cur >= steps.length) phase = "done";
+  }
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(tick, TICK);
+    return () => clearInterval(id);
+  });
+
+  const approve = () => {
+    decision = "approved";
+    phase = "running";
+  };
+  const deny = () => {
+    decision = "denied";
+    spent = 0;
+    cur++;
+    phase = "running";
+  };
+  const onSubject = (e: Event) =>
+    (subject = (e.target as HTMLInputElement).value);
+  const togglePause = () => (phase = phase === "paused" ? "running" : "paused");
+  const stop = () => (phase = "stopped");
+  const restart = () => {
+    cur = 0;
+    spent = 0;
+    elapsed = 0;
+    decision = "";
+    editing = false;
+    open = [];
+    phase = "running";
+  };
+  const toggle = (i: number) =>
+    (open = open.includes(i) ? open.filter((x) => x !== i) : [...open, i]);
+
+  const stateOf = (i: number) => {
+    if (i < cur)
+      return steps[i].approve && decision === "denied" ? "skipped" : "done";
+    if (i > cur) return "queued";
+    return phase === "done" ? "done" : phase;
+  };
+  const doneCount = derived(() => Math.min(cur, steps.length));
+  const pct = derived(() => Math.round((doneCount / steps.length) * 100));
+  const secs = derived(() => Math.floor(elapsed / 1000));
+  const log = derived(() => steps.slice(0, Math.min(cur + 1, steps.length)));
+  // New steps land at the bottom of the log: follow them (inside the log only, never the page).
+  let logEl: HTMLElement | null = null;
+  const setLog = (el: HTMLElement) => {
+    logEl = el;
+  };
+  effect(() => {
+    const n =
+      log.length + (phase === "waiting" ? 1 : 0) + (phase === "done" ? 1 : 0);
+    if (!browser || !n) return;
+    requestAnimationFrame(() => logEl?.scrollTo({ top: logEl.scrollHeight }));
+  });
+  const status = derived(
+    () =>
+      ({
+        running: "Running",
+        paused: "Paused",
+        waiting: "Needs your approval",
+        done: "Done",
+        stopped: "Stopped",
+      })[phase],
+  );
+  const pill = derived(
+    () =>
+      "chip gap-1.5 " +
+      (phase === "waiting"
+        ? "bg-warning-soft"
+        : phase === "done"
+          ? "bg-success-soft"
+          : phase === "stopped"
+            ? "bg-danger-soft"
+            : ""),
+  );
+  const planDot = (i: number) => {
+    const s = stateOf(i);
+    return (
+      "grid size-4.5 shrink-0 place-items-center rounded-full border text-[10px] " +
+      (s === "done"
+        ? "bg-success border-success text-bg"
+        : s === "skipped"
+          ? "border-border text-muted"
+          : s === "queued"
+            ? "border-border"
+            : s === "waiting"
+              ? "border-warning text-warning"
+              : "border-accent text-accent")
+    );
+  };
+</script>
+
+{{-- Fixed height: the log scrolls inside, so a running agent never moves the page. --}}
+<div
+  class="rounded-theme border-border bg-bg flex h-[38rem] flex-col overflow-hidden border"
+>
+  <header
+    class="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b p-3"
+  >
+    <span
+      class="bg-accent text-on-accent grid size-8 shrink-0 place-items-center rounded-full"
+      ><icon name="lucide:bot" class="size-4"
+    /></span>
+    <div class="min-w-0 flex-1 basis-56">
+      <h3 class="truncate text-sm font-semibold">
+        Email the owners of at-risk accounts before renewal
+      </h3>
+      <p class="text-muted flex flex-wrap items-center gap-x-2 text-xs">
+        <span [class]="pill" data-status>
+          @if (phase === "running") {
+            <icon name="lucide:loader-circle" class="size-3 animate-spin" />
+          }
+          {{ status }}
+        </span>
+        <span class="num" data-elapsed>Worked for {{ secs }}s</span>
+        <span>Atlas Agent · Fieldnote CRM</span>
+      </p>
+    </div>
+    <div class="flex gap-1.5">
+      @if (phase === "done" || phase === "stopped") {
+        <button
+          type="button"
+          class="btn btn-ghost px-3 py-1"
+          (click)="restart()"
+          data-restart
+        >
+          <icon name="lucide:rotate-ccw" class="size-4" />Run again
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-ghost min-w-26 px-3 py-1"
+          [disabled]="phase === 'waiting'"
+          (click)="togglePause()"
+          data-pause
+        >
+          @if (phase === "paused") {
+            <icon name="lucide:play" class="size-4" />Resume
+          } @else {
+            <icon name="lucide:pause" class="size-4" />Pause
+          }
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost px-3 py-1"
+          (click)="stop()"
+          data-stop
+        >
+          <icon name="lucide:square" class="size-3.5" />Stop
+        </button>
+      }
+    </div>
+  </header>
+
+  <div
+    class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_17rem] @max-3xl:grid-cols-[minmax(0,1fr)] @max-3xl:grid-rows-[auto_minmax(0,1fr)]"
+  >
+    <ol
+      class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto p-3"
+      aria-label="Steps"
+      [use]="setLog"
+      data-log
+    >
+      @for (s of log; track $index) {
+        <li class="border-border bg-surface rounded-theme border">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+            [aria-expanded]="open.includes($index)"
+            (click)="toggle($index)"
+            data-step
+          >
+            <span
+              class="text-muted bg-surface-2 grid size-6 shrink-0 place-items-center rounded-full"
+            >
+              @if (s.tool === "search") {
+                <icon name="lucide:search" class="size-3.5" />
+              } @else if (s.tool === "file") {
+                <icon name="lucide:file-text" class="size-3.5" />
+              } @else if (s.tool === "terminal") {
+                <icon name="lucide:terminal" class="size-3.5" />
+              } @else if (s.tool === "mail") {
+                <icon name="lucide:pen-line" class="size-3.5" />
+              } @else if (s.tool === "send") {
+                <icon name="lucide:send" class="size-3.5" />
+              } @else if (s.tool === "crm") {
+                <icon name="lucide:list-checks" class="size-3.5" />
+              } @else {
+                <icon name="lucide:sparkles" class="size-3.5" />
+              }
+            </span>
+            <span class="min-w-0 flex-1 truncate">{{ s.title }}</span>
+            @if (stateOf($index) === "done") {
+              <icon
+                name="lucide:circle-check"
+                class="text-success size-4 shrink-0"
+              />
+            } @else if (stateOf($index) === "skipped") {
+              <span class="text-muted text-xs">Skipped</span>
+            } @else if (stateOf($index) === "waiting") {
+              <icon name="lucide:hand" class="text-warning size-4 shrink-0" />
+            } @else if (stateOf($index) === "running") {
+              <icon
+                name="lucide:loader-circle"
+                class="text-accent size-4 shrink-0 animate-spin"
+              />
+            } @else if (stateOf($index) === "stopped") {
+              <icon
+                name="lucide:circle-x"
+                class="text-danger size-4 shrink-0"
+              />
+            } @else {
+              <icon
+                name="lucide:circle-pause"
+                class="text-muted size-4 shrink-0"
+              />
+            }
+            <icon
+              name="lucide:chevron-down"
+              [class]="
+                'text-muted size-4 shrink-0 transition-transform ' +
+                (open.includes($index) ? 'rotate-180' : '')
+              "
+            />
+          </button>
+          @if (open.includes($index)) {
+            <div class="border-border grid gap-2 border-t px-3 py-2 text-xs">
+              <p class="text-muted font-medium">Input</p>
+              <pre
+                class="bg-surface-2 rounded-theme overflow-x-auto p-2 whitespace-pre-wrap"
+                >{{ s.input }}</pre>
+              @if (
+                stateOf($index) === "done" || stateOf($index) === "skipped"
+              ) {
+                <p class="text-muted font-medium">Output</p>
+                <pre
+                  class="bg-surface-2 rounded-theme overflow-x-auto p-2 whitespace-pre-wrap"
+                  >{{ s.output }}</pre>
+              }
+            </div>
+          }
+          {{-- The card stays after the decision (as a record), so the log doesn't shift under the pointer. --}}
+          @if (s.approve && (stateOf($index) === "waiting" || decision)) {
+            <div
+              [class]="
+                'm-2 mt-0 grid gap-2 rounded-[calc(var(--radius)*0.6)] border p-3 text-sm ' +
+                (decision
+                  ? 'border-border bg-surface-2'
+                  : 'border-warning bg-warning-soft')
+              "
+              role="group"
+              aria-label="Approval"
+              [data-approval]="decision ? null : ''"
+            >
+              <p class="flex items-start gap-2">
+                <icon
+                  name="lucide:shield-alert"
+                  class="text-warning mt-0.5 size-4 shrink-0"
+                />
+                <span class="min-w-0 [overflow-wrap:anywhere]"
+                  >This sends 14 emails from <b>{{ from }}</b>. It can't be
+                  undone.</span
+                >
+              </p>
+              @if (editing) {
+                <label class="grid gap-1 text-xs">
+                  <span class="font-medium">Subject line</span>
+                  <input
+                    class="input text-sm"
+                    [value]="subject"
+                    [disabled]="!!decision"
+                    (input)="onSubject($event)"
+                    data-subject
+                  />
+                </label>
+              }
+              <div
+                [class]="'flex flex-wrap gap-1.5 ' + (decision ? 'hidden' : '')"
+              >
+                <button
+                  type="button"
+                  class="btn btn-primary px-3 py-1"
+                  (click)="approve()"
+                  data-approve
+                >
+                  <icon name="lucide:check" class="size-4" />{{
+                    editing ? "Save and send" : "Approve"
+                  }}
+                </button>
+                @if (!editing) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost px-3 py-1"
+                    (click)="editing = true"
+                    data-edit
+                  >
+                    <icon name="lucide:pencil" class="size-4" />Edit
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn btn-ghost px-3 py-1"
+                  (click)="deny()"
+                  data-deny
+                >
+                  <icon name="lucide:x" class="size-4" />Deny
+                </button>
+              </div>
+              @if (decision) {
+                <p class="flex min-h-8 items-center gap-2" data-decided>
+                  @if (decision === "approved") {
+                    <icon
+                      name="lucide:circle-check"
+                      class="text-success size-4"
+                    />Approved by you · “{{ subject }}”
+                  } @else {
+                    <icon
+                      name="lucide:circle-x"
+                      class="text-danger size-4"
+                    />Denied by you · the agent kept the drafts instead
+                  }
+                </p>
+              }
+            </div>
+          }
+        </li>
+      }
+      @if (phase === "done") {
+        <li
+          class="bg-success-soft rounded-theme flex items-start gap-2 p-3 text-sm"
+          data-result
+        >
+          <icon
+            name="lucide:flag"
+            class="text-success mt-0.5 size-4 shrink-0"
+          />
+          <span>{{ steps[steps.length - 1].output }}</span>
+        </li>
+      }
+    </ol>
+
+    <aside
+      class="border-border bg-surface grid min-h-0 content-start gap-3 overflow-y-auto border-l p-3 @max-3xl:order-first @max-3xl:border-b @max-3xl:border-l-0"
+      aria-label="Plan"
+    >
+      <div class="grid gap-1.5">
+        <p class="flex justify-between text-sm font-semibold">
+          Plan<span class="text-muted num font-normal" data-progress
+            >{{ doneCount }} of {{ steps.length }}</span
+          >
+        </p>
+        <span class="bg-border h-1.5 overflow-hidden rounded-full"
+          ><i
+            class="bg-accent block h-full transition-[width]"
+            [style]="'width:' + pct + '%'"
+          ></i
+        ></span>
+      </div>
+      <ol class="grid gap-2 text-sm @max-3xl:hidden">
+        @for (s of steps; track $index) {
+          <li class="flex items-start gap-2">
+            <span [class]="planDot($index)">
+              @if (stateOf($index) === "done") {
+                <icon name="lucide:check" class="size-3" />
+              } @else if (stateOf($index) === "skipped") {
+                <icon name="lucide:minus" class="size-3" />
+              }
+            </span>
+            <span
+              [class]="
+                stateOf($index) === 'queued'
+                  ? 'text-muted'
+                  : stateOf($index) === 'skipped'
+                    ? 'text-muted line-through'
+                    : ''
+              "
+              >{{ s.title }}</span
+            >
+          </li>
+        }
+      </ol>
+    </aside>
+  </div>
+</div>

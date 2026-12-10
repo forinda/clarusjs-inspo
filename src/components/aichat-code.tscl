@@ -1,0 +1,332 @@
+<script lang="ts">
+  // Code assistant docked beside an editor. The open file is the chat's context; the assistant's suggestion shows
+  // as an inline diff in the file, and Accept / Reject decide whether the file changes. Chat is <kit-composer> (code).
+  type Row = { n: number; text: string; kind: "ctx" | "del" | "add" };
+  type Fix = { file: string; at: number; remove: number; add: string[] };
+  let files = state<Record<string, string>>({
+    "use-cart.ts": [
+      'import { useEffect, useState } from "react-ish";',
+      'import { load, save } from "./api";',
+      "",
+      "export function useCart() {",
+      "  const [items, setItems] = useState([]);",
+      "  useEffect(() => {",
+      "    setItems(load());",
+      "  });",
+      "  useEffect(() => save(items), [items]);",
+      "  return { items, setItems };",
+      "}",
+    ].join("\n"),
+    "cart.tsx": [
+      'import { useCart } from "./use-cart";',
+      "",
+      "export function Cart() {",
+      "  const { items } = useCart();",
+      "  if (!items.length) return <p>Your cart is empty</p>;",
+      "  return (",
+      "    <ul>",
+      "      {items.map((i) => <li key={i.id}>{i.name}</li>)}",
+      "    </ul>",
+      "  );",
+      "}",
+    ].join("\n"),
+    "api.ts": [
+      'const KEY = "orchard-cart";',
+      "",
+      "export const load = () =>",
+      '  JSON.parse(localStorage.getItem(KEY) ?? "[]");',
+      "",
+      "export const save = (items: unknown[]) =>",
+      "  localStorage.setItem(KEY, JSON.stringify(items));",
+    ].join("\n"),
+    "README.md": [
+      "# Orchard storefront",
+      "",
+      "Cart state lives in use-cart.ts and persists via api.ts.",
+      "Run `pnpm dev` and open /cart.",
+    ].join("\n"),
+  });
+  const names = Object.keys(files);
+  let cur = state("use-cart.ts");
+  let ctx = state(true);
+  let pane = state<"editor" | "assistant">("editor");
+  let applied = state("");
+  // The opening suggestion answers the seeded question: the effect has no deps, so it runs after every render.
+  let fix = state<Fix | null>({
+    file: "use-cart.ts",
+    at: 5,
+    remove: 3,
+    add: ["  useEffect(() => {", "    setItems(load());", "  }, []);"],
+  });
+  const lines = derived(() => files[cur].split("\n"));
+  const rows = derived<Row[]>(() => {
+    const out: Row[] = [];
+    const f = fix && fix.file === cur ? fix : null;
+    lines.forEach((text, i) => {
+      if (f && i === f.at)
+        f.add.forEach((a) => out.push({ n: 0, text: a, kind: "add" }));
+      out.push({
+        n: i + 1,
+        text,
+        kind: f && i >= f.at && i < f.at + f.remove ? "del" : "ctx",
+      });
+    });
+    return out;
+  });
+  const pending = derived(() => !!fix && fix.file === cur);
+  // Diff bar sits after the last changed row.
+  const barAfter = derived(() => {
+    if (!pending) return -1;
+    let last = -1;
+    rows.forEach((r, i) => r.kind !== "ctx" && (last = i));
+    return last;
+  });
+  const accept = () => {
+    if (!fix) return;
+    const l = files[fix.file].split("\n");
+    l.splice(fix.at, fix.remove, ...fix.add);
+    files = { ...files, [fix.file]: l.join("\n") };
+    applied = fix.file;
+    fix = null;
+    setTimeout(() => (applied = ""), 1800);
+  };
+  const reject = () => (fix = null);
+  // The file a request was about: taken when it's sent, so moving to another file mid-reply (or regenerating
+  // later) still edits that one. With context off the request carries no file, so no edit comes back.
+  let asked = "";
+  const onSent = () => {
+    asked = ctx ? cur : "";
+  };
+  // ponytail: each reply proposes a summary comment above the file's first export; a real assistant returns a patch
+  const onReplied = (t: string) => {
+    const first = t
+      .split("\n")
+      .find((l) => /^\d+\./.test(l))
+      ?.replace(/^\d+\.\s*/, "");
+    if (!first || !asked) return;
+    const l = files[asked].split("\n");
+    const at = Math.max(
+      0,
+      l.findIndex((x) => /^export /.test(x)),
+    );
+    const c = asked.endsWith(".md") ? "> " : "// ";
+    fix = { file: asked, at, remove: 0, add: [c + first] };
+    pane = "editor";
+  };
+  const open = (n: string) => {
+    cur = n;
+  };
+  const rowCls = (k: Row["kind"]) =>
+    "flex " +
+    (k === "add"
+      ? "bg-success-soft"
+      : k === "del"
+        ? "bg-danger-soft line-through decoration-danger/50"
+        : "");
+  const sign = (k: Row["kind"]) =>
+    k === "add" ? "+" : k === "del" ? "−" : " ";
+  const fileIcon = (n: string) => (n.endsWith(".md") ? "md" : "ts");
+  const tabCls = (on: boolean) =>
+    "flex shrink-0 items-center gap-1.5 border-r border-border px-3 py-1.5 text-xs font-mono " +
+    (on ? "bg-bg text-fg" : "text-muted hover:text-fg");
+  const seg = (on: boolean) =>
+    "flex-1 rounded-[calc(var(--radius)*0.6)] px-3 py-1 text-xs font-medium " +
+    (on ? "bg-surface shadow-sm" : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg flex h-[38rem] flex-col overflow-hidden border"
+>
+  <div class="border-border flex items-center gap-2 border-b p-2 @3xl:hidden">
+    <div
+      class="bg-surface-2 rounded-theme flex flex-1 gap-0.5 p-0.5"
+      role="tablist"
+      aria-label="Pane"
+    >
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="pane === 'editor' ? 'true' : 'false'"
+        [class]="seg(pane === 'editor')"
+        (click)="pane = 'editor'"
+      >
+        Editor
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="pane === 'assistant' ? 'true' : 'false'"
+        [class]="seg(pane === 'assistant')"
+        (click)="pane = 'assistant'"
+        data-assistant-tab
+      >
+        Assistant
+      </button>
+    </div>
+  </div>
+  <div class="flex min-h-0 flex-1">
+    <nav
+      class="border-border bg-surface flex w-44 shrink-0 flex-col gap-0.5 border-r p-2 text-sm @max-4xl:hidden"
+      aria-label="Files"
+    >
+      <p
+        class="text-muted text-step-xs px-2 pb-1 font-semibold tracking-wide uppercase"
+      >
+        orchard
+      </p>
+      @for (n of names; track n) {
+        <button
+          type="button"
+          [class]="
+            'flex items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1 text-left font-mono text-xs ' +
+            (n === cur ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg')
+          "
+          [aria-current]="n === cur ? 'true' : null"
+          (click)="open(n)"
+        >
+          @if (fileIcon(n) === "md") {
+            <icon name="lucide:file-text" class="size-3.5 shrink-0" />
+          } @else {
+            <icon name="lucide:file-code" class="size-3.5 shrink-0" />
+          }
+          <span class="truncate">{{ n }}</span>
+          @if (fix && fix.file === n) {
+            <i
+              class="bg-warning ml-auto size-1.5 shrink-0 rounded-full"
+              aria-label="Suggested change"
+            ></i>
+          }
+        </button>
+      }
+    </nav>
+
+    <div
+      [class]="
+        'flex min-w-0 flex-1 flex-col ' +
+        (pane === 'assistant' ? '@max-3xl:hidden' : '')
+      "
+    >
+      <div
+        class="border-border bg-surface flex overflow-x-auto border-b"
+        role="tablist"
+        aria-label="Open files"
+      >
+        @for (n of names; track n) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="n === cur ? 'true' : 'false'"
+            [class]="tabCls(n === cur)"
+            (click)="open(n)"
+            data-file
+          >
+            {{ n }}
+          </button>
+        }
+      </div>
+      <div
+        class="min-h-0 flex-1 overflow-auto py-2 font-mono text-[12.5px] leading-6"
+        data-editor
+      >
+        @for (r of rows; track $index) {
+          <div [class]="rowCls(r.kind)">
+            <span
+              class="text-muted w-10 shrink-0 pr-3 text-right select-none"
+              >{{ r.n || "" }}</span
+            >
+            <span class="text-muted w-4 shrink-0 select-none">{{
+              sign(r.kind)
+            }}</span>
+            <span class="pr-4 whitespace-pre">{{ r.text }}</span>
+          </div>
+          @if ($index === barAfter) {
+            <div
+              class="border-border bg-surface rounded-theme sticky left-0 my-1 ml-14 flex w-max items-center gap-2 border px-2 py-1 font-sans text-xs shadow-sm"
+              data-diff-bar
+            >
+              <icon name="lucide:sparkles" class="text-accent size-3.5" />Atlas
+              suggests a change
+              <button
+                type="button"
+                class="btn btn-primary px-2 py-0.5 text-xs"
+                (click)="accept()"
+                data-accept
+              >
+                Accept
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost px-2 py-0.5 text-xs"
+                (click)="reject()"
+                data-reject
+              >
+                Reject
+              </button>
+            </div>
+          }
+        }
+      </div>
+      <footer
+        class="border-border text-muted flex items-center gap-3 border-t px-3 py-1 text-[11px]"
+        role="status"
+      >
+        @if (applied) {
+          <span class="text-success flex items-center gap-1"
+            ><icon name="lucide:check" class="size-3" />Applied to
+            {{ applied }}</span
+          >
+        } @else if (pending) {
+          <span class="text-warning">1 suggested change</span>
+        } @else {
+          <span>No pending changes</span>
+        }
+        <span class="ml-auto font-mono"
+          >{{ cur }} · {{ lines.length }} lines</span
+        >
+      </footer>
+    </div>
+
+    <aside
+      [class]="
+        'border-border flex w-[22rem] shrink-0 flex-col gap-2 border-l p-3 @max-3xl:w-full @max-3xl:border-l-0 ' +
+        (pane === 'editor' ? '@max-3xl:hidden' : '')
+      "
+      aria-label="Assistant"
+    >
+      <div class="flex items-center gap-2">
+        <span
+          class="bg-accent text-on-accent grid size-6 place-items-center rounded-full"
+          ><icon name="lucide:sparkles" class="size-3"
+        /></span>
+        <b class="flex-1 text-sm">Atlas Code</b>
+        <button
+          type="button"
+          [class]="
+            'flex max-w-40 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] ' +
+            (ctx
+              ? 'border-accent bg-accent-soft'
+              : 'border-border text-muted line-through')
+          "
+          [aria-pressed]="ctx"
+          title="Include the open file as context (without it Atlas answers but can't suggest an edit)"
+          (click)="ctx = !ctx"
+          data-ctx
+        >
+          <icon name="lucide:file-code" class="size-3 shrink-0" /><span
+            class="truncate"
+            >{{ cur }}</span
+          >
+        </button>
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col">
+        <kit-composer
+          uid="code-panel"
+          [variant]="2"
+          [fill]="true"
+          (sent)="onSent()"
+          (replied)="onReplied($event)"
+        />
+      </div>
+    </aside>
+  </div>
+</div>

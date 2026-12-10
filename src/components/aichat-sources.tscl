@@ -1,0 +1,368 @@
+<script lang="ts">
+  // Answer engine: sources first, then a streamed answer whose numbered citations link to their card (hover or
+  // click either side), related questions that ask themselves, and follow-ups as a thread on <kit-composer>.
+  import { stream } from "~/lib/editor/provider.ts";
+  import { fake } from "~/lib/fake.ts";
+
+  type Kind = "web" | "academic" | "news" | "video";
+  type Source = {
+    n: number;
+    kind: Kind;
+    title: string;
+    domain: string;
+    snippet: string;
+  };
+  type Sentence = { text: string; cite: number };
+  const focuses = ["all", "academic", "news", "video"] as const;
+  type Focus = (typeof focuses)[number];
+  const pool = [
+    "How well do heat pumps work in cold climates?",
+    "Is a four-day work week good for productivity?",
+    "What makes a design system last?",
+    "Are standing desks worth it?",
+    "How much sleep do teenagers need?",
+    "Does remote work change how teams onboard?",
+    "Why are cities planting micro-forests?",
+  ];
+  const hash = (s: string) =>
+    [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const topicOf = (q: string) =>
+    q
+      .replace(/[?.!]$/, "")
+      .split(/\s+/)
+      .filter((w) => w.length > 3)
+      .slice(-2)
+      .join(" ")
+      .toLowerCase();
+
+  // Same query, same sources and answer: seeded from the question text.
+  function sourcesFor(q: string): Source[] {
+    const kinds: Kind[] = [
+      "academic",
+      "news",
+      "web",
+      "video",
+      "academic",
+      "news",
+    ];
+    return fake(hash(q), (f) =>
+      kinds.map((kind, i) => {
+        const word = f.word.noun();
+        return {
+          n: i + 1,
+          kind,
+          domain:
+            kind === "academic"
+              ? `journal-of-${word}.example`
+              : kind === "video"
+                ? `${word}tube.example`
+                : f.internet.domainWord() + ".example",
+          title:
+            kind === "academic"
+              ? `A ${f.number.int({ min: 3, max: 12 })}-year study of ${topicOf(q)}`
+              : kind === "video"
+                ? `Explained: ${topicOf(q)} in ${f.number.int({ min: 4, max: 15 })} minutes`
+                : kind === "news"
+                  ? `${f.person.lastName()} on what ${topicOf(q)} means for ${f.commerce.department().toLowerCase()}`
+                  : `${f.company.catchPhrase()}`,
+          snippet: f.company.catchPhrase() + ".",
+        };
+      }),
+    );
+  }
+  function answerFor(q: string, cites: number[]): Sentence[] {
+    const t = topicOf(q);
+    return fake(hash(q) + cites.length, (f) => {
+      const c = (i: number) => cites[i % cites.length];
+      return [
+        {
+          text: `Short answer: it depends on the setting, but the evidence on ${t} leans positive.`,
+          cite: c(0),
+        },
+        {
+          text: `A long-running study found a ${f.number.int({ min: 12, max: 41 })}% improvement once the basics were in place.`,
+          cite: c(1),
+        },
+        {
+          text: `Gains shrink when teams skip the ${f.company.buzzNoun()} step, which most critics point to.`,
+          cite: c(2),
+        },
+        {
+          text: `Reporting from the last ${f.number.int({ min: 2, max: 6 })} years shows adoption rising fastest in ${f.location.country()}.`,
+          cite: c(3),
+        },
+        {
+          text: `If you are deciding, test it on a small scale first and measure against a baseline.`,
+          cite: c(4),
+        },
+      ];
+    });
+  }
+  const relatedFor = (q: string) =>
+    pool
+      .filter((x) => x !== q)
+      .sort((a, b) => hash(a + q) - hash(b + q))
+      .slice(0, 3);
+
+  let query = state(pool[0]);
+  let focus = state<Focus>("all");
+  let hl = state(0);
+  let shown = state(-1); // words revealed while streaming; -1 = whole answer
+  let streaming = state(false);
+  let ctrl: AbortController | null = null;
+
+  const all = derived(() => sourcesFor(query));
+  const sources = derived(() =>
+    focus === "all" ? all : all.filter((s) => s.kind === focus),
+  );
+  const answer = derived(() =>
+    answerFor(
+      query,
+      sources.map((s) => s.n),
+    ),
+  );
+  const related = derived(() => relatedFor(query));
+  // Word offsets, so a partly streamed answer shows whole sentences up to the reveal point.
+  const starts = derived(() => {
+    let n = 0;
+    return answer.map((s) => {
+      const at = n;
+      n += s.text.split(" ").length;
+      return at;
+    });
+  });
+  const visible = (i: number) => {
+    if (shown < 0) return answer[i].text;
+    const words = answer[i].text.split(" ");
+    return words.slice(0, Math.max(0, shown - starts[i])).join(" ");
+  };
+  const done = (i: number) =>
+    shown < 0 || shown >= starts[i] + answer[i].text.split(" ").length;
+
+  async function run() {
+    ctrl?.abort();
+    const c = (ctrl = new AbortController());
+    const text = answer.map((s) => s.text).join(" ");
+    shown = 0;
+    streaming = true;
+    hl = 0;
+    for await (const _w of stream(text, 28, c.signal)) shown++;
+    if (c.signal.aborted) return;
+    shown = -1;
+    streaming = false;
+  }
+  const ask = (q: string) => {
+    const t = q.trim();
+    if (!t) return;
+    query = t.endsWith("?") ? t : t + "?";
+    focus = "all";
+    void run();
+  };
+  const pickFocus = (f: Focus) => {
+    focus = f;
+    void run();
+  };
+  const stop = () => {
+    ctrl?.abort();
+    shown = -1;
+    streaming = false;
+  };
+  // Hovering or clicking a citation highlights its card, and the other way round.
+  // Picking a citation scrolls the source strip sideways to its card (never the page).
+  let strip: HTMLElement | null = null;
+  const setStrip = (el: HTMLElement) => {
+    strip = el;
+  };
+  const mark = (n: number) => {
+    hl = n;
+    const el = strip?.querySelectorAll<HTMLElement>("[data-source]")[n - 1];
+    if (!strip || !el) return;
+    const box = strip.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.left >= box.left && r.right <= box.right) return;
+    strip.scrollTo({
+      left: strip.scrollLeft + r.left - box.left - 4,
+      behavior: "smooth",
+    });
+  };
+  const initialsOf = (d: string) => d.slice(0, 2).toUpperCase();
+  const hue = (d: string) =>
+    `background: oklch(0.7 0.13 ${hash(d) % 360} / 0.18); color: oklch(0.55 0.15 ${hash(d) % 360})`;
+  const card = (n: number) =>
+    "rounded-theme flex w-48 shrink-0 flex-col gap-1.5 border p-2.5 text-left transition-colors " +
+    (hl === n
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-muted");
+  const cite = (n: number) =>
+    "mx-0.5 inline-grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 align-[1px] text-[10px] font-semibold transition-colors " +
+    (hl === n
+      ? "bg-accent text-on-accent"
+      : "bg-surface-2 text-muted hover:text-fg");
+  const seg = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs capitalize whitespace-nowrap " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1fr)] gap-4 p-4 @max-3xl:p-3"
+  >
+    <header class="grid gap-2">
+      <p class="text-muted flex items-center gap-1.5 text-xs">
+        <icon name="lucide:search" class="size-3.5" />Atlas Answers
+      </p>
+      <h3 class="t-h2" data-query>{{ query }}</h3>
+      <div
+        class="-mx-1 flex gap-1 overflow-x-auto px-1"
+        role="group"
+        aria-label="Focus"
+      >
+        @for (f of focuses; track f) {
+          <button
+            type="button"
+            [class]="seg(focus === f)"
+            [aria-pressed]="focus === f"
+            (click)="pickFocus(f)"
+          >
+            {{ f }}
+          </button>
+        }
+      </div>
+    </header>
+
+    <section class="grid gap-2" aria-label="Sources">
+      <h4 class="flex items-center gap-1.5 text-sm font-semibold">
+        <icon name="lucide:library" class="size-4" />Sources<span
+          class="text-muted font-normal"
+          >{{ sources.length }}</span
+        >
+      </h4>
+      <div
+        class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+        [use]="setStrip"
+        data-sources
+      >
+        @for (s of sources; track s.n) {
+          <button
+            type="button"
+            [class]="card(s.n)"
+            [aria-pressed]="hl === s.n"
+            (click)="mark(s.n)"
+            (mouseenter)="hl = s.n"
+            data-source
+          >
+            <span class="flex items-center gap-1.5 text-[11px]">
+              <span
+                class="grid size-4 shrink-0 place-items-center rounded-full text-[8px] font-bold"
+                [style]="hue(s.domain)"
+                >{{ initialsOf(s.domain) }}</span
+              >
+              <span class="text-muted min-w-0 flex-1 truncate">{{
+                s.domain
+              }}</span>
+              <span class="text-muted num">{{ s.n }}</span>
+            </span>
+            <span class="line-clamp-2 text-xs font-medium">{{ s.title }}</span>
+            <span
+              class="text-muted flex items-center gap-1 text-[11px] capitalize"
+            >
+              @if (s.kind === "academic") {
+                <icon name="lucide:graduation-cap" class="size-3" />
+              } @else if (s.kind === "video") {
+                <icon name="lucide:circle-play" class="size-3" />
+              } @else if (s.kind === "news") {
+                <icon name="lucide:newspaper" class="size-3" />
+              } @else {
+                <icon name="lucide:globe" class="size-3" />
+              }
+              {{ s.kind }}
+            </span>
+          </button>
+        } @empty {
+          <p class="text-muted py-3 text-sm">No sources for this focus.</p>
+        }
+      </div>
+    </section>
+
+    <section class="grid gap-2" aria-label="Answer">
+      <h4 class="flex items-center gap-1.5 text-sm font-semibold">
+        <icon name="lucide:sparkles" class="text-accent size-4" />Answer
+        @if (streaming) {
+          <button
+            type="button"
+            class="text-muted hover:text-fg ml-auto flex items-center gap-1 text-xs font-normal"
+            (click)="stop()"
+          >
+            <icon name="lucide:square" class="size-3" />Stop
+          </button>
+        }
+      </h4>
+      {{-- The full answer sits invisibly under the streamed one, so the page below doesn't jump as it streams. --}}
+      <div class="grid">
+        <p
+          class="invisible col-start-1 row-start-1 leading-relaxed"
+          aria-hidden="true"
+        >
+          @for (s of answer; track $index) {
+            <span>{{ s.text + " " }}</span><span
+              class="mx-0.5 inline-grid h-4.5 min-w-4.5 px-1 text-[10px]"
+              >{{ s.cite }}</span
+            >
+          }
+        </p>
+        <p
+          class="col-start-1 row-start-1 leading-relaxed"
+          aria-live="polite"
+          data-answer
+        >
+          @for (s of answer; track $index) {
+            <span>{{ visible($index) + " " }}</span>
+            @if (done($index) && visible($index)) {
+              <button
+                type="button"
+                [class]="cite(s.cite)"
+                [aria-label]="'Source ' + s.cite"
+                [aria-pressed]="hl === s.cite"
+                (click)="mark(s.cite)"
+                (mouseenter)="hl = s.cite"
+                data-cite
+              >
+                {{ s.cite }}
+              </button>
+            }
+          }
+          @if (streaming) {
+            <span
+              class="bg-accent inline-block h-3.5 w-1.5 animate-pulse align-middle"
+            ></span>
+          }
+        </p>
+      </div>
+    </section>
+
+    <section class="grid gap-1" aria-label="Related">
+      <h4 class="flex items-center gap-1.5 text-sm font-semibold">
+        <icon name="lucide:list-tree" class="size-4" />Related
+      </h4>
+      <ul class="divide-border grid divide-y">
+        @for (r of related; track r) {
+          <li>
+            <button
+              type="button"
+              class="hover:text-accent flex w-full items-center gap-2 py-2 text-left text-sm"
+              (click)="ask(r)"
+              data-related
+            >
+              <span class="min-w-0 flex-1">{{ r }}</span>
+              <icon name="lucide:plus" class="text-muted size-4 shrink-0" />
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <section class="grid gap-1" aria-label="Follow-up">
+      <kit-composer [uid]="'sources-follow'" [fresh]="true" />
+    </section>
+  </div>
+</div>

@@ -1,0 +1,284 @@
+<script lang="ts">
+  // Classic assistant shell: date-grouped history with search and pins | one thread on <kit-composer>.
+  // Picking a conversation rebuilds the composer island (keyed @for) with that thread's opening question.
+  import { fake } from "~/lib/fake.ts";
+  type Chat = { id: number; title: string; when: string; pinned: boolean };
+  const titles = [
+    "Draft a launch plan for the pricing page",
+    "Summarise the Q3 customer interviews",
+    "Why does the cart hook render twice?",
+    "Rewrite the onboarding email in a warmer tone",
+    "Compare three ways to cache API responses",
+    "Plan a two-day offsite agenda",
+    "Explain OKLCH colour to a designer",
+    "Turn these notes into release notes",
+    "Ideas for a referral programme",
+    "Outline a talk on design tokens",
+  ];
+  const whens = ["Today", "Today", "Today", "Yesterday", "Yesterday"];
+  let chats = state<Chat[]>(
+    fake(812, (f) =>
+      titles.map((title, i) => ({
+        id: i + 1,
+        title,
+        when: whens[i] ?? (i < 8 ? "Previous 7 days" : "Older"),
+        pinned: i === 4 || (i > 5 && f.datatype.boolean(0.15)),
+      })),
+    ),
+  );
+  const order = ["Pinned", "Today", "Yesterday", "Previous 7 days", "Older"];
+  let q = state("");
+  let active = state(1);
+  let drawer = state(false);
+  let collapsed = state(false);
+  let shared = state(false);
+  let nextId = 100;
+  const groups = derived(() => {
+    const hits = chats.filter((c) =>
+      c.title.toLowerCase().includes(q.trim().toLowerCase()),
+    );
+    return order
+      .map((label) => ({
+        label,
+        items: hits.filter((c) =>
+          label === "Pinned" ? c.pinned : !c.pinned && c.when === label,
+        ),
+      }))
+      .filter((g) => g.items.length);
+  });
+  const cur = derived(() => chats.find((c) => c.id === active) ?? chats[0]);
+  const isNew = derived(() => cur.title === "New chat");
+  // Narrow screens: the history drawer takes focus (the chat behind is inert), Esc closes it, focus returns.
+  let menuBtn: HTMLElement | null = null;
+  let nav: HTMLElement | null = null;
+  const setMenu = (el: HTMLElement) => {
+    menuBtn = el;
+  };
+  const setNav = (el: HTMLElement) => {
+    nav = el;
+  };
+  const openDrawer = () => {
+    drawer = true;
+    setTimeout(() => nav?.querySelector<HTMLElement>("button")?.focus());
+  };
+  const closeDrawer = () => {
+    if (!drawer) return;
+    drawer = false;
+    menuBtn?.focus();
+  };
+  const onNavKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeDrawer();
+  };
+  // Each chat opened stays mounted (hidden when not shown), so its live messages and draft survive switching.
+  // ponytail: one editor per opened chat; cap or serialise threads if the list ever gets long
+  let opened = state<number[]>([1]);
+  const chatOf = (id: number) => chats.find((c) => c.id === id) ?? chats[0];
+  const open = (id: number) => {
+    if (!opened.includes(id)) opened = [...opened, id];
+    active = id;
+    closeDrawer();
+  };
+  const newChat = () => {
+    const id = nextId++;
+    chats = [{ id, title: "New chat", when: "Today", pinned: false }, ...chats];
+    open(id);
+  };
+  const pin = (id: number) =>
+    (chats = chats.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
+  // The first message names a new chat, as assistant apps do.
+  const onSent = (t: string) => {
+    if (!isNew) return;
+    const title = t.length > 40 ? t.slice(0, 40) + "…" : t || "Files";
+    chats = chats.map((c) => (c.id === active ? { ...c, title } : c));
+  };
+  // The demo's "link" is this page; a real app would mint a share URL for the chat.
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+    } catch {
+      return;
+    }
+    shared = true;
+    setTimeout(() => (shared = false), 1600);
+  };
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  const item = (on: boolean) =>
+    "group flex items-center gap-1 rounded-[calc(var(--radius)*0.6)] pr-1 text-sm " +
+    (on
+      ? "bg-surface-2 text-fg"
+      : "text-muted hover:bg-surface-2/60 hover:text-fg");
+  const icon =
+    "text-muted hover:text-fg hover:bg-surface-2 grid size-8 shrink-0 place-items-center rounded-full";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative flex h-[38rem] overflow-hidden border"
+>
+  @if (drawer) {
+    <button
+      type="button"
+      class="bg-fg/30 absolute inset-0 z-10 hidden @max-3xl:block"
+      aria-label="Close history"
+      tabindex="-1"
+      (click)="closeDrawer()"
+    ></button>
+  }
+  <nav
+    [class]="
+      'border-border bg-surface flex w-64 shrink-0 flex-col gap-2 border-r p-2 @max-3xl:absolute @max-3xl:inset-y-0 @max-3xl:left-0 @max-3xl:z-20 @max-3xl:shadow-xl ' +
+      (drawer ? '' : '@max-3xl:hidden ') +
+      (collapsed ? '@3xl:hidden' : '')
+    "
+    aria-label="Conversations"
+    [use]="setNav"
+    (keydown)="onNavKey($event)"
+  >
+    <div class="flex items-center gap-2 px-1 pt-1">
+      <span
+        class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+        ><icon name="lucide:sparkles" class="size-3.5"
+      /></span>
+      <b class="flex-1">Atlas</b>
+      <button
+        type="button"
+        [class]="icon"
+        aria-label="Hide history"
+        (click)="(collapsed = true), closeDrawer()"
+      >
+        <icon name="lucide:panel-left-close" class="size-4" />
+      </button>
+    </div>
+    <button
+      type="button"
+      class="btn btn-ghost justify-start"
+      (click)="newChat()"
+      data-new
+    >
+      <icon name="lucide:square-pen" class="size-4" />New chat
+    </button>
+    <label class="relative flex items-center">
+      <icon
+        name="lucide:search"
+        class="text-muted pointer-events-none absolute left-2.5 size-3.5"
+      />
+      <input
+        class="input pl-8 text-sm"
+        type="search"
+        placeholder="Search chats"
+        aria-label="Search chats"
+        [value]="q"
+        (input)="onQ($event)"
+      />
+    </label>
+    <div
+      class="-mx-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto px-1"
+    >
+      @for (g of groups; track g.label) {
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+          <p class="text-muted text-step-xs px-2 py-1 font-medium">
+            {{ g.label }}
+          </p>
+          @for (c of g.items; track c.id) {
+            <div [class]="item(c.id === active)">
+              <button
+                type="button"
+                class="min-w-0 flex-1 truncate px-2 py-1.5 text-left"
+                [aria-current]="c.id === active ? 'page' : null"
+                (click)="open(c.id)"
+              >
+                {{ c.title }}
+              </button>
+              <button
+                type="button"
+                [class]="
+                  'hover:bg-surface grid size-6 shrink-0 place-items-center rounded-full ' +
+                  (c.pinned
+                    ? 'text-accent'
+                    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')
+                "
+                [aria-label]="(c.pinned ? 'Unpin ' : 'Pin ') + c.title"
+                [aria-pressed]="c.pinned"
+                (click)="pin(c.id)"
+              >
+                <icon name="lucide:pin" class="size-3.5" />
+              </button>
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="text-muted px-2 py-6 text-center text-sm">
+          No chats match “{{ q }}”.
+        </p>
+      }
+    </div>
+    <div class="border-border flex items-center gap-2 border-t px-1 pt-2">
+      <span
+        class="bg-accent-soft grid size-7 place-items-center rounded-full text-[11px] font-semibold"
+        >MO</span
+      >
+      <span class="min-w-0 flex-1 truncate text-sm">Mara Okafor</span>
+      <span class="chip">Pro</span>
+    </div>
+  </nav>
+
+  <div class="flex min-w-0 flex-1 flex-col" [inert]="drawer">
+    <header class="border-border flex items-center gap-1 border-b px-2 py-1.5">
+      <button
+        type="button"
+        [class]="icon + ' @3xl:hidden'"
+        aria-label="Open history"
+        [use]="setMenu"
+        (click)="openDrawer()"
+      >
+        <icon name="lucide:menu" class="size-4" />
+      </button>
+      @if (collapsed) {
+        <button
+          type="button"
+          [class]="icon + ' @max-3xl:hidden'"
+          aria-label="Show history"
+          (click)="collapsed = false"
+        >
+          <icon name="lucide:panel-left-open" class="size-4" />
+        </button>
+      }
+      <h3 class="min-w-0 flex-1 truncate px-1 text-sm font-semibold">
+        {{ cur.title }}
+      </h3>
+      <button type="button" class="btn btn-ghost px-3 py-1" (click)="share()">
+        @if (shared) {
+          <icon name="lucide:check" class="size-4" />Link copied
+        } @else {
+          <icon name="lucide:share" class="size-4" />Share
+        }
+      </button>
+    </header>
+    <div class="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col p-3">
+      @if (isNew) {
+        <div class="grid flex-1 place-content-center gap-1 text-center">
+          <p class="t-h3">What are we working on?</p>
+          <p class="text-muted text-sm">
+            Ask a question, drop a file or dictate.
+          </p>
+        </div>
+      }
+      @for (id of opened; track id) {
+        <div
+          [class]="
+            id === active && isNew ? 'shrink-0' : 'flex min-h-0 flex-1 flex-col'
+          "
+          [hidden]="id !== active"
+          data-thread
+        >
+          <kit-composer
+            [uid]="'sidebar-' + id"
+            [seed]="chatOf(id).title"
+            [fresh]="chatOf(id).title === 'New chat'"
+            [fill]="true"
+            (sent)="onSent($event)"
+          />
+        </div>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,300 @@
+<script lang="ts">
+  // Support widget on a made-up shop ("Fernway"): launcher → panel with a bot that answers from help articles and
+  // quick replies, then hands off to a person. The bot is <kit-composer> variant 0, the person variant 1 (support);
+  // the bot transcript (from its (sent)/(replied) events) moves with the handoff so nobody starts over.
+  import { pic } from "~/lib/img.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+  const team = fakeList(951, 3, (f) => initials(f.person.fullName()));
+  const articles = [
+    {
+      id: "ship",
+      title: "When will my order arrive?",
+      mins: 2,
+      body: "Plants ship Monday to Wednesday so they never sit in a depot over the weekend. Most orders arrive in 2–4 working days; you get a tracking link by email the moment the box leaves us.",
+    },
+    {
+      id: "care",
+      title: "My plant arrived with yellow leaves",
+      mins: 3,
+      body: "A few yellow leaves after travel is normal shock. Water lightly, keep it out of direct sun for a week and trim the yellow leaves. If more than a third of the plant is affected, send us a photo and we will replace it.",
+    },
+    {
+      id: "pause",
+      title: "Pause or skip a subscription box",
+      mins: 1,
+      body: "Open Account → Subscription and choose Skip next box or Pause. Changes made before the 20th apply to next month's box.",
+    },
+  ];
+  const quick = [
+    "Where is my order?",
+    "Skip next month's box",
+    "My plant looks unwell",
+  ];
+  let open = state(false);
+  let unread = state(1);
+  let reading = state("");
+  let ask = state("");
+  let human = state(false);
+  let log = state<{ id: number; me: boolean; text: string }[]>([]);
+  let n = 0;
+  const article = derived(() => articles.find((a) => a.id === reading));
+  const toggle = () => {
+    open = !open;
+    unread = 0;
+  };
+  const sent = (t: string) => (log = [...log, { id: n++, me: true, text: t }]);
+  const replied = (t: string) =>
+    (log = [...log, { id: n++, me: false, text: t }]);
+  const quickReply = (t: string) => {
+    reading = "";
+    ask = t;
+  };
+  const handoff = () => {
+    reading = "";
+    human = true;
+  };
+  const restart = () => {
+    human = false;
+    log = [];
+  };
+  const firstLine = (t: string) => t.split("\n")[0];
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative h-[38rem] overflow-hidden border"
+>
+  {{-- the product page behind the widget --}}
+  <div class="h-full overflow-y-auto">
+    <header
+      class="border-border flex items-center gap-4 border-b px-4 py-3 text-sm"
+    >
+      <b class="font-heading flex items-center gap-1.5 text-base"
+        ><icon name="lucide:sprout" class="text-accent size-5" />Fernway</b
+      >
+      <nav class="text-muted flex gap-4 @max-xl:hidden" aria-label="Shop">
+        <span>Plants</span><span>Subscriptions</span><span>Care guides</span>
+      </nav>
+      <span class="flex-1"></span>
+      <icon name="lucide:shopping-bag" class="size-5" />
+    </header>
+    <div class="grid grid-cols-2 items-center gap-6 p-6 @max-2xl:grid-cols-1">
+      <div class="grid gap-3">
+        <p class="eyebrow">Monthly plant box</p>
+        <h3 class="t-h1">Greener rooms, one box at a time</h3>
+        <p class="text-muted">
+          A healthy plant, a pot that fits and a care card every month. Skip or
+          pause whenever you like.
+        </p>
+        <span class="flex gap-2"
+          ><span class="btn btn-primary">Start a box</span
+          ><span class="btn btn-ghost">See plants</span></span
+        >
+      </div>
+      <img
+        [src]="pic('fernway-hero', 640, 480)"
+        alt=""
+        class="bg-surface-2 rounded-theme aspect-[4/3] w-full object-cover"
+      />
+    </div>
+  </div>
+
+  @if (!open) {
+    <p
+      class="bg-surface border-border rounded-theme absolute right-4 bottom-22 max-w-56 border p-3 text-sm shadow-lg"
+    >
+      Hi! Questions about your order or plant care? We are here.
+    </p>
+  }
+  <button
+    type="button"
+    [class]="
+      'bg-accent text-on-accent absolute right-4 bottom-4 z-20 grid size-14 place-items-center rounded-full shadow-lg ' +
+      (open ? '@max-xl:hidden' : '')
+    "
+    [aria-label]="open ? 'Close help' : 'Open help'"
+    [aria-expanded]="open"
+    (click)="toggle()"
+    data-launcher
+  >
+    @if (open) {
+      <icon name="lucide:chevron-down" class="size-6" />
+    } @else {
+      <icon name="lucide:message-circle" class="size-6" />
+    }
+    @if (unread) {
+      <span
+        class="bg-danger absolute -top-0.5 -right-0.5 grid size-5 place-items-center rounded-full text-[11px] font-semibold text-white"
+        >{{ unread }}</span
+      >
+    }
+  </button>
+
+  @if (open) {
+    <div
+      class="bg-bg border-border rounded-theme animate-fade-up absolute right-4 bottom-22 z-10 flex h-[30rem] w-[22rem] flex-col overflow-hidden border shadow-2xl [animation-duration:180ms] @max-xl:inset-0 @max-xl:h-auto @max-xl:w-auto @max-xl:rounded-none @max-xl:border-0"
+      role="dialog"
+      aria-label="Fernway help"
+      data-panel
+    >
+      <header class="bg-accent text-on-accent grid gap-1 px-4 py-3">
+        <div class="flex items-center gap-2">
+          @if (reading) {
+            <button
+              type="button"
+              class="-ml-1 grid size-7 place-items-center rounded-full hover:bg-white/15"
+              aria-label="Back"
+              (click)="reading = ''"
+            >
+              <icon name="lucide:arrow-left" class="size-4" />
+            </button>
+          }
+          <b class="flex-1">Fernway help</b>
+          <span class="flex -space-x-1.5">
+            @for (t of team; track t) {
+              <span
+                class="bg-surface text-fg ring-accent grid size-7 place-items-center rounded-full text-[10px] font-semibold ring-2"
+                >{{ t }}</span
+              >
+            }
+          </span>
+          <button
+            type="button"
+            class="grid size-7 place-items-center rounded-full hover:bg-white/15 @xl:hidden"
+            aria-label="Close help"
+            (click)="toggle()"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <p class="flex items-center gap-1.5 text-xs opacity-90">
+          <i class="bg-success size-2 rounded-full"></i>
+          {{
+            human
+              ? "Ana · Support team"
+              : "Bot answers now · people reply in ~2 min"
+          }}
+        </p>
+      </header>
+
+      @if (article) {
+        <article class="grid content-start gap-2 overflow-y-auto p-4 text-sm">
+          <h4 class="font-semibold">{{ article.title }}</h4>
+          <p class="text-muted text-xs">{{ article.mins }} min read</p>
+          <p>{{ article.body }}</p>
+          <p class="border-border mt-2 flex items-center gap-2 border-t pt-3">
+            Did this help?
+            <button
+              type="button"
+              class="btn btn-ghost px-2 py-1"
+              (click)="reading = ''"
+            >
+              Yes</button
+            ><button
+              type="button"
+              class="btn btn-ghost px-2 py-1"
+              (click)="handoff()"
+            >
+              No, talk to a person
+            </button>
+          </p>
+        </article>
+      } @else {
+        <div class="flex min-h-0 flex-1 flex-col gap-2 p-3">
+          @if (human) {
+            <details class="text-muted shrink-0 text-xs">
+              <summary class="cursor-pointer">
+                Earlier with the Fernway bot · {{ log.length }} messages
+              </summary>
+              <ul class="mt-1 grid max-h-24 gap-1 overflow-y-auto">
+                @for (m of log; track m.id) {
+                  <li class="truncate">
+                    <b>{{ m.me ? "You" : "Bot" }}:</b> {{ firstLine(m.text) }}
+                  </li>
+                }
+              </ul>
+            </details>
+            <p
+              class="text-muted flex shrink-0 items-center gap-2 text-xs"
+              role="status"
+              data-joined
+            >
+              <span class="bg-border h-px flex-1"></span>Ana joined · she can
+              see this conversation<span class="bg-border h-px flex-1"></span>
+            </p>
+            <div class="flex min-h-0 flex-1 flex-col">
+              <kit-composer
+                [variant]="1"
+                uid="widget-human"
+                [fresh]="true"
+                [fill]="true"
+              />
+            </div>
+            <button
+              type="button"
+              class="text-muted hover:text-fg shrink-0 text-xs underline"
+              (click)="restart()"
+            >
+              End chat
+            </button>
+          } @else {
+            @if (!log.length) {
+              <div class="grid shrink-0 gap-2 text-sm" data-intro>
+                <p>
+                  Hi, I'm the Fernway bot. I answer from our help centre; a
+                  person is one tap away.
+                </p>
+                @for (a of articles; track a.id) {
+                  <button
+                    type="button"
+                    class="border-border bg-surface hover:border-accent rounded-theme flex items-center gap-2 border px-3 py-2 text-left"
+                    (click)="reading = a.id"
+                    data-article
+                  >
+                    <icon
+                      name="lucide:file-text"
+                      class="text-muted size-4 shrink-0"
+                    /><span class="min-w-0 flex-1 truncate">{{ a.title }}</span
+                    ><icon
+                      name="lucide:chevron-right"
+                      class="text-muted size-4 shrink-0"
+                    />
+                  </button>
+                }
+              </div>
+            }
+            <div class="flex min-h-0 flex-1 flex-col">
+              <kit-composer
+                uid="widget-bot"
+                [fresh]="true"
+                [fill]="true"
+                [(prompt)]="ask"
+                (sent)="sent($event)"
+                (replied)="replied($event)"
+              />
+            </div>
+            <div class="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
+              @for (q of quick; track q) {
+                <button
+                  type="button"
+                  class="border-accent text-fg hover:bg-accent-soft shrink-0 rounded-full border px-3 py-1 text-xs"
+                  (click)="quickReply(q)"
+                  data-quick
+                >
+                  {{ q }}
+                </button>
+              }
+              <button
+                type="button"
+                class="bg-fg text-bg shrink-0 rounded-full px-3 py-1 text-xs"
+                (click)="handoff()"
+                data-handoff
+              >
+                Talk to a person
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

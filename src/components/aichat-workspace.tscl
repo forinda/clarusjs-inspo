@@ -1,0 +1,369 @@
+<script lang="ts">
+  // Project workspace: instructions and knowledge files feed every thread (with a context meter), teammates and
+  // Atlas share one thread, and an edited message keeps its earlier versions as branches (‹ 2/3 ›).
+  // New turns go through <kit-composer>, keyed per thread.
+  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  import { mockReply } from "~/lib/editor/provider.ts";
+  const project =
+    fake(921, (f) =>
+      f.helpers.arrayElement(["Juniper", "Northlake", "Fernway", "Calder"]),
+    ) + " site relaunch";
+  const people = fakeList(922, 4, (f) => f.person.fullName());
+  let instructions = state(
+    "You help the web team relaunch the marketing site. Keep answers short, cite the brand guide, and write in British English.",
+  );
+  type Kfile = { name: string; tokens: number; on: boolean };
+  let kfiles = state<Kfile[]>([
+    { name: "Brand guide.pdf", tokens: 9800, on: true },
+    { name: "Interview notes.md", tokens: 6400, on: true },
+    { name: "Sitemap.csv", tokens: 2100, on: true },
+    { name: "Competitor teardown.pdf", tokens: 11200, on: false },
+    { name: "Analytics Q3.xlsx", tokens: 5300, on: false },
+  ]);
+  const LIMIT = 32000;
+  const used = derived(
+    () =>
+      Math.round(instructions.length / 4) +
+      kfiles.filter((f) => f.on).reduce((n, f) => n + f.tokens, 0),
+  );
+  const pct = derived(() => Math.min(100, Math.round((used / LIMIT) * 100)));
+  const level = derived(() =>
+    used > LIMIT ? "danger" : used > LIMIT * 0.85 ? "warning" : "accent",
+  );
+  // What a request actually sends: the instructions, then the switched-on files smallest first while they fit
+  // (over the limit, the largest are the ones left out).
+  const sentFiles = derived(() => {
+    let total = Math.round(instructions.length / 4);
+    const keep: string[] = [];
+    for (const f of kfiles
+      .filter((f) => f.on)
+      .sort((x, y) => x.tokens - y.tokens))
+      if (total + f.tokens <= LIMIT) {
+        keep.push(f.name);
+        total += f.tokens;
+      }
+    return keep;
+  });
+  const context = derived(
+    () =>
+      "Using the project instructions" +
+      (sentFiles.length ? " and " + sentFiles.join(", ") : "") +
+      ".",
+  );
+  const flip = (name: string) =>
+    (kfiles = kfiles.map((f) => (f.name === name ? { ...f, on: !f.on } : f)));
+  const k = (n: number) => (n / 1000).toFixed(1) + "k";
+  const onInstr = (e: Event) =>
+    (instructions = (e.target as HTMLTextAreaElement).value);
+
+  const threads = [
+    "Homepage hero options",
+    "Pricing FAQ rewrite",
+    "Navigation audit",
+  ];
+  let active = state(0);
+  let panel = state(false);
+  let shared = state(false);
+  // The edited message: three versions, each with its own reply (branches, not overwrites).
+  const branches = [
+    "Draft three hero headlines for the relaunch",
+    "Draft three hero headlines that mention speed",
+    "Draft three short hero headlines for developers",
+  ].map((q) => ({
+    q,
+    a: mockReply([{ role: "user", text: q }], { tools: [] }, 31),
+    // the files that answer was written with (the knowledge files switched on at the time)
+    files: 3,
+  }));
+  let branch = state(1);
+  const b = derived(() => branches[branch]);
+  const stepBranch = (d: number) =>
+    (branch = (branch + d + branches.length) % branches.length);
+  const share = () => {
+    shared = true;
+    setTimeout(() => (shared = false), 1600);
+  };
+  const pick = (i: number) => {
+    active = i;
+    panel = false;
+  };
+  const hue = (i: number) =>
+    `background: oklch(0.7 0.12 ${(i * 83 + 200) % 360} / 0.22)`;
+  const icon =
+    "text-muted hover:text-fg hover:bg-surface-2 grid size-7 shrink-0 place-items-center rounded-full";
+  const meterCls = derived(
+    () =>
+      "block h-full rounded-full transition-[width] " +
+      (level === "danger"
+        ? "bg-danger"
+        : level === "warning"
+          ? "bg-warning"
+          : "bg-accent"),
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative flex h-[38rem] flex-col overflow-hidden border"
+>
+  <header class="border-border flex items-center gap-2 border-b px-3 py-2">
+    <button
+      type="button"
+      [class]="icon + ' @3xl:hidden'"
+      aria-label="Project context"
+      [aria-expanded]="panel"
+      (click)="panel = !panel"
+      data-context-toggle
+    >
+      <icon name="lucide:panel-left" class="size-4" />
+    </button>
+    <span
+      class="bg-accent-soft text-accent grid size-7 shrink-0 place-items-center rounded-[calc(var(--radius)*0.6)]"
+      ><icon name="lucide:folder-kanban" class="size-4"
+    /></span>
+    <div class="min-w-0 flex-1">
+      <h3 class="truncate text-sm font-semibold">{{ project }}</h3>
+      <p class="text-muted truncate text-xs">
+        Project · {{ threads.length }} threads
+      </p>
+    </div>
+    <div class="flex -space-x-1.5 @max-md:hidden" aria-label="Members">
+      @for (p of people; track p) {
+        <span
+          class="border-bg grid size-7 place-items-center rounded-full border-2 text-[10px] font-semibold"
+          [style]="hue($index)"
+          [title]="p"
+          >{{ initials(p) }}</span
+        >
+      }
+    </div>
+    <button type="button" class="btn btn-ghost px-3 py-1" (click)="share()">
+      @if (shared) {
+        <icon name="lucide:check" class="size-4" />Invite sent
+      } @else {
+        <icon name="lucide:user-plus" class="size-4" />Share
+      }
+    </button>
+  </header>
+
+  <div class="relative flex min-h-0 flex-1">
+    @if (panel) {
+      <button
+        type="button"
+        class="bg-fg/30 absolute inset-0 z-10 hidden @max-3xl:block"
+        aria-label="Close context"
+        (click)="panel = false"
+      ></button>
+    }
+    <aside
+      [class]="
+        'border-border bg-surface flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r p-3 text-sm @max-3xl:absolute @max-3xl:inset-y-0 @max-3xl:left-0 @max-3xl:z-20 @max-3xl:max-w-[85%] @max-3xl:shadow-xl ' +
+        (panel ? '' : '@max-3xl:hidden')
+      "
+      aria-label="Project context"
+    >
+      <div class="grid gap-1">
+        <p
+          class="text-muted text-step-xs font-semibold tracking-wide uppercase"
+        >
+          Threads
+        </p>
+        @for (t of threads; track t) {
+          <button
+            type="button"
+            [class]="
+              'truncate rounded-[calc(var(--radius)*0.6)] px-2 py-1 text-left ' +
+              ($index === active
+                ? 'bg-surface-2 text-fg'
+                : 'text-muted hover:text-fg')
+            "
+            [aria-current]="$index === active ? 'page' : null"
+            (click)="pick($index)"
+          >
+            {{ t }}
+          </button>
+        }
+      </div>
+      <label class="grid gap-1">
+        <span
+          class="text-muted text-step-xs flex justify-between font-semibold tracking-wide uppercase"
+          >Instructions<span class="num font-normal normal-case"
+            >{{ instructions.length }} chars</span
+          ></span
+        >
+        <textarea
+          class="input min-h-24 resize-y text-sm"
+          [value]="instructions"
+          (input)="onInstr($event)"
+          data-instructions
+        ></textarea>
+      </label>
+      <div class="grid gap-1.5">
+        <p
+          class="text-muted text-step-xs font-semibold tracking-wide uppercase"
+        >
+          Knowledge
+        </p>
+        @for (f of kfiles; track f.name) {
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="f.on ? 'true' : 'false'"
+            class="flex items-center gap-2 text-left"
+            (click)="flip(f.name)"
+            data-kfile
+          >
+            <icon name="lucide:file" class="text-muted size-3.5 shrink-0" />
+            <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
+            <span class="num text-muted text-xs">{{ k(f.tokens) }}</span>
+            <span
+              [class]="
+                'relative h-4 w-7 shrink-0 rounded-full transition-colors ' +
+                (f.on ? 'bg-accent' : 'bg-border')
+              "
+              ><i
+                [class]="
+                  'bg-surface absolute top-0.5 size-3 rounded-full shadow transition-[left] ' +
+                  (f.on ? 'left-3.5' : 'left-0.5')
+                "
+              ></i
+            ></span>
+          </button>
+        }
+        <div class="mt-1 grid gap-1" data-meter>
+          <span class="flex justify-between text-xs"
+            ><span class="text-muted">Context</span
+            ><span
+              [class]="'num ' + (level === 'accent' ? '' : 'text-' + level)"
+              >{{ k(used) }} / {{ k(LIMIT) }}</span
+            ></span
+          >
+          <span
+            class="bg-border h-1.5 overflow-hidden rounded-full"
+            role="meter"
+            aria-label="Context used"
+            [aria-valuenow]="pct"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            ><i [class]="meterCls" [style]="'width:' + pct + '%'"></i
+          ></span>
+          @if (level === "danger") {
+            <p class="text-danger text-xs">
+              Over the limit: Atlas will skip the largest files.
+            </p>
+          } @else if (level === "warning") {
+            <p class="text-warning text-xs">Nearly full.</p>
+          }
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col p-3">
+      {{-- Every thread stays mounted (hidden when not shown), so its messages and draft survive switching. --}}
+      @for (t of threads; track t) {
+        <div
+          class="flex min-h-0 flex-1 flex-col"
+          [hidden]="$index !== active"
+          data-thread
+        >
+          @if ($index === 0) {
+            <div
+              class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1 text-sm"
+              aria-label="Earlier messages"
+            >
+              <div class="flex gap-2.5">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+                  [style]="hue(1)"
+                  >{{ initials(people[1]) }}</span
+                >
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">{{ people[1] }} · 9:12</p>
+                  <p>
+                    Kicking this off: we need hero options before Thursday's
+                    review. <b class="text-accent">@Atlas</b> can you start?
+                  </p>
+                </div>
+              </div>
+              <div class="grid justify-items-end gap-1">
+                <p class="text-muted text-xs">{{ people[0] }} · edited</p>
+                <p
+                  class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2"
+                  data-branch-q
+                >
+                  {{ b.q }}
+                </p>
+                <div
+                  class="text-muted flex items-center text-xs"
+                  role="group"
+                  aria-label="Versions of this message"
+                >
+                  <button
+                    type="button"
+                    [class]="icon"
+                    aria-label="Previous version"
+                    (click)="stepBranch(-1)"
+                    data-branch-prev
+                  >
+                    <icon name="lucide:chevron-left" class="size-3.5" />
+                  </button>
+                  <span class="num" data-branch
+                    >{{ branch + 1 }}/{{ branches.length }}</span
+                  >
+                  <button
+                    type="button"
+                    [class]="icon"
+                    aria-label="Next version"
+                    (click)="stepBranch(1)"
+                    data-branch-next
+                  >
+                    <icon name="lucide:chevron-right" class="size-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div class="flex gap-2.5">
+                <span
+                  class="bg-accent text-on-accent grid size-7 shrink-0 place-items-center rounded-full"
+                  ><icon name="lucide:sparkles" class="size-3.5"
+                /></span>
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">
+                    Atlas · used {{ b.files }} files
+                  </p>
+                  <p class="whitespace-pre-wrap" data-branch-a>{{ b.a }}</p>
+                </div>
+              </div>
+              <div class="flex gap-2.5">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+                  [style]="hue(2)"
+                  >{{ initials(people[2]) }}</span
+                >
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">{{ people[2] }} · 9:40</p>
+                  <p>Option 2 reads best. Can we get a shorter version?</p>
+                </div>
+              </div>
+            </div>
+            <div class="flex max-h-[55%] min-h-0 shrink-0 flex-col pt-2">
+              <kit-composer
+                uid="workspace-0"
+                [fresh]="true"
+                [fill]="true"
+                [context]="context"
+              />
+            </div>
+          } @else {
+            <div class="flex min-h-0 flex-1 flex-col">
+              <kit-composer
+                [uid]="'workspace-' + $index"
+                [seed]="t"
+                [fill]="true"
+                [context]="context"
+              />
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</div>

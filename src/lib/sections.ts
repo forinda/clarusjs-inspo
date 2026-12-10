@@ -52,7 +52,8 @@ export type SectionKind =
   | "dashboard"
   | "table"
   | "automation"
-  | "files";
+  | "files"
+  | "aichat";
 
 export interface Variant {
   id: string;
@@ -2159,6 +2160,66 @@ export const catalog: Record<
       },
     ],
   },
+  aichat: {
+    label: "AI chat",
+    variants: [
+      {
+        id: "sidebar",
+        label: "Sidebar and thread",
+        note: "History grouped by recency (Today, Yesterday, Previous 7 days) with search and pins beside one centred thread; the layout people already know from assistant apps, so nothing needs teaching.",
+      },
+      {
+        id: "canvas",
+        label: "Thread with canvas",
+        note: "Chat narrows to a column while the work it produces opens as an editable canvas beside it; every reply becomes a version you can step back through, so the artifact never scrolls away.",
+      },
+      {
+        id: "sources",
+        label: "Answer with sources",
+        note: "Answer-engine layout: sources first, then an answer whose numbered citations highlight their card, then related questions; showing where claims come from is what earns trust in generated answers.",
+      },
+      {
+        id: "agent",
+        label: "Agent run with approvals",
+        note: "A plan checklist and a live step log with expandable tool calls; anything with side effects stops for approve, edit or deny, keeping a human in the loop where mistakes cost something.",
+      },
+      {
+        id: "code",
+        label: "Code assistant panel",
+        note: "Assistant docked beside an editor with the open file as context; suggestions land as an inline diff you accept or reject, so code never changes without a look.",
+      },
+      {
+        id: "voice",
+        label: "Voice mode",
+        note: "One orb with clear states (listening, thinking, speaking), live captions and interrupt-by-tapping; voice needs louder state feedback than text because there is no thread to glance at.",
+      },
+      {
+        id: "widget",
+        label: "Support widget",
+        note: "Launcher on a product page opens a bot that answers from help articles, offers quick replies, and hands off to a person with the context attached rather than starting over.",
+      },
+      {
+        id: "mobile",
+        label: "Mobile chat",
+        note: "Thumb-zone composer pinned to the bottom, history in a slide-over drawer and the model picker by the thumb; on a phone the thread gets the whole screen.",
+      },
+      {
+        id: "starter",
+        label: "New chat with starters",
+        note: "Blank-page help: a greeting, the model picker and starter prompts by task with a shuffle; picking one sends it, so the first message costs one tap.",
+      },
+      {
+        id: "workspace",
+        label: "Project workspace",
+        note: "A shared project: instructions and knowledge files feed every thread (with a context meter), teammates and the assistant in one thread, and edited messages branch instead of overwriting.",
+      },
+      {
+        id: "compare",
+        label: "Side-by-side compare",
+        note: "One prompt, two models streaming at once, then a vote; comparing answers blind is how teams pick a model on their own tasks rather than on benchmarks.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -2223,6 +2284,7 @@ const groupList: [string, string[]][] = [
       "devtools",
       "automation",
       "files",
+      "aichat",
     ],
   ],
   ["Components", ["inputs", "overlays"]],
@@ -2447,6 +2509,15 @@ export const presets: Record<string, Preset> = {
       ["footer", "columns"],
     ],
   },
+  assistant: {
+    label: "AI assistant app",
+    sections: [
+      ["aichat", "starter"],
+      ["aichat", "sidebar"],
+      ["aichat", "canvas"],
+      ["aichat", "agent"],
+    ],
+  },
 };
 
 export const fromPreset = (key: string) =>
@@ -2494,6 +2565,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "devtools",
     "automation",
     "files",
+    "aichat",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)
