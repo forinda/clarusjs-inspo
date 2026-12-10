@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* ProseMirror's own view CSS (selection hiding, node selection): @clarusjs/editor runs on prosemirror-view and doesn't ship it. */
+@import "prosemirror-view/style/prosemirror.css";
 
 /* Page changes: the browser keeps the old page on screen until the new one paints, then cross-fades
    (cross-document view transitions; browsers without them just navigate). Named chrome stays still. */
@@ -249,11 +251,16 @@
   .ed-prose code { background: var(--surface-2); border-radius: 4px; padding: 0.05em 0.3em; font-size: 0.9em; }
   .ed-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
   .ed-prose [data-ghost] { color: var(--muted); opacity: 0.75; pointer-events: none; user-select: none; }
-  .ed-prose [data-diff] del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; border-radius: 3px; }
-  .ed-prose [data-diff] ins { background: var(--success-soft); text-decoration: none; border-radius: 3px; }
+  .ed-prose del[data-diff] { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; border-radius: 3px; }
+  .ed-prose ins[data-diff] { background: var(--success-soft); text-decoration: none; border-radius: 3px; }
   .ed-prose [data-mention], .ed-prose [data-var] { background: var(--accent-soft); border-radius: 4px; padding: 0 0.25em; font-weight: 500; white-space: nowrap; }
   .ed-prose [data-var] { font-family: var(--ff-mono); font-size: 0.88em; color: var(--accent); }
-  .ed-prose:empty::before, .ed-prose[data-empty="true"]::before { content: attr(data-placeholder); color: var(--muted); position: absolute; pointer-events: none; }
+  /* @clarusjs/editor's placeholder() sets data-empty/data-placeholder; its CSS lives in @clarusjs/ui, which the site doesn't load. */
+  /* ponytail: remove when https://github.com/forinda/clarusjs/issues/1156 lands (documented hooks) */
+  .ed-prose[data-empty]:not([data-empty="false"])::before { content: attr(data-placeholder); color: var(--muted); position: absolute; pointer-events: none; }
+  .ed-prose li > p { margin: 0; }
+  [data-part="suggestion"] { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; border-radius: calc(var(--radius) * 0.6); padding: 0.35rem 0.5rem; }
+  [data-part="suggestion"][aria-selected="true"], [data-part="suggestion"]:hover { background: var(--surface-2); }
   .ed-dots i { animation: ed-dot 1.2s infinite ease-in-out; }
   .ed-dots i:nth-child(2) { animation-delay: 0.15s; }
   .ed-dots i:nth-child(3) { animation-delay: 0.3s; }
@@ -293,17 +300,21 @@
 }
 .home-grid[data-lit] :is(.home-grid-lit, .home-grid-cell) { opacity: 1; transition-duration: 0.2s, 0.18s; }
 @layer components {
-  .ed-prose p[data-todo], .ed-prose p[data-toggle] { position: relative; padding-left: 1.7em; }
-  .ed-prose p[data-todo]::before { content: ""; position: absolute; left: 0.1em; top: 0.3em; width: 1.05em; height: 1.05em; border: 1.5px solid var(--muted); border-radius: 4px; cursor: pointer; }
-  .ed-prose p[data-todo="true"] { color: var(--muted); text-decoration: line-through; }
-  .ed-prose p[data-todo="true"]::before { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 80% no-repeat; border-color: var(--accent); }
-  .ed-prose p[data-toggle]::before { content: ""; position: absolute; left: 0.25em; top: 0.45em; border: 0.35em solid transparent; border-left: 0.5em solid var(--muted); cursor: pointer; transition: transform 0.15s; transform-origin: 25% 50%; }
-  .ed-prose p[data-toggle="open"]::before { transform: rotate(90deg); }
-  .ed-prose p[data-toggle] { font-weight: 600; }
-  .ed-prose p[data-tbody] { padding-left: 1.7em; }
-  .ed-prose p[data-toggle="closed"] + p[data-tbody] { display: none; }
-  .ed-prose blockquote[data-callout] { border: 0; background: var(--surface-2); color: var(--fg); border-radius: calc(var(--radius) * 0.6); padding: 0.7em 0.9em 0.7em 2.4em; position: relative; }
-  .ed-prose blockquote[data-callout]::before { content: attr(data-callout); position: absolute; left: 0.8em; top: 0.7em; }
+  /* node views from lib/editor/kit.ts (notion extension): a real checkbox, a toggle button, a callout emoji button */
+  .ed-prose p[data-todo] { position: relative; padding-left: 1.7em; }
+  .ed-prose p[data-todo] > input { position: absolute; left: 0.1em; top: 0.3em; width: 1.05em; height: 1.05em; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .ed-prose p[data-todo="true"] > span { color: var(--muted); text-decoration: line-through; }
+  .ed-prose [data-toggle] { position: relative; padding-left: 1.7em; }
+  .ed-prose [data-toggle-btn] { position: absolute; left: 0; top: 0.15em; width: 1.4em; height: 1.4em; display: grid; place-items: center; border-radius: 4px; cursor: pointer; }
+  .ed-prose [data-toggle-btn]:hover { background: var(--surface-2); }
+  .ed-prose [data-toggle-btn]::before { content: ""; border: 0.35em solid transparent; border-left: 0.5em solid var(--muted); border-right: 0; transition: transform 0.15s; }
+  .ed-prose [data-toggle="open"] > [data-toggle-btn]::before { transform: rotate(90deg); }
+  .ed-prose [data-toggle-body] > :first-child { font-weight: 600; }
+  .ed-prose [data-toggle-body] > * + * { margin-top: 0.6em; }
+  .ed-prose [data-toggle="closed"] [data-toggle-body] > :not(:first-child) { display: none; }
+  .ed-prose aside[data-callout] { display: flex; gap: 0.6em; background: var(--surface-2); border-radius: calc(var(--radius) * 0.6); padding: 0.7em 0.9em; }
+  .ed-prose [data-callout-btn] { flex: none; cursor: pointer; line-height: inherit; }
+  .ed-prose aside[data-callout] > div { flex: 1; min-width: 0; }
   .ed-prose hr { border: 0; border-top: 1px solid var(--border); margin-block: 1em; }
   .ed-prose figure img { border-radius: calc(var(--radius) * 0.6); width: 100%; max-height: 16rem; object-fit: cover; }
   .ed-prose [data-tag] { color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 0.45em; font-weight: 500; white-space: nowrap; }

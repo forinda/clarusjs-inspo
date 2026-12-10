@@ -1,9 +1,10 @@
 import type { Prim } from "./types.ts";
 
-// Editor kit varieties; demos in components/prim-editors.tscl, core in lib/editor/.
+// Editor varieties; demos in components/prim-editors.tscl, built on @clarusjs/editor + lib/editor/kit.ts.
 export const editors: Prim[] = [
   {
     id: "rich-text",
+    ui: "https://ui.clarusjs.com/components/editor/",
     name: "RichTextEditor",
     group: "editors",
     summary:
@@ -56,6 +57,7 @@ export const editors: Prim[] = [
   },
   {
     id: "chat-composer",
+    ui: "https://ui.clarusjs.com/blocks/chat-composer/",
     name: "ChatComposer",
     group: "editors",
     summary:

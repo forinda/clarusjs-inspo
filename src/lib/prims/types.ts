@@ -18,4 +18,6 @@ export interface Prim {
   keys: [string, string][];
   /** Labels of the use-case demos the component renders (2–3), in order; demo index = [demo] prop. */
   demos: string[];
+  /** Copyable source on ui.clarusjs.com (full URL), when it has a matching component or block. */
+  ui?: string;
 }
