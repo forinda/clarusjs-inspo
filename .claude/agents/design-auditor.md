@@ -21,7 +21,16 @@ One finding per line:
 
 `[blocker|major|minor] guide §: element (page + selector or file:line): problem, with evidence (measurement, screenshot path). Suggested direction.`
 
-End with the checks that passed, and anything you couldn't check. Don't edit source files, commit, or touch GitHub.
+End with the checks that passed, and anything you couldn't check. Don't edit source files (the audit file aside), commit, or touch GitHub.
+
+
+### Audit file
+Write the findings to `audits/YYYY-MM-DD-<scope>.md` at the repo root as well; create the folder on first use. It is a checklist of things that need addressing:
+- a header with the date, scope, commit hash, and the pages/widths/themes checked;
+- findings by severity (blocker / major / minor), each as `- [ ]` with location (route + selector or `file:line`), the problem, evidence (a measurement, or a screenshot path in the scratchpad), and a suggested direction;
+- "Passed" and "Not checked" sections at the end.
+
+If a file for the same scope exists, update it: tick fixed items and add new ones. This file is the only edit you may make.
 
 ## Working rules (every agent in this repo)
 
