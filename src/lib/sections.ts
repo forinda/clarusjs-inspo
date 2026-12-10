@@ -57,7 +57,8 @@ export type SectionKind =
   | "forex"
   | "clocks"
   | "wayfinding"
-  | "filters";
+  | "filters"
+  | "celebrate";
 
 export interface Variant {
   id: string;
@@ -1723,6 +1724,31 @@ export const catalog: Record<
       },
     ],
   },
+  celebrate: {
+    label: "Celebrations",
+    variants: [
+      {
+        id: "burst",
+        label: "Confetti launcher",
+        note: "A burst from the button you pressed, cannons from the bottom corners or rain from the top, in theme colours on one canvas; reduced motion skips the particles and lets the message confirm.",
+      },
+      {
+        id: "goal",
+        label: "Goal reached",
+        note: "Quiet notes at the halfway and three-quarter marks, confetti only at the finish, and the card turns into the next step instead of a dead end (Monarch, savings apps).",
+      },
+      {
+        id: "streak",
+        label: "Streak and badge unlock",
+        note: "A week of days fills one lesson at a time; the seventh unlocks a badge in a panel with the numbers behind it, focus moved in and back out, Escape to close (Duolingo, Canva, NYT Games).",
+      },
+      {
+        id: "inbox",
+        label: "Inbox zero",
+        note: "Ticking the last task turns the list into an all-done state with a small soft burst, while an Undo toast stays a few seconds in case the tick was a slip (Fresha, Things).",
+      },
+    ],
+  },
   wayfinding: {
     label: "Pagination and breadcrumbs",
     variants: [
@@ -2399,6 +2425,7 @@ const groupList: [string, string[]][] = [
       "cta",
       "footer",
       "filters",
+      "celebrate",
     ],
   ],
   [
@@ -2732,6 +2759,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "clocks",
     "wayfinding",
     "filters",
+    "celebrate",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

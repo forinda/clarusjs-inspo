@@ -1,0 +1,133 @@
+<script lang="ts">
+  // Inbox zero (Fresha, Superhuman, Things): tick tasks off; the last one turns the list into an "all done"
+  // state with a small, soft burst, and an Undo toast stays for a few seconds in case the tick was a slip.
+  import { confettiCanvas } from "~/lib/confetti.ts";
+
+  const all = [
+    "Reply to Maya about the venue",
+    "Approve March invoices",
+    "Review the onboarding copy",
+    "Book the team offsite",
+  ];
+  let open = state([...all]);
+  let undo = state<{ t: string; i: number } | null>(null);
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let list: HTMLElement | null = null;
+  const setCanvas = (el: HTMLCanvasElement) => {
+    fx = confettiCanvas(el);
+    return () => {
+      fx?.stop();
+      clearTimeout(timer);
+    };
+  };
+  const setList = (el: HTMLElement) => {
+    list = el;
+  };
+  const done = (t: string) => {
+    const i = open.indexOf(t);
+    open = open.filter((x) => x !== t);
+    undo = { t, i };
+    clearTimeout(timer);
+    timer = setTimeout(() => (undo = null), 5000);
+    if (!open.length && fx) {
+      const r = fx.size();
+      fx.fire({
+        x: r.width / 2,
+        y: r.height / 2,
+        count: 60,
+        angle: -90,
+        spread: 360,
+        speed: 420,
+        life: 2.2,
+      });
+    }
+    // keep keyboard focus in the list: the next task's checkbox
+    setTimeout(() => list?.querySelector<HTMLElement>("input")?.focus());
+  };
+  const restore = () => {
+    if (!undo) return;
+    const next = [...open];
+    next.splice(undo.i, 0, undo.t);
+    open = next;
+    undo = null;
+    fx?.stop();
+  };
+  const refill = () => {
+    open = [...all];
+    undo = null;
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative grid min-h-[22rem] overflow-hidden border"
+>
+  <canvas
+    class="pointer-events-none absolute inset-0 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+  ></canvas>
+  <div
+    class="border-border flex items-center justify-between border-b px-5 py-3"
+  >
+    <h3 class="font-semibold">Today</h3>
+    <span class="text-muted num text-sm" data-left>{{ open.length }} left</span>
+  </div>
+  @if (open.length) {
+    <ul class="grid content-start p-2" [use]="setList" data-tasks>
+      @for (t of open; track t) {
+        <li>
+          <label
+            class="hover:bg-surface-2 flex cursor-pointer items-center gap-3 rounded-[var(--radius)] px-3 py-2.5 text-sm"
+          >
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              (change)="done(t)"
+            />
+            {{ t }}
+          </label>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div
+      class="grid place-items-center gap-2 px-10 pt-10 pb-20 text-center"
+      data-empty
+    >
+      <span class="bg-accent-soft grid size-12 place-items-center rounded-full">
+        <icon name="lucide:check-check" class="text-accent size-6" />
+      </span>
+      <p class="font-semibold">All done for the day</p>
+      <p class="text-muted text-sm">Enjoy the empty list.</p>
+      <button
+        type="button"
+        class="btn btn-ghost mt-2 text-sm"
+        (click)="refill()"
+      >
+        Reset demo
+      </button>
+    </div>
+  }
+  <div
+    class="pointer-events-none absolute inset-x-0 bottom-4 grid justify-center"
+    aria-live="polite"
+  >
+    @if (undo) {
+      <div
+        class="bg-fg text-bg pointer-events-auto flex items-center gap-4 rounded-full px-4 py-2 text-sm shadow-lg"
+        data-toast
+      >
+        <span>{{ open.length ? "Task done" : "All tasks done" }}</span>
+        <button
+          type="button"
+          class="font-semibold underline-offset-4 hover:underline"
+          (click)="restore()"
+          data-undo
+        >
+          Undo
+        </button>
+      </div>
+    }
+  </div>
+</div>

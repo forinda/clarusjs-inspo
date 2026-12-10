@@ -1,0 +1,216 @@
+<script lang="ts">
+  // Streak and badge unlock (Duolingo, Canva certificates, NYT games stats): a week of days, one lesson a day,
+  // and at seven days a badge unlocks in a panel over the card with the numbers behind it and a way to share.
+  // Focus moves into the panel and back to the button that opened it; Escape closes it.
+  import { confettiCanvas } from "~/lib/confetti.ts";
+
+  const days = ["M", "T", "W", "T", "F", "S", "S"];
+  let streak = state(5);
+  let best = state(5);
+  let lessons = state(23);
+  let open = state(false);
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  let root: HTMLElement | null = null;
+  const setCanvas = (el: HTMLCanvasElement) => {
+    fx = confettiCanvas(el);
+    return () => fx?.stop();
+  };
+  const setRoot = (el: HTMLElement) => {
+    root = el;
+  };
+  const focusIn = (el: HTMLElement) => setTimeout(() => el.focus());
+  const badges = derived(() => [
+    { id: "first", name: "First lesson", icon: "spark", got: true, of: "" },
+    { id: "ten", name: "10 lessons", icon: "book", got: lessons >= 10, of: "" },
+    {
+      id: "week",
+      name: "7-day streak",
+      icon: "flame",
+      got: best >= 7,
+      of: Math.min(streak, 7) + "/7",
+    },
+    {
+      id: "fifty",
+      name: "50 lessons",
+      icon: "trophy",
+      got: lessons >= 50,
+      of: lessons + "/50",
+    },
+  ]);
+  const complete = () => {
+    streak += 1;
+    lessons += 1;
+    const unlocked = streak === 7 && best < 7;
+    best = Math.max(best, streak);
+    if (unlocked) {
+      open = true;
+      if (fx) {
+        const r = fx.size();
+        fx.fire({
+          x: r.width / 2,
+          y: r.height * 0.35,
+          count: 120,
+          angle: -90,
+          spread: 120,
+          speed: 800,
+        });
+      }
+    }
+  };
+  const close = () => {
+    open = false;
+    root?.querySelector<HTMLElement>("[data-complete]")?.focus();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) close();
+  };
+  const reset = () => {
+    streak = 5;
+    best = 5;
+    lessons = 23;
+    open = false;
+  };
+  const dayCls = (i: number) =>
+    "grid size-9 place-items-center rounded-full text-xs font-semibold " +
+    (i < streak % 7 || (streak >= 7 && streak % 7 === 0)
+      ? "bg-accent text-on-accent"
+      : "bg-surface-2 text-muted");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative grid min-h-[24rem] overflow-hidden border p-6"
+  (keydown)="onKey($event)"
+  [use]="setRoot"
+>
+  <div class="grid content-start gap-5" [inert]="open">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="grid gap-1">
+        <h3 class="t-h3">Your streak</h3>
+        <p class="text-muted text-sm">
+          One lesson a day. Seven in a row unlocks a badge.
+        </p>
+      </div>
+      <span class="num text-2xl font-bold" data-streak>
+        <icon
+          name="lucide:flame"
+          class="text-accent inline size-6 align-[-4px]"
+        />
+        {{ streak }}
+      </span>
+    </div>
+    <ol class="flex gap-2" aria-label="This week">
+      @for (d of days; track $index) {
+        <li [class]="dayCls($index)">{{ d }}</li>
+      }
+    </ol>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="complete()"
+        data-complete
+      >
+        Complete today's lesson
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="reset()">
+        Reset demo
+      </button>
+    </div>
+    <ul class="grid grid-cols-4 gap-3 @max-lg:grid-cols-2" aria-label="Badges">
+      @for (b of badges; track b.id) {
+        <li
+          [class]="
+            'card grid justify-items-center gap-1.5 text-center ' +
+            (b.got ? '' : 'opacity-60 grayscale')
+          "
+          [data-badge]="b.id"
+        >
+          <span
+            [class]="
+              'grid size-11 place-items-center rounded-full ' +
+              (b.got ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted')
+            "
+          >
+            @if (b.icon === "spark") {
+              <icon name="lucide:sparkles" class="size-5" />
+            } @else if (b.icon === "book") {
+              <icon name="lucide:book-open" class="size-5" />
+            } @else if (b.icon === "flame") {
+              <icon name="lucide:flame" class="size-5" />
+            } @else {
+              <icon name="lucide:trophy" class="size-5" />
+            }
+          </span>
+          <span class="text-xs font-medium">{{ b.name }}</span>
+          <span class="text-muted text-[11px]">{{
+            b.got ? "Earned" : b.of || "Locked"
+          }}</span>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <canvas
+    class="pointer-events-none absolute inset-0 z-20 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+  ></canvas>
+  @if (open) {
+    <div
+      class="bg-bg/70 absolute inset-0 z-10 grid place-items-center p-4 backdrop-blur-sm"
+    >
+      <div
+        class="card grid max-w-xs justify-items-center gap-3 p-6 text-center shadow-xl motion-safe:animate-[pop_400ms_cubic-bezier(.2,1.4,.4,1)]"
+        role="dialog"
+        aria-labelledby="badge-title"
+        data-unlocked
+      >
+        <span
+          class="bg-accent text-on-accent grid size-16 place-items-center rounded-full shadow-lg"
+        >
+          <icon name="lucide:flame" class="size-8" />
+        </span>
+        <h4 id="badge-title" class="text-lg font-semibold">
+          7-day streak unlocked
+        </h4>
+        <dl class="grid w-full grid-cols-3 gap-2 text-center">
+          <div>
+            <dt class="text-muted text-[11px]">Streak</dt>
+            <dd class="num font-semibold">{{ streak }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted text-[11px]">Best</dt>
+            <dd class="num font-semibold">{{ best }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted text-[11px]">Lessons</dt>
+            <dd class="num font-semibold">{{ lessons }}</dd>
+          </div>
+        </dl>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="close()"
+            [use]="focusIn"
+            data-done
+          >
+            Keep going
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="close()">
+            <icon name="lucide:share" class="size-4" />Share
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+
+<style>
+  @keyframes pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+</style>

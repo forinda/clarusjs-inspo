@@ -1,0 +1,122 @@
+<script lang="ts">
+  // Confetti launcher: the three shapes products use (a burst from the button you pressed, cannons from the
+  // bottom corners, rain from the top edge), sized by a slider, drawn on one canvas in theme colours.
+  // Reduced motion: no particles at all; the confirmation message carries the moment on its own.
+  import { confettiCanvas, reducedMotion } from "~/lib/confetti.ts";
+
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  let count = state(90);
+  let said = state("");
+  let calm = state(false);
+  const setCanvas = (el: HTMLCanvasElement) => {
+    fx = confettiCanvas(el);
+    calm = reducedMotion();
+    return () => fx?.stop();
+  };
+  const done = (what: string) => (said = what + " played");
+  const burst = (e: MouseEvent) => {
+    if (!fx) return;
+    const o = fx.from(e.currentTarget as Element);
+    fx.fire({ ...o, count, angle: -90, spread: 75, speed: 750 });
+    done("Burst");
+  };
+  const cannons = () => {
+    if (!fx) return;
+    const r = fx.size();
+    fx.fire({
+      x: 0,
+      y: r.height,
+      count: Math.round(count / 2),
+      angle: -60,
+      spread: 40,
+      speed: 1100,
+    });
+    fx.fire({
+      x: r.width,
+      y: r.height,
+      count: Math.round(count / 2),
+      angle: -120,
+      spread: 40,
+      speed: 1100,
+    });
+    done("Cannons");
+  };
+  const rain = () => {
+    if (!fx) return;
+    const r = fx.size();
+    const n = 8;
+    for (let i = 0; i < n; i++)
+      fx.fire({
+        x: (r.width / n) * (i + 0.5),
+        y: -10,
+        count: Math.round(count / n),
+        angle: 90,
+        spread: 50,
+        speed: 150,
+        life: 4,
+      });
+    done("Rain");
+  };
+  const onCount = (e: Event) => (count = +(e.target as HTMLInputElement).value);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative grid min-h-[22rem] place-items-center overflow-hidden border p-6"
+>
+  <canvas
+    class="pointer-events-none absolute inset-0 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+    data-confetti
+  ></canvas>
+  <div class="relative grid max-w-md justify-items-center gap-5 text-center">
+    <div class="grid gap-1.5">
+      <h3 class="t-h3">Pick a celebration</h3>
+      <p class="text-muted text-sm">
+        A burst rewards the click itself; cannons and rain mark a bigger moment
+        across the whole view.
+      </p>
+    </div>
+    <div class="flex flex-wrap justify-center gap-2">
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="burst($event)"
+        data-burst
+      >
+        <icon name="lucide:party-popper" class="size-4" />Burst
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        (click)="cannons()"
+        data-cannons
+      >
+        Cannons
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="rain()" data-rain>
+        Rain
+      </button>
+    </div>
+    <label class="text-muted flex items-center gap-3 text-sm">
+      Pieces
+      <input
+        type="range"
+        min="30"
+        max="240"
+        step="10"
+        [value]="count"
+        (input)="onCount($event)"
+        class="accent-accent w-40"
+        data-count
+      />
+      <span class="num text-fg w-8 text-right">{{ count }}</span>
+    </label>
+    @if (calm) {
+      <p class="text-muted text-xs" data-calm>
+        Reduced motion is on: no confetti, the message alone confirms.
+      </p>
+    }
+    <p class="sr-only" aria-live="polite" data-said>{{ said }}</p>
+  </div>
+</div>
