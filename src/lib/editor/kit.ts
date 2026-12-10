@@ -317,6 +317,39 @@ export function blockEnter(ed: Editor) {
   });
 }
 
+/**
+ * Enter (or ⌘Enter) in a blank doc calls `send` when `hasFiles()`: the package's send() refuses a blank doc, so a message
+ * of only attachments could go by button but not by key. `send` should do nothing while files upload (as the button).
+ */
+// ponytail: remove when https://github.com/forinda/clarusjs/issues/1231 lands.
+export function filesEnter(
+  ed: Editor,
+  hasFiles: () => boolean,
+  send: () => unknown,
+) {
+  return ed.addPlugin({
+    props: {
+      handleKeyDown(view, e) {
+        if (e.key !== "Enter" || e.shiftKey) return false;
+        if (e.isComposing || e.keyCode === 229 || view.composing) return false; // the package's IME guard, copied
+        const { doc } = view.state;
+        // the package's own blank test (core/editor.js isBlank)
+        const blank = !doc
+          .textBetween(
+            0,
+            doc.content.size,
+            "\n",
+            (n) => n.type.spec.leafText?.(n) ?? "",
+          )
+          .trim();
+        if (!blank || !hasFiles()) return false;
+        send();
+        return true;
+      },
+    },
+  });
+}
+
 const ghostKey = new PluginKey<{ text: string; pos: number } | null>("ghost");
 /**
  * Ghost text at the caret: show(text) offers it, Tab accepts, Esc dismisses, typing its next characters keeps the rest,
@@ -578,9 +611,11 @@ export function blockAtY(
 
 /** The top-level block holding the selection. */
 export function blockAtSelection(view: EditorView) {
-  const { $from } = view.state.selection;
-  if (!$from.depth) return null;
-  const pos = $from.before(1);
+  const sel = view.state.selection;
+  const { $from } = sel;
+  // a selected image or divider sits at depth 0: the block is the selected node itself
+  if (!$from.depth && !(sel instanceof NodeSelection)) return null;
+  const pos = $from.depth ? $from.before(1) : sel.from;
   return { pos, dom: view.nodeDOM(pos) as HTMLElement };
 }
 

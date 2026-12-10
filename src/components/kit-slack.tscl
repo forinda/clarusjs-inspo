@@ -23,6 +23,7 @@
     textBefore,
     toggleMarkTag,
     watch,
+    filesEnter,
     type BlockTag,
   } from "~/lib/editor/kit.ts";
   import {
@@ -289,7 +290,9 @@
         ];
       }, 3200);
     }
-    return false; // cleared above (also when only files were sent, which the editor's own send() refuses)
+    // Cleared above; files-only sends come from the button or filesEnter, as the editor's own send() refuses a blank doc.
+    // ponytail: remove when https://github.com/forinda/clarusjs/issues/1231 lands.
+    return false;
   }
   const closeSend = () => (sendOpen = false);
   const sendMenuKey = (e: KeyboardEvent) =>
@@ -330,6 +333,8 @@
         },
       }),
       blockEnter(e), // Enter in a list item adds an item rather than sending (#1142)
+      // Enter sends a message of only files (the package's Enter refuses a blank doc)
+      filesEnter(e, () => atts.length > 0, send),
       watch(e, changed, sync),
     ];
     const list = (sel: string) => wrap?.querySelector<HTMLElement>(sel) ?? null;
