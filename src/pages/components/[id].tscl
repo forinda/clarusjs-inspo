@@ -1,0 +1,147 @@
+<script server lang="ts">
+  // A component as its own page: what it is, when to use it, when not to, its keyboard model and its first demo.
+  // /components is where you switch demos, viewports and themes; this page is what search engines index.
+  import { breadcrumbs } from "clarusjs/seo";
+  import { prims, primGroups } from "~/lib/prims/index.ts";
+  import { defaultTheme, themeStyle } from "~/lib/theme.ts";
+
+  const { id } = defProps<{ id: string }>();
+  const SITE = "https://inspo.clarusjs.com";
+  const p = prims.find((x) => x.id === id)!;
+  const group = primGroups.find((g) => g.id === p.group)!;
+  const siblings = prims.filter((x) => x.group === p.group && x.id !== id);
+  const tokens = themeStyle(defaultTheme);
+  const title = `${p.name} component: when to use it and keyboard model · clarusjs-inspo`;
+  const crumbs = breadcrumbs([
+    { name: "Components", url: `${SITE}/components` },
+    { name: p.name, url: `${SITE}/components/${id}` },
+  ]);
+</script>
+
+<cl-head>
+  <title>{{ title }}</title>
+  <meta name="description" [content]="p.summary" />
+  <script type="application/ld+json">
+    {{ crumbs }}
+  </script>
+</cl-head>
+
+<div class="mx-auto grid w-full max-w-[960px] gap-8 px-6 py-10 max-md:px-3">
+  <header class="grid gap-3">
+    <nav aria-label="Breadcrumb" class="text-[13px] text-neutral-500">
+      <a href="/components" class="hover:text-neutral-900">Components</a>
+      <span aria-hidden="true"> / </span>{{ group.label }}
+    </nav>
+    <h1 class="font-mono text-3xl font-bold tracking-tight text-neutral-900">
+      {{ p.name }}
+    </h1>
+    <p class="max-w-[70ch] text-neutral-600">{{ p.summary }}</p>
+    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <a
+        [href]="'/components#' + id"
+        class="font-medium text-neutral-900 underline underline-offset-4"
+        >Try every demo, viewport and theme</a
+      >
+      <a
+        [href]="'/components/' + id + '.md'"
+        class="text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
+        >Markdown for AI agents</a
+      >
+      @if (p.ui) {
+        <a
+          [href]="p.ui"
+          class="text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
+          >Copyable source</a
+        >
+      }
+    </p>
+  </header>
+
+  <section aria-labelledby="demo-heading" class="grid gap-2">
+    <h2 id="demo-heading" class="text-base font-semibold text-neutral-900">
+      Demo: {{ p.demos[0] }}
+    </h2>
+    <div
+      class="theme [container-type:inline-size] grid place-items-center rounded-xl p-10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_12px_32px_-12px_rgb(0_0_0/0.2)] max-md:p-4"
+      [style]="tokens"
+    >
+      <div class="grid w-full max-w-[720px] min-w-0 justify-items-center">
+        @if (p.group === "forms") {
+          <prim-forms [name]="id" [demo]="0" />
+        } @else if (p.group === "pickers") {
+          <prim-pickers [name]="id" [demo]="0" />
+        } @else if (p.group === "overlays") {
+          <prim-overlays [name]="id" [demo]="0" />
+        } @else if (p.group === "editors") {
+          <prim-editors [name]="id" [demo]="0" />
+        } @else {
+          <prim-display [name]="id" [demo]="0" />
+        }
+      </div>
+    </div>
+  </section>
+
+  <div class="grid gap-8 md:grid-cols-2">
+    <section class="grid content-start gap-2">
+      <h2 class="text-base font-semibold text-neutral-900">When to use it</h2>
+      <ul class="grid list-disc gap-1 pl-5 text-neutral-700">
+        @for (u of p.uses; track u) {
+          <li>{{ u }}</li>
+        }
+      </ul>
+    </section>
+    <section class="grid content-start gap-2">
+      <h2 class="text-base font-semibold text-neutral-900">
+        Pick something else when
+      </h2>
+      <ul class="grid list-disc gap-1 pl-5 text-neutral-700">
+        @for (a of p.avoid; track a) {
+          <li>{{ a }}</li>
+        }
+      </ul>
+    </section>
+  </div>
+
+  @if (p.keys.length) {
+    <section class="grid gap-2">
+      <h2 class="text-base font-semibold text-neutral-900">Keyboard</h2>
+      <table class="w-full max-w-[640px] text-left text-sm">
+        <thead class="text-neutral-500">
+          <tr>
+            <th class="py-1 pr-4 font-medium">Key</th>
+            <th class="py-1 font-medium">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (k of p.keys; track $index) {
+            <tr class="border-t">
+              <td class="py-1.5 pr-4">
+                <kbd class="font-mono text-[13px]">{{ k[0] }}</kbd>
+              </td>
+              <td class="py-1.5 text-neutral-700">{{ k[1] }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  }
+
+  @if (siblings.length) {
+    <nav aria-labelledby="more-heading" class="grid gap-3 border-t pt-6">
+      <h2 id="more-heading" class="text-sm font-semibold text-neutral-900">
+        More {{ group.label.toLowerCase() }}
+      </h2>
+      <ul class="flex flex-wrap gap-2">
+        @for (s of siblings; track s.id) {
+          <li>
+            <a
+              [href]="'/components/' + s.id"
+              class="inline-block rounded-full border px-3 py-1 font-mono text-[12.5px] text-neutral-700 hover:bg-neutral-100"
+              >{{ s.name }}</a
+            >
+          </li>
+        }
+      </ul>
+    </nav>
+  }
+</div>
