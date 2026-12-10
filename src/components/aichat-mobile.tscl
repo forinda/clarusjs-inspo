@@ -1,0 +1,179 @@
+<script lang="ts">
+  // Phone chat: the thread gets the screen, history is a slide-over drawer, the composer sits in the thumb zone.
+  // The thread is <kit-composer> (its model picker lives by the thumb); suggestion chips send through [(prompt)].
+  const history = [
+    { id: 1, title: "Packing list for a weekend hike", when: "Today" },
+    { id: 2, title: "Explain index funds simply", when: "Today" },
+    { id: 3, title: "Reply to the landlord about repairs", when: "Yesterday" },
+    { id: 4, title: "Five quick vegetarian dinners", when: "Yesterday" },
+    { id: 5, title: "Spanish phrases for a market", when: "Previous 7 days" },
+    { id: 6, title: "Plan a 5k training week", when: "Previous 7 days" },
+  ];
+  const chips = [
+    "Plan my Saturday",
+    "Summarise an article",
+    "Help me reply to a text",
+    "Quiz me on capitals",
+  ];
+  let drawer = state(false);
+  let chat = state(0);
+  let ask = state("");
+  let started = state(false);
+  let key = state(1);
+  const cur = derived(() => history.find((h) => h.id === chat));
+  const open = (id: number) => {
+    chat = id;
+    started = true;
+    drawer = false;
+    key = key + 1;
+  };
+  const newChat = () => {
+    chat = 0;
+    started = false;
+    ask = "";
+    drawer = false;
+    key = key + 1;
+  };
+  const say = (t: string) => (ask = t);
+  const icon =
+    "hover:bg-surface-2 grid size-9 shrink-0 place-items-center rounded-full";
+</script>
+
+<div class="flex justify-center">
+  <div
+    class="bg-fg w-full max-w-[390px] rounded-[2.75rem] p-2 shadow-xl"
+    data-phone
+  >
+    <div
+      class="bg-bg relative flex h-[46rem] max-h-[80vh] min-h-[34rem] flex-col overflow-hidden rounded-[2.25rem]"
+    >
+      <div
+        class="flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-xs font-semibold"
+        aria-hidden="true"
+      >
+        <span class="num">9:41</span
+        ><span class="flex items-center gap-1"
+          ><icon name="lucide:signal" class="size-3.5" /><icon
+            name="lucide:wifi"
+            class="size-3.5" /><icon name="lucide:battery-full" class="size-4"
+        /></span>
+      </div>
+      <header class="flex shrink-0 items-center gap-1 px-2 py-1">
+        <button
+          type="button"
+          [class]="icon"
+          aria-label="Open history"
+          [aria-expanded]="drawer"
+          (click)="drawer = true"
+          data-menu
+        >
+          <icon name="lucide:menu" class="size-5" />
+        </button>
+        <p class="min-w-0 flex-1 truncate text-center text-sm font-semibold">
+          {{ cur ? cur.title : "Atlas" }}
+        </p>
+        <button
+          type="button"
+          [class]="icon"
+          aria-label="New chat"
+          (click)="newChat()"
+          data-new
+        >
+          <icon name="lucide:square-pen" class="size-5" />
+        </button>
+      </header>
+
+      <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3">
+        @for (k of [key]; track k) {
+          @if (!started) {
+            <div
+              class="grid flex-1 content-center justify-items-center gap-1 text-center"
+            >
+              <span
+                class="bg-accent text-on-accent mb-1 grid size-11 place-items-center rounded-full"
+                ><icon name="lucide:sparkles" class="size-5"
+              /></span>
+              <p class="t-h3">How can I help?</p>
+            </div>
+            <div
+              class="-mx-3 flex shrink-0 gap-2 overflow-x-auto px-3 pb-1"
+              aria-label="Suggestions"
+            >
+              @for (c of chips; track c) {
+                <button
+                  type="button"
+                  class="border-border bg-surface shrink-0 rounded-full border px-3 py-1.5 text-sm"
+                  (click)="say(c)"
+                  data-chip
+                >
+                  {{ c }}
+                </button>
+              }
+            </div>
+          }
+          <div [class]="started ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0'">
+            <kit-composer
+              [uid]="'mobile-' + k"
+              [seed]="cur ? cur.title : ''"
+              [fresh]="!cur"
+              [fill]="true"
+              [(prompt)]="ask"
+              (sent)="started = true"
+            />
+          </div>
+        }
+      </div>
+
+      @if (drawer) {
+        <button
+          type="button"
+          class="bg-fg/40 absolute inset-0 z-10"
+          aria-label="Close history"
+          (click)="drawer = false"
+        ></button>
+      }
+      <nav
+        [class]="
+          'bg-surface absolute inset-y-0 left-0 z-20 flex w-[80%] flex-col gap-1 p-3 pt-10 shadow-xl transition-transform duration-200 ' +
+          (drawer ? 'translate-x-0' : 'invisible -translate-x-full')
+        "
+        aria-label="History"
+        data-drawer
+      >
+        <button
+          type="button"
+          class="btn btn-ghost mb-2 justify-start"
+          (click)="newChat()"
+        >
+          <icon name="lucide:square-pen" class="size-4" />New chat
+        </button>
+        @for (h of history; track h.id) {
+          @if ($index === 0 || history[$index - 1].when !== h.when) {
+            <p class="text-muted text-step-xs px-2 pt-2 font-medium">
+              {{ h.when }}
+            </p>
+          }
+          <button
+            type="button"
+            [class]="
+              'truncate rounded-[calc(var(--radius)*0.6)] px-2 py-2 text-left text-sm ' +
+              (h.id === chat ? 'bg-surface-2' : 'hover:bg-surface-2')
+            "
+            (click)="open(h.id)"
+            data-history
+          >
+            {{ h.title }}
+          </button>
+        }
+        <div
+          class="border-border mt-auto flex items-center gap-2 border-t pt-3"
+        >
+          <span
+            class="bg-accent-soft grid size-8 place-items-center rounded-full text-xs font-semibold"
+            >MO</span
+          ><span class="text-sm">Mara Okafor</span>
+        </div>
+      </nav>
+    </div>
+  </div>
+</div>

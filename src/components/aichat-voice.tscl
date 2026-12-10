@@ -1,0 +1,313 @@
+<script lang="ts">
+  // Voice mode: one orb that shows the state (idle, listening, thinking, speaking), live captions, tap to talk or
+  // to interrupt, mute, a voice picker and an end-of-call summary. Replies stream from the mock provider.
+  // ponytail: speech is simulated (scripted utterances, synthetic levels, timers); wire lib/editor/voice.ts dictate()
+  // and a TTS engine if this goes real.
+  import { browser } from "clarusjs/runtime";
+  import { mockReply, stream } from "~/lib/editor/provider.ts";
+  type Mode = "idle" | "listening" | "thinking" | "speaking";
+  type Turn = { id: number; me: boolean; text: string };
+  const voices = [
+    { id: "juniper", label: "Juniper", hint: "Warm, unhurried" },
+    { id: "harbor", label: "Harbor", hint: "Calm, low" },
+    { id: "ember", label: "Ember", hint: "Bright, quick" },
+    { id: "slate", label: "Slate", hint: "Even, precise" },
+  ];
+  const lines = [
+    "What should I pack for two days of hiking in the rain",
+    "Give me a quick dinner idea with chickpeas and spinach",
+    "How do I explain compound interest to a teenager",
+  ];
+  let mode = state<Mode>("idle");
+  let muted = state(false);
+  let captions = state(true);
+  let voice = state("juniper");
+  let pickOpen = state(false);
+  let ended = state(false);
+  let level = state(0);
+  let turns = state<Turn[]>([]);
+  let live = state("");
+  let secs = state(0);
+  let n = 0;
+  let asked = 0;
+  let ctrl: AbortController | null = null;
+  const cur = derived(() => voices.find((v) => v.id === voice)!);
+  const label = derived(() =>
+    muted && mode === "idle"
+      ? "You are muted"
+      : {
+          idle: "Tap the orb to talk",
+          listening: "Listening…",
+          thinking: "Thinking…",
+          speaking: "Tap to interrupt",
+        }[mode],
+  );
+  const wait = (ms: number, s: AbortSignal) =>
+    new Promise<boolean>((ok) => {
+      const t = setTimeout(() => ok(true), ms);
+      s.addEventListener("abort", () => (clearTimeout(t), ok(false)), {
+        once: true,
+      });
+    });
+  const add = (me: boolean, text: string) =>
+    (turns = [...turns, { id: n++, me, text }]);
+
+  async function turn() {
+    const c = (ctrl = new AbortController());
+    mode = "listening";
+    live = "";
+    const said = lines[asked++ % lines.length];
+    for (const w of said.split(" ")) {
+      if (!(await wait(160, c.signal))) return;
+      live = live ? live + " " + w : w;
+    }
+    if (!(await wait(500, c.signal))) return;
+    add(true, said + "?");
+    live = "";
+    mode = "thinking";
+    if (!(await wait(900, c.signal))) return;
+    mode = "speaking";
+    const text = mockReply([{ role: "user", text: said }], {}, 23)
+      .split("\n")
+      .filter(Boolean)
+      .join(" ");
+    for await (const w of stream(text, 45, c.signal)) live += w;
+    add(false, live.trim() + (c.signal.aborted ? " …" : ""));
+    live = "";
+    if (!c.signal.aborted) mode = "idle";
+  }
+  // Tapping the orb starts a turn, or interrupts the assistant and starts listening again.
+  const tap = () => {
+    if (muted) return;
+    if (mode === "speaking") {
+      ctrl?.abort();
+      setTimeout(() => void turn(), 0);
+    } else if (mode === "idle") void turn();
+  };
+  const toggleMute = () => {
+    muted = !muted;
+    if (muted && mode === "listening") {
+      ctrl?.abort();
+      live = "";
+      mode = "idle";
+    }
+  };
+  const end = () => {
+    ctrl?.abort();
+    live = "";
+    mode = "idle";
+    ended = true;
+  };
+  const resume = () => (ended = false);
+  const pick = (id: string) => {
+    voice = id;
+    pickOpen = false;
+  };
+  // Synthetic input/output level and the call clock. ponytail: not a real meter.
+  effect(() => {
+    if (!browser) return;
+    let t = 0;
+    const id = setInterval(() => {
+      t++;
+      if (!ended && t % 11 === 0) secs = secs + 1;
+      level =
+        mode === "listening" || mode === "speaking"
+          ? 0.35 + 0.65 * Math.abs(Math.sin(t * 0.9) * Math.cos(t * 0.37))
+          : 0;
+    }, 90);
+    return () => clearInterval(id);
+  });
+  const clock = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const orbStyle = (m: Mode, l: number) =>
+    `transform: scale(${(1 + l * (m === "speaking" ? 0.16 : 0.08)).toFixed(3)});` +
+    `background: radial-gradient(circle at 35% 30%, var(--accent-2), var(--accent) 55%, var(--accent-3));` +
+    (m === "thinking" ? "opacity:.75;" : "");
+  const ringCls = (m: Mode) =>
+    "border-accent absolute inset-0 rounded-full border-2 " +
+    (m === "listening" ? "animate-ping opacity-40" : "opacity-0");
+  const btn =
+    "grid size-12 place-items-center rounded-full border border-border bg-surface hover:bg-surface-2 aria-pressed:bg-danger-soft aria-pressed:text-danger aria-pressed:border-danger";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative flex h-[38rem] flex-col overflow-hidden border"
+>
+  <header class="flex items-center gap-2 px-3 py-2">
+    <span
+      class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+      ><icon name="lucide:audio-lines" class="size-3.5"
+    /></span>
+    <b class="min-w-0 flex-1 truncate">Atlas voice</b>
+    <span class="num text-muted text-sm" data-clock>{{ clock(secs) }}</span>
+    <div class="relative">
+      <button
+        type="button"
+        class="btn btn-ghost px-3 py-1"
+        aria-haspopup="menu"
+        [aria-expanded]="pickOpen"
+        (click)="pickOpen = !pickOpen"
+        data-voice
+      >
+        <icon name="lucide:volume-2" class="size-4" />{{ cur.label }}
+      </button>
+      @if (pickOpen) {
+        <div
+          role="menu"
+          aria-label="Voice"
+          class="rounded-theme border-border bg-surface absolute top-full right-0 z-20 mt-1 grid w-52 gap-0.5 border p-1 shadow-xl"
+        >
+          @for (v of voices; track v.id) {
+            <button
+              type="button"
+              role="menuitemradio"
+              [aria-checked]="v.id === voice ? 'true' : 'false'"
+              class="hover:bg-surface-2 flex items-start gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left"
+              (click)="pick(v.id)"
+            >
+              <icon
+                name="lucide:check"
+                [class]="
+                  'mt-0.5 size-3.5 shrink-0 ' +
+                  (v.id === voice ? 'text-accent' : 'invisible')
+                "
+              /><span
+                ><span class="block text-sm">{{ v.label }}</span
+                ><span class="text-muted block text-xs">{{
+                  v.hint
+                }}</span></span
+              >
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </header>
+
+  @if (ended) {
+    <div
+      class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4"
+      data-summary
+    >
+      <div class="grid justify-items-center gap-1 text-center">
+        <span
+          class="bg-success-soft text-success grid size-11 place-items-center rounded-full"
+          ><icon name="lucide:phone-off" class="size-5"
+        /></span>
+        <h3 class="t-h3">Call ended · {{ clock(secs) }}</h3>
+        <p class="text-muted text-sm">
+          {{ turns.length }} turns with {{ cur.label }}. The transcript is saved
+          to this chat.
+        </p>
+      </div>
+      <ol class="mx-auto grid w-full max-w-[560px] gap-2">
+        @for (t of turns; track t.id) {
+          <li
+            [class]="
+              'rounded-theme px-3 py-2 text-sm ' +
+              (t.me
+                ? 'bg-accent-soft justify-self-end'
+                : 'bg-surface border-border border')
+            "
+          >
+            <b class="text-muted block text-xs">{{
+              t.me ? "You" : "Atlas"
+            }}</b>{{ t.text }}
+          </li>
+        } @empty {
+          <li class="text-muted text-center text-sm">Nothing was said.</li>
+        }
+      </ol>
+      <button
+        type="button"
+        class="btn btn-primary justify-self-center"
+        (click)="resume()"
+        data-resume
+      >
+        <icon name="lucide:mic" class="size-4" />Resume voice
+      </button>
+    </div>
+  } @else {
+    <div class="grid min-h-0 flex-1 place-items-center p-4">
+      <div class="grid justify-items-center gap-5">
+        <button
+          type="button"
+          class="relative grid size-48 place-items-center rounded-full @max-md:size-40"
+          [aria-label]="label"
+          (click)="tap()"
+          [data-mode]="mode"
+          data-orb
+        >
+          <span [class]="ringCls(mode)"></span>
+          <span
+            class="absolute inset-0 rounded-full shadow-2xl transition-transform duration-100"
+            [style]="orbStyle(mode, level)"
+          ></span>
+          @if (mode === "thinking") {
+            <span
+              class="border-on-accent/70 absolute inset-6 animate-spin rounded-full border-2 border-t-transparent"
+            ></span>
+          }
+        </button>
+        <p class="text-muted text-sm" role="status" aria-live="polite">
+          {{ label }}
+        </p>
+      </div>
+    </div>
+    @if (captions) {
+      <div
+        class="border-border rounded-theme bg-surface mx-3 mb-3 grid h-28 shrink-0 content-end gap-1 overflow-hidden border p-3 text-sm"
+        aria-label="Captions"
+        data-captions
+      >
+        @for (t of turns.slice(-2); track t.id) {
+          <p class="text-muted line-clamp-1">
+            <b>{{ t.me ? "You" : "Atlas" }}:</b> {{ t.text }}
+          </p>
+        }
+        @if (live) {
+          <p class="line-clamp-2">
+            <b>{{ mode === "listening" ? "You" : "Atlas" }}:</b> {{ live }}
+          </p>
+        } @else if (!turns.length) {
+          <p class="text-muted">Captions appear here as you talk.</p>
+        }
+      </div>
+    }
+    <div class="flex shrink-0 items-center justify-center gap-4 pb-4">
+      <button
+        type="button"
+        [class]="btn"
+        [aria-pressed]="muted"
+        [aria-label]="muted ? 'Unmute' : 'Mute'"
+        (click)="toggleMute()"
+        data-mute
+      >
+        @if (muted) {
+          <icon name="lucide:mic-off" class="size-5" />
+        } @else {
+          <icon name="lucide:mic" class="size-5" />
+        }
+      </button>
+      <button
+        type="button"
+        [class]="btn"
+        [aria-pressed]="!captions"
+        [aria-label]="captions ? 'Hide captions' : 'Show captions'"
+        (click)="captions = !captions"
+        data-cc
+      >
+        <icon name="lucide:captions" class="size-5" />
+      </button>
+      <button
+        type="button"
+        class="bg-danger grid size-12 place-items-center rounded-full text-white"
+        aria-label="End voice chat"
+        (click)="end()"
+        data-end
+      >
+        <icon name="lucide:x" class="size-5" />
+      </button>
+    </div>
+  }
+</div>

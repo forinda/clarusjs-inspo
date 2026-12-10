@@ -1,0 +1,349 @@
+<script lang="ts">
+  // Side-by-side compare: one prompt, two models streaming at once at their own pace, then a vote. Blind mode hides
+  // which model wrote which answer until you vote. Narrow screens switch between the two answers with tabs.
+  import { mockReply, stream } from "~/lib/editor/provider.ts";
+
+  type Model = { id: string; label: string; delay: number; ttft: number };
+  type Side = "a" | "b";
+  type Col = { model: string; text: string; busy: boolean };
+  const sides: Side[] = ["a", "b"];
+  // ponytail: speed and first-token latency are nominal per model, not measured; a real client times the stream
+  const models: Model[] = [
+    { id: "atlas-pro", label: "Atlas Pro", delay: 30, ttft: 420 },
+    { id: "swift-2", label: "Swift 2", delay: 12, ttft: 180 },
+    { id: "atlas-deep", label: "Atlas Deep", delay: 40, ttft: 1600 },
+    { id: "atlas-mini", label: "Atlas Mini", delay: 18, ttft: 240 },
+  ];
+  const presets = [
+    "Write a tagline for a bike-share app",
+    "Explain recursion to a ten-year-old",
+    "Plan a three-day trip on a small budget",
+  ];
+  const modelOf = (id: string) => models.find((m) => m.id === id) ?? models[0];
+  const answer = (q: string, id: string) =>
+    mockReply([{ role: "user", text: q }], { model: id }, id.length * 7);
+
+  let prompt = state(presets[0]);
+  let asked = state(presets[0]);
+  let cols = state<Record<Side, Col>>({
+    a: {
+      model: "atlas-pro",
+      text: answer(presets[0], "atlas-pro"),
+      busy: false,
+    },
+    b: { model: "swift-2", text: answer(presets[0], "swift-2"), busy: false },
+  });
+  let blind = state(true);
+  let vote = state<"" | "a" | "b" | "tie" | "bad">("");
+  let tally = state<Record<string, number>>({});
+  let tab = state<Side>("a");
+  let ctrl: AbortController | null = null;
+  // While a run starts the answers empty out; holding their height keeps the page from jumping under the pointer.
+  let grid: HTMLElement | null = null;
+  let lock = state(0);
+  const setGrid = (el: HTMLElement) => {
+    grid = el;
+  };
+
+  const busy = derived(() => cols.a.busy || cols.b.busy);
+  const revealed = derived(() => !blind || !!vote);
+  const nameOf = (s: Side) =>
+    revealed ? modelOf(cols[s].model).label : s === "a" ? "Model A" : "Model B";
+  const words = (s: Side) => cols[s].text.split(/\s+/).filter(Boolean).length;
+  const speed = (s: Side) =>
+    Math.round(1000 / (modelOf(cols[s].model).delay * 1.5));
+  const ttft = (s: Side) => modelOf(cols[s].model).ttft;
+
+  const patch = (s: Side, c: Partial<Col>) =>
+    (cols = { ...cols, [s]: { ...cols[s], ...c } });
+  const wait = (ms: number, sig: AbortSignal) =>
+    new Promise<boolean>((ok) => {
+      const t = setTimeout(() => ok(true), ms);
+      sig.addEventListener("abort", () => (clearTimeout(t), ok(false)), {
+        once: true,
+      });
+    });
+  async function runSide(s: Side, q: string, sig: AbortSignal) {
+    const m = modelOf(cols[s].model);
+    patch(s, { text: "", busy: true });
+    if (await wait(m.ttft, sig))
+      for await (const w of stream(answer(q, m.id), m.delay, sig))
+        patch(s, { text: cols[s].text + w });
+    patch(s, { busy: false });
+  }
+  function run(q = prompt) {
+    const t = q.trim();
+    if (!t) return;
+    ctrl?.abort();
+    const c = (ctrl = new AbortController());
+    lock = grid?.offsetHeight ?? 0;
+    prompt = t;
+    asked = t;
+    vote = "";
+    void runSide("a", t, c.signal);
+    void runSide("b", t, c.signal);
+  }
+  const stop = () => ctrl?.abort();
+  const pick = (s: Side, e: Event) => {
+    patch(s, { model: (e.target as HTMLSelectElement).value });
+    run(asked);
+  };
+  const cast = (v: "a" | "b" | "tie" | "bad") => {
+    if (vote || busy) return;
+    vote = v;
+    const win = v === "a" || v === "b" ? cols[v].model : "";
+    if (win) tally = { ...tally, [win]: (tally[win] ?? 0) + 1 };
+  };
+  const onPrompt = (e: Event) =>
+    (prompt = (e.target as HTMLInputElement).value);
+  const onKey = (e: KeyboardEvent) => e.key === "Enter" && run();
+  const verdict = derived(() =>
+    vote === "a" || vote === "b"
+      ? `You preferred ${modelOf(cols[vote].model).label}`
+      : vote === "tie"
+        ? "You called it a tie"
+        : vote === "bad"
+          ? "Neither answer was good enough"
+          : "",
+  );
+  const board = derived(() =>
+    models
+      .map((m) => ({ label: m.label, n: tally[m.id] ?? 0 }))
+      .filter((x) => x.n > 0),
+  );
+  const colCls = (s: Side) =>
+    "grid min-w-0 content-start gap-2 p-3 " +
+    (tab === s ? "" : "@max-3xl:hidden ") +
+    (vote === s ? "bg-success-soft" : "");
+  const tabCls = (on: boolean) =>
+    "flex-1 rounded-full px-3 py-1 text-xs " +
+    (on ? "bg-surface shadow-sm" : "text-muted");
+  const voteBtn = "btn btn-ghost px-3 py-1";
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <header
+    class="border-border grid grid-cols-[minmax(0,1fr)] gap-2 border-b p-3"
+  >
+    <div class="flex items-center gap-2">
+      <h3 class="flex-1 text-sm font-semibold">Compare models</h3>
+      <button
+        type="button"
+        role="switch"
+        [aria-checked]="blind ? 'true' : 'false'"
+        class="flex items-center gap-2 text-xs"
+        (click)="blind = !blind"
+        data-blind
+      >
+        <icon name="lucide:eye-off" class="text-muted size-3.5" />Blind
+        <span
+          [class]="
+            'relative h-5 w-9 rounded-full transition-colors ' +
+            (blind ? 'bg-accent' : 'bg-border')
+          "
+          ><i
+            [class]="
+              'bg-surface absolute top-0.5 size-4 rounded-full shadow transition-[left] ' +
+              (blind ? 'left-4.5' : 'left-0.5')
+            "
+          ></i
+        ></span>
+      </button>
+    </div>
+    <div class="flex gap-2">
+      <input
+        class="input text-sm"
+        aria-label="Prompt"
+        placeholder="One prompt, two answers…"
+        [value]="prompt"
+        (input)="onPrompt($event)"
+        (keydown)="onKey($event)"
+        data-prompt
+      />
+      @if (busy) {
+        <button type="button" class="btn btn-ghost" (click)="stop()" data-stop>
+          <icon name="lucide:square" class="size-3.5" />Stop
+        </button>
+      } @else {
+        <button type="button" class="btn btn-primary" (click)="run()" data-run>
+          <icon name="lucide:play" class="size-4" />Run both
+        </button>
+      }
+    </div>
+    <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1">
+      @for (p of presets; track p) {
+        <button
+          type="button"
+          class="border-border hover:bg-surface-2 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap"
+          (click)="run(p)"
+          data-preset
+        >
+          {{ p }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div
+    class="bg-surface-2 m-2 flex gap-0.5 rounded-full p-0.5 @3xl:hidden"
+    role="tablist"
+    aria-label="Answers"
+  >
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="tab === 'a'"
+      [class]="tabCls(tab === 'a')"
+      (click)="tab = 'a'"
+    >
+      {{ nameOf("a") }}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="tab === 'b'"
+      [class]="tabCls(tab === 'b')"
+      (click)="tab = 'b'"
+    >
+      {{ nameOf("b") }}
+    </button>
+  </div>
+
+  <div
+    class="divide-border grid grid-cols-2 divide-x @max-3xl:grid-cols-1"
+    [use]="setGrid"
+    [style]="busy ? 'min-height:' + lock + 'px' : ''"
+  >
+    @for (s of sides; track s) {
+      <section [class]="colCls(s)" [aria-label]="nameOf(s)" data-col>
+        <div class="flex items-center gap-2">
+          <span
+            class="bg-accent-soft grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+            >{{ s === "a" ? "A" : "B" }}</span
+          >
+          @if (revealed) {
+            <select
+              class="input flex-none py-1 text-sm"
+              [aria-label]="'Model ' + s.toUpperCase()"
+              [disabled]="busy"
+              (change)="pick(s, $event)"
+              data-model
+            >
+              @for (m of models; track m.id) {
+                <option [value]="m.id" [selected]="m.id === cols[s].model">
+                  {{ m.label }}
+                </option>
+              }
+            </select>
+          } @else {
+            <span class="text-sm font-medium">{{ nameOf(s) }}</span>
+          }
+          <span class="flex-1"></span>
+          @if (vote === s) {
+            <span class="chip bg-success-soft gap-1"
+              ><icon name="lucide:trophy" class="size-3" />Preferred</span
+            >
+          }
+        </div>
+        <p class="text-muted num flex flex-wrap gap-x-3 text-[11px]" data-stats>
+          <span>{{ ttft(s) }} ms to first token</span>
+          <span>{{ speed(s) }} words/s</span>
+          <span>{{ words(s) }} words</span>
+        </p>
+        <p class="min-h-40 text-sm" aria-live="polite" data-answer>
+          @if (cols[s].busy && !cols[s].text) {
+            <span class="text-muted flex items-center gap-1.5"
+              ><icon
+                name="lucide:loader-circle"
+                class="size-3.5 animate-spin"
+              />Waiting for the first token…</span
+            >
+          }
+          <span class="whitespace-pre-wrap">{{ cols[s].text }}</span>
+          @if (cols[s].busy && cols[s].text) {
+            <span
+              class="bg-accent inline-block h-3.5 w-1.5 animate-pulse align-middle"
+            ></span>
+          }
+        </p>
+      </section>
+    }
+  </div>
+
+  <footer class="border-border grid gap-2 border-t p-3">
+    @if (vote) {
+      <p class="flex flex-wrap items-center gap-2 text-sm" data-verdict>
+        <icon name="lucide:circle-check" class="text-success size-4" />{{
+          verdict
+        }}
+        <span class="text-muted"
+          >· {{ modelOf(cols.a.model).label }} vs
+          {{ modelOf(cols.b.model).label }}</span
+        >
+        <button
+          type="button"
+          class="text-accent ml-auto text-xs font-medium"
+          (click)="run(asked)"
+        >
+          Ask again
+        </button>
+      </p>
+    } @else {
+      <div
+        class="flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Vote"
+      >
+        <span class="text-muted mr-1 text-xs">{{
+          busy ? "Wait for both answers…" : "Which is better?"
+        }}</span>
+        <button
+          type="button"
+          [class]="voteBtn"
+          [disabled]="busy"
+          (click)="cast('a')"
+          data-vote="a"
+        >
+          <icon name="lucide:arrow-left" class="size-4" />A is better
+        </button>
+        <button
+          type="button"
+          [class]="voteBtn"
+          [disabled]="busy"
+          (click)="cast('tie')"
+          data-vote="tie"
+        >
+          Tie
+        </button>
+        <button
+          type="button"
+          [class]="voteBtn"
+          [disabled]="busy"
+          (click)="cast('b')"
+          data-vote="b"
+        >
+          B is better<icon name="lucide:arrow-right" class="size-4" />
+        </button>
+        <button
+          type="button"
+          [class]="voteBtn"
+          [disabled]="busy"
+          (click)="cast('bad')"
+          data-vote="bad"
+        >
+          <icon name="lucide:thumbs-down" class="size-4" />Both bad
+        </button>
+      </div>
+    }
+    @if (board.length) {
+      <p class="text-muted flex flex-wrap gap-x-3 text-xs" data-board>
+        <span class="font-medium">Your wins:</span>
+        @for (r of board; track r.label) {
+          <span
+            >{{ r.label }} <b class="text-fg num">{{ r.n }}</b></span
+          >
+        }
+      </p>
+    }
+  </footer>
+</div>
