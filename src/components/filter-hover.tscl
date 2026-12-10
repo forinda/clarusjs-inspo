@@ -1,0 +1,118 @@
+<script lang="ts">
+  // Filters as interaction feedback. Grey until hovered or focused (logo walls, team photos); spotlight, where
+  // hovering one card blurs and dims the rest; and blur-up loading, where a tiny image sharpens once the full one
+  // arrives. All respond to keyboard focus too, and drop the transition under reduced motion.
+  import { pic } from "~/lib/img.ts";
+
+  const people = ["Maya", "Kai", "Rosa", "Sam", "Nina", "Leo"].map((n, i) => ({
+    n,
+    img: pic("filters-team-" + i, 240, 240),
+  }));
+  const cards = ["Trail", "Coast", "City", "Forest"].map((n, i) => ({
+    n,
+    img: pic("filters-spot-" + i, 400, 300),
+  }));
+  let focus = state(-1);
+  let loaded = state(true);
+  const reload = () => {
+    loaded = false;
+    setTimeout(() => (loaded = true), 1200);
+  };
+  const tiny = pic("filters-blurup", 24, 16);
+  const full = pic("filters-blurup", 900, 600);
+  const spotCls = (i: number) =>
+    "rounded-theme relative overflow-hidden transition duration-300 motion-reduce:transition-none " +
+    (focus >= 0 && focus !== i
+      ? "blur-[2px] brightness-75 saturate-50 scale-[0.98]"
+      : "");
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-8 border p-5">
+  <section class="grid gap-2">
+    <h4 class="text-sm font-semibold">Grey until hover</h4>
+    <ul class="grid grid-cols-6 gap-3 @max-xl:grid-cols-3">
+      @for (p of people; track p.n) {
+        <li>
+          <a
+            href="#"
+            class="group rounded-theme block overflow-hidden outline-offset-2"
+            [aria-label]="p.n + ' profile'"
+            data-person
+          >
+            <img
+              [src]="p.img"
+              alt=""
+              class="aspect-square w-full object-cover grayscale transition duration-300 group-hover:grayscale-0 group-focus-visible:grayscale-0 motion-reduce:transition-none"
+            />
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="grid gap-2">
+    <h4 class="text-sm font-semibold">Spotlight</h4>
+    <ul
+      class="grid grid-cols-4 gap-3 @max-xl:grid-cols-2"
+      (mouseleave)="focus = -1"
+    >
+      @for (c of cards; track c.n) {
+        <li [class]="spotCls($index)" (mouseenter)="focus = $index" data-spot>
+          <a
+            href="#"
+            class="block outline-offset-2"
+            (focus)="focus = $index"
+            (blur)="focus = -1"
+          >
+            <img
+              [src]="c.img"
+              alt=""
+              class="aspect-[4/3] w-full object-cover"
+            />
+            <span
+              class="absolute bottom-2 left-2 rounded bg-black/55 px-2 py-0.5 text-xs text-white"
+              >{{ c.n }}</span
+            >
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="grid gap-2">
+    <div class="flex items-center justify-between">
+      <h4 class="text-sm font-semibold">Blur-up loading</h4>
+      <button
+        type="button"
+        class="btn btn-ghost px-2 py-1 text-xs"
+        (click)="reload()"
+        data-reload
+      >
+        <icon name="lucide:rotate-ccw" class="size-3.5" />Replay
+      </button>
+    </div>
+    <div
+      class="rounded-theme bg-surface-2 relative aspect-[3/1] overflow-hidden"
+    >
+      <img
+        [src]="tiny"
+        alt=""
+        class="absolute inset-0 size-full scale-110 object-cover blur-xl"
+        aria-hidden="true"
+      />
+      <img
+        [src]="full"
+        alt="Valley at dawn"
+        [class]="
+          'absolute inset-0 size-full object-cover transition duration-700 motion-reduce:transition-none ' +
+          (loaded ? 'blur-0 opacity-100' : 'opacity-0 blur-md')
+        "
+        data-full
+      />
+    </div>
+    <p class="text-muted text-xs">
+      A 24×16 placeholder, scaled and blurred, holds the layout and colour until
+      the real image fades in.
+    </p>
+  </section>
+</div>
