@@ -1,0 +1,138 @@
+<script lang="ts">
+  // Goal reached (Monarch, savings apps): progress you add to, a quiet note at the halfway and three-quarter marks,
+  // and confetti only when the target is hit. The card turns into what comes next rather than a dead end.
+  import { confettiCanvas } from "~/lib/confetti.ts";
+
+  const TARGET = 3000;
+  let saved = state(2000);
+  let note = state("");
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  const setCanvas = (el: HTMLCanvasElement) => {
+    fx = confettiCanvas(el);
+    return () => fx?.stop();
+  };
+  const pct = derived(() => Math.min(100, Math.round((saved / TARGET) * 100)));
+  const reached = derived(() => saved >= TARGET);
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const add = (n: number) => {
+    const before = saved;
+    saved = Math.min(TARGET, saved + n);
+    const crossed = (m: number) => before < TARGET * m && saved >= TARGET * m;
+    if (saved >= TARGET && before < TARGET) {
+      note = "Goal reached: " + money(TARGET) + " saved for Vacation";
+      if (fx) {
+        const r = fx.size();
+        fx.fire({
+          x: 0,
+          y: r.height,
+          count: 70,
+          angle: -65,
+          spread: 35,
+          speed: 1000,
+        });
+        fx.fire({
+          x: r.width,
+          y: r.height,
+          count: 70,
+          angle: -115,
+          spread: 35,
+          speed: 1000,
+        });
+      }
+    } else if (crossed(0.75)) note = "Three quarters there";
+    else if (crossed(0.5)) note = "Halfway there";
+    else note = money(n) + " added";
+  };
+  const reset = () => {
+    saved = 1200;
+    note = "";
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg relative grid min-h-[22rem] place-items-center overflow-hidden border p-6"
+>
+  <canvas
+    class="pointer-events-none absolute inset-0 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+  ></canvas>
+  <div class="relative grid w-full max-w-md gap-4">
+    @if (reached) {
+      <div class="grid gap-1" data-reached>
+        <h3 class="t-h3">Congrats! You hit your goal.</h3>
+        <p class="text-muted text-sm">
+          Keep the habit going: move the target or start the next goal.
+        </p>
+      </div>
+    } @else {
+      <div class="grid gap-1">
+        <h3 class="t-h3">Savings goals</h3>
+        <p class="text-muted text-sm">
+          Add to a goal; confetti waits for the finish line.
+        </p>
+      </div>
+    }
+    <div class="card grid gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="grid">
+          <span class="font-medium">Vacation</span>
+          <span class="text-muted text-xs">
+            @if (reached) {
+              <span class="text-accent font-medium">Completed</span>
+            } @else {
+              On track · Apr 2029
+            }
+          </span>
+        </div>
+        <div class="num text-right">
+          <span class="font-semibold" data-saved>{{ money(saved) }}</span>
+          <span class="text-muted text-xs"> of {{ money(TARGET) }}</span>
+        </div>
+      </div>
+      <div
+        class="bg-surface-2 h-2 overflow-hidden rounded-full"
+        role="progressbar"
+        aria-label="Vacation goal"
+        [aria-valuenow]="pct"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      >
+        <div
+          class="bg-accent h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none"
+          [style]="'width:' + pct + '%'"
+        ></div>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      @if (reached) {
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="reset()"
+          data-next
+        >
+          Start next goal
+        </button>
+        <button type="button" class="btn btn-ghost" (click)="reset()">
+          View goals
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="add(250)"
+          data-add
+        >
+          Add $250
+        </button>
+        <button type="button" class="btn btn-ghost" (click)="add(100)">
+          Add $100
+        </button>
+      }
+    </div>
+    <p class="text-muted min-h-5 text-sm" aria-live="polite" data-note>
+      {{ note }}
+    </p>
+  </div>
+</div>

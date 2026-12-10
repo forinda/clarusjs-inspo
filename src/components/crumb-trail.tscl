@@ -1,0 +1,203 @@
+<script lang="ts">
+  // Breadcrumb trail for a deep store path. Long trails keep the first item and the last two and fold the middle
+  // into a "…" menu; narrow screens show only a back link to the parent. The current page is text with
+  // aria-current, not a link. The matching schema.org BreadcrumbList is shown for search engines.
+  const trails = {
+    long: [
+      "Home",
+      "Women",
+      "Clothing",
+      "Jackets & coats",
+      "Outdoor",
+      "Field jacket",
+    ],
+    short: ["Home", "Journal", "How we test rain shells"],
+  };
+  let which = state<"long" | "short">("long");
+  let open = state(false);
+  let expanded = state(false);
+  const items = derived(() => trails[which]);
+  const slug = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/&/g, "and")
+      .replace(/[^a-z0-9]+/g, "-");
+  // The demo shop's own URLs (.example is a reserved TLD), so they never pose as pages of this site.
+  const href = (i: number) =>
+    "https://shop.example/" +
+    items
+      .slice(1, i + 1)
+      .map(slug)
+      .join("/");
+  const fold = derived(() => items.length > 4 && !expanded);
+  // indexes of the folded middle items
+  const hidden = derived(() =>
+    fold ? items.slice(1, -2).map((_, k) => k + 1) : [],
+  );
+  const visible = derived(() =>
+    items.map((_, i) => i).filter((i) => !hidden.includes(i)),
+  );
+  const jsonld = derived(() =>
+    JSON.stringify(
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: items.map((name, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name,
+          ...(i < items.length - 1 ? { item: href(i) } : {}),
+        })),
+      },
+      null,
+      2,
+    ),
+  );
+  const pick = (w: "long" | "short") => {
+    which = w;
+    open = false;
+    expanded = false;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !open) return;
+    open = false;
+    // the focused level is about to be removed: hand focus back to the button that opened the menu
+    (e.currentTarget as HTMLElement)
+      .querySelector<HTMLElement>("[data-more]")
+      ?.focus();
+  };
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid gap-5 border p-5"
+  (keydown)="onKey($event)"
+>
+  <div class="flex flex-wrap items-center gap-3">
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Path"
+    >
+      <button
+        type="button"
+        [class]="seg(which === 'long')"
+        [aria-pressed]="which === 'long'"
+        (click)="pick('long')"
+      >
+        Deep product
+      </button>
+      <button
+        type="button"
+        [class]="seg(which === 'short')"
+        [aria-pressed]="which === 'short'"
+        (click)="pick('short')"
+        data-short
+      >
+        Article
+      </button>
+    </div>
+    @if (items.length > 4) {
+      <label class="text-muted flex items-center gap-1.5 text-xs">
+        <input
+          type="checkbox"
+          [checked]="expanded"
+          (change)="expanded = !expanded"
+          data-expand
+        />Show every level
+      </label>
+    }
+  </div>
+
+  <nav aria-label="Breadcrumb" class="@max-md:hidden" data-trail>
+    <ol class="flex flex-wrap items-center gap-1 text-sm">
+      @for (i of visible; track i) {
+        @if (i > 0) {
+          <li aria-hidden="true" class="text-muted">
+            <icon name="lucide:chevron-right" class="size-3.5" />
+          </li>
+        }
+        @if (fold && i === items.length - 2) {
+          <li class="relative">
+            <button
+              type="button"
+              class="text-muted hover:text-fg hover:bg-surface-2 rounded px-1.5 py-0.5"
+              [aria-expanded]="open"
+              aria-label="Show hidden levels"
+              (click)="open = !open"
+              data-more
+            >
+              …
+            </button>
+            @if (open) {
+              <ul
+                class="bg-bg border-border rounded-theme absolute top-full left-0 z-10 mt-1 grid min-w-44 border p-1 shadow-lg"
+                data-menu
+              >
+                @for (h of hidden; track h) {
+                  <li>
+                    <a
+                      [href]="href(h)"
+                      class="hover:bg-surface-2 block rounded px-2 py-1.5"
+                      >{{ items[h] }}</a
+                    >
+                  </li>
+                }
+              </ul>
+            }
+          </li>
+          <li aria-hidden="true" class="text-muted">
+            <icon name="lucide:chevron-right" class="size-3.5" />
+          </li>
+        }
+        <li>
+          @if (i === items.length - 1) {
+            <span aria-current="page" class="font-medium" data-current>{{
+              items[i]
+            }}</span>
+          } @else if (i === 0) {
+            <a
+              [href]="href(i)"
+              class="text-muted hover:text-fg flex items-center gap-1"
+              ><icon name="lucide:house" class="size-3.5" />{{ items[i] }}</a
+            >
+          } @else {
+            <a [href]="href(i)" class="text-muted hover:text-fg">{{
+              items[i]
+            }}</a>
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+  <nav aria-label="Breadcrumb" class="hidden @max-md:block" data-back>
+    <a
+      [href]="href(items.length - 2)"
+      class="text-muted hover:text-fg inline-flex items-center gap-1 text-sm"
+    >
+      <icon name="lucide:chevron-left" class="size-4" />{{
+        items[items.length - 2]
+      }}
+    </a>
+  </nav>
+
+  <div class="grid gap-1">
+    <h3 class="t-h3">{{ items[items.length - 1] }}</h3>
+    <p class="text-muted text-sm">
+      Breadcrumbs show where a page sits, not the route someone took to it.
+    </p>
+  </div>
+
+  <details class="text-xs">
+    <summary class="text-muted cursor-pointer">
+      Structured data (JSON-LD for search results)
+    </summary>
+    <pre
+      class="bg-surface-2 rounded-theme mt-2 overflow-x-auto p-3"
+    ><code data-jsonld>{{ jsonld }}</code></pre>
+  </details>
+</div>

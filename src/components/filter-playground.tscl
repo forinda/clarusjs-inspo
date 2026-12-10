@@ -1,0 +1,155 @@
+<script lang="ts">
+  // CSS filter playground: a slider per filter function, presets like a photo app, before/after split you can
+  // drag, and the shortest `filter` value to copy. Order matters in a chain; this uses the canonical order.
+  import {
+    filterCss,
+    filterDefs,
+    presets,
+    type FilterId,
+    type FilterValues,
+  } from "~/lib/filters.ts";
+  import { pic } from "~/lib/img.ts";
+
+  const photo = pic("filters-market", 900, 600);
+  let v = state<FilterValues>({
+    sepia: 45,
+    contrast: 110,
+    brightness: 105,
+    saturate: 80,
+  });
+  let split = state(50);
+  let copied = state(false);
+  const css = derived(() => filterCss(v));
+  const val = (id: FilterId) =>
+    v[id] ?? filterDefs.find((d) => d.id === id)?.def ?? 0;
+  const onRange = (id: FilterId, e: Event) =>
+    (v = { ...v, [id]: +(e.target as HTMLInputElement).value });
+  const onSplit = (e: Event) => (split = +(e.target as HTMLInputElement).value);
+  const active = (p: { v: FilterValues }) => filterCss(p.v) === css;
+  const copy = () => {
+    navigator.clipboard?.writeText("filter: " + css + ";").catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  };
+  const thumb = pic("filters-market", 120, 90);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_17rem] gap-5 border p-5 @max-3xl:grid-cols-1"
+>
+  <div class="grid content-start gap-3">
+    <div
+      class="rounded-theme bg-surface-2 relative aspect-[3/2] overflow-hidden"
+      data-stage
+    >
+      <img
+        [src]="photo"
+        alt="A market street"
+        class="absolute inset-0 size-full object-cover"
+      />
+      <img
+        [src]="photo"
+        alt=""
+        class="absolute inset-0 size-full object-cover"
+        [style]="'filter:' + css + ';clip-path:inset(0 0 0 ' + split + '%)'"
+        data-filtered
+      />
+      <i
+        class="absolute inset-y-0 w-0.5 bg-white shadow"
+        [style]="'left:' + split + '%'"
+        aria-hidden="true"
+      ></i>
+      <span
+        class="absolute top-2 left-2 rounded bg-black/55 px-1.5 py-0.5 text-[11px] text-white"
+        >Before</span
+      >
+      <span
+        class="absolute top-2 right-2 rounded bg-black/55 px-1.5 py-0.5 text-[11px] text-white"
+        >After</span
+      >
+    </div>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      [value]="split"
+      (input)="onSplit($event)"
+      aria-label="Before and after split"
+      data-split
+    />
+    <div
+      class="flex gap-2 overflow-x-auto pb-1"
+      role="group"
+      aria-label="Presets"
+    >
+      @for (p of presets; track p.name) {
+        <button
+          type="button"
+          [class]="
+            'grid shrink-0 gap-1 text-[11px] ' +
+            (active(p) ? 'font-semibold' : 'text-muted')
+          "
+          [aria-pressed]="active(p)"
+          (click)="v = { ...p.v }"
+          data-preset
+        >
+          <img
+            [src]="thumb"
+            alt=""
+            [class]="
+              'h-12 w-16 rounded object-cover ' +
+              (active(p) ? 'ring-fg ring-2' : '')
+            "
+            [style]="'filter:' + filterCss(p.v)"
+          />
+          {{ p.name }}
+        </button>
+      }
+    </div>
+  </div>
+  <div class="grid content-start gap-2.5">
+    @for (d of filterDefs; track d.id) {
+      <label class="grid gap-0.5 text-xs" [title]="d.note">
+        <span class="flex justify-between">
+          <span class="font-mono">{{ d.id }}</span>
+          <span class="num text-muted">{{ val(d.id) }}{{ d.unit }}</span>
+        </span>
+        <input
+          type="range"
+          [min]="d.min"
+          [max]="d.max"
+          [step]="d.step"
+          [value]="val(d.id)"
+          (input)="onRange(d.id, $event)"
+          [aria-label]="d.id"
+          data-range
+        />
+      </label>
+    }
+    <div class="bg-surface-2 rounded-theme mt-1 grid gap-2 p-2.5">
+      <code class="text-xs break-words" data-css>filter: {{ css }};</code>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          class="btn btn-primary flex-1 py-1 text-xs"
+          (click)="copy()"
+          data-copy
+        >
+          @if (copied) {
+            <icon name="lucide:check" class="size-3.5" />Copied
+          } @else {
+            <icon name="lucide:copy" class="size-3.5" />Copy CSS
+          }
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost py-1 text-xs"
+          (click)="v = {}"
+          data-reset
+        >
+          Reset
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,133 @@
+<script lang="ts">
+  // Cursor pagination for a feed whose total isn't known (or keeps changing): Newer / Older instead of page
+  // numbers, the cursor visible in the address, and a "new events" pill instead of shifting the list under you.
+  import { browser } from "clarusjs/runtime";
+
+  const SIZE = 6;
+  const kinds = [
+    { v: "deployed", icon: "rocket" },
+    { v: "merged", icon: "git-merge" },
+    { v: "commented on", icon: "message-square" },
+    { v: "opened", icon: "circle-dot" },
+  ];
+  const who = ["Maya", "Kai", "Rosa", "Sam", "Nina", "Leo"];
+  const things = [
+    "web-app#412",
+    "billing#88",
+    "docs#1203",
+    "api#356",
+    "web-app#415",
+    "mobile#77",
+  ];
+  // events newest first; index 0 is the newest one loaded
+  const ev = (n: number) => ({
+    id: "evt_" + (900000 + n).toString(36),
+    n,
+    who: who[n % who.length],
+    k: kinds[(n * 3) % kinds.length],
+    what: things[(n * 5) % things.length],
+    mins: 0,
+  });
+  let head = state(120); // newest event number
+  let pending = state(0); // arrived since you started reading
+  let depth = state(0);
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (pending = Math.min(9, pending + 1)), 6000);
+    return () => clearInterval(id);
+  });
+  // the cursor is the event just before this page; the API would hand it back as an opaque token
+  const start = derived(() => head - depth * SIZE);
+  const after = derived(() => (depth === 0 ? null : start + 1));
+  const page = derived(() =>
+    Array.from({ length: SIZE }, (_, i) => ev(start - i)).filter(
+      (x) => x.n > 0,
+    ),
+  );
+  const older = () => (depth = depth + 1);
+  const newer = () => (depth = Math.max(0, depth - 1));
+  const latest = () => {
+    head = head + pending;
+    pending = 0;
+    depth = 0;
+  };
+  const url = derived(
+    () => "/activity" + (after === null ? "" : "?after=" + ev(after).id),
+  );
+  const ago = (x: { n: number }) => {
+    const m = (head - x.n) * 7 + 2;
+    return m < 60 ? m + " min ago" : Math.floor(m / 60) + " h ago";
+  };
+</script>
+
+<div class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl border">
+  <div class="border-border flex items-center gap-2 border-b px-4 py-2">
+    <icon name="lucide:link" class="text-muted size-3.5" />
+    <code class="text-muted truncate text-xs" data-url>{{ url }}</code>
+  </div>
+  <div>
+    @if (pending && depth === 0) {
+      <button
+        type="button"
+        class="bg-accent-soft text-fg hover:bg-accent hover:text-on-accent flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-medium transition-colors"
+        (click)="latest()"
+        data-pending
+      >
+        <icon name="lucide:arrow-up" class="size-3.5" />{{ pending }} new
+        {{ pending === 1 ? "event" : "events" }}
+      </button>
+    }
+    <ol class="divide-border grid divide-y" data-feed>
+      @for (x of page; track x.id) {
+        <li
+          class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-sm"
+        >
+          <span
+            class="bg-surface-2 grid size-8 place-items-center rounded-full"
+          >
+            @if (x.k.icon === "rocket") {
+              <icon name="lucide:rocket" class="size-4" />
+            } @else if (x.k.icon === "git-merge") {
+              <icon name="lucide:git-merge" class="size-4" />
+            } @else if (x.k.icon === "message-square") {
+              <icon name="lucide:message-square" class="size-4" />
+            } @else {
+              <icon name="lucide:circle-dot" class="size-4" />
+            }
+          </span>
+          <span class="truncate"
+            ><b class="font-medium">{{ x.who }}</b> {{ x.k.v }}
+            <span class="font-mono text-xs">{{ x.what }}</span></span
+          >
+          <span class="text-muted text-xs whitespace-nowrap">{{ ago(x) }}</span>
+        </li>
+      }
+    </ol>
+  </div>
+  <nav
+    class="border-border flex items-center justify-between gap-2 border-t px-4 py-3"
+    aria-label="Pagination"
+  >
+    <button
+      type="button"
+      class="btn btn-ghost px-3 text-sm"
+      [disabled]="depth === 0"
+      (click)="newer()"
+      data-newer
+    >
+      <icon name="lucide:chevron-left" class="size-4" />Newer
+    </button>
+    <span class="text-muted text-xs">{{
+      depth === 0 ? "Latest" : depth * SIZE + " events back"
+    }}</span>
+    <button
+      type="button"
+      class="btn btn-ghost px-3 text-sm"
+      [disabled]="page.length < SIZE || page[page.length - 1].n <= 1"
+      (click)="older()"
+      data-older
+    >
+      Older<icon name="lucide:chevron-right" class="size-4" />
+    </button>
+  </nav>
+</div>

@@ -1,0 +1,93 @@
+<script server lang="ts">
+  // A Gallery category as its own page: every variant, its note and a live preview in the default theme.
+  // The Gallery (/gallery) is where you theme and compare them; this page is what search engines index.
+  import { breadcrumbs } from "clarusjs/seo";
+  import { catalog, groups, type SectionKind } from "~/lib/sections.ts";
+  import { defaultTheme, themeStyle } from "~/lib/theme.ts";
+
+  const { kind } = defProps<{ kind: SectionKind }>();
+  const SITE = "https://inspo.clarusjs.com";
+  const entry = catalog[kind];
+  const group = groups.find((g) => g.kinds.includes(kind))!;
+  const siblings = group.kinds.filter((k) => k !== kind);
+  const tokens = themeStyle(defaultTheme);
+  const count = entry.variants.length;
+  const title = `${entry.label} UI examples · Gallery · clarusjs-inspo`;
+  const description = `${count} ${entry.label.toLowerCase()} design${count === 1 ? "" : "s"} with live previews and the reason each works: ${entry.variants
+    .slice(0, 3)
+    .map((v) => v.label.toLowerCase())
+    .join(", ")}${count > 3 ? " and more" : ""}.`;
+  const crumbs = breadcrumbs([
+    { name: "Gallery", url: `${SITE}/gallery` },
+    { name: entry.label, url: `${SITE}/gallery/${kind}` },
+  ]);
+</script>
+
+<cl-head>
+  <title>{{ title }}</title>
+  <meta name="description" [content]="description" />
+  <script type="application/ld+json">
+    {{ crumbs }}
+  </script>
+</cl-head>
+
+<div class="mx-auto grid w-full max-w-[1180px] gap-10 px-6 py-10 max-md:px-3">
+  <header class="grid gap-3">
+    <nav aria-label="Breadcrumb" class="text-[13px] text-neutral-500">
+      <a href="/gallery" class="hover:text-neutral-900">Gallery</a>
+      <span aria-hidden="true"> / </span>{{ group.label }}
+    </nav>
+    <h1 class="text-3xl font-bold tracking-tight text-neutral-900">
+      {{ entry.label }} UI examples
+    </h1>
+    <p class="max-w-[70ch] text-neutral-600">
+      {{ count }} {{ entry.label.toLowerCase() }} variant{{
+        count === 1 ? "" : "s"
+      }}, each live and themeable, with a one-line note on why it works.
+    </p>
+    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <a
+        [href]="'/gallery#' + kind"
+        class="font-medium text-neutral-900 underline underline-offset-4"
+        >Theme and compare these in the Gallery</a
+      >
+      <a
+        [href]="'/gallery/' + kind + '.md'"
+        class="text-neutral-600 underline underline-offset-4 hover:text-neutral-900"
+        >Markdown for AI agents</a
+      >
+    </p>
+  </header>
+
+  @for (v of entry.variants; track v.id) {
+    <section class="grid gap-2.5" [id]="v.id">
+      <header class="grid gap-1">
+        <h2 class="text-base font-semibold text-neutral-900">{{ v.label }}</h2>
+        <p class="text-[13px] text-neutral-500">{{ v.note }}</p>
+      </header>
+      <page-preview
+        [sections]="[{ id: 1, kind, variant: v.id }]"
+        [tokens]="tokens"
+      />
+    </section>
+  }
+
+  @if (siblings.length) {
+    <nav aria-labelledby="more-heading" class="grid gap-3 border-t pt-6">
+      <h2 id="more-heading" class="text-sm font-semibold text-neutral-900">
+        More in {{ group.label }}
+      </h2>
+      <ul class="flex flex-wrap gap-2">
+        @for (k of siblings; track k) {
+          <li>
+            <a
+              [href]="'/gallery/' + k"
+              class="inline-block rounded-full border px-3 py-1 text-[13px] text-neutral-700 hover:bg-neutral-100"
+              >{{ catalog[k].label }}</a
+            >
+          </li>
+        }
+      </ul>
+    </nav>
+  }
+</div>

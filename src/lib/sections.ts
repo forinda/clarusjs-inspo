@@ -55,7 +55,10 @@ export type SectionKind =
   | "files"
   | "aichat"
   | "forex"
-  | "clocks";
+  | "clocks"
+  | "wayfinding"
+  | "filters"
+  | "celebrate";
 
 export interface Variant {
   id: string;
@@ -105,6 +108,11 @@ export const catalog: Record<
         id: "mobile",
         label: "Hamburger drawer",
         note: "Hides links behind a toggle. NN/g: visible nav used by 89%, hidden menus by 44%; use only where space forces it.",
+      },
+      {
+        id: "headroom",
+        label: "Hide on scroll",
+        note: "Slides away while you read down, comes back after a short scroll up (a tolerance stops trackpad flicker), stays near the top and on focus; with shrink and reading-progress versions.",
       },
     ],
   },
@@ -1691,6 +1699,86 @@ export const catalog: Record<
       },
     ],
   },
+  filters: {
+    label: "CSS filters",
+    variants: [
+      {
+        id: "playground",
+        label: "Filter playground",
+        note: "A slider per filter function, photo-app presets, a draggable before/after split and the shortest filter value to copy (functions at their default left out).",
+      },
+      {
+        id: "glass",
+        label: "Frosted glass",
+        note: "backdrop-filter blur and saturate on a bar, a card and a sheet over a busy photo, a semi-opaque tint as fallback, and a warning when tint and blur are too low for legible text.",
+      },
+      {
+        id: "hover",
+        label: "Hover effects",
+        note: "Grey until hover or focus, a spotlight that blurs and dims the other cards, and blur-up loading from a tiny placeholder; keyboard focus triggers the same, reduced motion drops the transitions.",
+      },
+      {
+        id: "shadow",
+        label: "Shadows and SVG filters",
+        note: "drop-shadow follows a shape's alpha where box-shadow traces its box; duotone through an SVG colour table and a gooey merge from blur plus alpha contrast, via filter: url().",
+      },
+    ],
+  },
+  celebrate: {
+    label: "Celebrations",
+    variants: [
+      {
+        id: "burst",
+        label: "Confetti launcher",
+        note: "A burst from the button you pressed, cannons from the bottom corners or rain from the top, in theme colours on one canvas; reduced motion skips the particles and lets the message confirm.",
+      },
+      {
+        id: "goal",
+        label: "Goal reached",
+        note: "Quiet notes at the halfway and three-quarter marks, confetti only at the finish, and the card turns into the next step instead of a dead end (Monarch, savings apps).",
+      },
+      {
+        id: "streak",
+        label: "Streak and badge unlock",
+        note: "A week of days fills one lesson at a time; the seventh unlocks a badge in a panel with the numbers behind it, focus moved in and back out, Escape to close (Duolingo, Canva, NYT Games).",
+      },
+      {
+        id: "inbox",
+        label: "Inbox zero",
+        note: "Ticking the last task turns the list into an all-done state with a small soft burst, while an Undo toast stays a few seconds in case the tick was a slip (Fresha, Things).",
+      },
+    ],
+  },
+  wayfinding: {
+    label: "Pagination and breadcrumbs",
+    variants: [
+      {
+        id: "numbered",
+        label: "Numbered pages",
+        note: "First, last and a window around the current page with gaps, a constant button count so nothing jumps, the range in words, page size that keeps your row, go-to-page; narrow screens get Page 3 of 20.",
+      },
+      {
+        id: "loadmore",
+        label: "Load more or infinite",
+        note: "The same catalogue with a Load more button (says how many are left, footer stays reachable) or infinite scroll on a sentinel with a back-to-top; both end with that's everything.",
+      },
+      {
+        id: "cursor",
+        label: "Cursor (Newer / Older)",
+        note: "For feeds with no stable total: Newer and Older with the cursor in the URL, and a new-events pill rather than shifting the list while you read.",
+      },
+      {
+        id: "trail",
+        label: "Breadcrumb trail",
+        note: "Home first, current page as text with aria-current, the middle folded into a … menu on long paths, a single back link on narrow screens, and the matching BreadcrumbList JSON-LD.",
+      },
+      {
+        id: "switcher",
+        label: "Path switcher",
+        note: "Team / project / environment where each crumb is also a filterable menu of its siblings; switching a level resets the levels below to their defaults.",
+      },
+    ],
+  },
   clocks: {
     label: "Clocks and timers",
     variants: [
@@ -2336,6 +2424,8 @@ const groupList: [string, string[]][] = [
       "contact",
       "cta",
       "footer",
+      "filters",
+      "celebrate",
     ],
   ],
   [
@@ -2348,6 +2438,7 @@ const groupList: [string, string[]][] = [
       "onboarding",
       "profile",
       "changelog",
+      "wayfinding",
     ],
   ],
   [
@@ -2666,6 +2757,9 @@ export function pageLints(sections: Section[]): Lint[] {
     "files",
     "aichat",
     "clocks",
+    "wayfinding",
+    "filters",
+    "celebrate",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

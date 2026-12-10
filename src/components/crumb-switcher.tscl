@@ -1,0 +1,191 @@
+<script lang="ts">
+  // Path switcher: each level of the breadcrumb is also a menu of its siblings (team, project, environment),
+  // as in deployment and repo tools. Picking a sibling resets the levels below it to that item's defaults.
+  // Menus filter as you type; arrows move, Enter picks, Escape closes.
+  type Level = { label: string; options: string[] };
+  const tree: Record<string, Record<string, string[]>> = {
+    "Acme Inc": {
+      "web-app": ["Production", "Preview", "Development"],
+      billing: ["Production", "Staging"],
+      docs: ["Production"],
+    },
+    "Acme Labs": {
+      "edge-proxy": ["Production", "Canary"],
+      "ml-jobs": ["Production"],
+    },
+    Personal: { blog: ["Production", "Preview"] },
+  };
+  let team = state("Acme Inc");
+  let project = state("web-app");
+  let env = state("Production");
+  let open = state(-1);
+  let q = state("");
+  let hi = state(0);
+  const levels = derived<Level[]>(() => [
+    { label: team, options: Object.keys(tree) },
+    { label: project, options: Object.keys(tree[team]) },
+    { label: env, options: tree[team][project] },
+  ]);
+  const icons = ["users", "folder", "server"];
+  const matches = derived(() =>
+    open < 0
+      ? []
+      : levels[open].options.filter((o) =>
+          o.toLowerCase().includes(q.toLowerCase()),
+        ),
+  );
+  // Ids for the combobox wiring; the menu only renders in the browser, so a random prefix is safe.
+  const uid = "cs" + Math.random().toString(36).slice(2, 8);
+  const optId = (i: number) => uid + "-o" + i;
+  // closing removes the focused search box: give focus back to that level's switch button
+  const refocus = (root: Element | null, lvl: number) =>
+    root?.querySelectorAll<HTMLElement>("[data-switch]")[lvl]?.focus();
+  const choose = (lvl: number, v: string) => {
+    if (lvl === 0) {
+      team = v;
+      project = Object.keys(tree[v])[0];
+      env = tree[v][project][0];
+    } else if (lvl === 1) {
+      project = v;
+      env = tree[team][v][0];
+    } else env = v;
+    open = -1;
+  };
+  const toggle = (i: number) => {
+    open = open === i ? -1 : i;
+    q = "";
+    hi = 0;
+  };
+  const onQ = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    hi = 0;
+  };
+  const isHi = (o: string) => matches.indexOf(o) === hi;
+  const focusEl = (el: HTMLElement) => setTimeout(() => el.focus());
+  const onKey = (e: KeyboardEvent) => {
+    if (open < 0) return;
+    const root = e.currentTarget as HTMLElement;
+    const lvl = open;
+    if (e.key === "Escape") {
+      open = -1;
+      refocus(root, lvl);
+      return;
+    }
+    // arrows and Enter belong to the search box; other controls keep their own keys
+    if (!(e.target as HTMLElement).matches("[data-find]")) return;
+    if (e.key === "ArrowDown") hi = Math.min(matches.length - 1, hi + 1);
+    else if (e.key === "ArrowUp") hi = Math.max(0, hi - 1);
+    else if (e.key === "Enter" && matches[hi]) {
+      choose(lvl, matches[hi]);
+      refocus(root, lvl);
+    } else return;
+    e.preventDefault();
+  };
+  const pickOption = (e: MouseEvent, lvl: number, v: string) => {
+    const root = (e.currentTarget as HTMLElement).closest(
+      "[data-switcher-root]",
+    );
+    choose(lvl, v);
+    refocus(root, lvl);
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid gap-6 border p-5"
+  (keydown)="onKey($event)"
+  data-switcher-root
+>
+  <nav aria-label="Breadcrumb" data-switcher>
+    <ol class="flex flex-wrap items-center gap-1 text-sm">
+      @for (l of levels; track $index) {
+        @if ($index > 0) {
+          <li aria-hidden="true" class="text-muted px-0.5">/</li>
+        }
+        <li class="relative flex items-center">
+          <a
+            href="#"
+            [class]="
+              'hover:bg-surface-2 flex items-center gap-1.5 rounded px-1.5 py-1 ' +
+              ($index === 2 ? 'font-medium' : '')
+            "
+            [aria-current]="$index === 2 ? 'page' : null"
+          >
+            @if (icons[$index] === "users") {
+              <icon name="lucide:users" class="text-muted size-3.5" />
+            } @else if (icons[$index] === "folder") {
+              <icon name="lucide:folder" class="text-muted size-3.5" />
+            } @else {
+              <icon name="lucide:server" class="text-muted size-3.5" />
+            }
+            {{ l.label }}
+          </a>
+          <button
+            type="button"
+            class="text-muted hover:text-fg hover:bg-surface-2 rounded p-1"
+            [aria-expanded]="open === $index"
+            [aria-label]="
+              'Switch ' + ['team', 'project', 'environment'][$index]
+            "
+            (click)="toggle($index)"
+            data-switch
+          >
+            <icon name="lucide:chevrons-up-down" class="size-3.5" />
+          </button>
+          @if (open === $index) {
+            <div
+              class="bg-bg border-border rounded-theme absolute top-full left-0 z-10 mt-1 grid w-56 gap-1 border p-1.5 shadow-lg"
+              data-menu
+            >
+              <input
+                class="input py-1 text-sm"
+                placeholder="Find…"
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                [aria-controls]="uid + '-list'"
+                [aria-activedescendant]="matches.length ? optId(hi) : null"
+                [aria-label]="
+                  'Find ' + ['team', 'project', 'environment'][$index]
+                "
+                [value]="q"
+                (input)="onQ($event)"
+                [use]="focusEl"
+                data-find
+              />
+              <ul class="grid" role="listbox" [id]="uid + '-list'">
+                @for (o of matches; track o) {
+                  <!-- Combobox model: focus stays in the search box, aria-activedescendant names the active option. -->
+                  <li
+                    role="option"
+                    [id]="optId(matches.indexOf(o))"
+                    [aria-selected]="isHi(o)"
+                    [class]="
+                      'flex cursor-pointer items-center justify-between rounded px-2 py-1.5 text-sm ' +
+                      (isHi(o) ? 'bg-surface-2' : 'hover:bg-surface-2')
+                    "
+                    (click)="pickOption($event, open, o)"
+                    data-option
+                  >
+                    {{ o }}
+                    @if (o === l.label) {
+                      <icon name="lucide:check" class="size-3.5" />
+                      <span class="sr-only">(current)</span>
+                    }
+                  </li>
+                } @empty {
+                  <li class="text-muted px-2 py-1.5 text-sm">No match</li>
+                }
+              </ul>
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+  <div class="grid gap-1">
+    <h3 class="t-h3" data-title>{{ project }} · {{ env }}</h3>
+    <p class="text-muted text-sm">
+      {{ team }} — switching a level resets the ones after it to their defaults.
+    </p>
+  </div>
+</div>

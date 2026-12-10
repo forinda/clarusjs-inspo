@@ -1,0 +1,173 @@
+<script lang="ts">
+  // Numbered pagination under a results table: first and last pages always there, a window around the current
+  // one and gaps between (a constant number of buttons, so nothing jumps), previous and next, page size, "go to
+  // page" and the range shown in words. Narrow screens get "Page 3 of 20" with previous and next only.
+  import { pageList, rangeText } from "~/lib/paging.ts";
+
+  const COUNT = 389;
+  const status = ["Paid", "Paid", "Refunded", "Pending", "Paid", "Failed"];
+  const names = [
+    "Maya Reyes",
+    "Kai Moreau",
+    "Rosa Lind",
+    "Sam Ito",
+    "Nina Holt",
+    "Leo Varga",
+    "Ada Park",
+  ];
+  const row = (i: number) => ({
+    id: "#" + (24000 + COUNT - i),
+    who: names[(i * 5) % names.length],
+    amt: ((i * 37) % 480) + 12 + ((i * 13) % 100) / 100,
+    st: status[(i * 7) % status.length],
+  });
+  let page = state(3);
+  let size = state(10);
+  let jump = state("");
+  const pages = derived(() => Math.max(1, Math.ceil(COUNT / size)));
+  const rows = derived(() =>
+    Array.from({ length: Math.min(size, COUNT - (page - 1) * size) }, (_, k) =>
+      row((page - 1) * size + k),
+    ),
+  );
+  const items = derived(() => pageList(page, pages));
+  const go = (p: number) => (page = Math.min(pages, Math.max(1, p)));
+  const onSize = (e: Event) => {
+    // keep the first visible row on screen when the page size changes
+    const first = (page - 1) * size;
+    size = +(e.target as HTMLSelectElement).value;
+    page = Math.floor(first / size) + 1;
+  };
+  const onJump = (e: Event) => (jump = (e.target as HTMLInputElement).value);
+  const doJump = (e: Event) => {
+    e.preventDefault();
+    const n = parseInt(jump, 10);
+    if (!isNaN(n)) go(n);
+    jump = "";
+  };
+  const btn = (on: boolean) =>
+    "num grid h-9 min-w-9 place-items-center rounded-[var(--radius)] px-2 text-sm transition-colors " +
+    (on ? "bg-fg text-bg font-semibold" : "hover:bg-surface-2");
+  const tone = (s: string) =>
+    s === "Paid"
+      ? "color: var(--success)"
+      : s === "Failed"
+        ? "color: var(--danger)"
+        : "";
+</script>
+
+<div class="rounded-theme border-border bg-bg grid border">
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[30rem] text-sm">
+      <thead class="text-muted text-left text-xs">
+        <tr class="border-border border-b">
+          <th class="px-4 py-2 font-medium">Order</th>
+          <th class="px-4 py-2 font-medium">Customer</th>
+          <th class="px-4 py-2 font-medium">Status</th>
+          <th class="px-4 py-2 text-right font-medium">Amount</th>
+        </tr>
+      </thead>
+      <tbody data-rows>
+        @for (r of rows; track r.id) {
+          <tr class="border-border border-b last:border-0">
+            <td class="num px-4 py-2 font-mono">{{ r.id }}</td>
+            <td class="px-4 py-2">{{ r.who }}</td>
+            <td class="px-4 py-2" [style]="tone(r.st)">{{ r.st }}</td>
+            <td class="num px-4 py-2 text-right">${{ r.amt.toFixed(2) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div
+    class="border-border flex flex-wrap items-center gap-x-4 gap-y-3 border-t px-4 py-3"
+  >
+    <span class="text-muted num text-sm" aria-live="polite" data-range>{{
+      rangeText(page, size, COUNT)
+    }}</span>
+    <label class="text-muted flex items-center gap-2 text-sm @max-md:hidden">
+      Rows
+      <select
+        class="input w-auto py-1 text-sm"
+        (change)="onSize($event)"
+        data-size
+      >
+        @for (n of [10, 20, 50]; track n) {
+          <option [value]="n" [selected]="size === n">{{ n }}</option>
+        }
+      </select>
+    </label>
+    <nav
+      class="ml-auto flex items-center gap-1"
+      aria-label="Pagination"
+      data-pager
+    >
+      <button
+        type="button"
+        class="btn btn-ghost h-9 px-2"
+        [disabled]="page === 1"
+        (click)="go(page - 1)"
+        aria-label="Previous page"
+        data-prev
+      >
+        <icon name="lucide:chevron-left" class="size-4" /><span
+          class="@max-4xl:hidden"
+          >Previous</span
+        >
+      </button>
+      <span class="flex items-center gap-1 @max-md:hidden">
+        @for (it of items; track $index) {
+          @if (it === "gap") {
+            <span
+              class="text-muted grid h-9 w-6 place-items-center"
+              aria-hidden="true"
+              >…</span
+            >
+          } @else {
+            <button
+              type="button"
+              [class]="btn(it === page)"
+              [aria-current]="it === page ? 'page' : null"
+              [aria-label]="'Page ' + it"
+              (click)="go(it)"
+              data-page
+            >
+              {{ it }}
+            </button>
+          }
+        }
+      </span>
+      <span class="num hidden px-2 text-sm @max-md:inline" data-compact
+        >Page {{ page }} of {{ pages }}</span
+      >
+      <button
+        type="button"
+        class="btn btn-ghost h-9 px-2"
+        [disabled]="page === pages"
+        (click)="go(page + 1)"
+        aria-label="Next page"
+        data-next
+      >
+        <span class="@max-4xl:hidden">Next</span
+        ><icon name="lucide:chevron-right" class="size-4" />
+      </button>
+    </nav>
+    <form
+      class="flex items-center gap-2 text-sm @max-3xl:hidden"
+      (submit)="doJump($event)"
+    >
+      <!-- Input inside its label: no id, so several of these on one page stay paired. -->
+      <label class="text-muted flex items-center gap-2"
+        >Go to
+        <input
+          class="input num w-16 py-1 text-sm"
+          inputmode="numeric"
+          [placeholder]="'1–' + pages"
+          [value]="jump"
+          (input)="onJump($event)"
+          data-jump
+        />
+      </label>
+    </form>
+  </div>
+</div>

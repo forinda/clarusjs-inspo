@@ -1,0 +1,185 @@
+<script lang="ts">
+  // Scroll-aware navigation, shown in a scrolling page frame. Hide and reveal: the bar slides away while you read
+  // down and comes back after a short scroll up (a tolerance, so a jittery trackpad doesn't flicker it), and is
+  // always there near the top or when focus enters it. Shrink: a tall bar compacts once you leave the top.
+  // Progress: hide and reveal plus a reading-progress line.
+  const links = ["Product", "Pricing", "Customers", "Docs"];
+  const modes = [
+    { id: "hide", label: "Hide and reveal" },
+    { id: "shrink", label: "Shrink" },
+    { id: "progress", label: "Reveal + progress" },
+  ] as const;
+  type Mode = (typeof modes)[number]["id"];
+  // px of upward scroll before the bar comes back
+  const TOL = 24;
+  const NAV = 64;
+
+  let mode = state<Mode>("hide");
+  let hidden = state(false);
+  let y = state(0);
+  let dir = state<"up" | "down" | "">("");
+  let progress = state(0);
+  let last = 0;
+  let upRun = 0;
+
+  const onScroll = (e: Event) => {
+    const el = e.currentTarget as HTMLElement;
+    const now = el.scrollTop;
+    const dy = now - last;
+    last = now;
+    y = now;
+    progress = now / Math.max(1, el.scrollHeight - el.clientHeight);
+    if (dy === 0) return;
+    dir = dy > 0 ? "down" : "up";
+    if (mode === "shrink") return;
+    if (now <= NAV) {
+      hidden = false;
+      upRun = 0;
+    } else if (dy > 0) {
+      // never slide away from under keyboard focus
+      if (
+        el.parentElement?.querySelector("[data-bar]")?.matches(":focus-within")
+      )
+        return;
+      hidden = true;
+      upRun = 0;
+    } else {
+      upRun += -dy;
+      if (upRun >= TOL) hidden = false;
+    }
+  };
+  const pick = (m: Mode) => {
+    mode = m;
+    hidden = false;
+  };
+  // keyboard users tabbing back to the menu must find it on screen
+  const reveal = () => {
+    hidden = false;
+  };
+  const compact = derived(() => mode === "shrink" && y > 24);
+  const navCls = derived(
+    () =>
+      "absolute inset-x-0 top-0 z-10 border-b transition-[transform,height,background-color,box-shadow] duration-300 ease-out motion-reduce:transition-none " +
+      (hidden ? "-translate-y-full " : "translate-y-0 ") +
+      (y > 4
+        ? "border-border bg-bg/90 shadow-sm backdrop-blur "
+        : "border-transparent bg-bg ") +
+      (compact ? "h-12" : mode === "shrink" ? "h-20" : "h-16"),
+  );
+  const state_ = derived(() =>
+    hidden ? "hidden" : y <= NAV ? "shown (near the top)" : "shown",
+  );
+  const sections = [
+    { h: "Ship the plan, not the spreadsheet", lines: 4 },
+    { h: "Every team on one timeline", lines: 5 },
+    { h: "Reports that write themselves", lines: 4 },
+    { h: "Priced per workspace, not per seat", lines: 3 },
+    { h: "Questions people ask", lines: 6 },
+  ];
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div class="bg-surface-2 py-8">
+  <div class="wrap grid gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <div
+        class="bg-bg rounded-theme flex p-0.5"
+        role="group"
+        aria-label="Behaviour"
+      >
+        @for (m of modes; track m.id) {
+          <button
+            type="button"
+            [class]="seg(mode === m.id)"
+            [aria-pressed]="mode === m.id"
+            (click)="pick(m.id)"
+            data-mode
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+      <span class="text-muted num text-xs" aria-live="polite" data-state>
+        Scroll the page below ·
+        {{ dir === "down" ? "↓" : dir === "up" ? "↑" : "–" }}
+        {{ Math.round(y) }}px · bar
+        {{ mode === "shrink" ? (compact ? "compact" : "full") : state_ }}
+      </span>
+    </div>
+
+    <div
+      class="rounded-theme border-border bg-bg relative h-[26rem] overflow-hidden border shadow-sm"
+      data-frame
+    >
+      <header [class]="navCls" (focusin)="reveal()" data-bar>
+        <div class="flex h-full items-center gap-6 px-5">
+          <a
+            href="#"
+            aria-label="Acme home"
+            [class]="
+              'origin-left transition-transform duration-300 ' +
+              (compact ? 'scale-90' : '')
+            "
+            ><brand-logo
+          /></a>
+          <nav class="flex gap-5 text-sm @max-xl:hidden" aria-label="Main">
+            @for (l of links; track l) {
+              <a href="#" class="text-muted hover:text-fg">{{ l }}</a>
+            }
+          </nav>
+          <a
+            href="#"
+            [class]="
+              'btn btn-primary ml-auto ' + (compact ? 'px-3 py-1 text-sm' : '')
+            "
+            >Get started</a
+          >
+        </div>
+        @if (mode === "progress") {
+          <i
+            class="bg-accent absolute bottom-0 left-0 h-0.5"
+            [style]="'width:' + progress * 100 + '%'"
+            aria-hidden="true"
+            data-progress
+          ></i>
+        }
+      </header>
+      <div
+        class="h-full overflow-y-auto overscroll-contain"
+        (scroll)="onScroll($event)"
+        tabindex="0"
+        aria-label="Demo page, scroll to see the bar react"
+        data-scroller
+      >
+        <article class="mx-auto grid max-w-2xl gap-10 px-5 pt-24 pb-16">
+          @for (s of sections; track s.h) {
+            <section class="grid gap-3">
+              <h3 class="t-h3">{{ s.h }}</h3>
+              @for (
+                i of Array.from({ length: s.lines }, (_, k) => k);
+                track i
+              ) {
+                <i
+                  [class]="
+                    'bg-surface-2 block h-3 rounded-full ' +
+                    (i === s.lines - 1 ? 'w-2/3' : 'w-full')
+                  "
+                  aria-hidden="true"
+                ></i>
+              }
+            </section>
+          }
+        </article>
+      </div>
+    </div>
+    <p class="text-muted text-xs">
+      Reveal on a short scroll up (here {{ TOL }}px) rather than any upward
+      movement, so trackpad jitter doesn't flicker it; keep it pinned near the
+      top and whenever focus moves into it.
+    </p>
+  </div>
+</div>
