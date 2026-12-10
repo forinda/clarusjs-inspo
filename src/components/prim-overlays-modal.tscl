@@ -1,16 +1,16 @@
 <script lang="ts">
-  // Dialog, AlertDialog and Drawer demos. Every layer is absolute inside the demo's relative root.
+  // Dialog, AlertDialog and Drawer demos. Dialogs are native (top layer); the drawers are absolute inside the demo's relative root.
   import { fake, fakeList, initials } from "~/lib/fake.ts";
   import { pic } from "~/lib/img.ts";
-  import { focusIn, trapTab } from "~/lib/prims/overlays.ts";
+  import { trapTab } from "~/lib/prims/overlays.ts";
   const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
 
-  const panel = "rounded-theme border-border bg-surface border shadow-xl";
-  const backdrop =
-    "animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]";
   const label = "grid gap-1 text-sm font-medium";
   const err = "text-danger text-xs font-normal";
-  // focus goes back to whatever opened the layer
+  // Dialog and AlertDialog are <cl-dialog> parts (native <dialog>); these open and close one by id from script.
+  const dialogById = (id: string) =>
+    document.querySelector<HTMLDialogElement>("#" + id);
+  // focus goes back to whatever opened the layer (the drawers)
   let back: HTMLElement | null = null;
   const remember = () => (back = document.activeElement as HTMLElement | null);
   const restore = () => requestAnimationFrame(() => back?.focus());
@@ -28,7 +28,6 @@
     };
   });
   let profile = state({ ...me });
-  let editing = state(false);
   let dName = state("");
   let dEmail = state("");
   let dBio = state("");
@@ -44,19 +43,14 @@
       : "",
   );
   const openEdit = () => {
-    remember();
     dName = profile.name;
     dEmail = profile.email;
     dBio = profile.bio;
     tried = false;
     saved = false;
-    editing = true;
   };
-  const closeEdit = () => {
-    if (saving) return;
-    editing = false;
-    restore();
-  };
+  const closeEdit = () =>
+    document.querySelector<HTMLDialogElement>("#pf-edit")?.close();
   const saveEdit = () => {
     tried = true;
     if (nameErr || emailErr) return;
@@ -80,24 +74,18 @@
       };
     }),
   );
-  let inviting = state(false);
   let rows = state<{ email: string; role: string }[]>([]);
   let inviteTried = state(false);
   const badRow = (r: { email: string }) =>
     inviteTried && !/^\S+@\S+\.\S+$/.test(r.email);
   const openInvite = () => {
-    remember();
     rows = [
       { email: "", role: "Editor" },
       { email: "", role: "Editor" },
     ];
     inviteTried = false;
-    inviting = true;
   };
-  const closeInvite = () => {
-    inviting = false;
-    restore();
-  };
+  const closeInvite = () => dialogById("pf-invite")?.close();
   const setRow = (i: number, k: "email" | "role", v: string) =>
     (rows = rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const sendInvites = () => {
@@ -128,22 +116,14 @@
   let doomed = state("");
   let deleting = state(false);
   let deletedMsg = state("");
-  const askDelete = (p: string) => {
-    remember();
-    doomed = p;
-  };
-  const cancelDelete = () => {
-    if (deleting) return;
-    doomed = "";
-    restore();
-  };
+  const askDelete = (p: string) => (doomed = p);
   const doDelete = () => {
     deleting = true;
     setTimeout(() => {
       projects = projects.filter((p) => p.name !== doomed);
       deletedMsg = doomed;
       deleting = false;
-      doomed = "";
+      dialogById("pf-del")?.close();
     }, 700);
   };
   const doomedDeploys = derived(
@@ -159,21 +139,15 @@
   let note = state(draftStart);
   let savedNote = state(draftStart);
   let editorOpen = state(true);
-  let confirmDiscard = state(false);
   const dirty = derived(() => note !== savedNote);
+  // Closing with unsaved edits asks first; the alert dialog returns focus to the close button by itself.
   const closeEditor = () => {
-    if (dirty) {
-      remember();
-      confirmDiscard = true;
-    } else editorOpen = false;
-  };
-  const keepEditing = () => {
-    confirmDiscard = false;
-    restore();
+    if (dirty) dialogById("pf-discard")?.showModal();
+    else editorOpen = false;
   };
   const discard = () => {
     note = savedNote;
-    confirmDiscard = false;
+    dialogById("pf-discard")?.close();
     editorOpen = false;
   };
 
@@ -267,14 +241,11 @@
       </div>
       <p class="text-muted text-sm">{{ profile.bio || "No bio yet." }}</p>
       <div class="flex items-center gap-3">
-        <button
-          type="button"
-          class="btn btn-ghost text-sm"
-          aria-haspopup="dialog"
-          (click)="openEdit()"
-        >
-          <icon name="lucide:pencil" class="size-4" />Edit profile
-        </button>
+        <span class="contents" (click)="openEdit()">
+          <cl-dialog-trigger target="pf-edit" class="btn btn-ghost text-sm">
+            <icon name="lucide:pencil" class="size-4" />Edit profile
+          </cl-dialog-trigger>
+        </span>
         @if (saved) {
           <span class="text-success flex items-center gap-1 text-sm"
             ><icon name="lucide:circle-check" class="size-4" />Profile
@@ -283,95 +254,80 @@
         }
       </div>
     </div>
-    @if (editing) {
-      <div [class]="backdrop" (click.self)="closeEdit()">
-        <form
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-title"
-          [class]="panel + ' grid w-full max-w-md gap-4 p-5'"
-          [use]="focusIn"
-          (keydown)="trapTab($event)"
-          (keydown.esc)="closeEdit()"
-          (submit.prevent)="saveEdit()"
-          novalidate
+    {{-- <cl-dialog>: a native <dialog> in the top layer (focus kept in it, the page inert, Esc and a click outside close it, focus back to the trigger); opened and closed by command invokers. --}}
+    <cl-dialog
+      id="pf-edit"
+      class="rounded-theme border-border bg-surface w-[min(28rem,calc(100vw-2rem))] border p-5 shadow-xl"
+    >
+      @slot("title") {
+        Edit profile
+      }
+      <form class="grid gap-4" (submit.prevent)="saveEdit()" novalidate>
+        <p class="text-muted -mt-3 text-sm">
+          Shown to teammates on comments and mentions.
+        </p>
+        <cl-dialog-close
+          target="pf-edit"
+          class="text-muted hover:text-fg absolute top-4 right-4 grid size-8 place-items-center"
+          aria-label="Close"
         >
-          <header class="flex items-start gap-3">
-            <div class="flex-1">
-              <h3 id="edit-title" class="font-semibold">Edit profile</h3>
-              <p class="text-muted text-sm">
-                Shown to teammates on comments and mentions.
-              </p>
-            </div>
-            <button
-              type="button"
-              class="text-muted hover:text-fg grid size-8 place-items-center"
-              aria-label="Close"
-              (click)="closeEdit()"
-            >
-              <icon name="lucide:x" class="size-4" />
-            </button>
-          </header>
-          <label [class]="label"
-            >Display name
-            <input
-              class="input font-normal"
-              [value]="dName"
-              data-autofocus
-              [aria-invalid]="nameErr ? 'true' : 'false'"
-              (input)="dName = $event.target.value"
-            />
-            @if (nameErr) {
-              <span [class]="err">{{ nameErr }}</span>
+          <icon name="lucide:x" class="size-4" />
+        </cl-dialog-close>
+        <label [class]="label"
+          >Display name
+          <input
+            class="input font-normal"
+            [value]="dName"
+            autofocus
+            [aria-invalid]="nameErr ? 'true' : 'false'"
+            (input)="dName = $event.target.value"
+          />
+          @if (nameErr) {
+            <span [class]="err">{{ nameErr }}</span>
+          }
+        </label>
+        <label [class]="label"
+          >Email
+          <input
+            class="input font-normal"
+            type="email"
+            [value]="dEmail"
+            [aria-invalid]="emailErr ? 'true' : 'false'"
+            (input)="dEmail = $event.target.value"
+          />
+          @if (emailErr) {
+            <span [class]="err">{{ emailErr }}</span>
+          }
+        </label>
+        <label [class]="label"
+          >Bio <span class="text-muted text-xs font-normal">Optional</span>
+          <textarea
+            class="input min-h-16 font-normal"
+            rows="2"
+            [value]="dBio"
+            (input)="dBio = $event.target.value"
+          ></textarea>
+        </label>
+        <footer class="flex justify-end gap-2">
+          <cl-dialog-close target="pf-edit" class="btn btn-ghost text-sm">
+            Cancel
+          </cl-dialog-close>
+          <button
+            class="btn btn-primary text-sm disabled:opacity-70"
+            [disabled]="saving"
+          >
+            @if (saving) {
+              <icon
+                name="lucide:loader-circle"
+                class="size-4 animate-spin"
+              />Saving…
+            } @else {
+              Save changes
             }
-          </label>
-          <label [class]="label"
-            >Email
-            <input
-              class="input font-normal"
-              type="email"
-              [value]="dEmail"
-              [aria-invalid]="emailErr ? 'true' : 'false'"
-              (input)="dEmail = $event.target.value"
-            />
-            @if (emailErr) {
-              <span [class]="err">{{ emailErr }}</span>
-            }
-          </label>
-          <label [class]="label"
-            >Bio <span class="text-muted text-xs font-normal">Optional</span>
-            <textarea
-              class="input min-h-16 font-normal"
-              rows="2"
-              [value]="dBio"
-              (input)="dBio = $event.target.value"
-            ></textarea>
-          </label>
-          <footer class="flex justify-end gap-2">
-            <button
-              type="button"
-              class="btn btn-ghost text-sm"
-              (click)="closeEdit()"
-            >
-              Cancel
-            </button>
-            <button
-              class="btn btn-primary text-sm disabled:opacity-70"
-              [disabled]="saving"
-            >
-              @if (saving) {
-                <icon
-                  name="lucide:loader-circle"
-                  class="size-4 animate-spin"
-                />Saving…
-              } @else {
-                Save changes
-              }
-            </button>
-          </footer>
-        </form>
-      </div>
-    }
+          </button>
+        </footer>
+      </form>
+    </cl-dialog>
   } @else if (name === "dialog") {
     <div class="card grid w-full max-w-md gap-3">
       <div class="flex items-center justify-between gap-3">
@@ -379,14 +335,11 @@
           <p class="font-semibold">Team</p>
           <p class="text-muted text-sm">{{ team.length }} members</p>
         </div>
-        <button
-          type="button"
-          class="btn btn-primary text-sm"
-          aria-haspopup="dialog"
-          (click)="openInvite()"
-        >
-          <icon name="lucide:user-plus" class="size-4" />Invite
-        </button>
+        <span class="contents" (click)="openInvite()">
+          <cl-dialog-trigger target="pf-invite" class="btn btn-primary text-sm">
+            <icon name="lucide:user-plus" class="size-4" />Invite
+          </cl-dialog-trigger>
+        </span>
       </div>
       <ul class="divide-border divide-y text-sm">
         @for (m of team; track m.name) {
@@ -408,85 +361,69 @@
         }
       </ul>
     </div>
-    @if (inviting) {
-      <div [class]="backdrop" (click.self)="closeInvite()">
-        <form
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="invite-title"
-          [class]="panel + ' grid w-full max-w-md gap-4 p-5'"
-          [use]="focusIn"
-          (keydown)="trapTab($event)"
-          (keydown.esc)="closeInvite()"
-          (submit.prevent)="sendInvites()"
-          novalidate
+    <cl-dialog
+      id="pf-invite"
+      class="rounded-theme border-border bg-surface w-[min(28rem,calc(100vw-2rem))] border p-5 shadow-xl"
+    >
+      @slot("title") {
+        Invite teammates
+      }
+      <form class="grid gap-4" (submit.prevent)="sendInvites()" novalidate>
+        <p class="text-muted -mt-3 text-sm">
+          They get an email with a link that expires in 7 days.
+        </p>
+        <cl-dialog-close
+          target="pf-invite"
+          class="text-muted hover:text-fg absolute top-4 right-4 grid size-8 place-items-center"
+          aria-label="Close"
         >
-          <header class="flex items-start gap-3">
-            <div class="flex-1">
-              <h3 id="invite-title" class="font-semibold">Invite teammates</h3>
-              <p class="text-muted text-sm">
-                They get an email with a link that expires in 7 days.
-              </p>
-            </div>
-            <button
-              type="button"
-              class="text-muted hover:text-fg grid size-8 place-items-center"
-              aria-label="Close"
-              (click)="closeInvite()"
-            >
-              <icon name="lucide:x" class="size-4" />
-            </button>
-          </header>
-          <div class="grid gap-2">
-            @for (r of rows; track $index) {
-              <div class="grid gap-1">
-                <div class="flex gap-2">
-                  <input
-                    class="input text-sm"
-                    type="email"
-                    placeholder="name@company.com"
-                    [aria-label]="'Email ' + ($index + 1)"
-                    [value]="r.email"
-                    [aria-invalid]="badRow(r) ? 'true' : 'false'"
-                    [data-autofocus]="$index === 0 ? '' : null"
-                    (input)="setRow($index, 'email', $event.target.value)"
-                  />
-                  <select
-                    class="input flex-none text-sm"
-                    [aria-label]="'Role ' + ($index + 1)"
-                    (change)="setRow($index, 'role', $event.target.value)"
-                  >
-                    <option>Editor</option>
-                    <option>Viewer</option>
-                    <option>Admin</option>
-                  </select>
-                </div>
-                @if (badRow(r)) {
-                  <span [class]="err">Enter a valid email address.</span>
-                }
+          <icon name="lucide:x" class="size-4" />
+        </cl-dialog-close>
+        <div class="grid gap-2">
+          @for (r of rows; track $index) {
+            <div class="grid gap-1">
+              <div class="flex gap-2">
+                <input
+                  class="input text-sm"
+                  type="email"
+                  placeholder="name@company.com"
+                  [aria-label]="'Email ' + ($index + 1)"
+                  [value]="r.email"
+                  [aria-invalid]="badRow(r) ? 'true' : 'false'"
+                  [autofocus]="$index === 0"
+                  (input)="setRow($index, 'email', $event.target.value)"
+                />
+                <select
+                  class="input flex-none text-sm"
+                  [aria-label]="'Role ' + ($index + 1)"
+                  (change)="setRow($index, 'role', $event.target.value)"
+                >
+                  <option>Editor</option>
+                  <option>Viewer</option>
+                  <option>Admin</option>
+                </select>
               </div>
-            }
-            <button
-              type="button"
-              class="text-accent justify-self-start text-sm font-medium"
-              (click)="rows = [...rows, { email: '', role: 'Editor' }]"
-            >
-              <icon name="lucide:plus" class="inline size-4" /> Add another
-            </button>
-          </div>
-          <footer class="flex justify-end gap-2">
-            <button
-              type="button"
-              class="btn btn-ghost text-sm"
-              (click)="closeInvite()"
-            >
-              Cancel
-            </button>
-            <button class="btn btn-primary text-sm">Send invites</button>
-          </footer>
-        </form>
-      </div>
-    }
+              @if (badRow(r)) {
+                <span [class]="err">Enter a valid email address.</span>
+              }
+            </div>
+          }
+          <button
+            type="button"
+            class="text-accent justify-self-start text-sm font-medium"
+            (click)="rows = [...rows, { email: '', role: 'Editor' }]"
+          >
+            <icon name="lucide:plus" class="inline size-4" /> Add another
+          </button>
+        </div>
+        <footer class="flex justify-end gap-2">
+          <cl-dialog-close target="pf-invite" class="btn btn-ghost text-sm">
+            Cancel
+          </cl-dialog-close>
+          <button class="btn btn-primary text-sm">Send invites</button>
+        </footer>
+      </form>
+    </cl-dialog>
   } @else if (name === "alert-dialog" && demo === 0) {
     <div class="card grid w-full max-w-md gap-2">
       <p class="font-semibold">Projects</p>
@@ -505,15 +442,15 @@
                 >{{ p.deploys }} deploys · updated {{ p.updated }}</span
               ></span
             >
-            <button
-              type="button"
-              class="btn btn-ghost text-danger px-2.5 py-1 text-sm"
-              aria-haspopup="dialog"
-              [aria-label]="'Delete ' + p.name"
-              (click)="askDelete(p.name)"
-            >
-              <icon name="lucide:trash-2" class="size-4" />
-            </button>
+            <span class="contents" (click)="askDelete(p.name)">
+              <cl-dialog-trigger
+                target="pf-del"
+                class="btn btn-ghost text-danger px-2.5 py-1 text-sm"
+                [aria-label]="'Delete ' + p.name"
+              >
+                <icon name="lucide:trash-2" class="size-4" />
+              </cl-dialog-trigger>
+            </span>
           </li>
         }
       </ul>
@@ -521,59 +458,42 @@
         <p class="text-muted py-4 text-center text-sm">No projects left.</p>
       }
     </div>
-    @if (doomed) {
-      {{-- no (click.self): an alert dialog needs an explicit answer --}}
-      <div [class]="backdrop">
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="del-title"
-          aria-describedby="del-desc"
-          [class]="panel + ' w-full max-w-sm p-5'"
-          [use]="focusIn"
-          (keydown)="trapTab($event)"
-          (keydown.esc)="cancelDelete()"
+    {{-- [dismissible]="false": an alert dialog needs an explicit answer, so a click outside doesn't close it (Esc still cancels). --}}
+    <cl-dialog
+      id="pf-del"
+      role="alertdialog"
+      aria-describedby="del-desc"
+      [dismissible]="false"
+      class="rounded-theme border-border bg-surface w-[min(24rem,calc(100vw-2rem))] border p-5 shadow-xl [&>h2]:mb-0"
+    >
+      @slot("title") {
+        Delete <span class="font-mono">{{ doomed }}</span>?
+      }
+      <p id="del-desc" class="text-muted mt-1 text-sm">
+        This permanently removes the project and its
+        {{ doomedDeploys }} deploys. You can't undo this.
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <cl-dialog-close target="pf-del" class="btn btn-ghost text-sm">
+          Cancel
+        </cl-dialog-close>
+        <button
+          type="button"
+          class="btn bg-danger text-bg text-sm hover:opacity-90 disabled:opacity-70"
+          [disabled]="deleting"
+          (click)="doDelete()"
         >
-          <div
-            class="bg-danger-soft text-danger mb-3 grid size-10 place-items-center rounded-full"
-          >
-            <icon name="lucide:triangle-alert" class="size-5" />
-          </div>
-          <h3 id="del-title" class="font-semibold">
-            Delete <span class="font-mono">{{ doomed }}</span>?
-          </h3>
-          <p id="del-desc" class="text-muted mt-1 text-sm">
-            This permanently removes the project and its
-            {{ doomedDeploys }} deploys. You can't undo this.
-          </p>
-          <div class="mt-5 flex justify-end gap-2">
-            <button
-              type="button"
-              class="btn btn-ghost text-sm"
-              data-autofocus
-              (click)="cancelDelete()"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              class="btn bg-danger text-bg text-sm hover:opacity-90 disabled:opacity-70"
-              [disabled]="deleting"
-              (click)="doDelete()"
-            >
-              @if (deleting) {
-                <icon
-                  name="lucide:loader-circle"
-                  class="size-4 animate-spin"
-                />Deleting…
-              } @else {
-                Delete project
-              }
-            </button>
-          </div>
-        </div>
+          @if (deleting) {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 animate-spin"
+            />Deleting…
+          } @else {
+            Delete project
+          }
+        </button>
       </div>
-    }
+    </cl-dialog>
   } @else if (name === "alert-dialog") {
     @if (editorOpen) {
       <div class="card grid w-full max-w-md gap-3">
@@ -625,44 +545,32 @@
         </button>
       </div>
     }
-    @if (confirmDiscard) {
-      <div [class]="backdrop">
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="discard-title"
-          aria-describedby="discard-desc"
-          [class]="panel + ' w-full max-w-sm p-5'"
-          [use]="focusIn"
-          (keydown)="trapTab($event)"
-          (keydown.esc)="keepEditing()"
+    <cl-dialog
+      id="pf-discard"
+      role="alertdialog"
+      aria-describedby="discard-desc"
+      [dismissible]="false"
+      class="rounded-theme border-border bg-surface w-[min(24rem,calc(100vw-2rem))] border p-5 shadow-xl [&>h2]:mb-0"
+    >
+      @slot("title") {
+        Discard unsaved changes?
+      }
+      <p id="discard-desc" class="text-muted mt-1 text-sm">
+        Your edits to the release notes since the last save will be lost.
+      </p>
+      <div class="mt-5 flex justify-end gap-2">
+        <cl-dialog-close target="pf-discard" class="btn btn-ghost text-sm">
+          Keep editing
+        </cl-dialog-close>
+        <button
+          type="button"
+          class="btn bg-danger text-bg text-sm hover:opacity-90"
+          (click)="discard()"
         >
-          <h3 id="discard-title" class="font-semibold">
-            Discard unsaved changes?
-          </h3>
-          <p id="discard-desc" class="text-muted mt-1 text-sm">
-            Your edits to the release notes since the last save will be lost.
-          </p>
-          <div class="mt-5 flex justify-end gap-2">
-            <button
-              type="button"
-              class="btn btn-ghost text-sm"
-              data-autofocus
-              (click)="keepEditing()"
-            >
-              Keep editing
-            </button>
-            <button
-              type="button"
-              class="btn bg-danger text-bg text-sm hover:opacity-90"
-              (click)="discard()"
-            >
-              Discard
-            </button>
-          </div>
-        </div>
+          Discard
+        </button>
       </div>
-    }
+    </cl-dialog>
   } @else if (name === "drawer" && demo === 0) {
     <div
       class="border-border bg-surface rounded-theme w-full overflow-hidden border"

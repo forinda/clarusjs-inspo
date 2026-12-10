@@ -1,16 +1,31 @@
 <script lang="ts">
+  // DateField demos on <cl-date-field>: segments in the locale's order, digits, ↑ ↓ (wrapping), PageUp / PageDown,
+  // Home / End, Backspace, ← →; the value is 'YYYY-MM-DD' once every segment is filled. [min] / [max] mark data-invalid.
   const { demo = 0 } = defProps<{ demo?: number }>();
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const t0 = today.getTime();
-  const at = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const iso = (y: number, m: number, d: number) => {
+    const t = new Date(y, m, d);
+    return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  };
+  const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
+  const fromIso = (v: string) => {
+    const [y, m, d] = v.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  };
 
-  // ── date of birth ──
-  let dob = state(0);
+  // ── date of birth: 18 or older, so the latest valid date is 18 years ago ──
+  const adultBy = iso(
+    today.getFullYear() - 18,
+    today.getMonth(),
+    today.getDate(),
+  );
+  let dob = state("");
   const age = derived(() => {
     if (!dob) return -1;
-    const b = new Date(dob);
+    const b = fromIso(dob);
     let a = today.getFullYear() - b.getFullYear();
     if (
       today.getMonth() < b.getMonth() ||
@@ -20,11 +35,15 @@
     return a;
   });
 
-  // ── document expiry ──
-  let exp = state(at(today.getFullYear(), today.getMonth() + 4, 12));
-  const issued = at(today.getFullYear() - 10, today.getMonth() + 4, 12);
+  // ── document expiry: must not be in the past ──
+  let exp = state(iso(today.getFullYear(), today.getMonth() + 4, 12));
+  const issued = iso(today.getFullYear() - 10, today.getMonth() + 4, 12);
   const months = derived(() =>
-    exp ? Math.floor((exp - t0) / (30.44 * 86400000)) : 0,
+    exp
+      ? Math.floor(
+          (fromIso(exp).getTime() - today.getTime()) / (30.44 * 86400000),
+        )
+      : 0,
   );
 </script>
 
@@ -36,11 +55,11 @@
         <h4 class="font-semibold">About you</h4>
       </div>
       <div class="grid gap-1.5">
-        <span id="df-dob-l" class="text-sm font-medium">Date of birth</span>
-        <prim-pickers-datefield
-          uid="df-dob"
-          labelledby="df-dob-l"
-          [invalid]="age >= 0 && age < 18"
+        <cl-date-field
+          id="df-dob"
+          label="Date of birth"
+          name="dob"
+          [max]="adultBy"
           [(value)]="dob"
         />
         @if (age >= 0 && age < 18) {
@@ -54,7 +73,7 @@
           </p>
         } @else {
           <p class="text-muted text-xs">
-            Type the numbers: 0 3 1 4 1 9 9 0. ↑↓ change a segment.
+            Type the numbers: 0 3 1 4 1 9 9 0. ↑ ↓ change a segment.
           </p>
         }
       </div>
@@ -79,26 +98,23 @@
       </div>
       <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
         <div class="grid content-start gap-1.5">
-          <span id="df-iss-l" class="text-muted text-sm font-medium"
-            >Issued</span
-          >
-          <prim-pickers-datefield
-            uid="df-iss"
-            labelledby="df-iss-l"
-            [value]="issued"
+          <cl-date-field
+            id="df-iss"
+            label="Issued"
+            class="[&_[data-part=label]]:text-muted"
             [disabled]="true"
+            [value]="issued"
           />
           <p class="text-muted text-xs">From your scan</p>
         </div>
         <div class="grid content-start gap-1.5">
-          <span id="df-exp-l" class="text-sm font-medium">Expires</span>
-          <prim-pickers-datefield
-            uid="df-exp"
-            labelledby="df-exp-l"
-            [invalid]="!!exp && exp < t0"
+          <cl-date-field
+            id="df-exp"
+            label="Expires"
+            [min]="todayIso"
             [(value)]="exp"
           />
-          @if (exp && exp < t0) {
+          @if (exp && exp < todayIso) {
             <p class="text-danger text-xs">This passport has expired.</p>
           } @else if (exp && months < 6) {
             <p class="text-warning flex items-center gap-1 text-xs">

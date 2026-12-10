@@ -1,4 +1,5 @@
 <script lang="ts">
+  // Autocomplete demos on <cl-autocomplete>: free text, suggestions that contain it, ↑ ↓ / Enter / Esc.
   import { fake } from "~/lib/fake.ts";
   const { demo = 0 } = defProps<{ demo?: number }>();
 
@@ -38,6 +39,11 @@
     "fastmail.com",
   ];
   let email = state("ada@");
+  // <cl-autocomplete> lists the suggestions that contain what's typed, so suggest whole addresses.
+  const addresses = derived(() => {
+    const at = email.indexOf("@");
+    return at > 0 ? domains.map((d) => email.slice(0, at + 1) + d) : [];
+  });
   const emailOk = derived(() => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email));
 </script>
 
@@ -51,14 +57,24 @@
           searches.
         </p>
       </div>
-      <prim-pickers-auto
-        uid="ac-search"
-        placeholder="Try “pass” or anything else"
-        [search]="true"
-        [items]="queries"
-        [(value)]="q"
-        (submit)="searched = $event.trim()"
-      />
+      <form
+        role="search"
+        class="relative"
+        (submit.prevent)="searched = q.trim()"
+      >
+        <icon
+          name="lucide:search"
+          class="text-muted pointer-events-none absolute start-3 top-2.5 size-4"
+        />
+        <cl-autocomplete
+          id="ac-search"
+          label="Search the help centre"
+          placeholder="Try “pass” or anything else"
+          class="[&_[data-part=control]]:ps-9 [&_[data-part=label]]:sr-only"
+          [suggestions]="queries"
+          [(value)]="q"
+        />
+      </form>
       @if (searched) {
         <div class="grid gap-2 text-sm">
           <p class="text-muted">
@@ -91,15 +107,14 @@
         >Street<input class="input w-full" value="14 Harbour Lane"
       /></label>
       <div class="grid grid-cols-[1fr_7rem] gap-3 @max-md:grid-cols-1">
-        <div class="grid gap-1.5">
-          <label for="ac-city" class="text-sm font-medium">City</label>
-          <prim-pickers-auto
-            uid="ac-city"
-            placeholder="Start typing…"
-            [items]="cities"
-            [(value)]="city"
-          />
-        </div>
+        <cl-autocomplete
+          id="ac-city"
+          label="City"
+          name="city"
+          placeholder="Start typing…"
+          [suggestions]="cities"
+          [(value)]="city"
+        />
         <label class="grid content-start gap-1.5 text-sm font-medium"
           >Postcode<input class="input num w-full" value="10115"
         /></label>
@@ -125,12 +140,12 @@
         </p>
       </div>
       <div class="grid gap-1.5">
-        <label for="ac-email" class="text-sm font-medium">Email</label>
-        <prim-pickers-auto
-          uid="ac-email"
-          mode="email"
+        <cl-autocomplete
+          id="ac-email"
+          label="Email"
+          name="email"
           placeholder="you@example.com"
-          [items]="domains"
+          [suggestions]="addresses"
           [(value)]="email"
         />
         @if (emailOk) {

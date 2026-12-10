@@ -1,5 +1,7 @@
 <script lang="ts">
-  // Toast and Dismissal demos.
+  // Toast and Dismissal demos. "Archive with Undo" sends clarusjs toasts (toast() + <cl-toast-region>); the
+  // background-export demo keeps its own stack (see the ponytail note there).
+  import { toast } from "@clarusjs/ui-primitives";
   import { fakeList, initials } from "~/lib/fake.ts";
   import {
     dismissable,
@@ -16,11 +18,10 @@
   // ── Toast ────────────────────────────────────────────────────────────
   type Toast = {
     id: number;
-    kind: "ok" | "undo" | "loading" | "err";
+    kind: "ok" | "loading" | "err";
     title: string;
     body: string;
     action?: string;
-    ref?: number;
   };
   let toasts = state<Toast[]>([]);
   let paused = state(false);
@@ -68,19 +69,18 @@
   const archive = (id: number) => {
     const m = mails.find((x) => x.id === id)!;
     mails = mails.map((x) => (x.id === id ? { ...x, archived: true } : x));
-    push({
-      kind: "undo",
-      title: "Conversation archived",
-      body: m.subject,
-      action: "Undo",
-      ref: id,
+    toast(`Archived “${m.subject}”`, {
+      duration: 6000,
+      action: {
+        label: "Undo",
+        onClick: () =>
+          (mails = mails.map((x) =>
+            x.id === id ? { ...x, archived: false } : x,
+          )),
+      },
     });
   };
   const runAction = (t: Toast) => {
-    if (t.action === "Undo")
-      mails = mails.map((x) =>
-        x.id === t.ref ? { ...x, archived: false } : x,
-      );
     if (t.action === "Retry") return (dismiss(t.id), sync());
     dismiss(t.id);
   };
@@ -193,7 +193,7 @@
 </script>
 
 <div
-  class="prim-demo text-step-0 relative grid min-h-[28rem] w-full max-w-[640px] place-items-center"
+  class="prim-demo text-step-0 relative grid min-h-[28rem] w-full max-w-[640px] grid-cols-[minmax(0,1fr)] place-items-center"
 >
   @if (name === "toast") {
     @if (demo === 0) {
@@ -257,72 +257,106 @@
         </div>
       </div>
     }
-    <section
-      aria-label="Notifications"
-      class="absolute right-0 bottom-0 z-20 w-[min(340px,100%)]"
-      (mouseenter)="paused = true"
-      (mouseleave)="paused = false"
-      (focusin)="paused = true"
-      (focusout)="paused = false"
-    >
-      <ol class="flex flex-col gap-2" aria-live="polite">
-        @for (t of toasts; track t.id) {
-          <li
-            [class]="
-              panel +
-              ' animate-fade-up flex items-start gap-3 p-3 [animation-duration:200ms] ' +
-              (t.kind === 'err' ? 'border-l-danger border-l-4' : '')
-            "
-            role="status"
-            tabindex="-1"
-            (keydown)="toastKey($event, t.id)"
+    @if (demo === 0) {
+      {{-- The region copies this markup for each toast and fills its parts; Esc, hover/focus pause and swipe are the part's. --}}
+      <cl-toast-region
+        class="absolute right-0 bottom-0 z-20 w-[min(340px,100%)]"
+      >
+        @slot("toast") {
+          <div
+            class="rounded-theme border-border bg-surface flex items-center gap-3 border p-3 shadow-xl"
           >
-            <span class="mt-0.5">
-              @if (t.kind === "ok") {
-                <icon name="lucide:circle-check" class="text-success size-4" />
-              } @else if (t.kind === "undo") {
-                <icon name="lucide:archive" class="text-muted size-4" />
-              } @else if (t.kind === "loading") {
-                <icon
-                  name="lucide:loader-circle"
-                  class="text-muted size-4 animate-spin"
-                />
-              } @else {
-                <icon name="lucide:circle-alert" class="text-danger size-4" />
-              }
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium">{{ t.title }}</span>
-              <span class="text-muted block truncate text-xs">{{
-                t.body
-              }}</span>
-            </span>
-            @if (t.action) {
-              <button type="button" [class]="linkBtn" (click)="runAction(t)">
-                {{ t.action }}
-              </button>
-            }
+            <span class="text-muted"
+              ><icon name="lucide:archive" class="size-4"
+            /></span>
+            <p
+              data-part="toast-message"
+              class="min-w-0 flex-1 truncate text-sm"
+            ></p>
+            <button type="button" data-part="toast-action" [class]="linkBtn">
+              Undo
+            </button>
             <button
               type="button"
+              data-part="toast-close"
               class="text-muted hover:text-fg"
               aria-label="Dismiss"
-              (click)="dismiss(t.id)"
             >
               <icon name="lucide:x" class="size-4" />
             </button>
-          </li>
+          </div>
         }
-      </ol>
-      @if (toasts.length) {
-        <p class="text-muted mt-1 text-right text-[11px]">
-          {{
-            paused
-              ? "Paused while you hover or focus"
-              : "Auto-dismiss in ~5 s · hover to pause"
-          }}
-        </p>
-      }
-    </section>
+      </cl-toast-region>
+    } @else {
+      {{-- ponytail: own stack here: clarusjs toasts carry one line of text, can't show a loading state or be updated in place (export → ready, sync → failed); switch when upstream has them (gap in the report). --}}
+      <section
+        aria-label="Notifications"
+        class="absolute right-0 bottom-0 z-20 w-[min(340px,100%)]"
+        (mouseenter)="paused = true"
+        (mouseleave)="paused = false"
+        (focusin)="paused = true"
+        (focusout)="paused = false"
+      >
+        <ol class="flex flex-col gap-2" aria-live="polite">
+          @for (t of toasts; track t.id) {
+            <li
+              [class]="
+                panel +
+                ' animate-fade-up flex items-start gap-3 p-3 [animation-duration:200ms] ' +
+                (t.kind === 'err' ? 'border-l-danger border-l-4' : '')
+              "
+              role="status"
+              tabindex="-1"
+              (keydown)="toastKey($event, t.id)"
+            >
+              <span class="mt-0.5">
+                @if (t.kind === "ok") {
+                  <icon
+                    name="lucide:circle-check"
+                    class="text-success size-4"
+                  />
+                } @else if (t.kind === "loading") {
+                  <icon
+                    name="lucide:loader-circle"
+                    class="text-muted size-4 animate-spin"
+                  />
+                } @else {
+                  <icon name="lucide:circle-alert" class="text-danger size-4" />
+                }
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium">{{ t.title }}</span>
+                <span class="text-muted block truncate text-xs">{{
+                  t.body
+                }}</span>
+              </span>
+              @if (t.action) {
+                <button type="button" [class]="linkBtn" (click)="runAction(t)">
+                  {{ t.action }}
+                </button>
+              }
+              <button
+                type="button"
+                class="text-muted hover:text-fg"
+                aria-label="Dismiss"
+                (click)="dismiss(t.id)"
+              >
+                <icon name="lucide:x" class="size-4" />
+              </button>
+            </li>
+          }
+        </ol>
+        @if (toasts.length) {
+          <p class="text-muted mt-1 text-right text-[11px]">
+            {{
+              paused
+                ? "Paused while you hover or focus"
+                : "Auto-dismiss in ~5 s · hover to pause"
+            }}
+          </p>
+        }
+      </section>
+    }
   } @else if (demo === 0) {
     <div class="grid w-full max-w-lg gap-4">
       <ul class="grid gap-2 text-sm">

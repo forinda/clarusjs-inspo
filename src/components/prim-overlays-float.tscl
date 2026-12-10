@@ -69,6 +69,8 @@
   };
 
   // ── Positioning ──────────────────────────────────────────────────────
+  // ponytail: inspo's own: clarusjs position() places and flips against the window only, and this demo flips inside
+  // its stage; switch when position() takes a boundary element (upstream gap).
   type Side = "top" | "right" | "bottom" | "left";
   type Align = "start" | "center" | "end";
   let side = state<Side>("bottom");
@@ -200,7 +202,7 @@
   const seg =
     "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs capitalize aria-pressed:bg-surface aria-pressed:shadow-sm";
 
-  // ── PreviewCard: open after 500 ms, stay 300 ms after leaving so the pointer can reach it ──
+  // ── PreviewCard: open after 500 ms; the part keeps it 300 ms after leaving so the pointer can reach it ──
   const site = fake(312, (f) => ({
     domain: f.internet.domainName(),
     title: f.company.catchPhrase(),
@@ -240,22 +242,13 @@
     "I'll run the release checklist after lunch.",
   ];
   members.forEach((m, i) => (m.text = lines[i]));
-  let card = state("");
-  let cardTimer = 0;
-  const cardIn = (id: string, now = false) => {
-    clearTimeout(cardTimer);
-    cardTimer = setTimeout(
-      () => (card = id),
-      card || now ? 0 : 500,
-    ) as unknown as number;
+  // The demo links go nowhere: keep the page (and its #hash router) where it is.
+  const noNav = (e: MouseEvent) => {
+    if ((e.target as Element).closest("a")) e.preventDefault();
   };
-  const cardOut = () => {
-    clearTimeout(cardTimer);
-    cardTimer = setTimeout(() => (card = ""), 300) as unknown as number;
-  };
-  const cardKeep = () => clearTimeout(cardTimer);
 
   // ── Tooltip: 600 ms open delay, instant when moving to a neighbour within 300 ms ──
+  // ponytail: the parts open every tooltip after the same delay; no "warm" skip-delay between neighbours (upstream gap).
   const tools = [
     { id: "bold", label: "Bold", keys: "⌘B" },
     { id: "italic", label: "Italic", keys: "⌘I" },
@@ -565,69 +558,57 @@
       </p>
     </div>
   } @else if (name === "preview-card" && demo === 0) {
+    {{-- <cl-preview-card-trigger> (the link) + <cl-preview-card>: a hint popover anchored to the link; the browser's interest invokers (or the trigger's island) open it after a delay on hover, at once on focus. Cards sit after the paragraph: a popover <div> can't live inside a <p>. --}}
     <article
       class="card w-full max-w-lg text-sm leading-relaxed"
-      (keydown.esc)="card = ''"
+      (click)="noNav($event)"
     >
       <p class="mb-2 font-semibold">Picking a runtime library</p>
       <p class="text-muted">
         For typed errors and retries we leaned on
-        @for (id of ["effect", "other"]; track id) {
-          <span
-            class="relative inline-block supports-[anchor-name:--a]:static"
-            [style]="'anchor-name:--pc-' + id"
-            (mouseenter)="cardIn(id)"
-            (mouseleave)="cardOut()"
-            (focusin)="cardIn(id, true)"
-            (focusout)="cardOut()"
-          >
-            <a
-              href="#"
-              class="text-accent font-medium underline underline-offset-2"
-              [aria-describedby]="card === id ? 'pc-' + id : null"
-              (click)="$event.preventDefault()"
-              >{{ links[id].url }}</a
-            >
-            @if (card === id) {
-              <span
-                [id]="'pc-' + id"
-                [class]="
-                  panel +
-                  ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-72 max-w-[85vw] overflow-hidden [animation-duration:160ms] [position-area:bottom_span-right] [position-try-fallbacks:flip-inline,flip-block,flip-block_flip-inline] supports-[anchor-name:--a]:inset-auto supports-[anchor-name:--a]:my-2'
-                "
-                [style]="'position-anchor:--pc-' + id"
-                (mouseenter)="cardKeep()"
-              >
-                <img
-                  [src]="links[id].img"
-                  alt=""
-                  class="bg-surface-2 block aspect-[2/1] w-full object-cover"
-                />
-                <span class="block p-3">
-                  <span class="text-fg block leading-snug font-semibold">{{
-                    links[id].title
-                  }}</span>
-                  <span class="text-muted mt-1 block text-xs leading-snug">{{
-                    links[id].desc
-                  }}</span>
-                  <span class="text-muted mt-2 flex items-center gap-1 text-xs"
-                    ><icon name="lucide:globe" class="size-3" />{{
-                      links[id].url
-                    }}</span
-                  >
-                </span>
-              </span>
-            }
-          </span>
-          {{ id === "effect" ? " and compared it with the patterns in " : "." }}
-        }
-        Hover a link (500 ms) or tab to it to preview where it goes.
+        <cl-preview-card-trigger
+          target="pc-effect"
+          href="#"
+          [openDelay]="500"
+          class="text-accent font-medium underline underline-offset-2"
+          >{{ links.effect.url }}</cl-preview-card-trigger
+        >
+        and compared it with the patterns in
+        <cl-preview-card-trigger
+          target="pc-other"
+          href="#"
+          [openDelay]="500"
+          class="text-accent font-medium underline underline-offset-2"
+          >{{ links.other.url }}</cl-preview-card-trigger>. Hover a link (500
+        ms) or tab to it to preview where it goes.
       </p>
+      @for (id of ["effect", "other"]; track id) {
+        <cl-preview-card [id]="'pc-' + id" class="w-72 max-w-[85vw]">
+          <img
+            [src]="links[id].img"
+            alt=""
+            class="bg-surface-2 block aspect-[2/1] w-full object-cover"
+          />
+          <span class="block p-3">
+            <span class="text-fg block leading-snug font-semibold">{{
+              links[id].title
+            }}</span>
+            <span class="text-muted mt-1 block text-xs leading-snug">{{
+              links[id].desc
+            }}</span>
+            <span class="text-muted mt-2 flex items-center gap-1 text-xs"
+              ><icon name="lucide:globe" class="size-3" />{{
+                links[id].url
+              }}</span
+            >
+          </span>
+        </cl-preview-card>
+      }
     </article>
   } @else if (name === "preview-card") {
     <div
       class="card grid w-full max-w-lg gap-4 text-sm"
-      (keydown.esc)="card = ''"
+      (click)="noNav($event)"
     >
       @for (m of members; track m.handle) {
         <div class="flex gap-3">
@@ -635,78 +616,56 @@
             class="bg-accent-soft grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
             >{{ initials(m.name) }}</span
           >
-          <p class="min-w-0">
-            <span class="font-semibold">{{ m.name }}</span>
-            <span class="text-muted">
-              @if ($index < members.length - 1) {
-                <span
-                  class="relative inline-block"
-                  (mouseenter)="cardIn(members[$index + 1].handle)"
-                  (mouseleave)="cardOut()"
-                  (focusin)="cardIn(members[$index + 1].handle, true)"
-                  (focusout)="cardOut()"
-                >
-                  <a
-                    href="#"
-                    class="bg-accent-soft text-fg rounded px-1 font-medium"
-                    (click)="$event.preventDefault()"
-                    >{{ "@" + members[$index + 1].handle }}</a
-                  >
-                  @if (card === members[$index + 1].handle) {
-                    <span
-                      [class]="
-                        panel +
-                        ' animate-fade-up absolute top-full left-0 z-20 mt-2 block w-64 p-3 [animation-duration:160ms]'
-                      "
-                      role="dialog"
-                      [aria-label]="members[$index + 1].name"
-                      (mouseenter)="cardKeep()"
-                    >
-                      <span class="flex items-center gap-3">
-                        <span
-                          class="bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full font-semibold"
-                          >{{ initials(members[$index + 1].name) }}</span
-                        >
-                        <span class="min-w-0"
-                          ><span class="text-fg block font-semibold">{{
-                            members[$index + 1].name
-                          }}</span
-                          ><span class="block truncate text-xs">{{
-                            members[$index + 1].role
-                          }}</span></span
-                        >
-                      </span>
-                      <span class="mt-2 flex items-center gap-1 text-xs"
-                        ><icon name="lucide:building-2" class="size-3" />{{
-                          members[$index + 1].company
-                        }}</span
-                      >
-                      <span class="mt-1 flex items-center gap-1 text-xs"
-                        ><icon name="lucide:map-pin" class="size-3" />{{
-                          members[$index + 1].city
-                        }}</span
-                      >
-                      <span class="mt-3 flex gap-2"
-                        ><button
-                          type="button"
-                          class="btn btn-primary flex-1 py-1 text-xs"
-                        >
-                          Message</button
-                        ><button
-                          type="button"
-                          class="btn btn-ghost flex-1 py-1 text-xs"
-                        >
-                          Profile
-                        </button></span
-                      >
-                    </span>
-                  }
-                </span>
-              }
-              {{ m.text }}
-            </span>
+          <p class="text-muted min-w-0">
+            <span class="text-fg font-semibold">{{ m.name }}</span>
+            @if ($index < members.length - 1) {
+              <cl-preview-card-trigger
+                [target]="'pc-' + members[$index + 1].handle"
+                href="#"
+                [openDelay]="500"
+                class="bg-accent-soft text-fg rounded px-1 font-medium"
+                >{{ "@" + members[$index + 1].handle }}</cl-preview-card-trigger
+              >
+            }
+            {{ m.text }}
           </p>
         </div>
+      }
+      @for (m of members; track m.handle) {
+        <cl-preview-card
+          [id]="'pc-' + m.handle"
+          class="w-64 p-3 text-sm"
+          role="dialog"
+          [aria-label]="m.name"
+        >
+          <span class="flex items-center gap-3">
+            <span
+              class="bg-accent-soft grid size-10 shrink-0 place-items-center rounded-full font-semibold"
+              >{{ initials(m.name) }}</span
+            >
+            <span class="min-w-0"
+              ><span class="text-fg block font-semibold">{{ m.name }}</span
+              ><span class="text-muted block truncate text-xs">{{
+                m.role
+              }}</span></span
+            >
+          </span>
+          <span class="text-muted mt-2 flex items-center gap-1 text-xs"
+            ><icon name="lucide:building-2" class="size-3" />{{
+              m.company
+            }}</span
+          >
+          <span class="text-muted mt-1 flex items-center gap-1 text-xs"
+            ><icon name="lucide:map-pin" class="size-3" />{{ m.city }}</span
+          >
+          <span class="mt-3 flex gap-2"
+            ><button type="button" class="btn btn-primary flex-1 py-1 text-xs">
+              Message</button
+            ><button type="button" class="btn btn-ghost flex-1 py-1 text-xs">
+              Profile
+            </button></span
+          >
+        </cl-preview-card>
       }
     </div>
   } @else if (name === "tooltip" && demo === 0) {
@@ -716,49 +675,33 @@
         role="toolbar"
         aria-label="Formatting"
       >
+        {{-- <cl-tooltip-trigger> + <cl-tooltip>: a hint popover anchored by CSS, shown on hover (after a short delay) and focus, hidden on Esc, blur or leaving. --}}
         @for (t of tools; track t.id) {
-          <span class="relative">
-            <button
-              type="button"
-              class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-[calc(var(--radius)*0.6)]"
-              [aria-label]="t.label"
-              [aria-describedby]="tip === t.id ? 'tip-' + t.id : null"
-              (mouseenter)="tipIn(t.id)"
-              (mouseleave)="tipOut()"
-              (focus)="tipIn(t.id)"
-              (blur)="tipOut()"
-              (keydown.esc)="tipOut()"
-            >
-              @if (t.id === "bold") {
-                <icon name="lucide:bold" class="size-4" />
-              } @else if (t.id === "italic") {
-                <icon name="lucide:italic" class="size-4" />
-              } @else if (t.id === "link") {
-                <icon name="lucide:link" class="size-4" />
-              } @else if (t.id === "list") {
-                <icon name="lucide:list" class="size-4" />
-              } @else if (t.id === "image") {
-                <icon name="lucide:image" class="size-4" />
-              } @else {
-                <icon name="lucide:undo-2" class="size-4" />
-              }
-            </button>
-            @if (tip === t.id) {
-              <span
-                [id]="'tip-' + t.id"
-                role="tooltip"
-                [class]="bubble + ' top-full left-1/2 mt-2 -translate-x-1/2'"
-              >
-                <i
-                  class="bg-fg absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"
-                ></i>
-                {{ t.label }}
-                @if (t.keys) {
-                  <span class="opacity-60">{{ t.keys }}</span>
-                }
-              </span>
+          <cl-tooltip-trigger
+            [target]="'tip-' + t.id"
+            class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded-[calc(var(--radius)*0.6)]"
+            [aria-label]="t.label"
+          >
+            @if (t.id === "bold") {
+              <icon name="lucide:bold" class="size-4" />
+            } @else if (t.id === "italic") {
+              <icon name="lucide:italic" class="size-4" />
+            } @else if (t.id === "link") {
+              <icon name="lucide:link" class="size-4" />
+            } @else if (t.id === "list") {
+              <icon name="lucide:list" class="size-4" />
+            } @else if (t.id === "image") {
+              <icon name="lucide:image" class="size-4" />
+            } @else {
+              <icon name="lucide:undo-2" class="size-4" />
             }
-          </span>
+          </cl-tooltip-trigger>
+          <cl-tooltip [id]="'tip-' + t.id" side="bottom">
+            {{ t.label }}
+            @if (t.keys) {
+              <span class="opacity-60">{{ t.keys }}</span>
+            }
+          </cl-tooltip>
         }
       </div>
       <div
@@ -771,8 +714,8 @@
         </p>
       </div>
       <p class="text-muted text-xs">
-        Tooltips open after 600 ms; moving to a neighbour within 300 ms opens it
-        instantly. Tab to the buttons to see them on focus.
+        Tooltips open after a short delay on hover or focus; Esc hides them. Tab
+        to the buttons to see them.
       </p>
     </div>
   } @else if (name === "tooltip") {

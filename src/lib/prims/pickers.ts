@@ -3,6 +3,7 @@ import type { Prim } from "./types.ts";
 export const pickers: Prim[] = [
   {
     id: "select",
+    ui: "https://ui.clarusjs.com/components/select/",
     name: "Select",
     group: "pickers",
     summary:
@@ -29,6 +30,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "combobox",
+    ui: "https://ui.clarusjs.com/components/combobox/",
     name: "Combobox",
     group: "pickers",
     summary:
@@ -54,6 +56,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "autocomplete",
+    ui: "https://ui.clarusjs.com/components/autocomplete/",
     name: "Autocomplete",
     group: "pickers",
     summary:
@@ -78,6 +81,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "calendar",
+    ui: "https://ui.clarusjs.com/components/calendar/",
     name: "Calendar",
     group: "pickers",
     summary:
@@ -102,6 +106,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "range-calendar",
+    ui: "https://ui.clarusjs.com/components/calendar/",
     name: "RangeCalendar",
     group: "pickers",
     summary:
@@ -124,6 +129,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "date-field",
+    ui: "https://ui.clarusjs.com/components/date-field/",
     name: "DateField",
     group: "pickers",
     summary: "A typed date input split into month, day and year segments.",
@@ -138,7 +144,9 @@ export const pickers: Prim[] = [
     ],
     keys: [
       ["0–9", "Type the segment; moves on when full"],
-      ["↑ ↓", "Increase / decrease the focused segment"],
+      ["↑ ↓", "Increase / decrease the focused segment (wraps)"],
+      ["PageUp PageDown", "Step the segment by ten"],
+      ["Home End", "Lowest / highest value of the segment"],
       ["← →", "Move between segments"],
       ["Backspace", "Clear the segment"],
     ],
@@ -146,6 +154,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "date-picker",
+    ui: "https://ui.clarusjs.com/components/date-picker/",
     name: "DatePicker",
     group: "pickers",
     summary: "A DateField with a button that opens a Calendar in a popover.",
@@ -168,6 +177,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "slider",
+    ui: "https://ui.clarusjs.com/components/slider/",
     name: "Slider",
     group: "pickers",
     summary:
@@ -190,6 +200,7 @@ export const pickers: Prim[] = [
   },
   {
     id: "file-drop",
+    ui: "https://ui.clarusjs.com/components/file-upload/",
     name: "FileDrop",
     group: "pickers",
     summary:

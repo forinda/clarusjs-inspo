@@ -3,6 +3,7 @@ import type { Prim } from "./types.ts";
 export const forms: Prim[] = [
   {
     id: "button",
+    ui: "https://ui.clarusjs.com/components/button/",
     name: "Button",
     group: "forms",
     summary:
@@ -25,6 +26,7 @@ export const forms: Prim[] = [
   },
   {
     id: "input",
+    ui: "https://ui.clarusjs.com/components/input/",
     name: "Input",
     group: "forms",
     summary:
@@ -44,6 +46,7 @@ export const forms: Prim[] = [
   },
   {
     id: "field",
+    ui: "https://ui.clarusjs.com/components/field/",
     name: "Field",
     group: "forms",
     summary:
@@ -62,6 +65,7 @@ export const forms: Prim[] = [
   },
   {
     id: "fieldset",
+    ui: "https://ui.clarusjs.com/components/fieldset/",
     name: "Fieldset",
     group: "forms",
     summary:
@@ -80,6 +84,7 @@ export const forms: Prim[] = [
   },
   {
     id: "form",
+    ui: "https://ui.clarusjs.com/components/form/",
     name: "Form",
     group: "forms",
     summary:
@@ -98,6 +103,7 @@ export const forms: Prim[] = [
   },
   {
     id: "checkbox",
+    ui: "https://ui.clarusjs.com/components/checkbox/",
     name: "Checkbox",
     group: "forms",
     summary:
@@ -116,6 +122,7 @@ export const forms: Prim[] = [
   },
   {
     id: "checkbox-group",
+    ui: "https://ui.clarusjs.com/components/checkbox-group/",
     name: "CheckboxGroup",
     group: "forms",
     summary:
@@ -137,6 +144,7 @@ export const forms: Prim[] = [
   },
   {
     id: "radio-group",
+    ui: "https://ui.clarusjs.com/components/radio-group/",
     name: "RadioGroup",
     group: "forms",
     summary:
@@ -158,6 +166,7 @@ export const forms: Prim[] = [
   },
   {
     id: "switch",
+    ui: "https://ui.clarusjs.com/components/switch/",
     name: "Switch",
     group: "forms",
     summary: "An on/off setting that applies immediately, no save button.",
@@ -178,6 +187,7 @@ export const forms: Prim[] = [
   },
   {
     id: "toggle",
+    ui: "https://ui.clarusjs.com/components/toggle/",
     name: "Toggle",
     group: "forms",
     summary: "A button that stays pressed: Bold, Pin, Mute, Follow.",
@@ -212,12 +222,14 @@ export const forms: Prim[] = [
     ],
     keys: [
       ["← →", "Move focus between items"],
-      ["Space", "Press"],
+      ["Home End", "First / last item"],
+      ["Space / Enter", "Press"],
     ],
     demos: ["Text formatting", "View switcher"],
   },
   {
     id: "number-field",
+    ui: "https://ui.clarusjs.com/components/number-field/",
     name: "NumberField",
     group: "forms",
     summary:
@@ -233,13 +245,14 @@ export const forms: Prim[] = [
     ],
     keys: [
       ["↑ ↓", "Step up / down"],
-      ["Shift + ↑ ↓", "Step ×10"],
+      ["PageUp PageDown", "Step ×10"],
       ["Home End", "Min / max"],
     ],
     demos: ["Cart quantity", "Price", "Thermostat"],
   },
   {
     id: "otp-field",
+    ui: "https://ui.clarusjs.com/components/otp-input/",
     name: "OTPField",
     group: "forms",
     summary:
