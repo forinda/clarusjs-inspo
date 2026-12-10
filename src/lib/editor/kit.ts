@@ -19,6 +19,7 @@ import {
   type Extension,
 } from "@clarusjs/editor";
 import { setBlockType } from "prosemirror-commands";
+import { DOMSerializer } from "prosemirror-model";
 import { liftListItem, splitListItem } from "prosemirror-schema-list";
 import {
   NodeSelection,
@@ -46,7 +47,7 @@ import {
   type MarkTag,
 } from "./schema.ts";
 export * from "./schema.ts";
-import type { DiffPart } from "./diff.ts";
+import { wordDiff, type DiffPart } from "./diff.ts";
 
 /** The extension lists the demos run. Same options, same list (the package's content() caches by identity). */
 const kits = new Map<string, Extension[]>();
@@ -210,13 +211,15 @@ export function setLink(
     );
   }
   const at = linkAt(v.state);
-  if (!href) return ed.run("unlink");
+  // the caret's own link: a collapsed unlink would also take an adjacent link with another href
+  // ponytail: remove the unlink half when https://github.com/forinda/clarusjs/issues/1232 lands
   if (v.state.selection.empty && at)
     v.dispatch(
       v.state.tr.setSelection(
         TextSelection.create(v.state.doc, at.from, at.to),
       ),
     );
+  if (!href) return ed.run("unlink");
   const ok = ed.run(
     "link",
     /^[a-z][\w+.-]*:|^[/#]/i.test(href) ? href : "https://" + href,
@@ -254,7 +257,7 @@ export const textAfter = (state: EditorState) => {
   );
 };
 
-/** Calls `changed` after every document change and `moved` after a selection-only one. */
+/** Calls `changed` after every document change and `moved` after a selection-only (or stored-marks-only) one. */
 export function watch(
   ed: Editor,
   changed: () => void,
@@ -264,7 +267,8 @@ export function watch(
     view: () => ({
       update: (v, prev) =>
         v.state.doc.eq(prev.doc)
-          ? v.state.selection.eq(prev.selection)
+          ? v.state.selection.eq(prev.selection) &&
+            v.state.storedMarks === prev.storedMarks
             ? undefined
             : moved()
           : changed(),
@@ -273,6 +277,21 @@ export function watch(
 }
 
 // ── behaviour the package doesn't have yet ──────────────────────────────────
+
+/**
+ * The doc as HTML, the way the package serializes its value. Read it in `watch` callbacks: they run inside the view
+ * update, before the package publishes `ed.value`.
+ */
+// ponytail: remove when https://github.com/forinda/clarusjs/issues/1233 lands
+export function htmlOf(ed: Editor) {
+  const div = document.createElement("div");
+  div.append(
+    DOMSerializer.fromSchema(ed.schema).serializeFragment(
+      ed.view.state.doc.content,
+    ),
+  );
+  return div.innerHTML;
+}
 
 /** Turns editing off until the returned function is called. */
 // ponytail: remove when https://github.com/forinda/clarusjs/issues/1141 lands (a plugin's editable: false wins over the view's)
@@ -300,11 +319,14 @@ export function blockEnter(ed: Editor) {
             liftListItem(li)(view.state, view.dispatch)
           );
         if (s.nodes.todo && $from.parent.type === s.nodes.todo) {
+          // a selection across blocks takes the editor's own Enter
+          if (!$from.sameParent(view.state.selection.$to)) return false;
           if (!$from.parent.content.size)
             return setBlockType(s.nodes.paragraph!)(view.state, view.dispatch);
+          const tr = view.state.tr.deleteSelection();
           view.dispatch(
-            view.state.tr
-              .split($from.pos, 1, [
+            tr
+              .split(tr.selection.from, 1, [
                 { type: s.nodes.todo, attrs: { checked: false } },
               ])
               .scrollIntoView(),
@@ -482,13 +504,18 @@ export function propose(ed: Editor, from: number, to: number) {
         v.state.tr.setMeta(diffKey, DecorationSet.create(v.state.doc, decos)),
       );
     },
+    // applies the diff step by step, so what it leaves unchanged (a mention chip, marks) stays as it is
     accept(text: string) {
       done();
-      v.dispatch(
-        v.state.tr
-          .insertText(text.replaceAll("￼", ""), from, to)
-          .scrollIntoView(),
-      );
+      const tr = v.state.tr;
+      let pos = from;
+      for (const p of wordDiff(orig, text)) {
+        const m = (n: number) => tr.mapping.map(n);
+        if (p.op === "+") tr.insertText(p.text.replaceAll("￼", ""), m(pos));
+        else if (p.op === "-") tr.delete(m(pos), m(pos + p.text.length));
+        if (p.op !== "+") pos += p.text.length;
+      }
+      v.dispatch(tr.scrollIntoView());
     },
     reject() {
       done();

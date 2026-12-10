@@ -207,6 +207,7 @@ export const hr = defineExtension({
   inputRules: (s) => [
     new InputRule(/^---$/, (state, _m, start) => {
       const $s = state.doc.resolve(start);
+      if ($s.parent.content.size !== 2) return null; // text after the caret: the dash types normally
       const from = $s.before();
       const tr = state.tr.replaceWith(from, $s.after(), [
         s.nodes.horizontal_rule!.create(),
@@ -620,7 +621,8 @@ export function linkAt(
     if (m) {
       if (found && found.to === pos && found.href === m.attrs.href)
         found.to = end;
-      else if (!found || found.to < from)
+      // a run ending where a nonempty selection starts is the link before it, not the selected one
+      else if (!found || found.to < from || (found.to === from && from < to))
         found = { href: m.attrs.href, from: pos, to: end };
     }
     pos = end;

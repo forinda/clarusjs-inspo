@@ -77,7 +77,9 @@
     };
   };
   const menuOpen = () =>
-    !!wrap?.querySelector("[data-part=suggestions]:not([hidden])");
+    !!wrap?.querySelector(
+      "[data-mentions]:not([hidden]),[data-actions]:not([hidden])",
+    );
   // ponytail: own bubble placement; remove when https://github.com/forinda/clarusjs/issues/1151 lands
   function sync() {
     if (
@@ -145,20 +147,29 @@
     ctrl?.abort();
     ghosts?.show("");
     bubble = null;
-    pending = propose(ed, from, to);
+    result = "";
+    // each run owns its proposal: once Esc or a newer run replaces it, this one stops touching shared state
+    const p = propose(ed, from, to);
+    pending = p;
     const c = (ctrl = new AbortController());
     doing = actions.find((x) => x.id === a)!.label;
     status = "thinking";
     place();
+    // the read-only editor loses focus, so the bar takes it now: its keys (Esc, ⌘Enter) decide the change
+    requestAnimationFrame(() =>
+      wrap?.querySelector<HTMLElement>("[data-stop]")?.focus(),
+    );
     await new Promise((ok) => setTimeout(ok, 700));
+    if (pending !== p) return;
     if (c.signal.aborted) return finish(false);
     status = "streaming";
-    result = "";
-    for await (const w of ai.transform(pending.orig, a, { signal: c.signal })) {
+    for await (const w of ai.transform(p.orig, a, { signal: c.signal })) {
+      if (pending !== p) return;
       result += w;
-      pending.render(wordDiff(pending.orig, result));
+      p.render(wordDiff(p.orig, result));
       place();
     }
+    if (pending !== p) return;
     status = "review";
     place();
     requestAnimationFrame(() =>
@@ -177,8 +188,9 @@
     };
   };
   const stop = () => ctrl?.abort();
+  // accepting needs a finished proposal (review); rejecting works while it's thinking or writing
   function finish(keep: boolean) {
-    if (!ed || !pending) return;
+    if (!ed || !pending || (keep && status !== "review")) return;
     ctrl?.abort();
     if (keep && result) pending.accept(result);
     else pending.reject();
@@ -223,12 +235,6 @@
               return false;
             },
           },
-          // ⌘Enter / Esc decide a pending change from the editor too (the bar takes focus once it's ready)
-          handleKeyDown: (_v, k) =>
-            !!pending &&
-            ((k.key === "Enter" && (k.metaKey || k.ctrlKey)) ||
-              k.key === "Escape") &&
-            (finish(k.key === "Enter"), true),
         },
       }),
       watch(e, changed, sync),
@@ -410,6 +416,7 @@
             type="button"
             class="btn btn-ghost px-2.5 py-1 text-xs"
             (click)="stop()"
+            data-stop
           >
             <icon name="lucide:square" class="size-3" />Stop
           </button>
