@@ -6,6 +6,9 @@
   // typing presence to it. Also: attachments (picker, drop, paste), dictation and voice notes,
   // model picker + settings popover, send / stop / regenerate, presence and activity indicators.
   // Variants: 0 AI assistant, 1 support chat (human agent), 2 code assistant. AI is the local mock provider.
+  // Embedding (the AI chat gallery screens): [uid] keeps field ids unique when several sit on one page, [seed] swaps
+  // the opening question, [fresh] starts with an empty thread, [fill] makes the thread fill a flex-column parent.
+  // [(prompt)] sends a message from outside (starter cards, quick replies); (sent) and (replied) report each turn.
   import {
     mockProvider,
     mockReply,
@@ -32,7 +35,21 @@
   import { filesEnter, watch } from "~/lib/editor/kit.ts";
   import { fakeList } from "~/lib/fake.ts";
   import { browser } from "clarusjs/runtime";
-  const { variant = 0 } = defProps<{ variant?: number }>();
+  const {
+    variant = 0,
+    uid = "",
+    seed,
+    fresh = false,
+    fill = false,
+  } = defProps<{
+    variant?: number;
+    uid?: string;
+    seed?: string;
+    fresh?: boolean;
+    fill?: boolean;
+  }>();
+  let prompt = defModel<string>(() => "");
+  const emit = defEvents<{ sent: string; replied: string }>();
 
   const ai = mockProvider({ seed: 11 });
   const models = [
@@ -68,47 +85,51 @@
     ]),
   );
   const seedQ =
+    seed ??
     [
       "Can you outline a launch plan for the new pricing page?",
       "",
       "Why does my cart hook render twice on every update?",
-    ][variant] ?? "";
+    ][variant] ??
+    "";
   let msgs = state<Msg[]>(
-    support
-      ? [
-          {
-            id: 1,
-            role: "agent",
-            text: "Hi, I'm Ana from billing support. How can I help today?",
-          },
-          {
-            id: 2,
-            role: "user",
-            text: "My last invoice shows the wrong VAT number.",
-          },
-          {
-            id: 3,
-            role: "agent",
-            text: "Sorry about that! Could you send a screenshot of the invoice header?",
-          },
-        ]
-      : [
-          {
-            id: 1,
-            role: "user",
-            text: seedQ,
-            files: code ? ["use-cart.ts"] : undefined,
-          },
-          {
-            id: 2,
-            role: "assistant",
-            text: mockReply(
-              [{ role: "user", text: seedQ }],
-              { tools: code ? ["code"] : [] },
-              11,
-            ),
-          },
-        ],
+    fresh
+      ? []
+      : support
+        ? [
+            {
+              id: 1,
+              role: "agent",
+              text: "Hi, I'm Ana from billing support. How can I help today?",
+            },
+            {
+              id: 2,
+              role: "user",
+              text: "My last invoice shows the wrong VAT number.",
+            },
+            {
+              id: 3,
+              role: "agent",
+              text: "Sorry about that! Could you send a screenshot of the invoice header?",
+            },
+          ]
+        : [
+            {
+              id: 1,
+              role: "user",
+              text: seedQ,
+              files: code ? ["use-cart.ts"] : undefined,
+            },
+            {
+              id: 2,
+              role: "assistant",
+              text: mockReply(
+                [{ role: "user", text: seedQ }],
+                { tools: code ? ["code"] : [] },
+                11,
+              ),
+            },
+          ],
   );
 
   // ── composer state ──
@@ -118,7 +139,7 @@
   const text = derived(() =>
     typeof draft === "string" ? draft : plainText(draft, "json"),
   );
-  const fieldId = "composer-" + variant;
+  const fieldId = "composer-" + (uid || variant);
   let curEd: Editor | null = null;
   let atts = state<Attachment[]>([]);
   let over = state(false);
@@ -246,23 +267,32 @@
   async function send() {
     if (!canSend) return;
     stopDictation?.();
-    msgs = [
-      ...msgs,
-      {
-        id: nextId++,
-        role: "user",
-        text: text.trim(),
-        files: atts.filter((a) => !a.error).map((a) => a.name),
-      },
-    ];
+    const files = atts.filter((a) => !a.error).map((a) => a.name);
     atts.forEach(release);
     atts = [];
+    const t = text.trim();
     draft = "";
     curEd?.clear();
     typing = false;
+    await post(t, files);
+  }
+  async function post(t: string, files: string[] = []) {
+    msgs = [...msgs, { id: nextId++, role: "user", text: t, files }];
+    emit("sent", t);
     scrollDown();
     await reply();
   }
+  // A prompt set from outside goes through the same path as a typed one (ignored while a reply is running).
+  effect(() => {
+    const p = prompt.trim();
+    // `thread` is only set by [use] in the live island; the parent's render copy also runs this effect in the
+    // browser but has no emit(), so it must not send.
+    if (!browser || !p || !thread) return;
+    setTimeout(() => {
+      prompt = "";
+      if (!busy) void post(p);
+    });
+  });
   async function reply() {
     const c = (ctrl = new AbortController());
     if (support) {
@@ -270,15 +300,11 @@
       remote = true;
       const ok = await wait(1800, c.signal);
       remote = false;
-      if (ok)
-        msgs = [
-          ...msgs,
-          {
-            id: nextId++,
-            role: "agent",
-            text: agentLines[nextId % agentLines.length],
-          },
-        ];
+      if (ok) {
+        const t = agentLines[nextId % agentLines.length];
+        msgs = [...msgs, { id: nextId++, role: "agent", text: t }];
+        emit("replied", t);
+      }
       return scrollDown();
     }
     phase = "thinking";
@@ -306,6 +332,7 @@
     }
     if (c.signal.aborted)
       msgs = msgs.map((m) => (m.id === id ? { ...m, stopped: true } : m));
+    else emit("replied", msgs.find((m) => m.id === id)?.text ?? "");
     phase = "idle";
   }
   const stop = () => ctrl?.abort();
@@ -442,11 +469,17 @@
 </script>
 
 <div
-  class="prim-demo text-step-0 grid w-full max-w-[680px] min-w-0 grid-cols-1 gap-2"
+  [class]="
+    'prim-demo text-step-0 w-full min-w-0 gap-2 ' +
+    (fill ? 'flex h-full min-h-0 flex-col' : 'grid max-w-[680px] grid-cols-1')
+  "
 >
   {{-- thread --}}
   <div
-    class="grid max-h-80 content-start gap-3 overflow-y-auto pr-1"
+    [class]="
+      'grid content-start gap-3 overflow-y-auto pr-1 ' +
+      (fill ? 'min-h-0 flex-1' : 'max-h-80')
+    "
     [use]="setThread"
     aria-label="Conversation"
     role="log"
@@ -911,7 +944,7 @@
         <icon name="lucide:x" class="size-3.5" />
       </button>
     </p>
-  } @else if (!support) {
+  } @else if (!support && !fill) {
     <p class="text-muted text-[11px]">
       Enter to send · Shift+Enter for a new line · simulated locally, no model
       is called
