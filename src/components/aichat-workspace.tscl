@@ -30,7 +30,26 @@
   const level = derived(() =>
     used > LIMIT ? "danger" : used > LIMIT * 0.85 ? "warning" : "accent",
   );
-  const onCount = derived(() => kfiles.filter((f) => f.on).length);
+  // What a request actually sends: the instructions, then the switched-on files smallest first while they fit
+  // (over the limit, the largest are the ones left out).
+  const sentFiles = derived(() => {
+    let total = Math.round(instructions.length / 4);
+    const keep: string[] = [];
+    for (const f of kfiles
+      .filter((f) => f.on)
+      .sort((x, y) => x.tokens - y.tokens))
+      if (total + f.tokens <= LIMIT) {
+        keep.push(f.name);
+        total += f.tokens;
+      }
+    return keep;
+  });
+  const context = derived(
+    () =>
+      "Using the project instructions" +
+      (sentFiles.length ? " and " + sentFiles.join(", ") : "") +
+      ".",
+  );
   const flip = (name: string) =>
     (kfiles = kfiles.map((f) => (f.name === name ? { ...f, on: !f.on } : f)));
   const k = (n: number) => (n / 1000).toFixed(1) + "k";
@@ -53,6 +72,8 @@
   ].map((q) => ({
     q,
     a: mockReply([{ role: "user", text: q }], { tools: [] }, 31),
+    // the files that answer was written with (the knowledge files switched on at the time)
+    files: 3,
   }));
   let branch = state(1);
   const b = derived(() => branches[branch]);
@@ -237,98 +258,111 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col p-3">
-      @for (id of [active]; track id) {
-        @if (id === 0) {
-          <div
-            class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1 text-sm"
-            aria-label="Earlier messages"
-          >
-            <div class="flex gap-2.5">
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
-                [style]="hue(1)"
-                >{{ initials(people[1]) }}</span
-              >
-              <div class="min-w-0">
-                <p class="text-muted text-xs">{{ people[1] }} · 9:12</p>
-                <p>
-                  Kicking this off: we need hero options before Thursday's
-                  review. <b class="text-accent">@Atlas</b> can you start?
+      {{-- Every thread stays mounted (hidden when not shown), so its messages and draft survive switching. --}}
+      @for (t of threads; track t) {
+        <div
+          class="flex min-h-0 flex-1 flex-col"
+          [hidden]="$index !== active"
+          data-thread
+        >
+          @if ($index === 0) {
+            <div
+              class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pr-1 text-sm"
+              aria-label="Earlier messages"
+            >
+              <div class="flex gap-2.5">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+                  [style]="hue(1)"
+                  >{{ initials(people[1]) }}</span
+                >
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">{{ people[1] }} · 9:12</p>
+                  <p>
+                    Kicking this off: we need hero options before Thursday's
+                    review. <b class="text-accent">@Atlas</b> can you start?
+                  </p>
+                </div>
+              </div>
+              <div class="grid justify-items-end gap-1">
+                <p class="text-muted text-xs">{{ people[0] }} · edited</p>
+                <p
+                  class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2"
+                  data-branch-q
+                >
+                  {{ b.q }}
                 </p>
-              </div>
-            </div>
-            <div class="grid justify-items-end gap-1">
-              <p class="text-muted text-xs">{{ people[0] }} · edited</p>
-              <p
-                class="bg-accent-soft rounded-theme max-w-[85%] rounded-br-sm px-3 py-2"
-                data-branch-q
-              >
-                {{ b.q }}
-              </p>
-              <div
-                class="text-muted flex items-center text-xs"
-                role="group"
-                aria-label="Versions of this message"
-              >
-                <button
-                  type="button"
-                  [class]="icon"
-                  aria-label="Previous version"
-                  (click)="stepBranch(-1)"
-                  data-branch-prev
+                <div
+                  class="text-muted flex items-center text-xs"
+                  role="group"
+                  aria-label="Versions of this message"
                 >
-                  <icon name="lucide:chevron-left" class="size-3.5" />
-                </button>
-                <span class="num" data-branch
-                  >{{ branch + 1 }}/{{ branches.length }}</span
+                  <button
+                    type="button"
+                    [class]="icon"
+                    aria-label="Previous version"
+                    (click)="stepBranch(-1)"
+                    data-branch-prev
+                  >
+                    <icon name="lucide:chevron-left" class="size-3.5" />
+                  </button>
+                  <span class="num" data-branch
+                    >{{ branch + 1 }}/{{ branches.length }}</span
+                  >
+                  <button
+                    type="button"
+                    [class]="icon"
+                    aria-label="Next version"
+                    (click)="stepBranch(1)"
+                    data-branch-next
+                  >
+                    <icon name="lucide:chevron-right" class="size-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div class="flex gap-2.5">
+                <span
+                  class="bg-accent text-on-accent grid size-7 shrink-0 place-items-center rounded-full"
+                  ><icon name="lucide:sparkles" class="size-3.5"
+                /></span>
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">
+                    Atlas · used {{ b.files }} files
+                  </p>
+                  <p class="whitespace-pre-wrap" data-branch-a>{{ b.a }}</p>
+                </div>
+              </div>
+              <div class="flex gap-2.5">
+                <span
+                  class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
+                  [style]="hue(2)"
+                  >{{ initials(people[2]) }}</span
                 >
-                <button
-                  type="button"
-                  [class]="icon"
-                  aria-label="Next version"
-                  (click)="stepBranch(1)"
-                  data-branch-next
-                >
-                  <icon name="lucide:chevron-right" class="size-3.5" />
-                </button>
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">{{ people[2] }} · 9:40</p>
+                  <p>Option 2 reads best. Can we get a shorter version?</p>
+                </div>
               </div>
             </div>
-            <div class="flex gap-2.5">
-              <span
-                class="bg-accent text-on-accent grid size-7 shrink-0 place-items-center rounded-full"
-                ><icon name="lucide:sparkles" class="size-3.5"
-              /></span>
-              <div class="min-w-0">
-                <p class="text-muted text-xs">
-                  Atlas · used {{ onCount }} files
-                </p>
-                <p class="whitespace-pre-wrap" data-branch-a>{{ b.a }}</p>
-              </div>
+            <div class="flex max-h-[55%] min-h-0 shrink-0 flex-col pt-2">
+              <kit-composer
+                uid="workspace-0"
+                [fresh]="true"
+                [fill]="true"
+                [context]="context"
+              />
             </div>
-            <div class="flex gap-2.5">
-              <span
-                class="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
-                [style]="hue(2)"
-                >{{ initials(people[2]) }}</span
-              >
-              <div class="min-w-0">
-                <p class="text-muted text-xs">{{ people[2] }} · 9:40</p>
-                <p>Option 2 reads best. Can we get a shorter version?</p>
-              </div>
+          } @else {
+            <div class="flex min-h-0 flex-1 flex-col">
+              <kit-composer
+                [uid]="'workspace-' + $index"
+                [seed]="t"
+                [fill]="true"
+                [context]="context"
+              />
             </div>
-          </div>
-          <div class="flex max-h-[55%] min-h-0 shrink-0 flex-col pt-2">
-            <kit-composer uid="workspace-0" [fresh]="true" [fill]="true" />
-          </div>
-        } @else {
-          <div class="flex min-h-0 flex-1 flex-col">
-            <kit-composer
-              [uid]="'workspace-' + id"
-              [seed]="threads[id]"
-              [fill]="true"
-            />
-          </div>
-        }
+          }
+        </div>
       }
     </div>
   </div>

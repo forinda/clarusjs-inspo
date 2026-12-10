@@ -48,9 +48,35 @@
   });
   const cur = derived(() => chats.find((c) => c.id === active) ?? chats[0]);
   const isNew = derived(() => cur.title === "New chat");
-  const open = (id: number) => {
-    active = id;
+  // Narrow screens: the history drawer takes focus (the chat behind is inert), Esc closes it, focus returns.
+  let menuBtn: HTMLElement | null = null;
+  let nav: HTMLElement | null = null;
+  const setMenu = (el: HTMLElement) => {
+    menuBtn = el;
+  };
+  const setNav = (el: HTMLElement) => {
+    nav = el;
+  };
+  const openDrawer = () => {
+    drawer = true;
+    setTimeout(() => nav?.querySelector<HTMLElement>("button")?.focus());
+  };
+  const closeDrawer = () => {
+    if (!drawer) return;
     drawer = false;
+    menuBtn?.focus();
+  };
+  const onNavKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeDrawer();
+  };
+  // Each chat opened stays mounted (hidden when not shown), so its live messages and draft survive switching.
+  // ponytail: one editor per opened chat; cap or serialise threads if the list ever gets long
+  let opened = state<number[]>([1]);
+  const chatOf = (id: number) => chats.find((c) => c.id === id) ?? chats[0];
+  const open = (id: number) => {
+    if (!opened.includes(id)) opened = [...opened, id];
+    active = id;
+    closeDrawer();
   };
   const newChat = () => {
     const id = nextId++;
@@ -65,7 +91,13 @@
     const title = t.length > 40 ? t.slice(0, 40) + "…" : t || "Files";
     chats = chats.map((c) => (c.id === active ? { ...c, title } : c));
   };
-  const share = () => {
+  // The demo's "link" is this page; a real app would mint a share URL for the chat.
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+    } catch {
+      return;
+    }
     shared = true;
     setTimeout(() => (shared = false), 1600);
   };
@@ -87,7 +119,8 @@
       type="button"
       class="bg-fg/30 absolute inset-0 z-10 hidden @max-3xl:block"
       aria-label="Close history"
-      (click)="drawer = false"
+      tabindex="-1"
+      (click)="closeDrawer()"
     ></button>
   }
   <nav
@@ -97,6 +130,8 @@
       (collapsed ? '@3xl:hidden' : '')
     "
     aria-label="Conversations"
+    [use]="setNav"
+    (keydown)="onNavKey($event)"
   >
     <div class="flex items-center gap-2 px-1 pt-1">
       <span
@@ -108,7 +143,7 @@
         type="button"
         [class]="icon"
         aria-label="Hide history"
-        (click)="(collapsed = true), (drawer = false)"
+        (click)="(collapsed = true), closeDrawer()"
       >
         <icon name="lucide:panel-left-close" class="size-4" />
       </button>
@@ -186,13 +221,14 @@
     </div>
   </nav>
 
-  <div class="flex min-w-0 flex-1 flex-col">
+  <div class="flex min-w-0 flex-1 flex-col" [inert]="drawer">
     <header class="border-border flex items-center gap-1 border-b px-2 py-1.5">
       <button
         type="button"
         [class]="icon + ' @3xl:hidden'"
         aria-label="Open history"
-        (click)="drawer = true"
+        [use]="setMenu"
+        (click)="openDrawer()"
       >
         <icon name="lucide:menu" class="size-4" />
       </button>
@@ -218,20 +254,26 @@
       </button>
     </header>
     <div class="mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col p-3">
-      @for (id of [active]; track id) {
-        @if (isNew) {
-          <div class="grid flex-1 place-content-center gap-1 text-center">
-            <p class="t-h3">What are we working on?</p>
-            <p class="text-muted text-sm">
-              Ask a question, drop a file or dictate.
-            </p>
-          </div>
-        }
-        <div [class]="isNew ? 'shrink-0' : 'flex min-h-0 flex-1 flex-col'">
+      @if (isNew) {
+        <div class="grid flex-1 place-content-center gap-1 text-center">
+          <p class="t-h3">What are we working on?</p>
+          <p class="text-muted text-sm">
+            Ask a question, drop a file or dictate.
+          </p>
+        </div>
+      }
+      @for (id of opened; track id) {
+        <div
+          [class]="
+            id === active && isNew ? 'shrink-0' : 'flex min-h-0 flex-1 flex-col'
+          "
+          [hidden]="id !== active"
+          data-thread
+        >
           <kit-composer
             [uid]="'sidebar-' + id"
-            [seed]="cur.title"
-            [fresh]="isNew"
+            [seed]="chatOf(id).title"
+            [fresh]="chatOf(id).title === 'New chat'"
             [fill]="true"
             (sent)="onSent($event)"
           />

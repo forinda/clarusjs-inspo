@@ -21,17 +21,43 @@
   let started = state(false);
   let key = state(1);
   const cur = derived(() => history.find((h) => h.id === chat));
+  // The drawer takes focus while open (the screen behind is inert), Esc closes it, and focus goes back to the menu.
+  let menuBtn: HTMLElement | null = null;
+  let nav: HTMLElement | null = null;
+  const setMenu = (el: HTMLElement) => {
+    menuBtn = el;
+  };
+  const setNav = (el: HTMLElement) => {
+    nav = el;
+  };
+  const openDrawer = () => {
+    drawer = true;
+    setTimeout(() => nav?.querySelector<HTMLElement>("button")?.focus());
+  };
+  const closeDrawer = () => {
+    if (!drawer) return;
+    drawer = false;
+    menuBtn?.focus();
+  };
+  const onNavKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeDrawer();
+  };
+  // Each chat opened from history stays mounted (hidden when not shown), so its live messages survive switching.
+  // ponytail: one editor per opened chat; cap or serialise threads if history ever gets long
+  let opened = state<number[]>([]);
+  const titleOf = (id: number) => history.find((h) => h.id === id)?.title;
   const open = (id: number) => {
+    if (!opened.includes(id)) opened = [...opened, id];
     chat = id;
     started = true;
-    drawer = false;
+    closeDrawer();
     key = key + 1;
   };
   const newChat = () => {
     chat = 0;
     started = false;
     ask = "";
-    drawer = false;
+    closeDrawer();
     key = key + 1;
   };
   const say = (t: string) => (ask = t);
@@ -58,13 +84,17 @@
             class="size-3.5" /><icon name="lucide:battery-full" class="size-4"
         /></span>
       </div>
-      <header class="flex shrink-0 items-center gap-1 px-2 py-1">
+      <header
+        class="flex shrink-0 items-center gap-1 px-2 py-1"
+        [inert]="drawer"
+      >
         <button
           type="button"
           [class]="icon"
           aria-label="Open history"
           [aria-expanded]="drawer"
-          (click)="drawer = true"
+          [use]="setMenu"
+          (click)="openDrawer()"
           data-menu
         >
           <icon name="lucide:menu" class="size-5" />
@@ -83,8 +113,24 @@
         </button>
       </header>
 
-      <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3">
-        @for (k of [key]; track k) {
+      <div
+        class="flex min-h-0 flex-1 flex-col gap-2 px-3 pb-3"
+        [inert]="drawer"
+      >
+        @for (id of opened; track id) {
+          <div
+            class="flex min-h-0 flex-1 flex-col"
+            [hidden]="chat !== id"
+            data-thread
+          >
+            <kit-composer
+              [uid]="'mobile-h' + id"
+              [seed]="titleOf(id)"
+              [fill]="true"
+            />
+          </div>
+        }
+        @for (k of chat === 0 ? [key] : []; track k) {
           @if (!started) {
             <div
               class="grid flex-1 content-center justify-items-center gap-1 text-center"
@@ -114,8 +160,7 @@
           <div [class]="started ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0'">
             <kit-composer
               [uid]="'mobile-' + k"
-              [seed]="cur ? cur.title : ''"
-              [fresh]="!cur"
+              [fresh]="true"
               [fill]="true"
               [(prompt)]="ask"
               (sent)="started = true"
@@ -129,7 +174,8 @@
           type="button"
           class="bg-fg/40 absolute inset-0 z-10"
           aria-label="Close history"
-          (click)="drawer = false"
+          tabindex="-1"
+          (click)="closeDrawer()"
         ></button>
       }
       <nav
@@ -138,6 +184,8 @@
           (drawer ? 'translate-x-0' : 'invisible -translate-x-full')
         "
         aria-label="History"
+        [use]="setNav"
+        (keydown)="onNavKey($event)"
         data-drawer
       >
         <button

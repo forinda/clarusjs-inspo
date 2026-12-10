@@ -168,7 +168,23 @@
     streaming = false;
   };
   // Hovering or clicking a citation highlights its card, and the other way round.
-  const mark = (n: number) => (hl = n);
+  // Picking a citation scrolls the source strip sideways to its card (never the page).
+  let strip: HTMLElement | null = null;
+  const setStrip = (el: HTMLElement) => {
+    strip = el;
+  };
+  const mark = (n: number) => {
+    hl = n;
+    const el = strip?.querySelectorAll<HTMLElement>("[data-source]")[n - 1];
+    if (!strip || !el) return;
+    const box = strip.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.left >= box.left && r.right <= box.right) return;
+    strip.scrollTo({
+      left: strip.scrollLeft + r.left - box.left - 4,
+      behavior: "smooth",
+    });
+  };
   const initialsOf = (d: string) => d.slice(0, 2).toUpperCase();
   const hue = (d: string) =>
     `background: oklch(0.7 0.13 ${hash(d) % 360} / 0.18); color: oklch(0.55 0.15 ${hash(d) % 360})`;
@@ -221,7 +237,11 @@
           >{{ sources.length }}</span
         >
       </h4>
-      <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" data-sources>
+      <div
+        class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+        [use]="setStrip"
+        data-sources
+      >
         @for (s of sources; track s.n) {
           <button
             type="button"

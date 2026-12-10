@@ -91,20 +91,26 @@
     setTimeout(() => (applied = ""), 1800);
   };
   const reject = () => (fix = null);
+  // The file a request was about: taken when it's sent, so moving to another file mid-reply (or regenerating
+  // later) still edits that one. With context off the request carries no file, so no edit comes back.
+  let asked = "";
+  const onSent = () => {
+    asked = ctx ? cur : "";
+  };
   // ponytail: each reply proposes a summary comment above the file's first export; a real assistant returns a patch
   const onReplied = (t: string) => {
     const first = t
       .split("\n")
       .find((l) => /^\d+\./.test(l))
       ?.replace(/^\d+\.\s*/, "");
-    if (!first) return;
-    const l = files[cur].split("\n");
+    if (!first || !asked) return;
+    const l = files[asked].split("\n");
     const at = Math.max(
       0,
       l.findIndex((x) => /^export /.test(x)),
     );
-    const c = cur.endsWith(".md") ? "> " : "// ";
-    fix = { file: cur, at, remove: 0, add: [c + first] };
+    const c = asked.endsWith(".md") ? "> " : "// ";
+    fix = { file: asked, at, remove: 0, add: [c + first] };
     pane = "editor";
   };
   const open = (n: string) => {
@@ -302,7 +308,7 @@
               : 'border-border text-muted line-through')
           "
           [aria-pressed]="ctx"
-          title="Include the open file as context"
+          title="Include the open file as context (without it Atlas answers but can't suggest an edit)"
           (click)="ctx = !ctx"
           data-ctx
         >
@@ -317,6 +323,7 @@
           uid="code-panel"
           [variant]="2"
           [fill]="true"
+          (sent)="onSent()"
           (replied)="onReplied($event)"
         />
       </div>

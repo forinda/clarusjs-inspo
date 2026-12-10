@@ -8,6 +8,7 @@
   // Variants: 0 AI assistant, 1 support chat (human agent), 2 code assistant. AI is the local mock provider.
   // Embedding (the AI chat gallery screens): [uid] keeps field ids unique when several sit on one page, [seed] swaps
   // the opening question, [fresh] starts with an empty thread, [fill] makes the thread fill a flex-column parent.
+  // [context] is what a request carries besides the thread (a project's instructions and files); replies note it.
   // [(prompt)] sends a message from outside (starter cards, quick replies); (sent) and (replied) report each turn.
   import {
     mockProvider,
@@ -34,6 +35,7 @@
   import { onEditor, plainText, type Editor } from "@clarusjs/editor";
   import { filesEnter, watch } from "~/lib/editor/kit.ts";
   import { fakeList } from "~/lib/fake.ts";
+  import { aichatNsKey } from "~/lib/aichat.ts";
   import { browser } from "clarusjs/runtime";
   const {
     variant = 0,
@@ -41,15 +43,20 @@
     seed,
     fresh = false,
     fill = false,
+    context = "",
   } = defProps<{
     variant?: number;
     uid?: string;
     seed?: string;
     fresh?: boolean;
     fill?: boolean;
+    context?: string;
   }>();
   let prompt = defModel<string>(() => "");
   const emit = defEvents<{ sent: string; replied: string }>();
+  // A gallery preview provides its own namespace, so two previews of one screen (a pinned copy, a section added
+  // twice) don't register two editors under the same id.
+  const ns = defContext(aichatNsKey, () => "");
 
   const ai = mockProvider({ seed: 11 });
   const models = [
@@ -139,7 +146,7 @@
   const text = derived(() =>
     typeof draft === "string" ? draft : plainText(draft, "json"),
   );
-  const fieldId = "composer-" + (uid || variant);
+  const fieldId = "composer-" + (ns ? ns + "-" : "") + (uid || variant);
   let curEd: Editor | null = null;
   let atts = state<Attachment[]>([]);
   let over = state(false);
@@ -163,6 +170,7 @@
   let typingT = 0;
   let stopDictation: (() => void) | null = null;
   let note: Awaited<ReturnType<typeof record>> | null = null;
+  let gone = false;
 
   const current = derived(() => models.find((m) => m.id === model)!);
   const busy = derived(() => phase !== "idle");
@@ -187,6 +195,7 @@
   const wire = () =>
     onEditor(fieldId, (ed) => {
       curEd = ed;
+      gone = false;
       const offs = [
         ed.addPlugin({
           props: {
@@ -205,7 +214,10 @@
         watch(ed, markTyping, () => {}),
       ];
       return () => {
+        // the composer is going away (a new chat, another thread): release the mic too
+        gone = true;
         stopDictation?.();
+        void endNote(false);
         offs.forEach((f) => f());
         curEd = null;
       };
@@ -287,10 +299,12 @@
     const p = prompt.trim();
     // `thread` is only set by [use] in the live island; the parent's render copy also runs this effect in the
     // browser but has no emit(), so it must not send.
-    if (!browser || !p || !thread) return;
+    // While a reply runs the prompt waits (this effect reads busy, so it runs again when the reply ends).
+    if (!browser || !p || !thread || busy) return;
     setTimeout(() => {
+      if (busy || !prompt.trim()) return;
       prompt = "";
-      if (!busy) void post(p);
+      void post(p);
     });
   });
   async function reply() {
@@ -312,7 +326,11 @@
       return void (phase = "idle");
     phase = "streaming";
     const id = nextId++;
-    msgs = [...msgs, { id, role: "assistant", text: "" }];
+    // [context]: what the request carries besides the thread (a project's instructions and files), shown first
+    msgs = [
+      ...msgs,
+      { id, role: "assistant", text: context ? context + "\n\n" : "" },
+    ];
     const history: ChatMessage[] = msgs
       .filter((m) => m.role !== "agent")
       .map((m) => ({
@@ -403,6 +421,8 @@
         levels = [...levels.slice(1), Math.max(0.05, lv)];
         rec = { ms: now - started };
       });
+      // the mic came through after the composer was torn down
+      if (gone) return void endNote(false);
     } catch (err) {
       rec = null;
       voiceErr =

@@ -46,6 +46,10 @@
   };
 
   const busy = derived(() => cols.a.busy || cols.b.busy);
+  // Both answers have to be there to compare (a run stopped before its first token leaves them empty).
+  const canVote = derived(
+    () => !busy && !!cols.a.text.trim() && !!cols.b.text.trim(),
+  );
   const revealed = derived(() => !blind || !!vote);
   const nameOf = (s: Side) =>
     revealed ? modelOf(cols[s].model).label : s === "a" ? "Model A" : "Model B";
@@ -69,7 +73,8 @@
     if (await wait(m.ttft, sig))
       for await (const w of stream(answer(q, m.id), m.delay, sig))
         patch(s, { text: cols[s].text + w });
-    patch(s, { busy: false });
+    // a newer run replaced this one: its sides are that run's to finish
+    if (sig === ctrl?.signal) patch(s, { busy: false });
   }
   function run(q = prompt) {
     const t = q.trim();
@@ -89,7 +94,7 @@
     run(asked);
   };
   const cast = (v: "a" | "b" | "tie" | "bad") => {
-    if (vote || busy) return;
+    if (vote || !canVote) return;
     vote = v;
     const win = v === "a" || v === "b" ? cols[v].model : "";
     if (win) tally = { ...tally, [win]: (tally[win] ?? 0) + 1 };
@@ -300,7 +305,7 @@
         <button
           type="button"
           [class]="voteBtn"
-          [disabled]="busy"
+          [disabled]="!canVote"
           (click)="cast('a')"
           data-vote="a"
         >
@@ -309,7 +314,7 @@
         <button
           type="button"
           [class]="voteBtn"
-          [disabled]="busy"
+          [disabled]="!canVote"
           (click)="cast('tie')"
           data-vote="tie"
         >
@@ -318,7 +323,7 @@
         <button
           type="button"
           [class]="voteBtn"
-          [disabled]="busy"
+          [disabled]="!canVote"
           (click)="cast('b')"
           data-vote="b"
         >
@@ -327,7 +332,7 @@
         <button
           type="button"
           [class]="voteBtn"
-          [disabled]="busy"
+          [disabled]="!canVote"
           (click)="cast('bad')"
           data-vote="bad"
         >
