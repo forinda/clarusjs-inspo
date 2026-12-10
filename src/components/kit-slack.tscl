@@ -2,9 +2,30 @@
   // Slack-style message composer: responsive formatting toolbar, @mentions and #tags as chips, emoji,
   // attachments, Enter sends / Shift+Enter new line, send-with-options, thread reply with
   // "Also send to channel", and typing indicators. Variants: 0 channel message, 1 thread reply.
-  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
-  import { matchTrigger, type BlockTag } from "~/lib/editor/rules.ts";
-  import { plainText, toHtml } from "~/lib/editor/serialize.ts";
+  import {
+    content,
+    editor,
+    editorOf,
+    searchEmoji,
+    type Editor,
+  } from "@clarusjs/editor";
+  import {
+    avatar,
+    blockEnter,
+    iconFrom,
+    isMark,
+    kit,
+    option,
+    setBlock,
+    setLink,
+    stateOf,
+    suggest,
+    textBefore,
+    toggleMarkTag,
+    watch,
+    filesEnter,
+    type BlockTag,
+  } from "~/lib/editor/kit.ts";
   import {
     filesFrom,
     release,
@@ -24,11 +45,11 @@
     return {
       id: first.toLowerCase(),
       first,
-      name: `${first} ${f.person.lastName()}`,
+      label: `${first} ${f.person.lastName()}`,
       role: f.person.jobTitle(),
     };
   });
-  people[0] = { ...people[0], id: "ana", first: "Ana", name: "Ana Reyes" };
+  people[0] = { ...people[0], id: "ana", first: "Ana", label: "Ana Reyes" };
   const knownTags = [
     "launch",
     "bug",
@@ -48,24 +69,28 @@
   let posts = state<Post[]>([
     {
       id: 1,
-      who: people[1].name,
+      who: people[1].label,
       html: "<p>Pushed the new empty states to staging. Feedback welcome before Friday 🙏</p>",
       time: "9:41",
       files: [],
     },
     {
       id: 2,
-      who: people[0].name,
+      who: people[0].label,
       html: `<p>Looks great! One question on the <strong>onboarding checklist</strong>: do we keep the skip link?</p>`,
       time: "9:58",
       files: [],
     },
   ]);
   let nextId = 10;
+  // Posted messages render through the same schema with the package's content() behaviour (escaped, URLs checked).
+  const shown = kit("message");
+  const show = (el: HTMLElement, value: string) =>
+    content(el, { value, format: "html", extensions: shown });
 
   let ed: Editor | null = null;
   let wrap: HTMLElement | null = null;
-  let lastBm: ReturnType<Editor["bookmark"]> = null;
+  let lastSel: { from: number; to: number } | null = null;
   let act = state({
     strong: false,
     em: false,
@@ -76,14 +101,9 @@
     collapsed: true,
   });
   let empty = state(true);
-  let menu = state<{ kind: "@" | "#"; q: string; x: number; y: number } | null>(
-    null,
-  );
-  let menuOff = "";
-  let hi = state(0);
   let linking = state(false);
   let href = state("");
-  let linkBm: ReturnType<Editor["bookmark"]> = null;
+  let linkSel: { from: number; to: number } | null = null;
   let atts = state<Attachment[]>([]);
   let over = state(false);
   let also = state(false);
@@ -96,7 +116,7 @@
   const items = [
     { id: "STRONG", label: "Bold", icon: "bold", keys: "⌘B" },
     { id: "EM", label: "Italic", icon: "italic", keys: "⌘I" },
-    { id: "S", label: "Strikethrough", icon: "strikethrough" },
+    { id: "S", label: "Strikethrough", icon: "strikethrough", keys: "⇧⌘X" },
     { id: "link", label: "Link", icon: "link", keys: "⌘K" },
     { id: "s1", label: "", icon: "", sep: true },
     { id: "OL", label: "Numbered list", icon: "list-ordered" },
@@ -106,6 +126,7 @@
     { id: "PRE", label: "Code block", icon: "square-code" },
     { id: "BLOCKQUOTE", label: "Quote", icon: "text-quote" },
   ];
+  const icons = ["hash"];
   const pressed = derived(() =>
     [
       act.strong && "STRONG",
@@ -119,31 +140,13 @@
   const disabledIds = derived(() =>
     act.collapsed && act.link === null ? ["link"] : [],
   );
-  const mentionItems = derived(() => {
-    const q = menu?.kind === "@" ? menu.q.toLowerCase() : "";
-    return people
-      .filter((p) => p.name.toLowerCase().includes(q))
-      .slice(0, 5)
-      .map((p) => ({ id: p.id, label: p.name, hint: p.role }));
-  });
-  const tagItems = derived(() => {
-    const q = menu?.kind === "#" ? menu.q.toLowerCase() : "";
-    const found = knownTags
-      .filter((t) => t.includes(q))
-      .slice(0, 5)
-      .map((t) => ({ id: t, label: "#" + t, hint: "" }));
-    return q && !knownTags.includes(q)
-      ? [...found, { id: q, label: "#" + q, hint: "Create tag" }]
-      : found;
-  });
-  const list = derived(() => (menu?.kind === "#" ? tagItems : mentionItems));
   const canSend = derived(
     () => !uploading(atts) && (!empty || atts.some((a) => !a.error)),
   );
 
   function sync() {
-    if (!ed || !wrap) return;
-    const a = ed.active();
+    if (!ed) return;
+    const a = stateOf(ed);
     act = {
       strong: a.strong,
       em: a.em,
@@ -153,88 +156,44 @@
       block: a.block,
       collapsed: a.collapsed,
     };
-    lastBm = ed.bookmark() ?? lastBm;
-    const tb = ed.textBefore();
-    const at = tb === null || tb === menuOff ? null : matchTrigger(tb, "@");
-    const tg =
-      tb === null || tb === menuOff || at !== null
-        ? null
-        : matchTrigger(tb, "#");
-    if (at === null && tg === null) return void (menu = null);
-    const q = (at ?? tg)!;
-    if (menu?.q !== q) hi = 0;
-    const box = wrap.getBoundingClientRect();
-    const c = ed.caretRect()!;
-    // Opens upward: the composer sits at the bottom of the screen.
-    menu = {
-      kind: at !== null ? "@" : "#",
-      q,
-      x: Math.max(0, Math.min(box.width - 256, c.left - box.left)),
-      y: box.bottom - c.top + 6,
-    };
+    const { from, to } = ed.view.state.selection;
+    lastSel = { from, to };
   }
   function changed() {
     if (!ed) return;
-    empty = !plainText(ed.root);
+    empty = !ed.view.state.doc.textContent.trim() && !hasChips();
     typing = !empty;
     clearTimeout(typingT);
     typingT = setTimeout(() => (typing = false), 1500) as unknown as number;
     sync();
   }
-  const chip = (kind: "mention" | "tag", id: string, text: string) => {
-    const s = document.createElement("span");
-    s.dataset[kind] = id;
-    s.contentEditable = "false";
-    s.textContent = text;
-    return s;
-  };
-  const pick = (it: { id: string; label: string }) => {
-    if (!ed || !menu) return;
-    ed.deleteBefore(menu.q.length + 1);
-    const kind = menu.kind;
-    menu = null;
-    ed.insertNode(
-      kind === "@"
-        ? chip("mention", it.id, "@" + it.label.split(" ")[0])
-        : chip("tag", it.id, it.label),
-      " ",
+  const hasChips = () => {
+    let found = false;
+    ed?.view.state.doc.descendants(
+      (n) => void (found ||= n.isAtom && n.isInline),
     );
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (menu && list.length) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp")
-        return (
-          (hi =
-            (hi + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length),
-          true
-        );
-      if (e.key === "Enter" || e.key === "Tab") return (pick(list[hi]), true);
-    }
-    if (menu && e.key === "Escape")
-      return ((menuOff = ed?.textBefore() ?? ""), (menu = null), true);
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing)
-      return (send(), true);
-    return false;
+    return found;
   };
   function onTool(id: string) {
     if (!ed) return;
     ed.focus();
     if (id === "link") return startLink();
-    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE")
-      return ed.toggleMark(id);
-    ed.setBlock(id as BlockTag);
+    if (isMark(id)) return void toggleMarkTag(ed, id);
+    setBlock(ed, id as BlockTag);
   }
+  // ponytail: own link field; remove when https://github.com/forinda/clarusjs/issues/1149 lands
   function startLink() {
     if (!ed || (act.collapsed && act.link === null)) return;
-    linkBm = ed.bookmark();
+    const { from, to } = ed.view.state.selection;
+    linkSel = { from, to };
     href = act.link ?? "https://";
     linking = true;
   }
   const endLink = (save: boolean) => {
     linking = false;
     if (!ed) return;
-    if (save) ed.setLink(href.trim(), linkBm);
-    else (ed.focus(), ed.restore(linkBm));
+    if (save) setLink(ed, href.trim(), linkSel);
+    else ed.focus();
   };
   const linkKey = (e: KeyboardEvent) => {
     if (e.key === "Enter") (e.preventDefault(), endLink(true));
@@ -245,12 +204,18 @@
   const insertAt = (text: string) => {
     if (!ed) return;
     ed.focus();
-    ed.restore(lastBm);
-    ed.insertText(text);
+    const v = ed.view;
+    const max = v.state.doc.content.size;
+    const sel = lastSel ?? { from: max, to: max };
+    v.dispatch(
+      v.state.tr
+        .insertText(text, Math.min(sel.from, max), Math.min(sel.to, max))
+        .scrollIntoView(),
+    );
   };
   const emoji = (x: string) => insertAt(x);
   const startMention = () =>
-    insertAt((ed?.textBefore() ?? "").match(/(^|\s)$/) ? "@" : " @");
+    insertAt(ed && /(^|\s)$/.test(textBefore(ed.view.state)) ? "@" : " @");
 
   // ── attachments ──
   const addFiles = (files: File[]) =>
@@ -271,9 +236,11 @@
     e.preventDefault();
     over = true;
   };
+  // Files dropped on the editor already reached onFiles (it handled that drop).
   const onDrop = (e: DragEvent) => {
-    e.preventDefault();
     over = false;
+    if (e.defaultPrevented) return;
+    e.preventDefault();
     addFiles(filesFrom(e.dataTransfer));
   };
   effect(() => {
@@ -287,8 +254,8 @@
     new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   function send(when = "") {
     sendOpen = false;
-    if (!ed || !canSend) return;
-    const html = toHtml(ed.root);
+    if (!ed || !canSend) return false;
+    const html = empty ? "" : String(ed.value.get());
     posts = [
       ...posts,
       {
@@ -303,7 +270,7 @@
     scheduled = when;
     atts.forEach(release);
     atts = [];
-    ed.setHtml("<p><br></p>");
+    ed.clear();
     ed.focus();
     typing = false;
     if (!when) {
@@ -315,7 +282,7 @@
           ...posts,
           {
             id: nextId++,
-            who: people[0].name,
+            who: people[0].label,
             html: "<p>Thanks, on it 👍</p>",
             time: now(),
             files: [],
@@ -323,6 +290,9 @@
         ];
       }, 3200);
     }
+    // Cleared above; files-only sends come from the button or filesEnter, as the editor's own send() refuses a blank doc.
+    // ponytail: remove when https://github.com/forinda/clarusjs/issues/1231 lands.
+    return false;
   }
   const closeSend = () => (sendOpen = false);
   const sendMenuKey = (e: KeyboardEvent) =>
@@ -339,20 +309,89 @@
 
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
-    ed = createEditor(el, {
-      html: "<p><br></p>",
-      onChange: changed,
-      onSelect: sync,
-      onKey,
-      onLink: startLink,
+    const stop = editor(el, {
+      extensions: kit("slack", thread ? "Reply…" : "Message #design-review"),
+      format: "html",
+      label: "Message",
+      // Enter sends, Shift+Enter is a new line: the package's own keys
+      enterSends: true,
+      onSend: () => send(),
       onFiles: addFiles,
     });
+    const e = (ed = editorOf(el)!);
+    const offs = [
+      e.addPlugin({
+        props: {
+          attributes: {
+            class:
+              "ed-prose relative max-h-48 min-h-11 overflow-y-auto px-3 py-2 text-sm outline-none",
+          },
+          handleKeyDown: (_v, k) =>
+            k.key.toLowerCase() === "k" && (k.metaKey || k.ctrlKey)
+              ? (startLink(), true)
+              : false,
+        },
+      }),
+      blockEnter(e), // Enter in a list item adds an item rather than sending (#1142)
+      // Enter sends a message of only files (the package's Enter refuses a blank doc)
+      filesEnter(e, () => atts.length > 0, send),
+      watch(e, changed, sync),
+    ];
+    const list = (sel: string) => wrap?.querySelector<HTMLElement>(sel) ?? null;
+    const at = list("[data-mentions]");
+    const tags = list("[data-tags]");
+    const emo = list("[data-emoji]");
+    if (at)
+      offs.push(
+        suggest(at, el, {
+          char: "@",
+          search: (q) =>
+            people
+              .filter((p) => p.label.toLowerCase().includes(q.toLowerCase()))
+              .slice(0, 5),
+          pick: (p, range, x) =>
+            x.run("mention", { id: p.id, label: p.first }, range),
+          decorate: (li, p) =>
+            option(li, p.label, p.role, avatar(initials(p.label))),
+        }),
+      );
+    if (tags)
+      offs.push(
+        suggest(tags, el, {
+          char: "#",
+          search: (q) => {
+            const found = knownTags
+              .filter((t) => t.includes(q.toLowerCase()))
+              .slice(0, 5)
+              .map((t) => ({ id: t, label: "#" + t, hint: "" }));
+            return q && !knownTags.includes(q)
+              ? [...found, { id: q, label: "#" + q, hint: "Create tag" }]
+              : found;
+          },
+          pick: (t, range, x) => x.run("tag", { id: t.id, label: t.id }, range),
+          decorate: (li, t) =>
+            option(li, t.label, String(t.hint), iconFrom(wrap, "hash")),
+        }),
+      );
+    if (emo)
+      offs.push(
+        suggest(emo, el, {
+          char: ":",
+          minLength: 2,
+          search: (q) => searchEmoji(q, 6),
+          pick: (m, range, x) =>
+            x.view.dispatch(
+              x.view.state.tr.insertText(String(m.char), range.from, range.to),
+            ),
+        }),
+      );
     return () => {
       clearTimeout(typingT);
-      ed?.destroy();
+      offs.forEach((f) => f());
+      stop();
+      ed = null;
     };
   };
-  const setHtml = (el: HTMLElement, h: string) => void (el.innerHTML = h);
   const keep = (e: MouseEvent) => e.preventDefault();
 </script>
 
@@ -388,10 +427,7 @@
             <b>{{ m.who }}</b>
             <span class="text-muted text-xs">{{ m.time }}</span>@if (m.also) { <span class="text-muted text-xs"> · also sent to #design-review</span> }
           </p>
-          <div
-            class="ed-prose text-sm"
-            [use]="(el) => setHtml(el, m.html)"
-          ></div>
+          <div class="ed-prose text-sm" [use]="(el) => show(el, m.html)"></div>
           @if (m.files.length) {
             <div class="mt-1 flex flex-wrap gap-1">
               @for (f of m.files; track f) {
@@ -445,19 +481,14 @@
         />
       }
     </div>
-    <div
-      class="ed-prose relative max-h-48 min-h-11 overflow-y-auto px-3 py-2 text-sm"
-      aria-label="Message"
-      [data-empty]="empty ? 'true' : 'false'"
-      [data-placeholder]="thread ? 'Reply…' : 'Message #design-review'"
-      [use]="mount"
-    ></div>
+    <div [use]="mount"></div>
     @if (atts.length) {
       <div class="px-3 pb-2">
         <kit-chips [atts]="atts" (remove)="removeId($event)" />
       </div>
     }
     <div class="flex items-center gap-0.5 p-1">
+      {{-- ponytail: own file input + icon button; remove when https://github.com/forinda/clarusjs/issues/1154 lands --}}
       <input
         type="file"
         multiple
@@ -555,44 +586,26 @@
       </div>
     </div>
 
-    @if (menu && list.length) {
-      <ul
-        class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid w-64 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]"
-        [style]="'left:' + menu.x + 'px;bottom:' + menu.y + 'px'"
-        role="listbox"
-        [aria-label]="menu.kind === '@' ? 'Mention someone' : 'Tags'"
-        (mousedown)="keep($event)"
-      >
-        @for (it of list; track it.id) {
-          <li
-            role="option"
-            [aria-selected]="$index === hi ? 'true' : 'false'"
-            [class]="
-              'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
-              ($index === hi ? 'bg-surface-2' : '')
-            "
-            (mousemove)="hi = $index"
-            (click)="pick(it)"
-          >
-            @if (menu.kind === "@") {
-              <span
-                class="bg-accent-soft grid size-7 shrink-0 place-items-center rounded-md text-[11px] font-semibold"
-                >{{ initials(it.label) }}</span
-              >
-            } @else {
-              <span
-                class="bg-accent-soft text-accent grid size-7 shrink-0 place-items-center rounded-md"
-                ><icon name="lucide:hash" class="size-3.5"
-              /></span>
-            }
-            <span class="min-w-0"
-              ><span class="block truncate">{{ it.label }}</span
-              >@if (it.hint) {<span class="text-muted block truncate text-xs">{{ it.hint }}</span>}</span
-            >
-          </li>
-        }
-      </ul>
-    }
+    <ul
+      data-mentions
+      aria-label="Mention someone"
+      class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+    ></ul>
+    <ul
+      data-tags
+      aria-label="Tags"
+      class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+    ></ul>
+    <ul
+      data-emoji
+      aria-label="Emoji"
+      class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+    ></ul>
+    <div hidden>
+      @for (n of icons; track n) {
+        <span [data-kit-icon]="n"><kit-icon [name]="n" /></span>
+      }
+    </div>
   </div>
 
   <p

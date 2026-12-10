@@ -3,17 +3,35 @@
   // (drag to move, click for turn-into / move up / move down); / to insert headings, to-dos, toggles,
   // callouts, quotes, dividers, code, lists and images; markdown shortcuts; selection bubble.
   // Variants: 0 meeting notes, 1 project brief.
-  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
-  import { matchTrigger, type BlockTag } from "~/lib/editor/rules.ts";
-  import { toMarkdown } from "~/lib/editor/serialize.ts";
+  import { editor, editorOf, type Editor } from "@clarusjs/editor";
+  import {
+    blockAtSelection,
+    blockAtY,
+    blockEnter,
+    caretIn,
+    iconFrom,
+    insertSlashAfter,
+    isMark,
+    kit,
+    moveBlock,
+    option,
+    selectionRect,
+    setBlock,
+    stateOf,
+    suggest,
+    toMarkdown,
+    toggleMarkTag,
+    watch,
+    type BlockTag,
+  } from "~/lib/editor/kit.ts";
   import { dismissable, focusIn, roveMenu } from "~/lib/prims/overlays.ts";
   import { pic } from "~/lib/img.ts";
   const { variant = 0 } = defProps<{ variant?: number }>();
 
   const brief = variant === 1;
   const seeds = [
-    `<blockquote data-callout="📌">Decisions in bold, action items as to-dos.</blockquote><h2>Agenda</h2><ul><li>Launch checklist</li><li>Pricing page copy</li></ul><h2>Action items</h2><p data-todo="true">Send the recap to the team</p><p data-todo="false">Book three usability sessions</p><p data-toggle="open">Notes from the last session</p><p data-tbody="">People found the import step <strong>slow</strong> on large files.</p><hr><p>Type <code>/</code> for blocks, or use the ⋮⋮ handle beside a block.</p>`,
-    `<h2>Goal</h2><p>Cut time-to-first-project from <strong>9 minutes</strong> to under three.</p><figure contenteditable="false"><img src="${pic("notion-brief", 960, 360)}" alt="Placeholder: onboarding mockup" /></figure><h2>Scope</h2><p data-todo="false">Rewrite the empty states</p><p data-todo="false">Sample project on sign-up</p><blockquote data-callout="⚠️">Out of scope: billing changes.</blockquote><pre>flag: onboarding_v2 = 50%</pre>`,
+    `<aside data-callout="📌">Decisions in bold, action items as to-dos.</aside><h2>Agenda</h2><ul><li><p>Launch checklist</p></li><li><p>Pricing page copy</p></li></ul><h2>Action items</h2><p data-todo="true">Send the recap to the team</p><p data-todo="false">Book three usability sessions</p><div data-toggle="open"><p>Notes from the last session</p><p>People found the import step <strong>slow</strong> on large files.</p></div><hr><p>Type <code>/</code> for blocks, or use the ⋮⋮ handle beside a block.</p>`,
+    `<h2>Goal</h2><p>Cut time-to-first-project from <strong>9 minutes</strong> to under three.</p><figure><img src="${pic("notion-brief", 960, 360)}" alt="Placeholder: onboarding mockup" /></figure><h2>Scope</h2><p data-todo="false">Rewrite the empty states</p><p data-todo="false">Sample project on sign-up</p><aside data-callout="⚠️">Out of scope: billing changes.</aside><pre><code>flag: onboarding_v2 = 50%</code></pre>`,
   ];
   type Kind = BlockTag | "IMAGE";
   const kinds: { id: Kind; label: string; hint: string; icon: string }[] = [
@@ -36,6 +54,7 @@
     { id: "HR", label: "Divider", hint: "---", icon: "minus" },
     { id: "IMAGE", label: "Image", hint: "Placeholder photo", icon: "image" },
   ];
+  const icons = kinds.map((k) => k.icon);
 
   let ed: Editor | null = null;
   let wrap: HTMLElement | null = null;
@@ -43,27 +62,18 @@
   let icon = state(brief ? "🚀" : "📝");
   let cover = state<string | null>(brief ? "notion-cover-2" : null);
   let coverN = 2;
-  let slash = state<{ q: string; x: number; y: number } | null>(null);
-  let slashOff = "";
-  let hi = state(0);
   let handle = state<{ y: number; leaf: boolean } | null>(null);
-  let handleEl: HTMLElement | null = null;
+  let handlePos = -1;
   let turnOpen = state(false);
-  let dragEl: HTMLElement | null = null;
+  let dragFrom = -1;
   let drop = state<number | null>(null);
-  let dropAt: { el: HTMLElement; after: boolean } | null = null;
+  let dropAt: { pos: number; after: boolean } | null = null;
   let bubble = state<{ x: number; y: number } | null>(null);
   let act = state<string[]>([]);
   let md = state("");
   let showMd = state(false);
   let imgN = 0;
 
-  const items = derived(() => {
-    const q = (slash?.q ?? "").toLowerCase();
-    return kinds.filter((k) =>
-      (k.label + " " + k.id).toLowerCase().includes(q),
-    );
-  });
   const turnKinds = kinds.filter((k) => k.id !== "HR" && k.id !== "IMAGE");
   const bubbleItems = [
     { id: "STRONG", label: "Bold", icon: "bold", keys: "⌘B" },
@@ -76,7 +86,7 @@
     { id: "CALLOUT", label: "Callout", icon: "lightbulb" },
   ];
 
-  const rel = (r: DOMRect) => {
+  const rel = (r: { left: number; top: number; bottom: number }) => {
     const box = wrap!.getBoundingClientRect();
     return {
       x: r.left - box.left,
@@ -85,33 +95,31 @@
       w: box.width,
     };
   };
-  const blockAtY = (y: number) => {
-    const kids = [...ed!.root.children] as HTMLElement[];
-    return (
-      kids.find((k) => k.getBoundingClientRect().bottom >= y) ??
-      kids[kids.length - 1]
-    );
-  };
-  const showHandle = (el: HTMLElement | null) => {
-    if (!el || !wrap || turnOpen) return;
-    handleEl = el;
-    const r = rel(el.getBoundingClientRect());
-    const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
+  // ponytail: own drag handle on top-level blocks; a package handle would want NodeSelection re-exports (#1139)
+  const showHandle = (b: { pos: number; dom: HTMLElement } | null) => {
+    if (!b || !wrap || turnOpen || !ed) return;
+    handlePos = b.pos;
+    const r = rel(b.dom.getBoundingClientRect());
+    const lh = parseFloat(getComputedStyle(b.dom).lineHeight) || 24;
     handle = {
       y: r.y + Math.min(lh, r.b - r.y) / 2,
-      leaf: el.matches("p,h1,h2,h3,blockquote,pre,ul,ol"),
+      leaf:
+        !!ed.view.state.doc.nodeAt(b.pos)?.isTextblock ||
+        /_list$|blockquote|toggle/.test(
+          ed.view.state.doc.nodeAt(b.pos)?.type.name ?? "",
+        ),
     };
   };
   const onMove = (e: MouseEvent) => {
-    if (!ed || dragEl) return;
-    const box = ed.root.getBoundingClientRect();
+    if (!ed || dragFrom >= 0) return;
+    const box = ed.view.dom.getBoundingClientRect();
     if (e.clientY < box.top || e.clientY > box.bottom) return;
-    showHandle(blockAtY(e.clientY));
+    showHandle(blockAtY(ed.view, e.clientY));
   };
 
   function sync() {
     if (!ed || !wrap) return;
-    const a = ed.active();
+    const a = stateOf(ed);
     act = [
       a.strong && "STRONG",
       a.em && "EM",
@@ -119,97 +127,41 @@
       a.code && "CODE",
       a.block,
     ].filter((x): x is string => !!x);
-    const r = ed.range();
     // Touch has no hover: the handle follows the caret's block.
-    if (r) showHandle(ed.topOf(r.startContainer));
-    if (r && !r.collapsed) {
-      const p = rel(r.getBoundingClientRect());
-      bubble = {
-        x: Math.max(
-          130,
-          Math.min(p.w - 130, p.x + r.getBoundingClientRect().width / 2),
+    if (ed.view.hasFocus()) showHandle(blockAtSelection(ed.view));
+    const s = ed.view.state.selection;
+    if (s.empty || !ed.view.hasFocus() || !s.$from.parent.isTextblock)
+      return void (bubble = null);
+    const r = selectionRect(ed.view);
+    const p = rel(r);
+    bubble = {
+      x: Math.max(
+        130,
+        Math.min(
+          p.w - 130,
+          (r.left + r.right) / 2 - wrap.getBoundingClientRect().left,
         ),
-        y: Math.max(4, p.y),
-      };
-    } else bubble = null;
-    const tb = ed.textBefore();
-    const q = tb === null || tb === slashOff ? null : matchTrigger(tb, "/");
-    if (q === null) return void (slash = null);
-    if (slash?.q !== q) hi = 0;
-    const c = rel(ed.caretRect()!);
-    slash = { q, x: Math.max(0, Math.min(c.w - 256, c.x)), y: c.b + 6 };
+      ),
+      y: Math.max(4, p.y),
+    };
   }
   const changed = () => {
     if (!ed) return;
-    md = toMarkdown(ed.root);
+    md = toMarkdown(ed.view.state.doc);
     sync();
   };
   const insertKind = (id: Kind) => {
     if (!ed) return;
-    if (id === "IMAGE") {
-      const f = document.createElement("figure");
-      f.contentEditable = "false";
-      const img = document.createElement("img");
-      img.src = pic(`notion-img-${variant}-${imgN++}`, 960, 360);
-      img.alt = "Placeholder image";
-      f.append(img);
-      return ed.insertBlock(f);
-    }
-    ed.setBlock(id);
-  };
-  const pick = (k: { id: Kind }) => {
-    if (!ed || !slash) return;
-    ed.deleteBefore(slash.q.length + 1);
-    slash = null;
-    insertKind(k.id);
-  };
-  const onKey = (e: KeyboardEvent) => {
-    if (!slash) return false;
-    if (e.key === "Escape")
-      return ((slashOff = ed?.textBefore() ?? ""), (slash = null), true);
-    const n = items.length;
-    if (!n) return false;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      hi = (hi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
-      requestAnimationFrame(() =>
-        wrap
-          ?.querySelector('[aria-label="Insert block"] [aria-selected="true"]')
-          ?.scrollIntoView({ block: "nearest" }),
-      );
-    } else if (e.key === "Enter" || e.key === "Tab") pick(items[hi]);
-    else return false;
-    return true;
+    setBlock(ed, id, pic(`notion-img-${variant}-${imgN++}`, 960, 360));
+    ed.focus();
   };
   const onTool = (id: string) => {
     if (!ed) return;
-    if (id === "STRONG" || id === "EM" || id === "S" || id === "CODE")
-      ed.toggleMark(id);
-    else ed.setBlock(id as BlockTag);
-  };
-
-  // Put the caret in a block (end, or start) so block commands act on it.
-  const caretIn = (el: HTMLElement, end = true) => {
-    const leaf = el.matches("ul,ol")
-      ? end
-        ? el.lastElementChild
-        : el.firstElementChild
-      : el;
-    if (!leaf || !ed) return false;
-    ed.focus();
-    const r = document.createRange();
-    r.selectNodeContents(leaf);
-    r.collapse(!end);
-    getSelection()!.removeAllRanges();
-    getSelection()!.addRange(r);
-    return true;
+    if (isMark(id)) toggleMarkTag(ed, id);
+    else setBlock(ed, id as BlockTag);
   };
   const plus = () => {
-    if (!ed || !handleEl) return;
-    caretIn(handleEl);
-    const p = document.createElement("p");
-    p.append(document.createElement("br"));
-    ed.insertBlock(p, true);
-    ed.insertText("/");
+    if (ed && handlePos >= 0) insertSlashAfter(ed.view, handlePos);
   };
   let gripBtn: HTMLElement | null = null;
   const openTurn = (e: Event) => {
@@ -221,74 +173,120 @@
     if (why === "esc") gripBtn?.focus();
   };
   const turnInto = (id: Kind) => {
-    const el = handleEl;
     turnOpen = false;
-    if (el && caretIn(el, false)) insertKind(id);
+    if (!ed || handlePos < 0) return;
+    caretIn(ed.view, handlePos, false);
+    insertKind(id);
+  };
+  const moveBy = (dir: -1 | 1) => {
+    if (!ed) return false;
+    const { doc } = ed.view.state;
+    const b =
+      handlePos >= 0 && !ed.view.hasFocus()
+        ? handlePos
+        : (blockAtSelection(ed.view)?.pos ?? -1);
+    if (b < 0) return false;
+    const i = doc.resolve(b).index(0);
+    const to = dir < 0 ? i - 1 : i + 1;
+    if (to < 0 || to >= doc.childCount) return false;
+    let target = 0;
+    for (let k = 0; k < to; k++) target += doc.child(k).nodeSize;
+    moveBlock(ed.view, b, target, dir > 0);
+    const after = blockAtSelection(ed.view);
+    if (after) showHandle(after);
+    return true;
   };
   const move = (dir: -1 | 1) => {
-    const el = handleEl;
     turnOpen = false;
-    const to = (
-      dir < 0 ? el?.previousElementSibling : el?.nextElementSibling
-    ) as HTMLElement | null;
-    if (!ed || !el || !to) return;
-    ed.moveBlock(el, to, dir > 0);
-    showHandle(el);
+    moveBy(dir);
   };
   const turnKey = (e: KeyboardEvent) =>
     e.key === "Escape" ? (e.preventDefault(), closeTurn("esc")) : roveMenu(e);
 
-  // ── drag to move ──
+  // ── drag to move (the handle is outside the editor; the drop is ours, not ProseMirror's) ──
   const dragStart = (e: DragEvent) => {
-    dragEl = handleEl;
+    dragFrom = handlePos;
     e.dataTransfer?.setData("application/x-block", "1");
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
   };
   const dragOver = (e: DragEvent) => {
-    if (!dragEl || !ed) return;
+    if (dragFrom < 0 || !ed) return;
     e.preventDefault();
-    const el = blockAtY(e.clientY);
-    const r = el.getBoundingClientRect();
+    const b = blockAtY(ed.view, e.clientY);
+    if (!b) return;
+    const r = b.dom.getBoundingClientRect();
     const after = e.clientY > r.top + r.height / 2;
-    dropAt = { el, after };
+    dropAt = { pos: b.pos, after };
     drop = rel(r)[after ? "b" : "y"];
   };
   const dropIt = (e: DragEvent) => {
-    if (!dragEl) return;
+    if (dragFrom < 0) return;
     e.preventDefault();
-    if (ed && dropAt) ed.moveBlock(dragEl, dropAt.el, dropAt.after);
+    e.stopPropagation(); // capture phase: ProseMirror's own drop never sees it
+    if (ed && dropAt) moveBlock(ed.view, dragFrom, dropAt.pos, dropAt.after);
     dragEnd();
   };
   const dragEnd = () => {
-    dragEl = null;
+    dragFrom = -1;
     dropAt = null;
     drop = null;
   };
-
-  // Click on a to-do box or toggle arrow (the ::before in the gutter of the block).
-  const onDown = (e: MouseEvent) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>(
-      "p[data-todo],p[data-toggle]",
-    );
-    if (!el || !ed || e.clientX - el.getBoundingClientRect().left > 26) return;
-    e.preventDefault();
-    ed.record();
-    if (el.dataset.todo !== undefined)
-      el.dataset.todo = el.dataset.todo === "true" ? "false" : "true";
-    else el.dataset.toggle = el.dataset.toggle === "open" ? "closed" : "open";
-    md = toMarkdown(ed.root);
+  const captureDrop = (el: HTMLElement) => {
+    el.addEventListener("drop", dropIt, true);
+    return () => el.removeEventListener("drop", dropIt, true);
   };
 
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
-    ed = createEditor(el, {
-      html: seeds[variant] ?? seeds[0],
-      onChange: changed,
-      onSelect: sync,
-      onKey,
+    const stop = editor(el, {
+      extensions: kit("blocks", "Type / for blocks"),
+      format: "html",
+      value: seeds[variant] ?? seeds[0],
+      label: "Page content",
+      enterSends: false,
+      // ponytail: remove when https://github.com/forinda/clarusjs/issues/1164 lands
+      onSend: () => false,
     });
+    const e = (ed = editorOf(el)!);
+    const offs = [
+      e.addPlugin({
+        props: {
+          attributes: { class: "ed-prose relative min-h-48 outline-none" },
+          handleKeyDown: (_v, k) =>
+            k.altKey &&
+            k.shiftKey &&
+            (k.key === "ArrowUp" || k.key === "ArrowDown")
+              ? moveBy(k.key === "ArrowUp" ? -1 : 1)
+              : false,
+          handleDOMEvents: { blur: () => void setTimeout(sync) },
+        },
+      }),
+      blockEnter(e),
+      watch(e, changed, sync),
+    ];
+    const list = wrap?.querySelector<HTMLElement>("[data-slash]");
+    if (list)
+      offs.push(
+        suggest(list, el, {
+          char: "/",
+          search: (q) =>
+            kinds.filter((k) =>
+              (k.label + " " + k.id).toLowerCase().includes(q.toLowerCase()),
+            ),
+          pick: (k, range, x) => {
+            x.view.dispatch(x.view.state.tr.delete(range.from, range.to));
+            insertKind(k.id);
+          },
+          decorate: (li, k) =>
+            option(li, k.label, k.hint, iconFrom(wrap, k.icon)),
+        }),
+      );
     changed();
-    return () => ed?.destroy();
+    return () => {
+      offs.forEach((f) => f());
+      stop();
+      ed = null;
+    };
   };
   const fitTitle = (el: HTMLTextAreaElement) => {
     el.style.height = "auto";
@@ -302,8 +300,7 @@
   const titleKey = (e: KeyboardEvent) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const first = ed?.root.firstElementChild as HTMLElement | null;
-    if (first) caretIn(first, false);
+    if (ed) caretIn(ed.view, 0, false);
   };
   const nextCover = () => (cover = `notion-cover-${++coverN}`);
   const coverUrl = (seed: string) => pic(seed, 1200, 300);
@@ -376,14 +373,9 @@
       class="relative pt-2 pr-4 pb-8 pl-12 sm:pr-14 sm:pl-14"
       (mousemove)="onMove($event)"
       (dragover)="dragOver($event)"
-      (drop)="dropIt($event)"
-      (mousedown)="onDown($event)"
+      [use]="captureDrop"
     >
-      <div
-        class="ed-prose relative min-h-48"
-        aria-label="Page content"
-        [use]="mount"
-      ></div>
+      <div [use]="mount"></div>
 
       @if (handle) {
         <div
@@ -496,45 +488,16 @@
         </div>
       }
 
-      @if (slash && items.length) {
-        <ul
-          class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl [animation-duration:120ms]"
-          [style]="'left:' + slash.x + 'px;top:' + slash.y + 'px'"
-          role="listbox"
-          aria-label="Insert block"
-          (mousedown)="keep($event)"
-        >
-          <li
-            class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
-            role="presentation"
-          >
-            Basic blocks
-          </li>
-          @for (k of items; track k.id) {
-            <li
-              role="option"
-              [aria-selected]="$index === hi ? 'true' : 'false'"
-              [class]="
-                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
-                ($index === hi ? 'bg-surface-2' : '')
-              "
-              (mousemove)="hi = $index"
-              (click)="pick(k)"
-            >
-              <span
-                class="border-border bg-bg text-muted grid size-8 shrink-0 place-items-center rounded-md border"
-                ><kit-icon [name]="k.icon"
-              /></span>
-              <span class="min-w-0 flex-1"
-                ><span class="block">{{ k.label }}</span
-                ><span class="text-muted block truncate text-xs">{{
-                  k.hint
-                }}</span></span
-              >
-            </li>
-          }
-        </ul>
-      }
+      <ul
+        data-slash
+        aria-label="Insert block"
+        class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+      ></ul>
+      <div hidden>
+        @for (n of icons; track n) {
+          <span [data-kit-icon]="n"><kit-icon [name]="n" /></span>
+        }
+      </div>
     </div>
   </div>
   <div class="mt-2 flex items-center gap-2 text-xs">

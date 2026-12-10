@@ -1,9 +1,22 @@
 <script lang="ts">
-  // Agentic editor: ghost-text completion (Tab accepts, Esc dismisses, typing through keeps it),
-  // @mentions, and AI actions (bubble on selection, or / on a paragraph) that stream in as an inline diff.
-  // All AI goes through an EditorProvider; here the local mock. Variants: 0 blog draft, 1 reply email.
-  import { createEditor, type Editor } from "~/lib/editor/editor.ts";
-  import { matchTrigger } from "~/lib/editor/rules.ts";
+  // Agentic editor on @clarusjs/editor: ghost-text completion (Tab accepts, Esc dismisses, typing through keeps it),
+  // @mentions (the package's mention node + suggestion()), and AI actions (bubble on selection, or / on a paragraph)
+  // that stream in as an inline diff to accept or reject. All AI goes through an EditorProvider; here the local mock.
+  // Variants: 0 blog draft, 1 reply email. Ghost, diff and read-only plugins: lib/editor/kit.ts.
+  import { editor, editorOf, type Editor } from "@clarusjs/editor";
+  import {
+    avatar,
+    ghost,
+    iconFrom,
+    kit,
+    option,
+    propose,
+    selectionRect,
+    suggest,
+    textAfter,
+    textBefore,
+    watch,
+  } from "~/lib/editor/kit.ts";
   import { wordDiff } from "~/lib/editor/diff.ts";
   import {
     actions,
@@ -22,6 +35,7 @@
     label: a.label,
     icon: aiIcon[a.id],
   }));
+  const icons = Object.values(aiIcon);
   const { variant = 0 } = defProps<{ variant?: number }>();
 
   const ai = mockProvider({ seed: 7 });
@@ -30,8 +44,8 @@
     const name = `${first} ${f.person.lastName()}`;
     return {
       id: name.toLowerCase().replace(/\W+/g, "-"),
+      label: name,
       first,
-      name,
       role: f.person.jobTitle(),
     };
   });
@@ -43,50 +57,28 @@
   type Status = "idle" | "suggesting" | "thinking" | "streaming" | "review";
   let ed: Editor | null = null;
   let wrap: HTMLElement | null = null;
+  let ghosts: ReturnType<typeof ghost> | null = null;
   let status = state<Status>("idle");
   let doing = state("");
   let bubble = state<{ x: number; y: number } | null>(null);
-  let menu = state<{ kind: "@" | "/"; q: string; x: number; y: number } | null>(
-    null,
-  );
-  let menuOff = "";
-  let hi = state(0);
   let bar = state<{ x: number; y: number } | null>(null);
-  let pending: ReturnType<Editor["beginReplace"]> = null;
+  let pending: ReturnType<typeof propose> | null = null;
   let result = "";
   let ctrl: AbortController | null = null;
   let timer = 0;
 
-  const mentionItems = derived(() => {
-    const q = menu?.kind === "@" ? menu.q.toLowerCase() : "";
-    return people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 5);
-  });
-  const actionItems = derived(() => {
-    const q = menu?.kind === "/" ? menu.q.toLowerCase() : "";
-    return actions.filter((a) =>
-      (a.label + " " + a.id).toLowerCase().includes(q),
-    );
-  });
-  const count = derived(() =>
-    menu?.kind === "@" ? mentionItems.length : actionItems.length,
-  );
-  const icons: Record<AiAction, string> = {
-    rewrite: "wand-sparkles",
-    shorten: "minimize-2",
-    grammar: "spell-check",
-    translate: "languages",
-  };
-
-  const rel = (r: DOMRect) => {
+  const rel = (r: { left: number; top: number; bottom: number }) => {
     const box = wrap!.getBoundingClientRect();
     return {
       x: r.left - box.left,
       y: r.top - box.top,
       b: r.bottom - box.top,
       w: box.width,
-      cx: r.left + r.width / 2 - box.left,
     };
   };
+  const menuOpen = () =>
+    !!wrap?.querySelector("[data-part=suggestions]:not([hidden])");
+  // ponytail: own bubble placement; remove when https://github.com/forinda/clarusjs/issues/1151 lands
   function sync() {
     if (
       !ed ||
@@ -96,42 +88,28 @@
       status === "review"
     )
       return;
-    const r = ed.range();
-    if (r && !r.collapsed) {
-      const p = rel(r.getBoundingClientRect());
-      bubble = {
-        x: Math.max(150, Math.min(p.w - 150, p.cx)),
-        y: Math.max(4, p.y),
-      };
-    } else bubble = null;
-    const tb = ed.textBefore();
-    const at = tb === null || tb === menuOff ? null : matchTrigger(tb, "@");
-    const sl =
-      tb === null || tb === menuOff || at !== null
-        ? null
-        : matchTrigger(tb, "/");
-    if (at === null && sl === null) return void (menu = null);
-    const q = (at ?? sl)!;
-    if (menu?.q !== q) hi = 0;
-    const c = rel(ed.caretRect()!);
-    menu = {
-      kind: at !== null ? "@" : "/",
-      q,
-      x: Math.max(0, Math.min(c.w - 256, c.x)),
-      y: c.b + 6,
+    const s = ed.view.state.selection;
+    if (s.empty || !ed.view.hasFocus()) return void (bubble = null);
+    const r = selectionRect(ed.view);
+    const p = rel(r);
+    bubble = {
+      x: Math.max(
+        150,
+        Math.min(
+          p.w - 150,
+          (r.left + r.right) / 2 - wrap.getBoundingClientRect().left,
+        ),
+      ),
+      y: Math.max(4, p.y),
     };
   }
 
   // ── ghost text ──
-  async function suggest() {
-    if (!ed || status !== "idle" || menu) return;
-    const before = ed.textBefore();
-    if (
-      !before?.trim() ||
-      ed.textAfter() ||
-      ed.ghostText() ||
-      ed.range()?.collapsed === false
-    )
+  async function suggestNow() {
+    if (!ed || !ghosts || status !== "idle" || menuOpen()) return;
+    const st = ed.view.state;
+    const before = textBefore(st);
+    if (!before.trim() || textAfter(st) || ghosts.text() || !st.selection.empty)
       return;
     ctrl?.abort();
     const c = (ctrl = new AbortController());
@@ -140,7 +118,7 @@
     for await (const w of ai.suggest({ before, signal: c.signal })) {
       if (c.signal.aborted) break;
       acc += w;
-      ed.showGhost(acc);
+      ghosts.show(acc);
     }
     if (status === "suggesting") status = "idle";
   }
@@ -151,23 +129,23 @@
       status = "idle";
     }
     sync();
-    if (status === "idle" && ed && !ed.ghostText())
-      timer = setTimeout(suggest, 500) as unknown as number;
+    if (status === "idle" && ghosts && !ghosts.text())
+      timer = setTimeout(suggestNow, 500) as unknown as number;
   }
 
   // ── AI actions with inline diff ──
-  const runAi = (id: string) =>
-    void run(id as AiAction, ed ? ed.range() : null);
-  async function run(a: AiAction, r: Range | null) {
-    if (!ed || !r || r.collapsed) return;
+  const runAi = (id: string) => {
+    if (!ed) return;
+    const { from, to } = ed.view.state.selection;
+    void run(id as AiAction, from, to);
+  };
+  async function run(a: AiAction, from: number, to: number) {
+    if (!ed || from === to) return;
     clearTimeout(timer);
     ctrl?.abort();
-    ed.clearGhost();
-    menu = null;
+    ghosts?.show("");
     bubble = null;
-    pending = ed.beginReplace(r);
-    if (!pending) return;
-    ed.setEditable(false);
+    pending = propose(ed, from, to);
     const c = (ctrl = new AbortController());
     doing = actions.find((x) => x.id === a)!.label;
     status = "thinking";
@@ -188,23 +166,26 @@
     );
   }
   const place = () => {
-    const box = wrap?.querySelector("[data-diff]")?.getBoundingClientRect();
-    if (box)
-      bar = {
-        x: Math.max(0, Math.min(rel(box).w - 300, rel(box).x)),
-        y: rel(box).b + 8,
-      };
+    if (!ed || !pending || !wrap) return;
+    const end = rel(
+      ed.view.coordsAtPos(Math.min(pending.to, ed.view.state.doc.content.size)),
+    );
+    const start = rel(ed.view.coordsAtPos(pending.from));
+    bar = {
+      x: Math.max(0, Math.min(start.w - 300, start.x)),
+      y: Math.max(end.b, start.b) + 8,
+    };
   };
   const stop = () => ctrl?.abort();
   function finish(keep: boolean) {
     if (!ed || !pending) return;
     ctrl?.abort();
-    ed.setEditable(true);
     if (keep && result) pending.accept(result);
     else pending.reject();
     pending = null;
     bar = null;
     status = "idle";
+    ed.focus();
   }
   const barKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") (e.preventDefault(), finish(false));
@@ -212,55 +193,92 @@
       (e.preventDefault(), finish(true));
   };
 
-  // ── menus ──
-  function pickMention(p: { id: string; name: string }) {
-    if (!ed || !menu) return;
-    ed.deleteBefore(menu.q.length + 1);
-    menu = null;
-    const s = document.createElement("span");
-    s.dataset.mention = p.id;
-    s.contentEditable = "false";
-    s.textContent = "@" + p.name;
-    ed.insertNode(s, " ");
-  }
-  function pickAction(a: AiAction) {
-    if (!ed || !menu) return;
-    ed.deleteBefore(menu.q.length + 1);
-    menu = null;
-    void run(a, ed.selectBlock());
-  }
-  const pickHi = () =>
-    menu?.kind === "@"
-      ? pickMention(mentionItems[hi])
-      : pickAction(actionItems[hi].id);
-  const onKey = (e: KeyboardEvent) => {
-    if (!menu) return false;
-    if (e.key === "Escape") {
-      menuOff = ed?.textBefore() ?? "";
-      menu = null;
-      return true;
-    }
-    if (!count) return false;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp")
-      hi = (hi + (e.key === "ArrowDown" ? 1 : count - 1)) % count;
-    else if (e.key === "Enter" || e.key === "Tab") pickHi();
-    else return false;
-    return true;
-  };
-
   const mount = (el: HTMLElement) => {
     wrap = el.closest<HTMLElement>("[data-ed-wrap]");
-    ed = createEditor(el, {
-      html: seeds[variant] ?? seeds[0],
-      rules: false,
-      onChange: changed,
-      onSelect: sync,
-      onKey,
+    const stopEditor = editor(el, {
+      extensions: kit("agentic"),
+      format: "html",
+      value: seeds[variant] ?? seeds[0],
+      label: "Editor with AI suggestions",
+      enterSends: false,
+      // ponytail: remove when https://github.com/forinda/clarusjs/issues/1164 lands (without onSend, ⌘Enter clears the document)
+      onSend: () => false,
     });
+    const e = (ed = editorOf(el)!);
+    ghosts = ghost(e);
+    const offs = [
+      e.addPlugin({
+        props: {
+          attributes: {
+            class: "ed-prose relative min-h-56 px-5 py-4 outline-none",
+          },
+          handleDOMEvents: {
+            blur: () => void setTimeout(sync),
+            // Esc also stops a suggestion mid-stream (before the ghost's own Esc clears what's shown)
+            keydown: (_v, k) => {
+              if (k.key !== "Escape" || status !== "suggesting") return false;
+              clearTimeout(timer);
+              ctrl?.abort();
+              status = "idle";
+              return false;
+            },
+          },
+          // ⌘Enter / Esc decide a pending change from the editor too (the bar takes focus once it's ready)
+          handleKeyDown: (_v, k) =>
+            !!pending &&
+            ((k.key === "Enter" && (k.metaKey || k.ctrlKey)) ||
+              k.key === "Escape") &&
+            (finish(k.key === "Enter"), true),
+        },
+      }),
+      watch(e, changed, sync),
+      ghosts.remove,
+    ];
+    const at = wrap?.querySelector<HTMLElement>("[data-mentions]");
+    const slash = wrap?.querySelector<HTMLElement>("[data-actions]");
+    if (at)
+      offs.push(
+        suggest(at, el, {
+          char: "@",
+          search: (q) =>
+            people
+              .filter((p) => p.label.toLowerCase().includes(q.toLowerCase()))
+              .slice(0, 5),
+          // the package's mention command: an atom with id and label
+          pick: (p, range, x) =>
+            x.run("mention", { id: p.id, label: p.label }, range),
+          decorate: (li, p) =>
+            option(li, p.label, p.role, avatar(initials(p.label))),
+        }),
+      );
+    if (slash)
+      offs.push(
+        suggest(slash, el, {
+          char: "/",
+          search: (q) =>
+            actions.filter((a) =>
+              (a.label + " " + a.id).toLowerCase().includes(q.toLowerCase()),
+            ),
+          pick: (a, range, x) => {
+            x.view.dispatch(x.view.state.tr.delete(range.from, range.to));
+            const { $from } = x.view.state.selection;
+            void run(a.id as AiAction, $from.start(), $from.end());
+          },
+          decorate: (li, a) =>
+            option(
+              li,
+              a.label,
+              String(a.hint),
+              iconFrom(wrap, aiIcon[a.id as AiAction]),
+            ),
+        }),
+      );
     return () => {
       ctrl?.abort();
       clearTimeout(timer);
-      ed?.destroy();
+      offs.forEach((f) => f());
+      stopEditor();
+      ed = null;
     };
   };
   const keepSel = (e: MouseEvent) => e.preventDefault();
@@ -283,8 +301,8 @@
         class="bg-accent-soft flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs font-medium"
         ><span
           class="bg-surface grid size-5 place-items-center rounded-full text-[10px]"
-          >{{ initials(people[0].name) }}</span
-        >{{ people[0].name }}</span
+          >{{ initials(people[0].label) }}</span
+        >{{ people[0].label }}</span
       >
     } @else {
       <span class="font-semibold">Draft</span>
@@ -325,11 +343,7 @@
   </div>
 
   <div data-ed-wrap class="card relative min-w-0 p-0">
-    <div
-      class="ed-prose relative min-h-56 px-5 py-4"
-      aria-label="Editor with AI suggestions"
-      [use]="mount"
-    ></div>
+    <div [use]="mount"></div>
 
     @if (bubble) {
       <div
@@ -346,71 +360,21 @@
       </div>
     }
 
-    @if (menu && count) {
-      <ul
-        class="rounded-theme border-border bg-surface animate-fade-up absolute z-20 grid w-64 gap-0.5 border p-1 text-sm shadow-xl [animation-duration:120ms]"
-        [style]="'left:' + menu.x + 'px;top:' + menu.y + 'px'"
-        role="listbox"
-        [aria-label]="menu.kind === '@' ? 'Mention someone' : 'AI actions'"
-        (mousedown)="keepSel($event)"
-      >
-        <li
-          class="text-muted px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase"
-          role="presentation"
-        >
-          {{ menu.kind === "@" ? "People" : "Ask AI about this paragraph" }}
-        </li>
-        @if (menu.kind === "@") {
-          @for (p of mentionItems; track p.id) {
-            <li
-              role="option"
-              [aria-selected]="$index === hi ? 'true' : 'false'"
-              [class]="
-                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
-                ($index === hi ? 'bg-surface-2' : '')
-              "
-              (mousemove)="hi = $index"
-              (click)="pickMention(p)"
-            >
-              <span
-                class="bg-accent-soft grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold"
-                >{{ initials(p.name) }}</span
-              >
-              <span class="min-w-0"
-                ><span class="block truncate">{{ p.name }}</span
-                ><span class="text-muted block truncate text-xs">{{
-                  p.role
-                }}</span></span
-              >
-            </li>
-          }
-        } @else {
-          @for (a of actionItems; track a.id) {
-            <li
-              role="option"
-              [aria-selected]="$index === hi ? 'true' : 'false'"
-              [class]="
-                'flex cursor-pointer items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 ' +
-                ($index === hi ? 'bg-surface-2' : '')
-              "
-              (mousemove)="hi = $index"
-              (click)="pickAction(a.id)"
-            >
-              <span
-                class="bg-accent-soft text-accent grid size-7 shrink-0 place-items-center rounded-md"
-                ><kit-icon [name]="icons[a.id]"
-              /></span>
-              <span class="min-w-0"
-                ><span class="block">{{ a.label }}</span
-                ><span class="text-muted block truncate text-xs">{{
-                  a.hint
-                }}</span></span
-              >
-            </li>
-          }
-        }
-      </ul>
-    }
+    <ul
+      data-mentions
+      aria-label="Mention someone"
+      class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+    ></ul>
+    <ul
+      data-actions
+      aria-label="Ask AI about this paragraph"
+      class="rounded-theme border-border bg-surface z-30 grid max-h-72 w-64 gap-0.5 overflow-y-auto border p-1 text-sm shadow-xl"
+    ></ul>
+    <div hidden>
+      @for (n of icons; track n) {
+        <span [data-kit-icon]="n"><kit-icon [name]="n" /></span>
+      }
+    </div>
 
     @if (bar && status !== "idle") {
       <div
