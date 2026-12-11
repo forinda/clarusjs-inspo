@@ -17,9 +17,17 @@ import {
 
 let cache: Record<string, string> | null = null;
 const all = () => (cache ??= files());
+const lowered = new Map<string, string>();
+const lowerOf = (path: string, body: string) => {
+  let l = lowered.get(path);
+  if (l === undefined) lowered.set(path, (l = body.toLowerCase()));
+  return l;
+};
 const title = (md: string, fallback: string) =>
   md.match(/^#\s+(.+)$/m)?.[1] ?? fallback;
-const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+/** Distinct query words, at most 12, so a long query can't multiply the scan. */
+const words = (q: string) =>
+  [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 12);
 
 /** Section variants matching every word of `query` (kind, group, label or note), best first. */
 export function searchVariants(query: string, group = "") {
@@ -48,16 +56,14 @@ export function searchVariants(query: string, group = "") {
 export function searchDocs(query: string) {
   const ws = words(query);
   return Object.entries(all())
-    .filter(
-      ([path, body]) =>
-        path.endsWith(".md") && ws.every((w) => body.toLowerCase().includes(w)),
-    )
-    .map(([path, body]) => {
-      const lower = body.toLowerCase();
+    .filter(([path]) => path.endsWith(".md"))
+    .map(([path, body]) => ({ path, body, lower: lowerOf(path, body) }))
+    .filter(({ lower }) => ws.every((w) => lower.includes(w)))
+    .map(({ path, body, lower }) => {
       const t = title(body, path);
       const score = ws.reduce(
-        (s, w) =>
-          s +
+        (sum, w) =>
+          sum +
           lower.split(w).length -
           1 +
           (t.toLowerCase().includes(w) ? 10 : 0) +
@@ -189,7 +195,7 @@ export function createSiteMcp(origin: string) {
     defineTool({
       name: "get_design_brief",
       description:
-        "A page composed in /composer, as a Markdown build brief (theme tokens, sections in order, markup). Pass the whole /composer#… link or the code after #.",
+        "A page composed in /composer, as a Markdown build brief: theme tokens, the sections in order with their notes, checks and links to each section's docs (get_section has the reference markup). Pass the whole /composer#… link or the code after #.",
       input: z.object({
         code: z
           .string()

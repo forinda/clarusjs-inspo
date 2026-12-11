@@ -165,4 +165,27 @@ assert.equal(
   ).error.code,
   -32602,
 );
+const objId = (await server.handle({
+  jsonrpc: "2.0",
+  id: {},
+  method: "ping",
+})) as { id: unknown; error: { code: number } };
+assert.deepEqual(
+  [objId.id, objId.error.code],
+  [null, -32600],
+  "object id is invalid, answered with id null",
+);
+assert.equal(
+  (
+    (await server.handle({ jsonrpc: "2.0", id: "a", method: "ping" })) as {
+      id: unknown;
+    }
+  ).id,
+  "a",
+);
+const long = await call("find", { query: "a ".repeat(16000) });
+assert.ok(
+  long.isError && /query/.test(long.content[0].text),
+  "over-long query refused before searching",
+);
 console.log("mcp ok");

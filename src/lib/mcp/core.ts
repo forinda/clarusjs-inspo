@@ -119,7 +119,12 @@ export const searchTool = <T>(spec: {
     name: spec.name,
     description: spec.description,
     input: z.object({
-      query: z.string().trim().min(1).describe("Plain words"),
+      query: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .describe("Plain words, at most 200 characters"),
       ...(spec.groupDescription
         ? { group: z.string().optional().describe(spec.groupDescription) }
         : {}),
@@ -195,6 +200,9 @@ export function createMcpServer(spec: {
       params?: Record<string, unknown>;
     };
     if (jsonrpc !== "2.0" || typeof method !== "string") return invalid(id);
+    // JSON-RPC ids are strings or numbers (MCP forbids null); anything else is an invalid request
+    if (id !== undefined && typeof id !== "string" && typeof id !== "number")
+      return invalid(null);
     if (id === undefined) return undefined; // a notification
     const p = params ?? {};
     const ok = (result: object) => ({ jsonrpc: "2.0", id, result });
