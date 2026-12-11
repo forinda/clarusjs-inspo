@@ -83,7 +83,7 @@ A three-step preset falls out of this: **64 (compact), 96 (default) and 128 (spa
 
 ## Crowding, not row height
 
-**Space separates high and low scorers more clearly than type does.** In the 100-product Mobbin review, Linear's issue rows are about 44px tall, with no dividers, tinted group bands and empty row width ([Linear](https://mobbin.com/screens/ef923b0e-9a40-4fdd-80f2-f3aafb4f36ce)). ClickUp's rows are about 36px, barely shorter, but each carries 1–3 colored chips, two avatars and a priority flag under two toolbar rows ([ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83)). Salesforce splits a record into three bordered panes about 8px apart, stacked under six horizontal bands ([Salesforce](https://mobbin.com/screens/fc55b02c-ef7b-4784-9629-cd9dd418e244)).
+**Space separates high and low scorers more clearly than type does.** In the 100-product review, Linear's issue rows are about 44px tall, with no dividers, tinted group bands and empty row width. ClickUp's rows are about 36px, barely shorter, but each carries 1–3 colored chips, two avatars and a priority flag under two toolbar rows. Salesforce splits a record into three bordered panes about 8px apart, stacked under six horizontal bands.
 
 What reads as cramped is the **number of competing groups and elements per row, and separation by boxes and color instead of space**, not the row height itself. This is a reading of four products from roughly 2× downscaled previews, accurate to about ±4px, so treat it as an informed observation rather than a measurement.
 
@@ -141,4 +141,3 @@ Try it in the [Playground](/playground) to see one spacing setting across every 
 - [Chaparro et al. 2004: Reading online text](https://portfolio.erau.edu/en/publications/reading-online-text-a-comparison-of-four-white-space-layouts/)
 - [Chaparro et al. 2005](https://works.bepress.com/barbara-chaparro/116)
 - Measured sites: [linear.app](https://linear.app/), [stripe.com](https://stripe.com/)
-- Mobbin screens: [Linear](https://mobbin.com/screens/ef923b0e-9a40-4fdd-80f2-f3aafb4f36ce), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83), [Salesforce](https://mobbin.com/screens/fc55b02c-ef7b-4784-9629-cd9dd418e244)

@@ -11,7 +11,7 @@ Good interface design is mostly restraint backed by a system: a few type sizes, 
 
 Figma's UI design principles resource is a good table of contents. It names hierarchy, progressive disclosure, consistency, contrast, proximity and alignment, and adds the 60-30-10 color rule. It is light on numbers, so this page fills them in from Nielsen Norman Group (NN/g), Butterick's *Practical Typography*, the 8pt grid literature and Material Design 3 (M3).
 
-A 100-product review of real apps on Mobbin found the same thing from the other direction. The highest-scoring products were not the most original. They were the most restrained and the most systematic: one saturated accent on neutral chrome, one focal element per view, conventional navigation, and complexity revealed in layers.
+A 100-product review of real apps found the same thing from the other direction. The highest-scoring products were not the most original. They were the most restrained and the most systematic: one saturated accent on neutral chrome, one focal element per view, conventional navigation, and complexity revealed in layers.
 
 ## Visual hierarchy
 
@@ -171,5 +171,3 @@ The [playground](/playground) renders one theme across every layout, so you can 
 - [material-web type scale tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/latest/sass/_md-sys-typescale.scss)
 - [material-web shape tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/latest/sass/_md-sys-shape.scss)
 - [Android Developers: Window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)
-- [Mobbin: Oura](https://mobbin.com/screens/121db3f0-43f9-4642-830e-d82d26190ba9)
-- [Mobbin: Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1)

@@ -5,11 +5,11 @@ description: The Laws of UX that matter most for layout and product UI, each wit
 
 # Laws of UX
 
-The Laws of UX are short statements from psychology and HCI research that explain why some layouts work and others don't. This page covers the dozen that matter most when you arrange a screen, each with a real example from a 100-product Mobbin review.
+The Laws of UX are short statements from psychology and HCI research that explain why some layouts work and others don't. This page covers the dozen that matter most when you arrange a screen, each with a real example from a 100-product review.
 
 ## Before you start
 
-Lawsofux.com lists 30 laws in one flat list. Most come from cognitive psychology, Gestalt perception and HCI timing research; only Jakob's Law and Postel's Law come from web and engineering practice. The product examples below are reviewer judgments from Mobbin captures, not measurements.
+Lawsofux.com lists 30 laws in one flat list. Most come from cognitive psychology, Gestalt perception and HCI timing research; only Jakob's Law and Postel's Law come from web and engineering practice. The product examples below are reviewer judgments from screen captures, not measurements.
 
 The laws are guides, not formulas. Several pull against each other, and those tensions are where design judgment lives:
 
@@ -182,17 +182,3 @@ Open the [playground](/playground) to see how one theme behaves across every lay
 - [Serial Position Effect](https://lawsofux.com/serial-position-effect/)
 - [NN/g: Response times](https://www.nngroup.com/articles/response-times-3-important-limits/)
 - [NN/g: Skeleton screens](https://www.nngroup.com/articles/skeleton-screens/)
-- [Mobbin: ChatGPT](https://mobbin.com/screens/9729b1c4-e00e-48c9-96dd-9cb6731faaac)
-- [Mobbin: Claude](https://mobbin.com/screens/a584de73-9ae1-4c5c-851d-73c1131e0a21)
-- [Mobbin: Cash App](https://mobbin.com/screens/968d4ec4-578a-47ec-8c6d-4d249af10544)
-- [Mobbin: Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1)
-- [Mobbin: Amplitude](https://mobbin.com/screens/3ffec12b-3f3c-43e3-973e-dcdff73baf78)
-- [Mobbin: Mercury](https://mobbin.com/screens/d575358b-679b-4d52-aa98-5026970291b3)
-- [Mobbin: Wise legacy hero](https://mobbin.com/sites/sections/ed4009c4-f3a6-4228-9287-548135488099)
-- [Mobbin: Perplexity](https://mobbin.com/screens/75d9f23e-7934-44c7-b1fd-77a77ba712e6)
-- [Mobbin: v0](https://mobbin.com/screens/85059a8f-014c-4ae3-b07f-58c29b3e5b66)
-- [Mobbin: Vercel](https://mobbin.com/screens/e092c546-46a0-44b7-aa71-26c092ade7f2)
-- [Mobbin: Dropbox](https://mobbin.com/screens/f50a9281-f63a-4734-bc69-44cf1ad1e766)
-- [Mobbin: Netflix](https://mobbin.com/screens/599382a7-1baa-4c8c-aaf6-88a02601cb8e)
-- [Mobbin: Oura](https://mobbin.com/screens/121db3f0-43f9-4642-830e-d82d26190ba9)
-- [Mobbin: Zendesk](https://mobbin.com/screens/f76a2868-fbd1-4e29-941b-c6d57343cba8)

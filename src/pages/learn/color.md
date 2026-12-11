@@ -11,11 +11,11 @@ Good product color is mostly restraint: neutral surfaces, one saturated accent, 
 
 Figma's UI principles give the **60-30-10 rule**: about 60% dominant surfaces, 30% secondary areas such as cards and sidebars, and 10% accent ([Figma](https://www.figma.com/resource-library/ui-design-principles/)). Realtime Colors makes the same point another way: background, text and one accent are usually enough, and a whole platform rarely needs more than about six colors ([Realtime Colors](https://www.realtimecolors.com/)).
 
-The 100-product Mobbin review behind clarusjs-inspo found the same thing in practice. The top scorers spend saturated color on a single element per view: Vercel's black "Add New" button, Attio's blue "New Person", Claude's terracotta send button, Deel's red used only for overdue items. That isolation is what makes the element stand out. The low scorers do the opposite. Salesforce runs one brand hue through the nav, charts and links at once, ClickUp gives a separate hue to every tab, tag and status, and Discord loads one accent with four meanings ([Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83)).
+The 100-product review behind clarusjs-inspo found the same thing in practice. The top scorers spend saturated color on a single element per view: Vercel's black "Add New" button, Attio's blue "New Person", Claude's terracotta send button, Deel's red used only for overdue items. That isolation is what makes the element stand out. The low scorers do the opposite. Salesforce runs one brand hue through the nav, charts and links at once, ClickUp gives a separate hue to every tab, tag and status, and Discord loads one accent with four meanings.
 
 Three habits follow:
 
-- **Color is meaning, not decoration.** Reserve the accent for the primary action, selection, focus and links. Intercom's yellow internal-note composer is a good example: the color signals a mode, so nobody sends a private note to a customer by mistake ([Intercom](https://mobbin.com/screens/d4d6efaf-d387-4211-9bdf-1c207d1f2714)).
+- **Color is meaning, not decoration.** Reserve the accent for the primary action, selection, focus and links. Intercom's yellow internal-note composer is a good example: the color signals a mode, so nobody sends a private note to a customer by mistake.
 - **Personality on the marketing site, restraint in the app.** Arc, Retool, Resend and Framer are expressive on their sites and neutral inside the product.
 - **Score color separately.** Duolingo scores high on hierarchy and consistency but low on color restraint, and its gamified purpose arguably justifies that. Color is one dimension, not the whole grade.
 
@@ -54,7 +54,7 @@ Compare the same section under a monochromatic and a triadic scheme. The layout 
 
 </theme-frame>
 
-Data visualization is where wider schemes earn their place. Categorical chart colors should hold lightness and chroma roughly constant and space the hues out, rather than reuse the brand scale. Cursor's low-saturation sage-and-slate chart series scored well in the review for this reason ([Cursor](https://mobbin.com/screens/3a84294a-2371-44ba-8a09-fdfd163fb453)).
+Data visualization is where wider schemes earn their place. Categorical chart colors should hold lightness and chroma roughly constant and space the hues out, rather than reuse the brand scale. Cursor's low-saturation sage-and-slate chart series scored well in the review for this reason.
 
 <theme-frame harmony="square" hue="30" caption="Square at an orange hue: four evenly spaced hues suit chart series and activity markers, not the navigation.">
 
@@ -117,4 +117,3 @@ Try it in the [Playground](/playground) to see one theme across every layout, or
 - [shadcn/ui theming](https://ui.shadcn.com/docs/theming)
 - [Tailwind CSS colors](https://tailwindcss.com/docs/colors)
 - [Spotify for Developers: Design](https://developer.spotify.com/documentation/design)
-- Mobbin screens: [Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [ClickUp](https://mobbin.com/screens/fcd7d80b-ab9c-4d07-8429-1bd6d77fbc83), [Intercom](https://mobbin.com/screens/d4d6efaf-d387-4211-9bdf-1c207d1f2714), [Cursor](https://mobbin.com/screens/3a84294a-2371-44ba-8a09-fdfd163fb453)
