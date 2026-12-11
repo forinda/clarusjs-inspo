@@ -20,6 +20,6 @@ for pkg, f in sources:
     for m in re.finditer(r"/\* ([^*]+) \*/\s*@font-face \{(.*?)\}", css, re.S):
         name, body = m.group(1), m.group(2)
         if re.search(r"-latin(-ext)?-", name):
-            body = body.replace("url(./files/", f"url(../node_modules/{pkg}/files/")
+            body = body.replace("url(./files/", f"url({pkg}/files/")  # Vite resolves package paths in url()
             out.append(f"/* {name} */\n@font-face {{{body}}}")
 open("src/fonts.css", "w").write("\n".join(out) + "\n")
