@@ -1,0 +1,82 @@
+<script lang="ts">
+  // Footer for the data-table variants: the range in words, rows per page, and numbered pages with previous and
+  // next (a constant number of buttons, see ~/lib/paging.ts). Narrow containers keep previous/next and "n of m".
+  import { pageList, rangeText } from "~/lib/paging.ts";
+
+  const { count, label = "rows" } = defProps<{
+    count: number;
+    label?: string;
+  }>();
+  let page = defModel<number>(() => 1);
+  let size = defModel<number>(() => 10);
+  const pages = derived(() => Math.max(1, Math.ceil(count / size)));
+  const items = derived(() => pageList(Math.min(page, pages), pages));
+  const go = (p: number) => (page = Math.min(pages, Math.max(1, p)));
+  const onSize = (e: Event) => {
+    const first = (page - 1) * size;
+    size = +(e.target as HTMLSelectElement).value;
+    page = Math.floor(first / size) + 1;
+  };
+  const btn = (on: boolean) =>
+    "num grid h-8 min-w-8 place-items-center rounded-[var(--radius)] px-2 text-sm " +
+    (on ? "bg-fg text-bg font-semibold" : "hover:bg-surface-2");
+</script>
+
+<div
+  class="border-border text-muted flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5 text-sm"
+  data-pager
+>
+  <div class="flex items-center gap-4">
+    <span class="num" data-range>{{ rangeText(page, size, count) }}</span>
+    <label class="flex items-center gap-2 @max-md:hidden">
+      Rows
+      <select
+        class="input w-auto py-1 text-sm"
+        (change)="onSize($event)"
+        data-size
+      >
+        @for (n of [5, 10, 25]; track n) {
+          <option [value]="n" [selected]="n === size">{{ n }}</option>
+        }
+      </select>
+    </label>
+  </div>
+  <nav class="flex items-center gap-1" [aria-label]="'Pages of ' + label">
+    <button
+      type="button"
+      [class]="btn(false)"
+      aria-label="Previous page"
+      [disabled]="page <= 1"
+      (click)="go(page - 1)"
+      data-prev
+    >
+      <icon name="lucide:chevron-left" class="size-4" />
+    </button>
+    <span class="num px-2 @md:hidden">{{ page }} of {{ pages }}</span>
+    @for (it of items; track $index) {
+      @if (it === "gap") {
+        <span class="px-1 @max-md:hidden" aria-hidden="true">…</span>
+      } @else {
+        <button
+          type="button"
+          [class]="btn(it === page) + ' @max-md:hidden'"
+          [aria-current]="it === page ? 'page' : null"
+          [aria-label]="'Page ' + it"
+          (click)="go(it)"
+        >
+          {{ it }}
+        </button>
+      }
+    }
+    <button
+      type="button"
+      [class]="btn(false)"
+      aria-label="Next page"
+      [disabled]="page >= pages"
+      (click)="go(page + 1)"
+      data-next
+    >
+      <icon name="lucide:chevron-right" class="size-4" />
+    </button>
+  </nav>
+</div>

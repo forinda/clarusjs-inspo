@@ -1,0 +1,326 @@
+<script lang="ts">
+  // Orders with expandable rows (Shopify, Stripe, Linear). A chevron opens a detail row with the line items;
+  // "Expand all" works on the page. The header checkbox picks the page; once it does, a banner offers every
+  // result (Gmail), and the bulk bar appears only with a selection. Delete keeps an Undo for a few seconds.
+  import { fakeList } from "~/lib/fake.ts";
+  import { headState, pageSlice, toggleVisible } from "~/lib/tables.ts";
+
+  type Order = {
+    id: string;
+    who: string;
+    date: string;
+    status: "Paid" | "Shipped" | "Refunded" | "Pending";
+    lines: { item: string; qty: number; price: number }[];
+  };
+  const STATUSES: Order["status"][] = [
+    "Paid",
+    "Shipped",
+    "Paid",
+    "Pending",
+    "Refunded",
+    "Shipped",
+  ];
+  const ITEMS = [
+    "Field jacket",
+    "Canvas tote",
+    "Merino crew",
+    "Trail cap",
+    "Linen shirt",
+    "Wool scarf",
+    "Rain shell",
+  ];
+  const all = fakeList<Order>(41, 47, (f, i) => ({
+    id: "#" + (5120 - i),
+    who: f.person.fullName(),
+    date: new Date(
+      Date.UTC(2026, 10, 30 - Math.floor(i / 2)),
+    ).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    status: STATUSES[i % STATUSES.length],
+    lines: Array.from({ length: 1 + (i % 3) }, (_, k) => ({
+      item: ITEMS[(i + k * 3) % ITEMS.length],
+      qty: 1 + ((i + k) % 2),
+      price: 24 + ((i * 17 + k * 31) % 140),
+    })),
+  }));
+  const total = (o: Order) => o.lines.reduce((s, l) => s + l.qty * l.price, 0);
+  const money = (n: number) => "$" + n.toFixed(2);
+
+  let orders = state<Order[]>(all);
+  let page = state(1);
+  let size = state(10);
+  let open = state<string[]>([]);
+  let picked = state<Set<string>>(new Set());
+  let removed = state<{ list: Order[]; at: number[] } | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const rows = derived(() => pageSlice(orders, page, size));
+  const ids = derived(() => rows.map((o) => o.id));
+  const head = derived(() => headState(ids, picked));
+  const everyPicked = derived(
+    () => picked.size === orders.length && orders.length > 0,
+  );
+  const isOpen = (id: string) => open.includes(id);
+  const toggle = (id: string) =>
+    (open = isOpen(id) ? open.filter((x) => x !== id) : [...open, id]);
+  const allOpen = derived(() => ids.length > 0 && ids.every(isOpen));
+  const toggleAll = () =>
+    (open = allOpen
+      ? open.filter((x) => !ids.includes(x))
+      : [...new Set([...open, ...ids])]);
+  const pick = (id: string) => {
+    const next = new Set(picked);
+    next.has(id) ? next.delete(id) : next.add(id);
+    picked = next;
+  };
+  const pickPage = () => (picked = toggleVisible(ids, picked));
+  const pickEvery = () => (picked = new Set(orders.map((o) => o.id)));
+  const clear = () => (picked = new Set());
+  const ship = () => {
+    orders = orders.map((o) =>
+      picked.has(o.id) && o.status === "Paid" ? { ...o, status: "Shipped" } : o,
+    );
+    clear();
+  };
+  const remove = () => {
+    const at = orders.flatMap((o, i) => (picked.has(o.id) ? [i] : []));
+    removed = { list: orders.filter((o) => picked.has(o.id)), at };
+    orders = orders.filter((o) => !picked.has(o.id));
+    page = Math.min(page, Math.max(1, Math.ceil(orders.length / size)));
+    clear();
+    clearTimeout(timer);
+    timer = setTimeout(() => (removed = null), 6000);
+  };
+  const undo = () => {
+    if (!removed) return;
+    const next = [...orders];
+    removed.at.forEach((i, k) => next.splice(i, 0, removed!.list[k]));
+    orders = next;
+    removed = null;
+  };
+  const headBox = (el: HTMLInputElement) => {
+    // the mixed state has no HTML attribute; set the property whenever the picked rows change
+    effect(() => {
+      el.indeterminate = head === "some";
+    });
+  };
+  const tone = (s: string) =>
+    s === "Paid" || s === "Shipped"
+      ? "bg-accent-soft text-fg"
+      : s === "Refunded"
+        ? "bg-surface-2 text-muted line-through"
+        : "bg-surface-2 text-fg";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg [container-type:inline-size] relative grid border"
+>
+  <div
+    class="border-border flex min-h-12 flex-wrap items-center gap-3 border-b px-4 py-2"
+  >
+    @if (picked.size) {
+      <div class="flex flex-1 flex-wrap items-center gap-2" data-bulk>
+        <span class="text-sm font-medium" aria-live="polite"
+          >{{ picked.size }} selected</span
+        >
+        <button
+          type="button"
+          class="btn btn-ghost py-1 text-sm"
+          (click)="ship()"
+          data-ship
+        >
+          <icon name="lucide:truck" class="size-4" />Mark shipped
+        </button>
+        <button type="button" class="btn btn-ghost py-1 text-sm" data-export>
+          <icon name="lucide:download" class="size-4" />Export CSV
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost py-1 text-sm"
+          (click)="remove()"
+          data-delete
+        >
+          <icon name="lucide:trash-2" class="size-4" />Delete
+        </button>
+        <button
+          type="button"
+          class="text-muted hover:text-fg ml-auto text-sm"
+          (click)="clear()"
+        >
+          Clear
+        </button>
+      </div>
+    } @else {
+      <h3 class="flex-1 font-semibold">Orders</h3>
+      <button
+        type="button"
+        class="text-muted hover:text-fg text-sm"
+        (click)="toggleAll()"
+        data-expand-all
+      >
+        {{ allOpen ? "Collapse all" : "Expand all" }}
+      </button>
+    }
+  </div>
+  @if (head === "all" && !everyPicked && orders.length > ids.length) {
+    <p
+      class="bg-surface-2 border-border border-b px-4 py-2 text-center text-sm"
+      data-select-every
+    >
+      All {{ ids.length }} on this page are selected.
+      <button
+        type="button"
+        class="text-accent font-medium"
+        (click)="pickEvery()"
+      >
+        Select all {{ orders.length }} orders
+      </button>
+    </p>
+  }
+  <div class="overflow-x-auto">
+    <table class="num w-full min-w-[34rem] text-sm">
+      <thead class="text-muted text-left text-xs">
+        <tr class="border-border border-b">
+          <th class="w-10 py-2 pl-4">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              aria-label="Select all on this page"
+              [checked]="head === 'all'"
+              (change)="pickPage()"
+              [use]="headBox"
+              data-head
+            />
+          </th>
+          <th class="w-8"><span class="sr-only">Details</span></th>
+          <th class="py-2 pr-3 font-medium">Order</th>
+          <th class="py-2 pr-3 font-medium">Customer</th>
+          <th class="py-2 pr-3 font-medium @max-xl:hidden">Date</th>
+          <th class="py-2 pr-3 font-medium">Status</th>
+          <th class="py-2 pr-4 text-right font-medium">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (o of rows; track o.id) {
+          <tr
+            [class]="
+              'border-border border-b ' +
+              (picked.has(o.id) ? 'bg-accent-soft/40' : 'hover:bg-surface-2/60')
+            "
+            data-row
+          >
+            <td class="py-2.5 pl-4">
+              <input
+                type="checkbox"
+                class="accent-accent size-4"
+                [aria-label]="'Select order ' + o.id"
+                [checked]="picked.has(o.id)"
+                (change)="pick(o.id)"
+              />
+            </td>
+            <td>
+              <button
+                type="button"
+                class="text-muted hover:text-fg hover:bg-surface-2 grid size-7 place-items-center rounded"
+                [aria-expanded]="isOpen(o.id)"
+                [aria-controls]="'ord-' + o.id.slice(1)"
+                [aria-label]="'Line items for ' + o.id"
+                (click)="toggle(o.id)"
+                data-toggle
+              >
+                <icon
+                  name="lucide:chevron-right"
+                  [class]="
+                    'size-4 transition-transform motion-reduce:transition-none ' +
+                    (isOpen(o.id) ? 'rotate-90' : '')
+                  "
+                />
+              </button>
+            </td>
+            <td class="py-2.5 pr-3 font-medium">{{ o.id }}</td>
+            <td class="py-2.5 pr-3">{{ o.who }}</td>
+            <td class="text-muted py-2.5 pr-3 @max-xl:hidden">{{ o.date }}</td>
+            <td class="py-2.5 pr-3">
+              <span
+                [class]="'rounded-full px-2 py-0.5 text-xs ' + tone(o.status)"
+                >{{ o.status }}</span
+              >
+            </td>
+            <td class="py-2.5 pr-4 text-right">{{ money(total(o)) }}</td>
+          </tr>
+          @if (isOpen(o.id)) {
+            <tr
+              class="bg-surface-2/50 border-border border-b"
+              [id]="'ord-' + o.id.slice(1)"
+              data-detail
+            >
+              <td></td>
+              <td colspan="6" class="py-3 pr-4">
+                <table class="w-full max-w-lg text-sm">
+                  <caption class="text-muted pb-1 text-left text-xs">
+                    {{
+                      o.lines.length
+                    }}
+                    item{{
+                      o.lines.length === 1 ? "" : "s"
+                    }}
+                    ·
+                    {{
+                      o.date
+                    }}
+                  </caption>
+                  <tbody>
+                    @for (l of o.lines; track $index) {
+                      <tr>
+                        <td class="py-1">{{ l.item }}</td>
+                        <td class="text-muted py-1 text-right">
+                          × {{ l.qty }}
+                        </td>
+                        <td class="py-1 text-right">
+                          {{ money(l.qty * l.price) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr>
+            <td colspan="7" class="text-muted py-10 text-center">No orders.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <table-pager
+    [count]="orders.length"
+    [(page)]="page"
+    [(size)]="size"
+    label="orders"
+  />
+  @if (removed) {
+    <div
+      class="pointer-events-none absolute inset-x-0 bottom-16 z-30 grid justify-center"
+      aria-live="polite"
+    >
+      <div
+        class="bg-fg text-bg pointer-events-auto flex items-center gap-4 rounded-full px-4 py-2 text-sm shadow-lg"
+        data-toast
+      >
+        {{ removed.list.length }} order{{
+          removed.list.length === 1 ? "" : "s"
+        }}
+        deleted
+        <button
+          type="button"
+          class="font-semibold hover:underline"
+          (click)="undo()"
+          data-undo
+        >
+          Undo
+        </button>
+      </div>
+    </div>
+  }
+</div>
