@@ -1,0 +1,421 @@
+<script lang="ts">
+  // Subject enrolment (school MIS, course admin): a student list whose row action opens a dropdown holding a
+  // second table, a subject per row with Taking / Not taking. Core subjects are fixed; electives stop at the cap
+  // and say why. Pick several students and the same panel edits them together, with mixed states shown as such.
+  import { fakeList } from "~/lib/fake.ts";
+  import {
+    bulkState,
+    canTake,
+    electives,
+    headState,
+    pageSlice,
+    toggleVisible,
+    type Subject,
+  } from "~/lib/tables.ts";
+
+  const CAP = 3;
+  const subjects: Subject[] = [
+    { id: "en", name: "English", core: true },
+    { id: "ma", name: "Mathematics", core: true },
+    { id: "bi", name: "Biology", core: false },
+    { id: "ch", name: "Chemistry", core: false },
+    { id: "ph", name: "Physics", core: false },
+    { id: "hi", name: "History", core: false },
+    { id: "ge", name: "Geography", core: false },
+    { id: "ar", name: "Art", core: false },
+  ];
+  const optional = subjects.filter((s) => !s.core);
+  const FORMS = ["Form 3 East", "Form 3 West", "Form 4 East", "Form 4 West"];
+  const seedTaking = (i: number) =>
+    new Set([
+      "en",
+      "ma",
+      ...optional
+        .filter((_, k) => (i + k) % 3 === 0)
+        .slice(0, CAP)
+        .map((s) => s.id),
+    ]);
+  const students = fakeList(93, 42, (f, i) => ({
+    id: "s" + i,
+    name: f.person.fullName(),
+    form: FORMS[i % FORMS.length],
+  }));
+
+  let taking = state<Record<string, Set<string>>>(
+    Object.fromEntries(students.map((s, i) => [s.id, seedTaking(i)])),
+  );
+  let q = state("");
+  let page = state(1);
+  let size = state(10);
+  let picked = state<Set<string>>(new Set());
+  // the open panel: one student's id, or "bulk" for the selection
+  let open = state("");
+  let draft = state<Set<string>>(new Set());
+  let bulkDraft = state<Record<string, "all" | "some" | "none">>({});
+  let said = state("");
+
+  const found = derived(() => {
+    const t = q.trim().toLowerCase();
+    return t
+      ? students.filter((s) =>
+          (s.name + " " + s.form).toLowerCase().includes(t),
+        )
+      : students;
+  });
+  const rows = derived(() => pageSlice(found, page, size));
+  const ids = derived(() => rows.map((s) => s.id));
+  const head = derived(() => headState(ids, picked));
+  const nameOf = (id: string) => students.find((s) => s.id === id)?.name ?? "";
+  const pick = (id: string) => {
+    const next = new Set(picked);
+    next.has(id) ? next.delete(id) : next.add(id);
+    picked = next;
+  };
+  const headBox = (el: HTMLInputElement) => {
+    effect(() => {
+      el.indeterminate = head === "some";
+    });
+  };
+  const mixedBox = (el: HTMLInputElement) => {
+    effect(() => {
+      el.indeterminate = bulkDraft[el.dataset.subject ?? ""] === "some";
+    });
+  };
+  const onQ = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    page = 1;
+  };
+  const openFor = (id: string) => {
+    if (open === id) return close();
+    open = id;
+    draft = new Set(taking[id]);
+  };
+  const openBulk = () => {
+    if (open === "bulk") return close();
+    open = "bulk";
+    const sets = [...picked].map((id) => taking[id]);
+    bulkDraft = Object.fromEntries(
+      optional.map((s) => [s.id, bulkState(s.id, sets)]),
+    );
+  };
+  const close = (root?: Element | null) => {
+    const was = open;
+    open = "";
+    const sel =
+      was === "bulk" ? "[data-bulk-subjects]" : `[data-subjects="${was}"]`;
+    setTimeout(() =>
+      (root ?? document).querySelector<HTMLElement>(sel)?.focus(),
+    );
+  };
+  const flip = (s: Subject) => {
+    if (!canTake(s, draft, subjects, CAP)) return;
+    const next = new Set(draft);
+    next.has(s.id) ? next.delete(s.id) : next.add(s.id);
+    draft = next;
+  };
+  const flipBulk = (id: string) =>
+    (bulkDraft = {
+      ...bulkDraft,
+      [id]: bulkDraft[id] === "all" ? "none" : "all",
+    });
+  const apply = (e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-enrol]");
+    if (open === "bulk") {
+      let skipped = 0;
+      const next = { ...taking };
+      for (const id of picked) {
+        const set = new Set(next[id]);
+        for (const s of optional) {
+          if (bulkDraft[s.id] === "none") set.delete(s.id);
+          else if (bulkDraft[s.id] === "all" && !set.has(s.id)) {
+            if (electives(set, subjects) < CAP) set.add(s.id);
+            else skipped++;
+          }
+        }
+        next[id] = set;
+      }
+      taking = next;
+      said =
+        "Updated " +
+        picked.size +
+        " students" +
+        (skipped
+          ? "; " +
+            skipped +
+            " additions skipped at the " +
+            CAP +
+            "-elective cap"
+          : "");
+      picked = new Set();
+    } else {
+      taking = { ...taking, [open]: new Set(draft) };
+      said = "Subjects saved for " + nameOf(open);
+    }
+    close(root);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) close(e.currentTarget as Element);
+  };
+  const subjectNames = (id: string) =>
+    optional
+      .filter((s) => taking[id].has(s.id))
+      .map((s) => s.name)
+      .join(", ") || "None";
+  const focusPanel = (el: HTMLElement) =>
+    setTimeout(() =>
+      el.querySelector<HTMLElement>("input:not(:disabled)")?.focus(),
+    );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg [container-type:inline-size] relative grid border"
+  (keydown)="onKey($event)"
+  data-enrol
+>
+  <div
+    class="border-border flex min-h-12 flex-wrap items-center gap-3 border-b px-4 py-2"
+  >
+    @if (picked.size) {
+      <span class="text-sm font-medium" data-bulk
+        >{{ picked.size }} selected</span
+      >
+      <div class="relative">
+        <button
+          type="button"
+          class="btn btn-primary py-1 text-sm"
+          aria-haspopup="dialog"
+          [aria-expanded]="open === 'bulk'"
+          (click)="openBulk()"
+          data-bulk-subjects
+        >
+          <icon name="lucide:book-open-check" class="size-4" />Edit subjects
+        </button>
+      </div>
+      <button
+        type="button"
+        class="text-muted hover:text-fg ml-auto text-sm"
+        (click)="picked = new Set()"
+      >
+        Clear
+      </button>
+    } @else {
+      <h3 class="font-semibold">Students</h3>
+      <label class="relative ml-auto">
+        <span class="sr-only">Search students</span>
+        <icon
+          name="lucide:search"
+          class="text-muted pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+        />
+        <input
+          class="input w-56 py-1 pl-8 text-sm @max-md:w-40"
+          placeholder="Name or form"
+          [value]="q"
+          (input)="onQ($event)"
+          data-search
+        />
+      </label>
+    }
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[20rem] text-sm">
+      <thead class="text-muted text-left text-xs">
+        <tr class="border-border border-b">
+          <th class="w-10 py-2 pl-4">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              aria-label="Select all students on this page"
+              [checked]="head === 'all'"
+              (change)="picked = toggleVisible(ids, picked)"
+              [use]="headBox"
+            />
+          </th>
+          <th class="py-2 pr-3 font-medium">Student</th>
+          <th class="py-2 pr-3 font-medium @max-xl:hidden">Electives</th>
+          <th class="py-2 pr-3 text-right font-medium">Subjects</th>
+          <th class="w-28 pr-4"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (s of rows; track s.id) {
+          <tr
+            [class]="
+              'border-border border-b ' +
+              (picked.has(s.id) ? 'bg-accent-soft/40' : '')
+            "
+            [data-student]="s.id"
+          >
+            <td class="py-2 pl-4">
+              <input
+                type="checkbox"
+                class="accent-accent size-4"
+                [aria-label]="'Select ' + s.name"
+                [checked]="picked.has(s.id)"
+                (change)="pick(s.id)"
+              />
+            </td>
+            <td class="py-2 pr-3">
+              <div class="font-medium">{{ s.name }}</div>
+              <div class="text-muted text-xs">{{ s.form }}</div>
+            </td>
+            <td class="text-muted py-2 pr-3 @max-xl:hidden" data-electives>
+              {{ subjectNames(s.id) }}
+            </td>
+            <td class="num py-2 pr-3 text-right" data-count>
+              {{ taking[s.id].size }}
+            </td>
+            <td class="relative py-2 pr-4 text-right">
+              <button
+                type="button"
+                class="btn btn-ghost py-1 text-sm"
+                aria-haspopup="dialog"
+                [aria-expanded]="open === s.id"
+                (click)="openFor(s.id)"
+                [data-subjects]="s.id"
+              >
+                Subjects<icon name="lucide:chevron-down" class="size-3.5" />
+              </button>
+              @if (open === s.id) {
+                <div
+                  class="bg-bg border-border rounded-theme absolute top-full right-4 z-20 mt-1 grid w-72 gap-2 border p-3 text-left shadow-lg"
+                  role="dialog"
+                  [aria-label]="'Subjects for ' + s.name"
+                  [use]="focusPanel"
+                  data-panel
+                >
+                  <table class="w-full text-sm">
+                    <thead class="text-muted text-left text-xs">
+                      <tr>
+                        <th class="pb-1 font-medium">Subject</th>
+                        <th class="pb-1 text-right font-medium">Taking</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (sub of subjects; track sub.id) {
+                        <tr class="border-border border-t">
+                          <td class="py-1.5">
+                            {{ sub.name }}
+                            @if (sub.core) {
+                              <span class="text-muted text-[11px]">
+                                · core</span
+                              >
+                            }
+                          </td>
+                          <td class="py-1.5 text-right">
+                            <input
+                              type="checkbox"
+                              class="accent-accent size-4"
+                              [aria-label]="'Taking ' + sub.name"
+                              [checked]="draft.has(sub.id)"
+                              [disabled]="!canTake(sub, draft, subjects, CAP)"
+                              (change)="flip(sub)"
+                              [data-take]="sub.id"
+                            />
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                  <p class="text-muted text-xs" aria-live="polite" data-cap>
+                    {{ electives(draft, subjects) }} of {{ CAP }} electives{{
+                      electives(draft, subjects) >= CAP
+                        ? ": drop one to pick another"
+                        : ""
+                    }}
+                  </p>
+                  <div class="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      class="btn btn-ghost py-1 text-sm"
+                      (click)="close()"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary py-1 text-sm"
+                      (click)="apply($event)"
+                      data-apply
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="text-muted py-10 text-center">
+              No students match “{{ q }}”.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <table-pager
+    [count]="found.length"
+    [(page)]="page"
+    [(size)]="size"
+    label="students"
+  />
+  @if (open === "bulk") {
+    <div
+      class="bg-bg border-border rounded-theme absolute top-12 left-4 z-20 grid w-72 gap-2 border p-3 shadow-lg"
+      role="dialog"
+      [aria-label]="'Electives for ' + picked.size + ' students'"
+      [use]="focusPanel"
+      data-bulk-panel
+    >
+      <p class="text-sm font-medium">
+        Electives for {{ picked.size }} students
+      </p>
+      <table class="w-full text-sm">
+        <tbody>
+          @for (sub of optional; track sub.id) {
+            <tr class="border-border border-t">
+              <td class="py-1.5">{{ sub.name }}</td>
+              <td class="text-muted py-1.5 text-xs">
+                {{ bulkDraft[sub.id] === "some" ? "Some" : "" }}
+              </td>
+              <td class="py-1.5 text-right">
+                <input
+                  type="checkbox"
+                  class="accent-accent size-4"
+                  [aria-label]="'All taking ' + sub.name"
+                  [checked]="bulkDraft[sub.id] === 'all'"
+                  (change)="flipBulk(sub.id)"
+                  [use]="mixedBox"
+                  [data-subject]="sub.id"
+                />
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="text-muted text-xs">
+        Mixed boxes stay as they are; anyone at {{ CAP }} electives is skipped
+        for additions.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button
+          type="button"
+          class="btn btn-ghost py-1 text-sm"
+          (click)="close()"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary py-1 text-sm"
+          (click)="apply($event)"
+          data-apply
+        >
+          Apply
+        </button>
+      </div>
+    </div>
+  }
+  <p class="sr-only" aria-live="polite" data-said>{{ said }}</p>
+</div>

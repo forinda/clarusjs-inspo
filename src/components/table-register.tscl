@@ -1,0 +1,387 @@
+<script lang="ts">
+  // HR attendance register (BambooHR, school registers): one row per person with the week at a glance. A row's
+  // actions menu opens "Mark register", a modal holding a second table, a day per row with a status each, edited
+  // as a draft and saved together. Pick people to mark today in bulk; weeks page back, pages page through staff.
+  import { fakeList } from "~/lib/fake.ts";
+  import {
+    attendance,
+    headState,
+    marks,
+    pageSlice,
+    toggleVisible,
+    type Mark,
+  } from "~/lib/tables.ts";
+
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const TODAY = 3; // Thursday of the current week
+  const DEPTS = ["Support", "Sales", "Engineering", "Finance", "People"];
+  const people = fakeList(77, 34, (f, i) => ({
+    id: "e" + i,
+    name: f.person.fullName(),
+    dept: DEPTS[i % DEPTS.length],
+  }));
+  const seeded = (i: number, w: number, d: number): Mark => {
+    if (w === 0 && d >= TODAY) return "";
+    const r = (i * 7 + w * 13 + d * 5) % 23;
+    return r === 0 ? "absent" : r === 1 ? "leave" : r < 4 ? "late" : "present";
+  };
+  let week = state(0); // 0 = this week, -1 = last week…
+  let book = state<Record<string, Mark[]>>({});
+  const days = (id: string, w: number): Mark[] => {
+    const k = id + ":" + w;
+    if (book[k]) return book[k];
+    const i = +id.slice(1);
+    return DAYS.map((_, d) => seeded(i, w, d));
+  };
+  const label = derived(() => {
+    const mon = new Date(Date.UTC(2026, 11, 7 + week * 7));
+    const fri = new Date(mon.getTime() + 4 * 864e5);
+    const f = (d: Date) =>
+      d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+    return (week === 0 ? "This week · " : "") + f(mon) + " – " + f(fri);
+  });
+  const dayDate = (d: number) =>
+    new Date(Date.UTC(2026, 11, 7 + week * 7 + d)).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+
+  let page = state(1);
+  let size = state(10);
+  let picked = state<Set<string>>(new Set());
+  let menu = state("");
+  let editing = state<{ id: string; name: string } | null>(null);
+  let draft = state<Mark[]>([]);
+  let said = state("");
+  let dialog: HTMLDialogElement | null = null;
+
+  const rows = derived(() => pageSlice(people, page, size));
+  const ids = derived(() => rows.map((p) => p.id));
+  const head = derived(() => headState(ids, picked));
+  const pick = (id: string) => {
+    const next = new Set(picked);
+    next.has(id) ? next.delete(id) : next.add(id);
+    picked = next;
+  };
+  const pickPage = () => (picked = toggleVisible(ids, picked));
+  const headBox = (el: HTMLInputElement) => {
+    effect(() => {
+      el.indeterminate = head === "some";
+    });
+  };
+  const setDialog = (el: HTMLDialogElement) => {
+    dialog = el;
+  };
+  const save = (id: string, w: number, list: Mark[]) =>
+    (book = { ...book, [id + ":" + w]: list });
+  const openRegister = (p: { id: string; name: string }) => {
+    menu = "";
+    editing = p;
+    draft = [...days(p.id, week)];
+    dialog?.showModal();
+  };
+  const setDraft = (d: number, m: Mark) =>
+    (draft = draft.map((x, i) => (i === d ? m : x)));
+  const allPresent = () =>
+    (draft = draft.map((x, i) => (week === 0 && i > TODAY ? x : "present")));
+  const commit = () => {
+    if (editing) {
+      save(editing.id, week, draft);
+      said = "Register saved for " + editing.name;
+    }
+    dialog?.close();
+  };
+  const bulk = (m: Mark) => {
+    for (const id of picked) {
+      const list = [...days(id, 0)];
+      list[TODAY] = m;
+      save(id, 0, list);
+    }
+    said =
+      picked.size +
+      " marked " +
+      (m === "present" ? "present" : "on leave") +
+      " today";
+    picked = new Set();
+    week = 0;
+  };
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && menu) {
+      const id = menu;
+      menu = "";
+      (e.currentTarget as HTMLElement)
+        .querySelector<HTMLElement>(`[data-actions="${id}"]`)
+        ?.focus();
+    }
+  };
+  const focusFirst = (el: HTMLElement) =>
+    setTimeout(() => el.querySelector<HTMLElement>("button")?.focus());
+  const chip = (m: Mark) =>
+    "num grid h-6 min-w-7 place-items-center rounded px-1 text-[11px] font-semibold " +
+    (m === "present"
+      ? "bg-accent-soft text-fg"
+      : m === "late"
+        ? "bg-surface-2 text-fg ring-1 ring-[var(--border)]"
+        : m === "absent"
+          ? "text-on-accent bg-[var(--danger)]"
+          : m === "leave"
+            ? "bg-surface-2 text-muted"
+            : "text-muted border border-dashed border-[var(--border)]");
+  const short = (m: Mark) => marks.find((x) => x.id === m)?.short ?? "–";
+  const full = (m: Mark) =>
+    marks.find((x) => x.id === m)?.label ?? "Not marked";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs " +
+    (on ? "bg-fg text-bg font-semibold" : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg [container-type:inline-size] grid border"
+  (keydown)="onMenuKey($event)"
+>
+  <div
+    class="border-border flex min-h-12 flex-wrap items-center gap-3 border-b px-4 py-2"
+  >
+    @if (picked.size) {
+      <span class="text-sm font-medium" data-bulk
+        >{{ picked.size }} selected</span
+      >
+      <button
+        type="button"
+        class="btn btn-primary py-1 text-sm"
+        (click)="bulk('present')"
+        data-bulk-present
+      >
+        Mark present today
+      </button>
+      <button
+        type="button"
+        class="btn btn-ghost py-1 text-sm"
+        (click)="bulk('leave')"
+      >
+        On leave today
+      </button>
+      <button
+        type="button"
+        class="text-muted hover:text-fg ml-auto text-sm"
+        (click)="picked = new Set()"
+      >
+        Clear
+      </button>
+    } @else {
+      <h3 class="font-semibold">Attendance register</h3>
+      <div class="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          class="btn btn-ghost px-2 py-1"
+          aria-label="Previous week"
+          (click)="week = week - 1"
+          data-week-prev
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <span class="num min-w-40 text-center text-sm" data-week>{{
+          label
+        }}</span>
+        <button
+          type="button"
+          class="btn btn-ghost px-2 py-1"
+          aria-label="Next week"
+          [disabled]="week >= 0"
+          (click)="week = week + 1"
+        >
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </div>
+    }
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[40rem] text-sm">
+      <thead class="text-muted text-left text-xs">
+        <tr class="border-border border-b">
+          <th class="w-10 py-2 pl-4">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              aria-label="Select everyone on this page"
+              [checked]="head === 'all'"
+              (change)="pickPage()"
+              [use]="headBox"
+            />
+          </th>
+          <th class="py-2 pr-3 font-medium">Employee</th>
+          @for (d of DAYS; track d) {
+            <th class="py-2 text-center font-medium">{{ d }}</th>
+          }
+          <th class="py-2 pr-3 pl-3 text-right font-medium">Rate</th>
+          <th class="w-12 pr-3"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of rows; track p.id) {
+          <tr
+            [class]="
+              'border-border border-b ' +
+              (picked.has(p.id) ? 'bg-accent-soft/40' : '')
+            "
+            [data-person]="p.id"
+          >
+            <td class="py-2 pl-4">
+              <input
+                type="checkbox"
+                class="accent-accent size-4"
+                [aria-label]="'Select ' + p.name"
+                [checked]="picked.has(p.id)"
+                (change)="pick(p.id)"
+              />
+            </td>
+            <td class="py-2 pr-3">
+              <div class="font-medium">{{ p.name }}</div>
+              <div class="text-muted text-xs">{{ p.dept }}</div>
+            </td>
+            @for (m of days(p.id, week); track $index) {
+              <td class="py-2">
+                <span
+                  [class]="chip(m) + ' mx-auto'"
+                  [title]="DAYS[$index] + ': ' + full(m)"
+                >
+                  <span aria-hidden="true">{{ short(m) }}</span>
+                  <span class="sr-only">{{ DAYS[$index] }} {{ full(m) }}</span>
+                </span>
+              </td>
+            }
+            <td class="num py-2 pr-3 pl-3 text-right" data-rate>
+              {{ attendance(days(p.id, week)).rate ?? "–"
+              }}{{ attendance(days(p.id, week)).rate === null ? "" : "%" }}
+            </td>
+            <td class="relative pr-3">
+              <button
+                type="button"
+                class="text-muted hover:text-fg hover:bg-surface-2 grid size-8 place-items-center rounded"
+                [aria-label]="'Actions for ' + p.name"
+                [aria-expanded]="menu === p.id"
+                aria-haspopup="menu"
+                (click)="menu = menu === p.id ? '' : p.id"
+                [data-actions]="p.id"
+              >
+                <icon name="lucide:ellipsis" class="size-4" />
+              </button>
+              @if (menu === p.id) {
+                <div
+                  class="bg-bg border-border rounded-theme absolute top-full right-3 z-20 grid w-48 border p-1 text-left shadow-lg"
+                  role="menu"
+                  [use]="focusFirst"
+                  data-menu
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="hover:bg-surface-2 flex items-center gap-2 rounded px-2 py-1.5 text-sm"
+                    (click)="openRegister(p)"
+                    data-mark
+                  >
+                    <icon name="lucide:clipboard-check" class="size-4" />Mark
+                    register…
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="hover:bg-surface-2 flex items-center gap-2 rounded px-2 py-1.5 text-sm"
+                    (click)="menu = ''"
+                  >
+                    <icon name="lucide:history" class="size-4" />View history
+                  </button>
+                </div>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <table-pager
+    [count]="people.length"
+    [(page)]="page"
+    [(size)]="size"
+    label="employees"
+  />
+  <p class="sr-only" aria-live="polite" data-said>{{ said }}</p>
+
+  <dialog
+    class="rounded-theme border-border bg-bg text-fg m-auto w-[min(32rem,calc(100%-2rem))] border p-0 shadow-xl backdrop:bg-black/40"
+    aria-labelledby="reg-title"
+    [use]="setDialog"
+    data-dialog
+  >
+    @if (editing) {
+      <form method="dialog" class="grid gap-4 p-5" (submit)="commit()">
+        <div class="grid gap-0.5">
+          <h4 id="reg-title" class="text-lg font-semibold">Mark register</h4>
+          <p class="text-muted text-sm">{{ editing.name }} · {{ label }}</p>
+        </div>
+        <table class="w-full text-sm">
+          <thead class="text-muted text-left text-xs">
+            <tr>
+              <th class="pb-2 font-medium">Day</th>
+              <th class="pb-2 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (d of DAYS; track d; let di = $index) {
+              <tr class="border-border border-t" data-day>
+                <td class="py-2 pr-3">
+                  <div class="font-medium">{{ d }}</div>
+                  <div class="text-muted text-xs">{{ dayDate(di) }}</div>
+                </td>
+                <td class="py-2">
+                  @if (week === 0 && di > TODAY) {
+                    <span class="text-muted text-xs">Not yet</span>
+                  } @else {
+                    <div
+                      class="bg-surface-2 rounded-theme inline-flex flex-wrap p-0.5"
+                      role="radiogroup"
+                      [aria-label]="d + ' status'"
+                    >
+                      @for (m of marks; track m.id) {
+                        <button
+                          type="button"
+                          role="radio"
+                          [aria-checked]="draft[di] === m.id"
+                          [class]="seg(draft[di] === m.id)"
+                          (click)="setDraft(di, m.id)"
+                        >
+                          {{ m.label }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="text-accent mr-auto text-sm font-medium"
+            (click)="allPresent()"
+            data-all-present
+          >
+            Mark all present
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="dialog?.close()">
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-primary" data-save>
+            Save register
+          </button>
+        </div>
+      </form>
+    }
+  </dialog>
+</div>
