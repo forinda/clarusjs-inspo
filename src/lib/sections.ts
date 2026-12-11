@@ -2072,6 +2072,21 @@ export const catalog: Record<
         label: "Card fallback",
         note: "Tables suit comparison; on small screens, rows become cards.",
       },
+      {
+        id: "expand",
+        label: "Expandable rows, bulk actions",
+        note: "A chevron opens each order's line items, Expand all works on the page; the header box picks the page, then offers every result, and the bulk bar appears only with a selection, delete keeping an Undo.",
+      },
+      {
+        id: "register",
+        label: "Attendance register",
+        note: "One row per person with the week at a glance; the row menu opens a modal holding a day-by-day table edited as a draft, people can be marked present in bulk, and weeks and staff both page.",
+      },
+      {
+        id: "enrol",
+        label: "Subject enrolment",
+        note: "A student list whose Subjects action opens a dropdown table of Taking boxes: core subjects locked, electives capped with the reason shown, and the same panel edits a selection with mixed states left alone.",
+      },
     ],
   },
   shop: {
