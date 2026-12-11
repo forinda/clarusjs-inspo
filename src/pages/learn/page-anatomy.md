@@ -36,7 +36,7 @@ Put the logo on the left and the primary CTA on the right. That is the layout vi
 
 The hero holds the value proposition, a short subhead and one primary action. Unbounce found the average H1 is 44 characters, usually under 8 words. Hero visuals show the software in 40% of pages, people in 27%, illustration in 8%, and nearly 25% have no image.
 
-In the 100-product review, 13 of 25 SaaS heroes used a **centred headline, a CTA pair and a product screenshot** below. Seven used abstract or 3D art and five used a split layout. The recurring formula is an announcement pill, a 2-line headline, a one-line subhead, a filled primary button plus an outline or text secondary, a product shot, then a logo bar ([Linear](https://mobbin.com/sites/sections/40a46191-a57a-4bab-9a92-94fc14cad817), [Attio](https://mobbin.com/sites/sections/0bd5c4b3-a434-4be5-a20a-bf97cf821a24)).
+In the 100-product review, 13 of 25 SaaS heroes used a **centred headline, a CTA pair and a product screenshot** below. Seven used abstract or 3D art and five used a split layout. The recurring formula is an announcement pill, a 2-line headline, a one-line subhead, a filled primary button plus an outline or text secondary, a product shot, then a logo bar.
 
 | Hero type | Good for | Trade-off |
 |---|---|---|
@@ -44,7 +44,7 @@ In the 100-product review, 13 of 25 SaaS heroes used a **centred headline, a CTA
 | Split | Copy and proof side by side | Stacks to one column on mobile |
 | Type-led | Services, or products hard to screenshot | Relies on copy alone |
 
-The screenshot hero has research behind it. In Baymard's testing, real UI images near the top of the homepage drew users in and encouraged deeper exploration, and about 20% of SaaS sites fail to show their UI well ([Baymard](https://baymard.com/blog/saas-website-ux-best-practices)). Fintech adds its own norm, **show the number**: Wise's legacy hero was a fee calculator, and Airbnb shows a "Prices include all fees" pill ([Wise](https://mobbin.com/sites/sections/ed4009c4-f3a6-4228-9287-548135488099)).
+The screenshot hero has research behind it. In Baymard's testing, real UI images near the top of the homepage drew users in and encouraged deeper exploration, and about 20% of SaaS sites fail to show their UI well ([Baymard](https://baymard.com/blog/saas-website-ux-best-practices)). Fintech adds its own norm, **show the number**: Wise's legacy hero was a fee calculator, and Airbnb shows a "Prices include all fees" pill.
 
 <theme-frame caption="Screenshot hero: headline, two CTAs, real product UI below.">
 
@@ -86,7 +86,7 @@ There is no reliable data on whether bento, alternating rows or tabs convert bet
 
 ## Stats and testimonials
 
-A stats strip gives fast proof as a few large numbers. Stat cards add a context line under each number. Fintech and marketplaces lean on this kind of proof: ratings with counts, Etsy's "Sales 18.4k", Mercury's regulatory disclaimer pill ([Mercury](https://mobbin.com/sites/sections/36860ef7-69eb-4cac-9ad4-cf2c5c097dba)).
+A stats strip gives fast proof as a few large numbers. Stat cards add a context line under each number. Fintech and marketplaces lean on this kind of proof: ratings with counts, Etsy's "Sales 18.4k", Mercury's regulatory disclaimer pill.
 
 Unbounce found 54% of SaaS landing pages have a testimonial. A quote grid shows breadth. A single large quote gives one strong, named voice. Specific, named quotes beat vague ones.
 
@@ -103,7 +103,7 @@ Pricing has the strongest evidence of any section. Every site in Baymard's SaaS 
 **Rules:**
 
 - **Three tiers is a sound default.** Across 250 SaaS pricing pages the average is 3.5 options ([Process Street](https://www.process.st/saas-pricing-page-design/)). More tiers mean slower decisions (Hick's Law).
-- **Highlight one plan.** A single highlighted plan stands out from its neighbours (Von Restorff effect). This is convention, not tested: no primary source on the effect of a "Most popular" badge was found. Usage-priced tools often skip it. None of the four AI/B2B pricing pages reviewed highlighted a plan, and PostHog, Datadog and Intercom present rate cards instead ([PostHog](https://posthog.com/pricing); [Intercom](https://mobbin.com/sites/sections/55afbb9b-9f7c-42c0-97ad-957cc7d30896)).
+- **Highlight one plan.** A single highlighted plan stands out from its neighbours (Von Restorff effect). This is convention, not tested: no primary source on the effect of a "Most popular" badge was found. Usage-priced tools often skip it. None of the four AI/B2B pricing pages reviewed highlighted a plan, and PostHog, Datadog and Intercom present rate cards instead ([PostHog](https://posthog.com/pricing)).
 - **Make the value metric plain.** In Process Street's testing of 30 sites, the top-rated page had an obvious metric (storage), and the worst, Mixpanel's, had an unclear one ("data points").
 - **Comparison tables:** group features under labelled subheadings ordered by importance, keep plan-name headers sticky, explain jargon inline, and never hide rows behind "View more".
 
@@ -141,9 +141,9 @@ A service page should work like a sales conversation: problem, approach, proof, 
 
 Behind the marketing site sits the app, and the app should be quieter.
 
-**Sidebar dashboards.** About 42 of the web products in the review use a persistent left sidebar or icon rail. The default SaaS shell is a light sidebar, an inset content panel, a Cmd-K command palette and a right-side detail sheet ([Vercel](https://mobbin.com/screens/ee9c9ca1-d199-4d29-8532-eec6ed7b5ca0)). Top tabs work for products with few destinations, such as Deel and Plausible.
+**Sidebar dashboards.** About 42 of the web products in the review use a persistent left sidebar or icon rail. The default SaaS shell is a light sidebar, an inset content panel, a Cmd-K command palette and a right-side detail sheet. Top tabs work for products with few destinations, such as Deel and Plausible.
 
-**The data-table kit.** Saved-view tabs, filter chips with "Advanced filters", a bulk-action bar that appears only on selection, column configuration, pagination, a confirmation toast and a sticky totals footer for money. HubSpot and Deel show every piece ([HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954)).
+**The data-table kit.** Saved-view tabs, filter chips with "Advanced filters", a bulk-action bar that appears only on selection, column configuration, pagination, a confirmation toast and a sticky totals footer for money. HubSpot and Deel show every piece.
 
 <theme-frame caption="Sidebar dashboard: neutral chrome, KPI strip, one chart.">
 
@@ -194,5 +194,4 @@ Start from a preset in the [Composer](/composer) (SaaS homepage, campaign page, 
 - [Orbit Media, B2B service page checklist](https://www.orbitmedia.com/blog/b2b-service-page-checklist/)
 - [LowCode Agency, B2B trust signals](https://www.lowcode.agency/blog/b2b-website-trust-signals)
 - [PostHog pricing](https://posthog.com/pricing)
-- Mobbin captures: [Linear hero](https://mobbin.com/sites/sections/40a46191-a57a-4bab-9a92-94fc14cad817), [Attio hero](https://mobbin.com/sites/sections/0bd5c4b3-a434-4be5-a20a-bf97cf821a24), [Wise hero](https://mobbin.com/sites/sections/ed4009c4-f3a6-4228-9287-548135488099), [Mercury hero](https://mobbin.com/sites/sections/36860ef7-69eb-4cac-9ad4-cf2c5c097dba), [Intercom pricing](https://mobbin.com/sites/sections/55afbb9b-9f7c-42c0-97ad-957cc7d30896), [Vercel](https://mobbin.com/screens/ee9c9ca1-d199-4d29-8532-eec6ed7b5ca0), [HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954)
 - clarusjs-inspo research report, "UI UX product design foundations", and `src/lib/sections.ts`

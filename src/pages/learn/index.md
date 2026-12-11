@@ -5,7 +5,7 @@ description: The concepts behind clarusjs-inspo, from a 100-product review, the 
 
 # Learn the concepts
 
-clarusjs-inspo's checks and defaults come from one piece of research: a review of 100 products on Mobbin, read against the [Laws of UX](https://lawsofux.com/), [Figma's UI design principles](https://www.figma.com/resource-library/ui-design-principles/) and [Material Design 3](https://m3.material.io/). These pages explain the ideas, with live examples you can compare.
+clarusjs-inspo's checks and defaults come from one piece of research: a review of 100 real products, read against the [Laws of UX](https://lawsofux.com/), [Figma's UI design principles](https://www.figma.com/resource-library/ui-design-principles/) and [Material Design 3](https://m3.material.io/). These pages explain the ideas, with live examples you can compare.
 
 <concept-index />
 

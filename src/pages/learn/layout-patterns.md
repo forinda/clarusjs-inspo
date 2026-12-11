@@ -96,7 +96,7 @@ Carousels have the strongest research of any pattern here, and most of it is cri
 - Show part of the next frame ("bleed") to signal there is more.
 - Never make a slide the only route to content. Put the most general content on slide 1.
 
-**Examples:** Baymard credits Amazon (stops on interaction, repeats content in the navigation) and faults AT&T (key offer only in a slide). What the evidence condemns is the **auto-rotating homepage hero**. The user-driven horizontal shelf that Netflix, DoorDash and Apple Music stack down the page is a different pattern: no auto-advance, the next item peeks in, and the content is reachable elsewhere ([DoorDash](https://mobbin.com/screens/fbaa81bb-f914-4be7-ba07-03cfcbf5606c), [Apple Music](https://mobbin.com/screens/8c345080-d9bd-4ad5-a6c7-8e5b32445b20)). Shelves appear in 19 of the 100 products. No study measures shelf effectiveness.
+**Examples:** Baymard credits Amazon (stops on interaction, repeats content in the navigation) and faults AT&T (key offer only in a slide). What the evidence condemns is the **auto-rotating homepage hero**. The user-driven horizontal shelf that Netflix, DoorDash and Apple Music stack down the page is a different pattern: no auto-advance, the next item peeks in, and the content is reachable elsewhere. Shelves appear in 19 of the 100 products. No study measures shelf effectiveness.
 
 <theme-frame caption="Shelf: user-driven, next item peeks in, no auto-advance.">
 
@@ -108,7 +108,7 @@ Carousels have the strongest research of any pattern here, and most of it is cri
 
 A card stack shows one card at a time on top of a pile. **Use it** for quick one-at-a-time yes/no decisions on items judged mostly by image, or as a visual hint that a collection exists, such as a wallet of accounts. **Avoid it** when people need to compare items or come back to them.
 
-Only 2 products in the review used one: Monzo's account stack and Tinder's swipe deck. Hinge deliberately replaced the deck with a scrolling profile where each photo or prompt card can be liked on its own ([Hinge](https://mobbin.com/screens/f5c4bea5-46cc-4e1f-8819-c6839a2c178c)). No research source was found for this pattern.
+Only 2 products in the review used one: Monzo's account stack and Tinder's swipe deck. Hinge deliberately replaced the deck with a scrolling profile where each photo or prompt card can be liked on its own. No research source was found for this pattern.
 
 <theme-frame caption="Card stack: one decision at a time. Click to move through the deck.">
 
@@ -124,9 +124,9 @@ KPI cards turn metrics into something you can read at a glance and then drill in
 - Put the primary KPI top-left. Attention is strongest on the first tile and falls off left to right.
 - A new user should find the dashboard's main message in about 5 seconds.
 
-**Make the tiles selectors.** The highest scorers in the review use KPI tiles as controls: Plausible's six tiles and Amplitude's four each swap the one main chart, and Deel's two big-money cards filter the payments table ([Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1)). This replaces a grid of small charts with one chart and fewer things to read. KPI strips also appear in 7 AI/B2B apps and in Stripe, Shopify and Lemon Squeezy.
+**Make the tiles selectors.** The highest scorers in the review use KPI tiles as controls: Plausible's six tiles and Amplitude's four each swap the one main chart, and Deel's two big-money cards filter the payments table. This replaces a grid of small charts with one chart and fewer things to read. KPI strips also appear in 7 AI/B2B apps and in Stripe, Shopify and Lemon Squeezy.
 
-The counter-example is Salesforce's dashboard, which shows a giant red number for a neutral KPI, so red stops meaning "bad" ([Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced)).
+The counter-example is Salesforce's dashboard, which shows a giant red number for a neutral KPI, so red stops meaning "bad".
 
 <theme-frame caption="KPI tiles as selectors: click one to swap the chart.">
 
@@ -138,7 +138,7 @@ The counter-example is Salesforce's dashboard, which shows a giant red number fo
 
 Lists suit similar items that people find by name, date or rank. They show order clearly and scan faster than cards when items share the same details ([NICE Design System](https://design-system.nice.org.uk/components/card)). Avoid them for mixed-media browsing.
 
-In the review, 10 SaaS and 13 fintech products used dense lists, and 11 consumer apps used single-column feeds. Medium's reading list is a clean example: one row type, repeated ([Medium](https://mobbin.com/screens/bd3a9570-4f3b-4727-a0cc-70c0422016ac)).
+In the review, 10 SaaS and 13 fintech products used dense lists, and 11 consumer apps used single-column feeds. Medium's reading list is a clean example: one row type, repeated.
 
 <theme-frame caption="List: one row type, clear order, fast to scan.">
 
@@ -158,7 +158,7 @@ NN/g names four table tasks: find records that match criteria, compare data, vie
 - For deep edits, prefer a side panel to a modal, because modals hide the neighbouring rows.
 - On mobile, lock the first column, signal horizontal scroll with a cut-off column, and let users hide columns ([NN/g](https://www.nngroup.com/articles/mobile-tables/)).
 
-About 19 of the 100 products use tables (8 SaaS, 3 fintech, 8 AI/B2B). The standard kit, seen in full in HubSpot and Deel, has saved-view tabs, filter chips with "Advanced filters", a bulk-action bar that appears only on selection, column configuration, pagination, and a sticky totals footer for money ([HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954)).
+About 19 of the 100 products use tables (8 SaaS, 3 fintech, 8 AI/B2B). The standard kit, seen in full in HubSpot and Deel, has saved-view tabs, filter chips with "Advanced filters", a bulk-action bar that appears only on selection, column configuration, pagination, and a sticky totals footer for money.
 
 <theme-frame caption="Table: compare many similar records on shared columns.">
 
@@ -181,5 +181,4 @@ The [Playground](/playground) renders one theme across every pattern above, so y
 - [NICE Design System, Card](https://design-system.nice.org.uk/components/card)
 - [BI book, Dashboard Design Principles](https://ljkelly3141.github.io/bi-book/15.4-dashboard-design-principles.html)
 - [caniuse, CSS Grid Lanes](https://caniuse.com/css-grid-lanes) and [WebKit blog, Grid Lanes](https://webkit.org/blog/17758/when-will-css-grid-lanes-arrive-how-long-until-we-can-use-it/)
-- Mobbin captures: [Plausible](https://mobbin.com/screens/7ee592b2-3a01-4725-959b-23d645054fa9), [Deel](https://mobbin.com/screens/2b18ac2e-4083-483c-84b5-e955b2a2b5d1), [HubSpot](https://mobbin.com/screens/7d991fbc-b0bd-4063-82cc-b247a590c954), [Salesforce](https://mobbin.com/screens/8c6525f8-0fec-4aaf-a66e-6cbc0ba67ced), [Hinge](https://mobbin.com/screens/f5c4bea5-46cc-4e1f-8819-c6839a2c178c), [DoorDash](https://mobbin.com/screens/fbaa81bb-f914-4be7-ba07-03cfcbf5606c), [Apple Music](https://mobbin.com/screens/8c345080-d9bd-4ad5-a6c7-8e5b32445b20), [Medium](https://mobbin.com/screens/bd3a9570-4f3b-4727-a0cc-70c0422016ac)
-- clarusjs-inspo research report, "UI UX product design foundations" (100-product Mobbin review)
+- clarusjs-inspo research report, "UI UX product design foundations" (100-product review)

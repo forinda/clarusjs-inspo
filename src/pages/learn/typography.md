@@ -17,7 +17,7 @@ The ratio is still a useful generator, and context decides which one. Smaller ra
 
 **Base size depends on the surface.** 16px is the body default in Tailwind, Bootstrap and Radix ([Bootstrap](https://raw.githubusercontent.com/twbs/bootstrap/v5.3.8/scss/_variables.scss)). 14px is the standard for dense app chrome: shadcn's button base is `text-sm`, and Fluent, Atlassian and Carbon's productive set all put body at 14px ([Fluent 2](https://fluent2.microsoft.design/typography); [Atlassian](https://atlassian.design/foundations/typography); [Carbon](https://carbondesignsystem.com/elements/typography/type-sets/)). Reading-oriented sites go larger: Utopia's default fluid body is 18→20px.
 
-**Scales are long; screens are not.** Scales run from 9 steps (Radix) to 15 roles (Material 3), but a single view uses far fewer. NN/g's rule of thumb is no more than 3 type sizes ([NN/g](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/)), and in-app screens in the Mobbin review used 3–4.
+**Scales are long; screens are not.** Scales run from 9 steps (Radix) to 15 roles (Material 3), but a single view uses far fewer. NN/g's rule of thumb is no more than 3 type sizes ([NN/g](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/)), and in-app screens in the review used 3–4.
 
 Compare the same hero on the hand-tuned scale and on a 1.333 ratio. Body text is identical; only the heading steps grow.
 
@@ -74,7 +74,7 @@ The same blog grid at a dense-app 14px body and a reading-oriented 18px body:
 
 **Numerals have a clear rule** (convention backed by system specs). Use tabular lining figures wherever numbers are compared vertically or change in place: tables, prices, stat tiles, timers and counters. Use proportional figures in prose and right-align numeric columns ([EU Data Visualisation Guide](https://data.europa.eu/apps/data-visualisation-guide/fonts-for-numbers); [Adobe Spectrum](https://spectrum.adobe.com/page/table)). In CSS that is `font-variant-numeric: tabular-nums`, which also stops jitter in live-updating numbers. Apple exposes the same idea as `monospacedDigit()`.
 
-In money and analytics products, **numbers carry the hierarchy**. Revolut makes one giant balance the focal element, Monzo sets the minor unit smaller (£1,052**.16**), and Stripe right-aligns bold amounts and sets payment IDs in monospace ([Revolut](https://mobbin.com/screens/e93d0c63-dfcf-4eb2-bd22-0be63f571215); [Monzo](https://mobbin.com/screens/f8295bc6-41ee-463f-987c-4cec448c6fea); [Stripe](https://mobbin.com/screens/f706524f-2964-47a5-ba06-4fdf75779e0f)).
+In money and analytics products, **numbers carry the hierarchy**. Revolut makes one giant balance the focal element, Monzo sets the minor unit smaller (£1,052**.16**), and Stripe right-aligns bold amounts and sets payment IDs in monospace.
 
 <theme-frame font="inter" caption="Inter: tabular figures in stat tiles keep the deltas lined up.">
 
@@ -142,11 +142,11 @@ The interchange format is the **DTCG 2025.10 `typography` composite** (spec). It
 
 ## What top products do
 
-In the 100-product Mobbin review, **every high scorer with a verifiable font family sets its UI in a grotesk or neo-grotesk**. Linear uses Inter Display for headings and Inter for everything else ([Linear](https://linear.app/now/how-we-redesigned-the-linear-ui)). Vercel uses Geist Sans and Geist Mono. Stripe uses Söhne ([Klim](https://klim.co.nz/fonts/soehne/)). Developer tools score as high on Inter or Geist alone as brands with commissioned faces, so **a custom face is not what makes a product score well**.
+In the 100-product review, **every high scorer with a verifiable font family sets its UI in a grotesk or neo-grotesk**. Linear uses Inter Display for headings and Inter for everything else ([Linear](https://linear.app/now/how-we-redesigned-the-linear-ui)). Vercel uses Geist Sans and Geist Mono. Stripe uses Söhne ([Klim](https://klim.co.nz/fonts/soehne/)). Developer tools score as high on Inter or Geist alone as brands with commissioned faces, so **a custom face is not what makes a product score well**.
 
-From the captures, which rest on visual impression rather than pixel measurement: **marketing heroes run about 3–5× body size**. Linear is about 3× and semibold, Stripe about 4–5× and tightly tracked, and Claude about 3× in a regular-weight serif ([Linear](https://mobbin.com/sites/sections/0c5ba4e7-fd0e-458a-9922-4584dacbdec8); [Stripe](https://mobbin.com/sites/sections/f8f0c7c8-7538-4d10-b49a-d7e6c9e16d61); [Claude](https://mobbin.com/screens/ecd35f2b-3e21-489c-bbf7-e3bcf6d9a912)). **In-app screens hold to 3–4 sizes**, with the page title at about 1.3–1.6× body ([Stripe overview](https://mobbin.com/screens/fc5d4bcd-1d9a-4cf1-b2f0-cdecac3a1abf); [Plausible](https://mobbin.com/screens/f3c22238-0c48-4524-b982-fe4afdb33bd7)).
+From the captures, which rest on visual impression rather than pixel measurement: **marketing heroes run about 3–5× body size**. Linear is about 3× and semibold, Stripe about 4–5× and tightly tracked, and Claude about 3× in a regular-weight serif. **In-app screens hold to 3–4 sizes**, with the page title at about 1.3–1.6× body.
 
-The **"expressive marketing, restrained app"** rule from color holds for type too. Claude is the instructive case: its serif reaches into the app, but only for the greeting and page title, while all chrome stays in a small sans ([Claude](https://mobbin.com/screens/ef4dc71f-9d6e-4b35-89d7-26c2393c58c0)). A serif voice never replaces the UI face. And no evidence ties a font choice to a low score: what separated low scorers was crowding, covered in [Whitespace and spacing](/learn/spacing).
+The **"expressive marketing, restrained app"** rule from color holds for type too. Claude is the instructive case: its serif reaches into the app, but only for the greeting and page title, while all chrome stays in a small sans. A serif voice never replaces the UI face. And no evidence ties a font choice to a low score: what separated low scorers was crowding, covered in [Whitespace and spacing](/learn/spacing).
 
 <theme-frame font="editorial" scale="1.333" caption="Fraunces headings on a 1.333 scale: an expressive marketing voice.">
 
@@ -217,4 +217,3 @@ Try it in the [Playground](/playground) to compare pairings across every layout,
 - [phpied: Web font file size study](https://phpied.com/web-font-file-size-study-a-variable-font-addition)
 - [Linear: How we redesigned the Linear UI](https://linear.app/now/how-we-redesigned-the-linear-ui)
 - [Klim: Söhne](https://klim.co.nz/fonts/soehne/)
-- Mobbin screens: [Linear hero](https://mobbin.com/sites/sections/0c5ba4e7-fd0e-458a-9922-4584dacbdec8), [Stripe hero](https://mobbin.com/sites/sections/f8f0c7c8-7538-4d10-b49a-d7e6c9e16d61), [Claude](https://mobbin.com/screens/ecd35f2b-3e21-489c-bbf7-e3bcf6d9a912), [Claude chats](https://mobbin.com/screens/ef4dc71f-9d6e-4b35-89d7-26c2393c58c0), [Stripe overview](https://mobbin.com/screens/fc5d4bcd-1d9a-4cf1-b2f0-cdecac3a1abf), [Stripe transactions](https://mobbin.com/screens/f706524f-2964-47a5-ba06-4fdf75779e0f), [Plausible](https://mobbin.com/screens/f3c22238-0c48-4524-b982-fe4afdb33bd7), [Revolut](https://mobbin.com/screens/e93d0c63-dfcf-4eb2-bd22-0be63f571215), [Monzo](https://mobbin.com/screens/f8295bc6-41ee-463f-987c-4cec448c6fea)

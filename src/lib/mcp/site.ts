@@ -1,4 +1,4 @@
-// The site's MCP server: lets AI agents explore the designs the way Mobbin's does: search section designs in plain
+// The site's MCP server: lets AI agents explore the designs: search section designs in plain
 // words, list and open sections, components and Learn guides, and read a Composer design as a build brief.
 // Built from the factories in ./core.ts; content comes from the agent files (llms.txt, *.md). Endpoint: src/pages/mcp.ts.
 import { z } from "zod";
@@ -87,7 +87,7 @@ export function searchDocs(query: string) {
 const groupNames = () => groups.map((g) => g.label).join(", ");
 
 const INSTRUCTIONS = `clarusjs-inspo: UI design examples to build from. Page sections (kind/variant ids such as hero/split), documented UI components, and practical guides on colour, type, spacing, layout and UX.
-Explore with search_sections (plain words, like browsing Mobbin) or list_sections; open a category with get_section for every variant's notes and reference markup, which uses the classes in get_design_kit. Components: list_components, get_component. Guides: list_guides, get_guide. search_docs searches all of it. A /composer#<code> link the user shares is a composed page: get_design_brief turns it into a build brief.`;
+Explore with search_sections (plain words) or list_sections; open a category with get_section for every variant's notes and reference markup, which uses the classes in get_design_kit. Components: list_components, get_component. Guides: list_guides, get_guide. search_docs searches all of it. A /composer#<code> link the user shares is a composed page: get_design_brief turns it into a build brief.`;
 
 /** The site's tools; `site` is the origin used in links. Also listed on /agents. */
 export function siteTools(origin: string) {
@@ -105,7 +105,7 @@ export function siteTools(origin: string) {
     searchTool({
       name: "search_sections",
       description:
-        'Search page-section designs in plain words, like browsing Mobbin: "pricing section", "data table bulk actions", "testimonial carousel". Returns matching variants (kind/variant id, category, why it works) with a link to see each live; open a category with get_section. Optional group filter; paged.',
+        'Search page-section designs in plain words, for example "pricing section", "data table bulk actions", "testimonial carousel". Returns matching variants (kind/variant id, category, why it works) with a link to see each live; open a category with get_section. Optional group filter; paged.',
       groupDescription: "Group label, e.g. Marketing",
       find: (q, f) => searchVariants(q, f.group),
       format: (m) =>
