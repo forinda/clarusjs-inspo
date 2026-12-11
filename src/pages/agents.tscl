@@ -1,0 +1,165 @@
+<script server lang="ts">
+  // How to connect an AI agent to the site's MCP server (/mcp), with the tools listed from the server itself.
+  import { siteTools } from "~/lib/mcp/site.ts";
+
+  const SITE = "https://inspo.clarusjs.com";
+  const URL = SITE + "/mcp";
+  const tools = siteTools(SITE);
+  const title = "Connect an AI agent (MCP) · clarusjs-inspo";
+  const description =
+    "Connect Claude, Cursor, VS Code or any MCP client to clarusjs-inspo's MCP server to search section designs, open components and guides, and turn Composer designs into build briefs.";
+
+  const clients = [
+    {
+      name: "Claude Code",
+      how: "Run in a terminal:",
+      code: `claude mcp add --transport http clarusjs-inspo ${URL}`,
+    },
+    {
+      name: "Claude (claude.ai and Claude Desktop)",
+      how: "Settings → Connectors → Add custom connector, then paste the URL:",
+      code: URL,
+    },
+    {
+      name: "Cursor",
+      how: "In .cursor/mcp.json (project) or ~/.cursor/mcp.json (global):",
+      code: JSON.stringify(
+        { mcpServers: { "clarusjs-inspo": { url: URL } } },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "VS Code (Copilot agent mode)",
+      how: "In .vscode/mcp.json:",
+      code: JSON.stringify(
+        { servers: { "clarusjs-inspo": { type: "http", url: URL } } },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "Windsurf",
+      how: "In ~/.codeium/windsurf/mcp_config.json:",
+      code: JSON.stringify(
+        { mcpServers: { "clarusjs-inspo": { serverUrl: URL } } },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "Gemini CLI",
+      how: "In ~/.gemini/settings.json:",
+      code: JSON.stringify(
+        { mcpServers: { "clarusjs-inspo": { httpUrl: URL } } },
+        null,
+        2,
+      ),
+    },
+    {
+      name: "A client that only runs local (stdio) servers",
+      how: "Bridge it with mcp-remote:",
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            "clarusjs-inspo": { command: "npx", args: ["mcp-remote", URL] },
+          },
+        },
+        null,
+        2,
+      ),
+    },
+  ];
+  const prompts = [
+    "Find pricing section designs on clarusjs-inspo and build the one that suits a developer tool.",
+    "Show me data table designs with bulk actions, then build an orders table like table/expand.",
+    "What does clarusjs-inspo say about line length and body type size?",
+    "Here's my design: https://inspo.clarusjs.com/composer#… Build it in our Next.js app.",
+  ];
+</script>
+
+<cl-head>
+  <title>{{ title }}</title>
+  <meta name="description" [content]="description" />
+</cl-head>
+
+<div class="mx-auto w-full max-w-3xl px-6 py-10">
+  <article class="learn min-w-0">
+    <h1>Connect an AI agent</h1>
+    <p>
+      clarusjs-inspo runs an MCP server, so an AI agent can explore it the way
+      you browse it: search section designs in plain words, open sections,
+      components and guides, and turn a page you composed into a build brief.
+    </p>
+    <p>
+      Server URL: <code>{{ URL }}</code>. Streamable HTTP, no sign-in, read
+      only.
+    </p>
+
+    <h2>Set up your client</h2>
+    @for (c of clients; track c.name) {
+      <h3>{{ c.name }}</h3>
+      <p>{{ c.how }}</p>
+      <pre><code>{{ c.code }}</code></pre>
+    }
+
+    <h2>Try it</h2>
+    <p>Once connected, ask in plain words, for example:</p>
+    <ul>
+      @for (p of prompts; track p) {
+        <li>{{ p }}</li>
+      }
+    </ul>
+    <p>
+      For your own design, copy the address of the
+      <a href="/composer">Composer</a> page (it changes as you edit) and give it
+      to the agent: <code>get_design_brief</code> turns it into a brief with
+      your theme tokens and sections in order. Composer's Export panel also has
+      Copy for agent.
+    </p>
+
+    <h2>Tools</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th>What it does</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (t of tools; track t.name) {
+          <tr>
+            <td>
+              <code>{{ t.name }}</code>
+            </td>
+            <td>{{ t.description }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p>
+      Every section, component and guide page is also an MCP resource, and a
+      Markdown file on this site.
+    </p>
+
+    <h2>Without MCP</h2>
+    <p>
+      Agents that only fetch URLs can start at
+      <a href="/llms.txt">/llms.txt</a>: it links every section, component and
+      guide as Markdown, plus <code>/design-kit.css</code> and the
+      <code>/spec.md?d=…</code> brief for a Composer design.
+    </p>
+
+    <h2>Limits</h2>
+    <ul>
+      <li>
+        Answers are text: each design comes with a link to see it live, not a
+        screenshot.
+      </li>
+      <li>
+        Browser-based MCP clients (such as MCP Inspector in direct mode) are
+        refused for now; desktop, CLI and hosted agents work.
+      </li>
+    </ul>
+  </article>
+</div>

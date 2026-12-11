@@ -89,7 +89,8 @@ const groupNames = () => groups.map((g) => g.label).join(", ");
 const INSTRUCTIONS = `clarusjs-inspo: UI design examples to build from. Page sections (kind/variant ids such as hero/split), documented UI components, and practical guides on colour, type, spacing, layout and UX.
 Explore with search_sections (plain words, like browsing Mobbin) or list_sections; open a category with get_section for every variant's notes and reference markup, which uses the classes in get_design_kit. Components: list_components, get_component. Guides: list_guides, get_guide. search_docs searches all of it. A /composer#<code> link the user shares is a composed page: get_design_brief turns it into a build brief.`;
 
-export function createSiteMcp(origin: string) {
+/** The site's tools; `site` is the origin used in links. Also listed on /agents. */
+export function siteTools(origin: string) {
   const site = origin.replace(/\/$/, "");
   const open = (path: string) => {
     const [dir, name] = path.replace(/\.md$/, "").split("/");
@@ -100,7 +101,7 @@ export function createSiteMcp(origin: string) {
         : `get_guide {"slug":"${name}"}`;
   };
 
-  const tools = [
+  return [
     searchTool({
       name: "search_sections",
       description:
@@ -222,7 +223,10 @@ export function createSiteMcp(origin: string) {
       list: () => all()["design-kit.css"],
     }),
   ];
+}
 
+export function createSiteMcp(origin: string) {
+  const site = origin.replace(/\/$/, "");
   const resourceList = () =>
     Object.keys(all())
       .filter((p) => p.endsWith(".md") || p === "llms.txt")
@@ -237,7 +241,7 @@ export function createSiteMcp(origin: string) {
     name: "clarusjs-inspo",
     version: "1.0.0",
     instructions: INSTRUCTIONS,
-    tools,
+    tools: siteTools(site),
     resources: {
       list: resourceList,
       read: (uri) =>

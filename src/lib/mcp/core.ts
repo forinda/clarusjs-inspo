@@ -275,7 +275,10 @@ export function createMcpServer(spec: {
 }
 
 /** Endpoint handlers for one file (`export const { POST, GET, DELETE } = mcpEndpoint(…)`). `make` gets the origin. */
-export function mcpEndpoint(make: (origin: string) => McpServer) {
+export function mcpEndpoint(
+  make: (origin: string) => McpServer,
+  options: { page?: string } = {},
+) {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
@@ -306,5 +309,10 @@ export function mcpEndpoint(make: (origin: string) => McpServer) {
       status: 405,
       headers: { Allow: "POST" },
     });
-  return { POST, GET: none, DELETE: none };
+  // A person opening the URL in a browser gets the page that explains how to connect (`page`), if there is one.
+  const GET: RequestHandler = (ctx) =>
+    options.page && ctx.request.headers.get("accept")?.includes("text/html")
+      ? new Response(null, { status: 303, headers: { Location: options.page } })
+      : none(ctx);
+  return { POST, GET, DELETE: none };
 }
