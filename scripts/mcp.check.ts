@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   createMcpServer,
   defineTool,
+  mcpEndpoint,
   listTool,
   lookupTool,
   searchTool,
@@ -188,4 +189,28 @@ assert.ok(
   long.isError && /query/.test(long.content[0].text),
   "over-long query refused before searching",
 );
+const ep = mcpEndpoint(() => server, { page: "/agents" });
+const get = (accept: string) =>
+  (ep.GET as (c: unknown) => Response)({
+    request: new Request("https://x/mcp", { headers: { accept } }),
+    url: new URL("https://x/mcp"),
+  });
+assert.equal(
+  get("text/html,*/*").headers.get("location"),
+  "/agents",
+  "browsers go to the guide",
+);
+assert.equal(
+  get("text/event-stream").status,
+  405,
+  "clients asking for a stream get 405",
+);
+const post = await (ep.POST as (c: unknown) => Promise<Response>)({
+  request: new Request("https://x/mcp", {
+    method: "POST",
+    body: '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+  }),
+  url: new URL("https://x/mcp"),
+});
+assert.equal(post.status, 202, "notification POST answers 202");
 console.log("mcp ok");
