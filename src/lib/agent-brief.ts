@@ -272,6 +272,7 @@ export function llmsTxt(site = ""): string {
 > UI inspiration you can build from. Mock up, compare and export UI designs: a theme engine (OKLCH colour, type scale, spacing), a catalogue of page sections with variants, and documented UI components. Every design here can be handed to an agent as Markdown.
 
 How to use:
+- MCP server: connect an MCP client to ${site}/mcp (Streamable HTTP, no auth) to search section designs, open sections, components and guides, and read Composer designs as briefs.
 - A composed page is a design brief. Fetch ${site}/spec.md?d=<code> where <code> is the part after "#" in a /composer#<code> link (if it is unreachable, ask the user to paste the brief from Composer > Export > Copy for agent).
 - Section ids are \`kind/variant\`, e.g. \`hero/split\`. Component ids are kebab-case, e.g. \`button\`.
 - ${site}/design-kit.css holds the default theme tokens and the component classes the reference markup uses.
