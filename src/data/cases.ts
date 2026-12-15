@@ -1,5 +1,7 @@
 // Demo data for the cases gallery section (src/components): the copy, lists and numbers its variants show.
 
+import { fakeList } from "~/lib/fake.ts";
+
 export const cases = [
   {
     company: "Northwind",
@@ -112,3 +114,126 @@ export const cases = [
 
 // filter
 export const industries = ["All", "Retail", "Health", "Finance"];
+
+// directory + multi-filter: a long, dense library of stories (seeded, so server and browser agree)
+export const sizes = ["1–50", "51–500", "500+"];
+export const regions = ["Americas", "Europe", "Asia-Pacific", "Africa"];
+const verbs = [
+  "cut support load",
+  "closed the books faster",
+  "doubled online bookings",
+  "replaced four tools",
+  "shipped reports in hours",
+  "lifted repeat orders",
+  "halved onboarding time",
+  "answered customers same day",
+];
+export const library = fakeList(7301, 24, (f, i) => ({
+  company: f.company.name().split(/[ ,-]/)[0],
+  industry: industries[1 + (i % 3)],
+  size: sizes[f.number.int({ min: 0, max: 2 })],
+  region: regions[f.number.int({ min: 0, max: 3 })],
+  headline: f.helpers.arrayElement(verbs),
+  stat: f.number.int({ min: 18, max: 72 }) + "%",
+}));
+
+// video: one recorded story with chapters (seconds)
+export const video = {
+  company: "Umbrella Health",
+  title: "How Umbrella Health got its front desk back",
+  length: 252,
+  chapters: [
+    { at: 0, label: "The phone problem" },
+    { at: 48, label: "Trying self-serve booking" },
+    { at: 121, label: "Reminders and the waitlist" },
+    { at: 196, label: "What changed for patients" },
+  ],
+};
+
+// calculator: averages taken from the stories above
+export const calc = {
+  hoursPerPersonWeek: 2.5,
+  hourlyCost: 48,
+  weeks: 46,
+  minTeam: 5,
+  maxTeam: 500,
+  startTeam: 40,
+};
+
+// timeline: one rollout, step by step
+export const rollout = [
+  {
+    when: "Week 1",
+    title: "Pilot in two stores",
+    text: "Checklists and rotas moved in; managers kept the old tools as a backup.",
+    metric: "2 stores",
+  },
+  {
+    when: "Week 3",
+    title: "Old tools switched off",
+    text: "Pilot stores stopped using the spreadsheets. Nobody asked for them back.",
+    metric: "-5 tools",
+  },
+  {
+    when: "Month 2",
+    title: "All 40 stores live",
+    text: "Regional leads ran the rollout from one template, a store a day.",
+    metric: "40 stores",
+  },
+  {
+    when: "Month 6",
+    title: "Results in",
+    text: "New hires were ready on day two, and shift gaps all but disappeared.",
+    metric: "60% faster",
+  },
+];
+
+// impact: before/after for one number per company; lower = better when down is true
+export const impact = [
+  {
+    company: "Northwind",
+    label: "Days to onboard",
+    before: 10,
+    after: 4,
+    down: true,
+  },
+  {
+    company: "Umbrella Health",
+    label: "No-show rate %",
+    before: 22,
+    after: 12,
+    down: true,
+  },
+  {
+    company: "Globex",
+    label: "Days to close",
+    before: 9,
+    after: 4,
+    down: true,
+  },
+  {
+    company: "Initech",
+    label: "Repeat order rate %",
+    before: 20,
+    after: 27,
+    down: false,
+  },
+];
+
+// aggregate: the headline totals across every customer
+export const totals = [
+  { value: "48,000", label: "hours saved last year" },
+  { value: "1,200", label: "teams switched" },
+  { value: "4.8/5", label: "average review" },
+];
+
+// gated: the long-form report behind an email
+export const report = {
+  title: "The Globex month-end playbook",
+  pages: 18,
+  bullets: [
+    "The approval flow they built, step by step",
+    "How they cut manual entry by 80%",
+    "The checklist their controller uses every month",
+  ],
+};
