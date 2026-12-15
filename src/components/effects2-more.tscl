@@ -1,0 +1,1014 @@
+<script lang="ts">
+  import {
+    revealLine,
+    typedWords,
+    odoStart,
+    odoSales,
+    compareSeed,
+    stackCards,
+    dockApps,
+    disclosures,
+    shareActions,
+    markerParts,
+    rippleCols,
+    rippleRows,
+    flipPlans,
+    shineSteps,
+  } from "~/data/effects2.ts";
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+  // Reduced motion: the global `.theme *` rule in style.css drops CSS animations and transitions; the JS-driven
+  // ones (typewriter, shine) check the query themselves.
+  const { variant = "text-reveal", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const reduced = () =>
+    browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // text-reveal: drop the class, then add it back a frame later so the animation restarts
+  const words = revealLine.split(" ");
+  let shown = state(true);
+  const replay = () => {
+    shown = false;
+    setTimeout(() => (shown = true), 30);
+  };
+
+  // typewriter: type, hold, delete, next word. Reduced motion swaps whole words.
+  let typed = state(typedWords[0]);
+  let paused = state(false);
+  effect(() => {
+    if (!browser || paused) return;
+    let w = typedWords.indexOf(typed);
+    if (w < 0) w = 0;
+    let n = typed.length;
+    let del = false;
+    let hold = 0;
+    const id = setInterval(
+      () => {
+        if (reduced()) {
+          w = (w + 1) % typedWords.length;
+          typed = typedWords[w];
+          return;
+        }
+        const word = typedWords[w];
+        if (hold > 0) return hold--;
+        if (!del && n < word.length) n++;
+        else if (!del) {
+          del = true;
+          hold = 14;
+          return;
+        } else if (n > 0) n--;
+        else {
+          del = false;
+          w = (w + 1) % typedWords.length;
+        }
+        typed = typedWords[w].slice(0, n);
+      },
+      reduced() ? 2500 : 90,
+    );
+    return () => clearInterval(id);
+  });
+
+  // odometer: each digit is a 0–9 strip shifted by its value
+  let total = state(odoStart);
+  let sale = state(0);
+  const addSale = () => {
+    total = total + odoSales[sale % odoSales.length];
+    sale = sale + 1;
+  };
+  const chars = derived(() => total.toLocaleString("en-US").split(""));
+  const isDigit = (c: string) => c >= "0" && c <= "9";
+  const strip = (c: string) => `transform: translateY(-${Number(c) * 10}%)`;
+  const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+  // compare
+  let split = state(50);
+  const onSplit = (e: Event) =>
+    (split = Number((e.target as HTMLInputElement).value));
+
+  // dock
+  let running = state<string[]>(["Mail"]);
+  let launching = state("");
+  const launch = (name: string) => {
+    launching = name;
+    if (!running.includes(name)) running = [...running, name];
+    setTimeout(() => (launching = launching === name ? "" : launching), 900);
+  };
+
+  // popover: anchored to its button where the browser takes `source`, centred elsewhere
+  let shared = state("");
+  function openShare(e: MouseEvent) {
+    const btn = e.currentTarget as HTMLElement;
+    const pop = btn.parentElement?.querySelector<HTMLElement>("[popover]");
+    if (!pop) return;
+    try {
+      (pop as HTMLElement & { showPopover(o?: object): void }).showPopover({
+        source: btn,
+      });
+    } catch {
+      pop.showPopover();
+    }
+  }
+  function pick(label: string, e: MouseEvent) {
+    shared = label;
+    (e.currentTarget as HTMLElement)
+      .closest<HTMLElement>("[popover]")
+      ?.hidePopover();
+  }
+
+  // marker
+  let marked = state(false);
+  const markCls = (m: string) =>
+    m ? "fx-mk fx-mk-" + m + (marked ? " is-on" : "") : "";
+
+  // ripple: every dot's delay is its distance from the clicked one
+  const cells = Array.from({ length: rippleCols * rippleRows }, (_, i) => i);
+  let origin = state([3, 7]);
+  let wave = state(0);
+  function rippleAt(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    // keyboard clicks have no pointer position: ripple from the centre
+    const x = e.detail ? (e.clientX - r.left) / r.width : 0.5;
+    const y = e.detail ? (e.clientY - r.top) / r.height : 0.5;
+    origin = [
+      Math.min(rippleRows - 1, Math.floor(y * rippleRows)),
+      Math.min(rippleCols - 1, Math.floor(x * rippleCols)),
+    ];
+    wave = wave + 1;
+  }
+  const dotStyle = (i: number) => {
+    const d = Math.hypot(
+      Math.floor(i / rippleCols) - origin[0],
+      (i % rippleCols) - origin[1],
+    );
+    return `animation-delay: ${Math.round(d * 45)}ms`;
+  };
+  const waveCls = () =>
+    wave === 0 ? "" : wave % 2 ? "fx-wave-a" : "fx-wave-b";
+
+  // flip
+  let flipped = state([false, false, false]);
+  // the toggle sits under the card, so it stays put while the card turns
+  const flipCard = (i: number) =>
+    (flipped = flipped.map((f, j) => (j === i ? !f : f)));
+
+  // shine
+  // ponytail: simulated run on fixed timers; a real one streams its steps.
+  let step = state(-1);
+  let runTimer = 0;
+  const run = () => {
+    clearInterval(runTimer);
+    step = 0;
+    runTimer = window.setInterval(
+      () => {
+        step = step + 1;
+        if (step >= shineSteps.length) clearInterval(runTimer);
+      },
+      reduced() ? 600 : 1300,
+    );
+  };
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "text-reveal") {
+      <div
+        class="mx-auto grid max-w-[760px] justify-items-center gap-6 text-center"
+      >
+        <p class="eyebrow">Launch</p>
+        <h2 class="t-h1" [aria-label]="revealLine">
+          @for (w of words; track $index) {
+            <span
+              [class]="'fx-word ' + (shown ? 'is-on' : '')"
+              [style]="'--i:' + $index"
+              aria-hidden="true"
+              >{{ w }}</span>{{ " " }}
+          }
+        </h2>
+        <p class="muted max-w-[520px]">
+          Words rise in one after another, blurred to sharp, so the headline
+          lands like a sentence being said.
+        </p>
+        <button type="button" class="btn" (click)="replay()">
+          <icon name="lucide:rotate-ccw" class="size-4" /> Replay
+        </button>
+      </div>
+    } @else if (variant === "typewriter") {
+      <div
+        class="mx-auto grid max-w-[760px] justify-items-center gap-6 text-center"
+      >
+        <p class="eyebrow">Scheduling</p>
+        <h2 class="t-h1">
+          Booking software for
+          <span class="text-accent block whitespace-nowrap"
+            >{{ typed }}<span class="fx-caret" aria-hidden="true"></span
+          ></span>
+        </h2>
+        <p class="muted max-w-[520px]">
+          One headline, many audiences: the last word types itself, holds, and
+          deletes. Pause stops it on the current word.
+        </p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <a href="#" class="btn btn-primary">Start free</a>
+          <button
+            type="button"
+            class="btn"
+            [aria-pressed]="paused ? 'true' : 'false'"
+            (click)="paused = !paused"
+          >
+            @if (paused) {
+              <icon name="lucide:play" class="size-4" /> Resume
+            } @else {
+              <icon name="lucide:pause" class="size-4" /> Pause
+            }
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "odometer") {
+      <div class="mx-auto grid max-w-[560px] gap-5">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Live revenue</p>
+          <h2 class="t-h2">Numbers that roll, not jump</h2>
+          <p class="muted">
+            Each digit is a strip that slides to its new value, so you see how
+            much changed, not just that it did.
+          </p>
+        </div>
+        <div class="card grid gap-4 p-6">
+          <span class="t-small muted">Revenue this month</span>
+          <p
+            class="t-h1 flex items-baseline font-bold tabular-nums"
+            aria-hidden="true"
+          >
+            <span>$</span>
+            @for (c of chars; track $index) {
+              @if (isDigit(c)) {
+                <span class="fx-odo">
+                  <span class="fx-odo-strip" [style]="strip(c)">
+                    @for (d of digits; track d) {
+                      <span>{{ d }}</span>
+                    }
+                  </span>
+                </span>
+              } @else {
+                <span>{{ c }}</span>
+              }
+            }
+          </p>
+          <p class="sr-only" aria-live="polite">
+            Revenue {{ "$" + total.toLocaleString("en-US") }}
+          </p>
+          <button
+            type="button"
+            class="btn btn-primary justify-self-start"
+            (click)="addSale()"
+          >
+            <icon name="lucide:plus" class="size-4" /> Record a sale
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "compare") {
+      <div
+        class="grid grid-cols-[1fr_1.4fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Before and after</p>
+          <h2 class="t-h2">Drag to see the difference</h2>
+          <p class="muted">
+            One photo, two states, a handle between them. The range input
+            underneath gives arrow keys and touch for free.
+          </p>
+        </div>
+        <div class="rounded-theme relative aspect-[3/2] overflow-hidden">
+          <img
+            [src]="pic(compareSeed, 900, 600)"
+            alt="Edited photo"
+            class="bg-surface-2 absolute inset-0 size-full object-cover"
+          />
+          <img
+            [src]="pic(compareSeed, 900, 600)"
+            alt=""
+            class="fx-before absolute inset-0 size-full object-cover"
+            [style]="'clip-path: inset(0 ' + (100 - split) + '% 0 0)'"
+          />
+          <span class="chip absolute top-3 left-3">Original</span>
+          <span class="chip absolute top-3 right-3">Enhanced</span>
+          <span
+            class="bg-surface pointer-events-none absolute inset-y-0 w-0.5"
+            [style]="'left:' + split + '%'"
+            aria-hidden="true"
+            ><span
+              class="bg-surface text-fg absolute top-1/2 left-1/2 grid size-9 -translate-1/2 place-items-center rounded-full shadow"
+              ><icon name="lucide:move-horizontal" class="size-4" /></span
+          ></span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            [value]="split"
+            class="fx-range absolute inset-0 size-full cursor-ew-resize"
+            aria-label="Reveal original"
+            [aria-valuetext]="split + '% original'"
+            (input)="onSplit($event)"
+          />
+        </div>
+        <p class="t-small muted @3xl:col-start-2" aria-live="polite">
+          Showing {{ split }}% original
+        </p>
+      </div>
+    } @else if (variant === "stack") {
+      <div
+        class="grid grid-cols-[1fr_1.3fr] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">How it works</p>
+          <h2 class="t-h2">Steps that stack as you read</h2>
+          <p class="muted">
+            Scroll the panel: each card pins under the last and the ones behind
+            shrink a little, so the order stays visible.
+          </p>
+        </div>
+        <div
+          class="fx-stack-scroller rounded-theme bg-surface-2 h-[420px] overflow-y-auto p-4"
+          tabindex="0"
+          aria-label="Steps"
+        >
+          @for (c of stackCards; track c.title) {
+            <article
+              class="fx-stack-card card bg-surface grid min-h-[260px] content-start gap-3 p-6 shadow-md"
+              [style]="'--i:' + $index"
+            >
+              <span
+                class="bg-accent-soft text-accent grid size-10 place-items-center rounded-full"
+                ><effects2-icon [name]="c.icon"
+              /></span>
+              <p class="t-small muted">
+                Step {{ $index + 1 }} of {{ stackCards.length }}
+              </p>
+              <h3 class="t-h3">{{ c.title }}</h3>
+              <p class="muted">{{ c.body }}</p>
+            </article>
+          }
+          <div class="h-24" aria-hidden="true"></div>
+        </div>
+      </div>
+    } @else if (variant === "dock") {
+      <div class="grid justify-items-center gap-8 text-center">
+        <div class="section-head m-0">
+          <p class="eyebrow">Launcher</p>
+          <h2 class="t-h2">A dock that leans toward you</h2>
+          <p class="muted">
+            The icon under the pointer grows and its neighbours follow, all in
+            CSS with :has(). Keyboard focus magnifies too.
+          </p>
+        </div>
+        <nav
+          class="fx-dock bg-surface/80 border-border flex items-end gap-1.5 rounded-2xl border p-2 shadow-lg backdrop-blur"
+          aria-label="Apps"
+        >
+          @for (a of dockApps; track a.name) {
+            <button
+              type="button"
+              class="fx-dock-item relative grid size-11 rounded-xl @max-md:size-9"
+              [aria-label]="'Open ' + a.name"
+              (click)="launch(a.name)"
+            >
+              <span
+                [class]="
+                  'fx-dock-face bg-accent-soft text-accent grid place-items-center rounded-xl ' +
+                  (launching === a.name ? 'fx-launch' : '')
+                "
+                ><effects2-icon [name]="a.icon"
+              /></span>
+              <span
+                class="fx-dock-tip chip pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap"
+                >{{ a.name }}</span
+              >
+              @if (running.includes(a.name)) {
+                <span
+                  class="bg-fg absolute -bottom-1.5 left-1/2 size-1 -translate-x-1/2 rounded-full"
+                  aria-hidden="true"
+                ></span>
+              }
+            </button>
+          }
+        </nav>
+        <p class="t-small muted" aria-live="polite">
+          Running: {{ running.join(", ") }}
+        </p>
+      </div>
+    } @else if (variant === "details") {
+      <div class="mx-auto grid max-w-[640px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Questions</p>
+          <h2 class="t-h2">Disclosures that open smoothly</h2>
+          <p class="muted">
+            Native details elements sharing one name, so only one stays open.
+            The height animates to auto with interpolate-size; older browsers
+            just snap open.
+          </p>
+        </div>
+        <div class="grid gap-2">
+          @for (d of disclosures; track d.q) {
+            <details class="fx-details card p-0" [name]="'fx-faq-' + uid">
+              <summary
+                class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium"
+              >
+                {{ d.q }}
+                <icon
+                  name="lucide:chevron-down"
+                  class="fx-chev size-4 flex-none"
+                />
+              </summary>
+              <p class="muted px-5 pb-5">{{ d.a }}</p>
+            </details>
+          }
+        </div>
+      </div>
+    } @else if (variant === "popover") {
+      <div class="mx-auto grid max-w-[640px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Popover</p>
+          <h2 class="t-h2">Menus that ease in and out</h2>
+          <p class="muted">
+            The native popover handles Escape, outside clicks and the top layer;
+            @starting-style gives it an entry and an exit instead of a
+            blink.
+          </p>
+        </div>
+        <div class="card flex items-center gap-4 p-5">
+          <span
+            class="bg-accent-soft text-accent grid size-11 flex-none place-items-center rounded-xl"
+            ><icon name="lucide:file-text" class="size-5"
+          /></span>
+          <div class="grid min-w-0 flex-1">
+            <strong class="truncate">Spring campaign brief</strong>
+            <span class="t-small muted truncate">{{
+              shared ? shared + " done" : "Edited 2 hours ago"
+            }}</span>
+          </div>
+          <div class="relative">
+            <button type="button" class="btn" (click)="openShare($event)">
+              <icon name="lucide:share-2" class="size-4" /> Share
+            </button>
+            <div
+              popover="auto"
+              class="fx-pop card m-0 w-56 gap-0.5 p-1.5 shadow-lg"
+              aria-label="Share"
+            >
+              @for (s of shareActions; track s.label) {
+                <button
+                  type="button"
+                  class="rounded-theme hover:bg-surface-2 flex items-center gap-3 px-3 py-2 text-left text-sm"
+                  (click)="pick(s.label, $event)"
+                >
+                  <span class="text-muted inline-flex"
+                    ><effects2-icon [name]="s.icon" /></span
+                  >{{ s.label }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "marker") {
+      <div class="mx-auto grid max-w-[680px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Results</p>
+          <h2 class="t-h2">Marks drawn by hand</h2>
+        </div>
+        <p class="text-step-2 leading-relaxed">
+          @for (p of markerParts; track $index) {
+            @if (p.mark) {
+              <span [class]="markCls(p.mark)">{{ p.t }}@if (p.mark !== "highlight") {
+                  <svg
+                    viewBox="0 0 200 40"
+                    preserveAspectRatio="none"
+                    class="fx-mk-svg"
+                    aria-hidden="true"
+                  >
+                    @if (p.mark === "circle") {
+                      <path pathLength="1" d="M100 4C40 2 6 12 8 22s50 16 100 14 90-8 88-20S150 2 90 6" />
+                    } @else {
+                      <path pathLength="1" d="M4 30C50 24 120 36 196 26" />
+                    }
+                  </svg>
+                }</span>
+            } @else {
+              {{ p.t }}
+            }
+          }
+        </p>
+        <button
+          type="button"
+          class="btn justify-self-start"
+          [aria-pressed]="marked ? 'true' : 'false'"
+          (click)="marked = !marked"
+        >
+          <icon name="lucide:highlighter" class="size-4" />
+          {{ marked ? "Clear highlights" : "Highlight key points" }}
+        </button>
+      </div>
+    } @else if (variant === "ripple") {
+      <div
+        class="grid grid-cols-[1fr_1.4fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Interactive grid</p>
+          <h2 class="t-h2">Touch the grid, watch it answer</h2>
+          <p class="muted">
+            Each dot waits by its distance from where you clicked, so one
+            animation reads as a wave. Enter ripples from the centre.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="fx-ripple bg-surface-2 rounded-theme grid w-full gap-[2%] p-[4%]"
+          [style]="'grid-template-columns: repeat(' + rippleCols + ', 1fr)'"
+          aria-label="Ripple the grid"
+          (click)="rippleAt($event)"
+        >
+          @for (c of cells; track c) {
+            <span
+              [class]="
+                'fx-dot bg-accent aspect-square rounded-full ' + waveCls()
+              "
+              [style]="dotStyle(c)"
+            ></span>
+          }
+        </button>
+        <p class="t-small muted @3xl:col-start-2" aria-live="polite">
+          {{ wave ? "Ripple " + wave : "Click anywhere on the grid" }}
+        </p>
+      </div>
+    } @else if (variant === "flip") {
+      <div class="section-head">
+        <p class="eyebrow">Pricing</p>
+        <h2 class="t-h2">The details are on the back</h2>
+        <p class="muted">
+          The front sells the plan; flip it for what's included. Each card keeps
+          its own place in the row.
+        </p>
+      </div>
+      <div class="grid grid-cols-3 gap-5 @max-3xl:grid-cols-1">
+        @for (p of flipPlans; track p.name) {
+          <div class="grid gap-3">
+            <div class="fx-flip h-[240px]">
+              <div
+                [class]="
+                  'fx-flip-inner relative size-full ' +
+                  (flipped[$index] ? 'is-on' : '')
+                "
+              >
+                <div
+                  class="fx-face card absolute inset-0 grid content-between gap-4 p-6"
+                  data-front
+                  [aria-hidden]="flipped[$index] ? 'true' : 'false'"
+                >
+                  <div class="grid gap-2">
+                    <h3 class="t-h3">{{ p.name }}</h3>
+                    <p class="muted">{{ p.line }}</p>
+                  </div>
+                  <p>
+                    <span class="t-h1 font-bold">{{ "$" + p.price }}</span><span
+                      class="muted"
+                    >
+                      / month</span
+                    >
+                  </p>
+                </div>
+                <div
+                  class="fx-face fx-back card bg-accent-soft absolute inset-0 grid content-between gap-4 p-6"
+                  data-back
+                  [aria-hidden]="flipped[$index] ? 'false' : 'true'"
+                >
+                  <ul class="grid gap-2">
+                    @for (k of p.perks; track k) {
+                      <li class="flex items-center gap-2">
+                        <icon
+                          name="lucide:check"
+                          class="text-accent size-4"
+                        />{{ k }}
+                      </li>
+                    }
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn justify-self-start"
+              [aria-pressed]="flipped[$index] ? 'true' : 'false'"
+              (click)="flipCard($index)"
+            >
+              @if (flipped[$index]) {
+                <icon name="lucide:rotate-ccw" class="size-4" /> Back to price
+              } @else {
+                <icon name="lucide:rotate-cw" class="size-4" /> What's included
+              }
+            </button>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Assistant</p>
+          <h2 class="t-h2">Work in progress, shown as light</h2>
+          <p class="muted">
+            The current step shimmers; finished ones settle into a checked list.
+            The text stays readable all the way through.
+          </p>
+        </div>
+        <div class="card grid gap-4 p-6">
+          <div class="flex items-center gap-2">
+            <icon name="lucide:sparkles" class="text-accent size-5" />
+            <strong>Overdue invoices</strong>
+            <button
+              type="button"
+              class="btn btn-primary ml-auto"
+              [disabled]="step >= 0 && step < shineSteps.length"
+              (click)="run()"
+            >
+              <icon name="lucide:play" class="size-4" /> Run
+            </button>
+          </div>
+          <ul class="grid gap-2" aria-live="polite">
+            @for (s of shineSteps; track s) {
+              @if ($index < step) {
+                <li class="text-muted flex items-center gap-2 text-sm">
+                  <icon name="lucide:check" class="text-success size-4" />{{
+                    s
+                  }}
+                </li>
+              } @else if ($index === step) {
+                <li class="flex items-center gap-2 text-sm">
+                  <icon
+                    name="lucide:loader"
+                    class="fx-spin text-accent size-4"
+                  /><span class="fx-shine font-medium">{{ s }}…</span>
+                </li>
+              } @else {
+                <li class="text-muted/60 flex items-center gap-2 text-sm">
+                  <icon name="lucide:circle-dashed" class="size-4" />{{ s }}
+                </li>
+              }
+            }
+          </ul>
+          {{-- one fixed-height slot, so the card never changes height mid-run --}}
+          <p
+            [class]="
+              'rounded-theme p-3 text-sm ' +
+              (step >= shineSteps.length
+                ? 'bg-success-soft'
+                : 'bg-surface-2 text-muted')
+            "
+          >
+            {{
+              step >= shineSteps.length
+                ? "Three reminders are ready to review in Drafts."
+                : step < 0
+                  ? "Press Run to start."
+                  : "Working…"
+            }}
+          </p>
+        </div>
+      </div>
+    }
+  </div>
+</section>
+
+<style scoped>
+  /* text-reveal */
+  .fx-word {
+    display: inline-block;
+  }
+  .fx-word.is-on {
+    animation: fx-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i) * 70ms);
+  }
+  @keyframes fx-rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.4em);
+      filter: blur(8px);
+    }
+  }
+
+  /* typewriter */
+  .fx-caret {
+    display: inline-block;
+    width: 0.08em;
+    height: 0.9em;
+    margin-left: 0.06em;
+    vertical-align: -0.08em;
+    background: currentColor;
+    animation: fx-blink 1s steps(1) infinite;
+  }
+  @keyframes fx-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* odometer */
+  .fx-odo {
+    display: inline-block;
+    height: 1.15em;
+    line-height: 1.15em;
+    overflow: hidden;
+  }
+  .fx-odo-strip {
+    display: grid;
+    transition: transform 0.8s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
+  /* compare */
+  .fx-before {
+    filter: grayscale(1) contrast(0.85) brightness(0.9);
+  }
+  .fx-range {
+    appearance: none;
+    background: transparent;
+    opacity: 0;
+    margin: 0;
+  }
+  .fx-range:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .fx-range::-webkit-slider-thumb {
+    appearance: none;
+  }
+
+  /* stack: sticky offsets pin the cards; a view() timeline shrinks the ones behind */
+  .fx-stack-card {
+    position: sticky;
+    top: calc(var(--i) * 14px);
+    margin-bottom: 24px;
+    transform-origin: top center;
+  }
+  .fx-stack-scroller:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  @supports (animation-timeline: view()) {
+    .fx-stack-card {
+      animation: fx-shrink linear both;
+      animation-timeline: view();
+      animation-range: exit-crossing 0% exit-crossing 100%;
+    }
+  }
+  @keyframes fx-shrink {
+    to {
+      scale: 0.9;
+      filter: brightness(0.9);
+    }
+  }
+
+  /* dock: the hovered icon and its neighbours scale from the bottom edge */
+  .fx-dock-item:focus-visible {
+    outline: none;
+  }
+  .fx-dock-item:focus-visible .fx-dock-face {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .fx-dock-face {
+    position: absolute;
+    inset: 0;
+    transform-origin: bottom center;
+    transition:
+      scale 0.2s ease,
+      translate 0.2s ease;
+  }
+  .fx-dock-item:hover .fx-dock-face,
+  .fx-dock-item:focus-visible .fx-dock-face {
+    scale: 1.45;
+    translate: 0 -6px;
+    z-index: 1;
+  }
+  .fx-dock-item:has(+ :hover, + :focus-visible) .fx-dock-face,
+  .fx-dock-item:hover + .fx-dock-item .fx-dock-face,
+  .fx-dock-item:focus-visible + .fx-dock-item .fx-dock-face {
+    scale: 1.2;
+    translate: 0 -3px;
+  }
+  .fx-dock-tip {
+    opacity: 0;
+    scale: 0.7;
+    transition: opacity 0.15s;
+  }
+  .fx-dock-item:hover .fx-dock-tip,
+  .fx-dock-item:focus-visible .fx-dock-tip {
+    opacity: 1;
+  }
+  .fx-launch {
+    animation: fx-bounce 0.45s ease 2;
+  }
+  @keyframes fx-bounce {
+    50% {
+      translate: 0 -14px;
+    }
+  }
+
+  /* details: animate the content box to auto height where supported */
+  .fx-details {
+    interpolate-size: allow-keywords;
+  }
+  .fx-details::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition:
+      block-size 0.3s ease,
+      content-visibility 0.3s allow-discrete;
+  }
+  .fx-details[open]::details-content {
+    block-size: auto;
+  }
+  .fx-details summary::-webkit-details-marker {
+    display: none;
+  }
+  .fx-details summary {
+    list-style: none;
+  }
+  .fx-chev {
+    transition: rotate 0.3s;
+  }
+  .fx-details[open] .fx-chev {
+    rotate: 180deg;
+  }
+
+  /* popover: entry from @starting-style, exit by keeping display through the transition */
+  .fx-pop {
+    inset: auto;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+    margin-top: 6px;
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.96;
+    transition:
+      opacity 0.18s,
+      translate 0.18s,
+      scale 0.18s,
+      display 0.18s allow-discrete,
+      overlay 0.18s allow-discrete;
+  }
+  .fx-pop:popover-open {
+    display: grid;
+    opacity: 1;
+    translate: 0;
+    scale: 1;
+  }
+  @starting-style {
+    .fx-pop:popover-open {
+      opacity: 0;
+      translate: 0 -6px;
+      scale: 0.96;
+    }
+  }
+
+  /* marker */
+  .fx-mk {
+    position: relative;
+    white-space: nowrap;
+  }
+  .fx-mk-highlight {
+    background: linear-gradient(
+        color-mix(in oklab, var(--accent) 30%, transparent),
+        color-mix(in oklab, var(--accent) 30%, transparent)
+      )
+      no-repeat 0 85% / 0% 45%;
+    transition: background-size 0.6s ease;
+  }
+  .fx-mk-highlight.is-on {
+    background-size: 100% 45%;
+  }
+  .fx-mk-svg {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 3;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .fx-mk-circle .fx-mk-svg {
+    left: -6%;
+    top: -35%;
+    width: 112%;
+    height: 170%;
+  }
+  .fx-mk-underline .fx-mk-svg {
+    left: 0;
+    width: 100%;
+    bottom: -0.35em;
+    height: 0.5em;
+  }
+  .fx-mk-svg path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 0.8s ease 0.2s;
+  }
+  .fx-mk.is-on .fx-mk-svg path {
+    stroke-dashoffset: 0;
+  }
+  .fx-mk-underline {
+    white-space: normal;
+  }
+
+  /* ripple */
+  .fx-dot {
+    opacity: 0.25;
+  }
+  .fx-wave-a {
+    animation: fx-wave-a 0.6s ease both;
+  }
+  .fx-wave-b {
+    animation: fx-wave-b 0.6s ease both;
+  }
+  @keyframes fx-wave-a {
+    40% {
+      opacity: 1;
+      scale: 1.6;
+    }
+  }
+  @keyframes fx-wave-b {
+    40% {
+      opacity: 1;
+      scale: 1.6;
+    }
+  }
+  .fx-ripple:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* flip */
+  .fx-flip {
+    perspective: 1200px;
+  }
+  .fx-flip-inner {
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+  .fx-flip-inner.is-on {
+    transform: rotateY(180deg);
+  }
+  .fx-face {
+    backface-visibility: hidden;
+  }
+  .fx-back {
+    transform: rotateY(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* no turn to watch: swap faces instead */
+    .fx-flip-inner.is-on {
+      transform: none;
+    }
+    .fx-back {
+      transform: none;
+      visibility: hidden;
+    }
+    .fx-flip-inner.is-on .fx-back {
+      visibility: visible;
+    }
+    .fx-flip-inner.is-on [data-front] {
+      visibility: hidden;
+    }
+  }
+
+  /* shine */
+  .fx-shine {
+    background: linear-gradient(
+        100deg,
+        var(--fg) 40%,
+        color-mix(in oklab, var(--fg) 30%, transparent) 50%,
+        var(--fg) 60%
+      )
+      0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: fx-shine 1.6s linear infinite;
+  }
+  @keyframes fx-shine {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+  .fx-spin {
+    animation: fx-spin 1s linear infinite;
+  }
+  @keyframes fx-spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+</style>

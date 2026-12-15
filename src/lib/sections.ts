@@ -3002,6 +3002,66 @@ export const catalog: Record<
         label: "Expanding cards",
         note: "Card morphs into detail with a same-document view transition.",
       },
+      {
+        id: "text-reveal",
+        label: "Word-by-word headline",
+        note: "Words rise in one after another, blurred to sharp, as on Apple and Linear launch pages; Replay restarts it, reduced motion shows the line at once.",
+      },
+      {
+        id: "typewriter",
+        label: "Typed rotating word",
+        note: "One headline speaks to several audiences by typing its last word, as Vercel and Framer heroes do; Pause holds the word, reduced motion swaps whole words.",
+      },
+      {
+        id: "odometer",
+        label: "Rolling number",
+        note: "Each digit is a strip that slides to its new value, like Robinhood's balance or Stripe's volume counter, so the size of a change reads at a glance.",
+      },
+      {
+        id: "compare",
+        label: "Before/after slider",
+        note: "A clip-path split driven by a full-size range input, the pattern Photoroom and Lightroom use for edits; arrow keys and touch work because it is a real slider.",
+      },
+      {
+        id: "stack",
+        label: "Stacking cards",
+        note: "Sticky offsets pin each step under the last and a view() timeline shrinks the ones behind, as on Apple feature pages; order stays visible, static without support.",
+      },
+      {
+        id: "dock",
+        label: "Magnifying dock",
+        note: "The macOS Dock in CSS: :has() scales the hovered icon and its neighbours, keyboard focus does the same, and a click bounces the app and marks it running.",
+      },
+      {
+        id: "details",
+        label: "Smooth disclosures",
+        note: "Native details sharing a name (one open at a time) with interpolate-size animating to auto height; no script, and older browsers simply snap.",
+      },
+      {
+        id: "popover",
+        label: "Animated popover menu",
+        note: "The popover API brings Escape, light dismiss and the top layer; @starting-style and allow-discrete give the entry and exit Notion and GitHub menus have.",
+      },
+      {
+        id: "marker",
+        label: "Hand-drawn highlights",
+        note: "Circle, underline and marker strokes draw themselves over key phrases, the Mailchimp and Notion editorial look; one toggle draws or clears them.",
+      },
+      {
+        id: "ripple",
+        label: "Grid ripple",
+        note: "Each dot's delay is its distance from the click, so one keyframe reads as a wave across the grid, as on Vercel's interactive backgrounds.",
+      },
+      {
+        id: "flip",
+        label: "Flip cards",
+        note: "Pricing cards turn over to show what's included, like Apple Card's details; the toggle sits under the card so it never moves, and reduced motion swaps faces without rotating.",
+      },
+      {
+        id: "shine",
+        label: "Shimmering status text",
+        note: "The current step shimmers like ChatGPT's and Claude's thinking line while finished steps settle into a checked list; the text stays readable throughout.",
+      },
     ],
   },
   dashboard: {
