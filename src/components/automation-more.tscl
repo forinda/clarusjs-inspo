@@ -1,0 +1,1626 @@
+<script lang="ts">
+  import {
+    hookUrl,
+    hookEvents,
+    hookTests,
+    usagePlan,
+    usageDay,
+    cycleDays,
+    usageCycles,
+    usageFlows,
+    overagePer1k,
+    applets,
+    pickSteps,
+    pickStart,
+    errGroups,
+    aiExamples,
+    aiPlans,
+    versions,
+    conns,
+    replaySteps,
+    escTargets,
+    escChannels,
+    escStart,
+    seqStart,
+    parseEmail,
+    parseFields,
+  } from "~/data/automation.ts";
+  import type { HookEvent, ErrGroup, AiStep, Conn } from "~/data/automation.ts";
+  import { copyText } from "~/lib/copy.ts";
+  const { variant = "webhook" } = defProps<{ variant?: string }>();
+  // Same fabricated platform ("Tidewire") and apps as automation-section.tscl.
+
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const panel = "rounded-theme border-border bg-bg border text-sm";
+  const tabCls = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const switchCls = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-success" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "bg-bg absolute size-4 rounded-full shadow transition-all " +
+    (on ? "left-[18px]" : "left-0.5");
+  // app tiles tinted from the theme's accents, so they follow every theme
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/20 text-accent-2",
+    "bg-accent-3/20 text-accent-3",
+    "bg-accent-4/20 text-accent-4",
+  ];
+  const appTint = (app: string) =>
+    "grid size-8 flex-none place-items-center rounded-theme text-xs font-bold " +
+    tints[[...app].reduce((n, c) => n + c.charCodeAt(0), 0) % tints.length];
+  const appTag = (app: string) => app.slice(0, 2);
+  const json = (o: unknown) => JSON.stringify(o, null, 2);
+  let toast = state("");
+  let toastT: ReturnType<typeof setTimeout> | undefined;
+  function say(msg: string) {
+    toast = msg;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (toast = ""), 2600);
+  }
+
+  // ---------- webhook: catch hook, received events, payload, send test ----------
+  let evts = state<HookEvent[]>(hookEvents);
+  let evSel = state(hookEvents[0].id);
+  let testN = state(0);
+  let copied = state(false);
+  const evNow = derived(() => evts.find((e) => e.id === evSel) ?? evts[0]);
+  function sendTest() {
+    const t = hookTests[testN % hookTests.length];
+    // ponytail: fixed clock so server and browser renders match; a real catcher stamps arrival time
+    const id = "evt_94" + String.fromCharCode(97 + testN);
+    const at =
+      "10:" + String(43 + testN).padStart(2, "0") + ":0" + (testN % 10);
+    evts = [{ id, at, ...t }, ...evts];
+    evSel = id;
+    testN = testN + 1;
+  }
+  async function copyHook() {
+    copied = await copyText(hookUrl);
+    setTimeout(() => (copied = false), 1600);
+  }
+  const evCls = (id: string) =>
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-theme px-3 py-2 text-left transition-colors " +
+    (id === evSel ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- usage: tasks this cycle, projection, limit policy ----------
+  let period = state("This cycle");
+  let policy = state("pause");
+  const days = derived(() => usageCycles[period]);
+  const used = derived(() => days.reduce((a, b) => a + b, 0));
+  const perDay = derived(() => used / days.length);
+  const projected = derived(() =>
+    period === "This cycle" ? Math.round(perDay * cycleDays) : used,
+  );
+  const usedPct = derived(() => Math.min(100, (used / usagePlan) * 100));
+  const projPct = derived(() => Math.min(100, (projected / usagePlan) * 100));
+  const peak = derived(() => Math.max(...days, perDay));
+  const slots = Array.from({ length: cycleDays }, (_, i) => i);
+  const barH = (i: number) =>
+    "height: " + Math.round(((days[i] ?? perDay) / peak) * 100) + "%";
+  const barCls = (i: number) =>
+    "flex-1 rounded-t-sm " +
+    (i < days.length
+      ? "bg-accent"
+      : "border-accent/60 border border-b-0 border-dashed");
+  const limitDay = derived(() => Math.floor(usagePlan / perDay) + 1);
+  const overCost = derived(
+    () => Math.ceil(Math.max(0, projected - usagePlan) / 1000) * overagePer1k,
+  );
+  const n0 = (n: number) => Math.round(n).toLocaleString("en-GB");
+  const flowW = (t: number) => "width: " + Math.round((t / used) * 100) + "%";
+  const policyCls = (on: boolean) =>
+    "flex cursor-pointer gap-3 rounded-theme border p-3 transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // ---------- applets: "if this then that" cards with a connect switch ----------
+  let appOn = state(applets.filter((a) => a.on).map((a) => a.id));
+  let appTab = state("All");
+  const appShown = derived(() =>
+    appTab === "All" ? applets : applets.filter((a) => appOn.includes(a.id)),
+  );
+  const cardTint = (i: number) =>
+    "flex min-h-44 flex-col gap-3 rounded-theme p-5 @max-md:min-h-0 " +
+    tints[i % tints.length];
+  function toggleApplet(id: string) {
+    appOn = appOn.includes(id) ? appOn.filter((x) => x !== id) : [...appOn, id];
+  }
+
+  // ---------- datapicker: insert earlier steps' fields into a message ----------
+  let tpl = state(pickStart);
+  let pickQ = state("");
+  const sample: Record<string, string> = Object.fromEntries(
+    pickSteps.flatMap((s) => s.fields.map((f) => [f.k, f.v])),
+  );
+  const pickShown = derived(() => {
+    const q = pickQ.trim().toLowerCase();
+    return pickSteps
+      .map((s) => ({
+        ...s,
+        fields: s.fields.filter((f) => !q || f.k.toLowerCase().includes(q)),
+      }))
+      .filter((s) => s.fields.length);
+  });
+  // the message split into text and {{field}} parts, for the preview
+  const parts = derived(() =>
+    tpl
+      .split(/(\{\{[^}]+\}\})/)
+      .filter(Boolean)
+      .map((p) => {
+        const m = p.match(/^\{\{(.+)\}\}$/);
+        return m
+          ? {
+              t: sample[m[1]] ?? "missing: " + m[1],
+              f: true,
+              bad: !(m[1] in sample),
+            }
+          : { t: p, f: false, bad: false };
+      }),
+  );
+  const badCount = derived(() => parts.filter((p) => p.bad).length);
+  const partCls = (f: boolean, bad: boolean) =>
+    bad
+      ? "bg-danger-soft text-danger rounded px-1"
+      : f
+        ? "bg-accent-soft text-accent rounded px-1 font-medium"
+        : "";
+  function insertField(e: Event, k: string) {
+    const ta = (e.currentTarget as HTMLElement)
+      .closest("[data-picker]")
+      ?.querySelector("textarea");
+    const at = ta ? ta.selectionStart : tpl.length;
+    const tok = "{{" + k + "}}";
+    tpl = tpl.slice(0, at) + tok + tpl.slice(at);
+    // ponytail: focus after the batched write lands (clarusjs#1324)
+    setTimeout(() => {
+      ta?.focus({ preventScroll: true });
+      ta?.setSelectionRange(at + tok.length, at + tok.length);
+    });
+  }
+
+  // ---------- errors: failures grouped by cause ----------
+  let errs = state<ErrGroup[]>(errGroups);
+  let errTab = state<ErrGroup["status"]>("open");
+  let errOpen = state("E1");
+  const errTabs: ErrGroup["status"][] = ["open", "muted", "resolved"];
+  const errShown = derived(() => errs.filter((g) => g.status === errTab));
+  const errCount = (s: string) => errs.filter((g) => g.status === s).length;
+  const sparkMax = (g: ErrGroup) => Math.max(...g.spark, 1);
+  const sparkH = (g: ErrGroup, v: number) =>
+    "height: " + Math.max(8, Math.round((v / sparkMax(g)) * 100)) + "%";
+  function setErr(id: string, status: ErrGroup["status"], msg: string) {
+    errs = errs.map((g) => (g.id === id ? { ...g, status } : g));
+    say(msg);
+  }
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+  // ---------- ai: describe it, get an editable draft ----------
+  let aiPrompt = state("");
+  let aiErr = state(false);
+  let aiPlan = state<{ name: string; steps: AiStep[] } | null>(null);
+  let aiShown = state(0);
+  let aiLive = state(false);
+  function generate() {
+    const p = aiPrompt.toLowerCase();
+    if (p.trim().length < 12) {
+      aiErr = true;
+      return;
+    }
+    aiErr = false;
+    aiLive = false;
+    const key = /invoice|overdue|pay/.test(p)
+      ? "invoice"
+      : /monday|week|report|recap/.test(p)
+        ? "monday"
+        : "lead";
+    const plan = aiPlans.find((x) => x.key === key) ?? aiPlans[0];
+    aiPlan = { name: plan.name, steps: plan.steps.map((s) => ({ ...s })) };
+    aiShown = 0;
+    // ponytail: canned drafts revealed on a timer; a real assistant streams steps from a model
+    for (let i = 1; i <= plan.steps.length; i++)
+      setTimeout(() => (aiShown = i), i * 350);
+  }
+  const aiReady = derived(
+    () =>
+      !!aiPlan &&
+      aiShown === aiPlan.steps.length &&
+      aiPlan.steps.every((s) => s.connected),
+  );
+  function aiConnect(i: number) {
+    if (!aiPlan) return;
+    const app = aiPlan.steps[i].app;
+    aiPlan = {
+      ...aiPlan,
+      steps: aiPlan.steps.map((s) =>
+        s.app === app ? { ...s, connected: true } : s,
+      ),
+    };
+  }
+  function aiDrop(i: number) {
+    if (!aiPlan) return;
+    aiPlan = { ...aiPlan, steps: aiPlan.steps.filter((_, j) => j !== i) };
+    aiShown = aiPlan.steps.length;
+  }
+
+  // ---------- versions: compare a version with live, restore as draft ----------
+  let verSel = state(6);
+  const live = versions[0];
+  const verNow = derived(
+    () => versions.find((v) => v.v === verSel) ?? versions[1],
+  );
+  // LCS diff of two short step lists, old -> live
+  const diff = derived(() => {
+    const a = verNow.steps;
+    const b = live.steps;
+    const L = a.map(() => b.map(() => 0));
+    for (let i = a.length - 1; i >= 0; i--)
+      for (let j = b.length - 1; j >= 0; j--)
+        L[i][j] =
+          a[i] === b[j]
+            ? 1 + (L[i + 1]?.[j + 1] ?? 0)
+            : Math.max(L[i + 1]?.[j] ?? 0, L[i]?.[j + 1] ?? 0);
+    const out: { s: string; k: "same" | "add" | "del" }[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) {
+        out.push({ s: a[i], k: "same" });
+        i++;
+        j++;
+      } else if (
+        j < b.length &&
+        (i >= a.length || (L[i]?.[j + 1] ?? 0) >= (L[i + 1]?.[j] ?? 0))
+      ) {
+        out.push({ s: b[j++], k: "add" });
+      } else {
+        out.push({ s: a[i++], k: "del" });
+      }
+    }
+    return out;
+  });
+  const diffCls = (k: string) =>
+    "grid grid-cols-[1.25rem_1fr] gap-2 rounded-theme px-3 py-2 font-mono text-xs " +
+    (k === "add"
+      ? "bg-success-soft text-success"
+      : k === "del"
+        ? "bg-danger-soft text-danger line-through"
+        : "bg-surface");
+  const diffMark = (k: string) => (k === "add" ? "+" : k === "del" ? "−" : "");
+  const verCls = (v: number) =>
+    "grid w-full gap-0.5 rounded-theme px-3 py-2 text-left transition-colors " +
+    (v === verSel ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- connections: account health, reconnect, disconnect ----------
+  let cx = state<Conn[]>(conns);
+  let cxBusy = state("");
+  let cxAsk = state("");
+  const cxBad = derived(() => cx.filter((c) => c.status !== "ok").length);
+  const cxBadge = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap " +
+    (s === "ok"
+      ? "bg-success-soft text-success"
+      : s === "expiring"
+        ? "bg-warning-soft text-warning"
+        : "bg-danger-soft text-danger");
+  const cxLabel = (s: string) =>
+    s === "ok"
+      ? "Connected"
+      : s === "expiring"
+        ? "Expiring"
+        : "Reconnect needed";
+  function reconnect(app: string) {
+    cxBusy = app;
+    // ponytail: simulated OAuth round trip
+    setTimeout(() => {
+      cx = cx.map((c) =>
+        c.app === app
+          ? { ...c, status: "ok", note: "Reconnected just now" }
+          : c,
+      );
+      cxBusy = "";
+      say(app + " reconnected. Paused runs will retry.");
+    }, 700);
+  }
+  function disconnect(app: string) {
+    cx = cx.filter((c) => c.app !== app);
+    cxAsk = "";
+    say(app + " disconnected.");
+  }
+
+  // ---------- replay: step through one past run ----------
+  let rAt = state(0);
+  const rNow = derived(() => replaySteps[rAt]);
+  const rFailed = (i: number) => "error" in replaySteps[i].output;
+  const rElapsed = derived(() =>
+    replaySteps.slice(0, rAt + 1).reduce((a, s) => a + s.ms, 0),
+  );
+  const rDot = (i: number) =>
+    "grid size-8 place-items-center rounded-full border-2 text-xs font-bold transition-colors " +
+    (i === rAt
+      ? rFailed(i)
+        ? "border-danger bg-danger text-on-accent"
+        : "border-accent bg-accent text-on-accent"
+      : i < rAt
+        ? "border-accent text-accent bg-bg"
+        : "border-border text-muted bg-bg");
+  function rKeys(e: KeyboardEvent) {
+    if (e.key === "ArrowRight") rAt = Math.min(replaySteps.length - 1, rAt + 1);
+    else if (e.key === "ArrowLeft") rAt = Math.max(0, rAt - 1);
+    else return;
+    e.preventDefault();
+  }
+  const ms = (n: number) =>
+    n >= 1000 ? (n / 1000).toFixed(1) + " s" : n + " ms";
+
+  // ---------- escalation: levels, waits, total time to everyone ----------
+  let esc = state(escStart.map((l) => ({ ...l })));
+  let escRepeat = state("1");
+  const escTotal = derived(() =>
+    esc.slice(0, -1).reduce((a, l) => a + l.wait, 0),
+  );
+  const escAt = (i: number) => esc.slice(0, i).reduce((a, l) => a + l.wait, 0);
+  function escSet(i: number, k: "who" | "via" | "wait", e: Event) {
+    const v = valOf(e);
+    esc = esc.map((l, j) =>
+      j === i ? { ...l, [k]: k === "wait" ? Number(v) : v } : l,
+    );
+  }
+  function escAdd() {
+    esc = [
+      ...esc,
+      {
+        who: escTargets[Math.min(esc.length, escTargets.length - 1)],
+        via: "Phone call",
+        wait: 15,
+      },
+    ];
+  }
+  const escDrop = (i: number) => (esc = esc.filter((_, j) => j !== i));
+  const waits = [5, 10, 15, 30, 60];
+  const escSeg = (l: { wait: number }) =>
+    "flex-basis: " + Math.max(8, (l.wait / Math.max(1, escTotal)) * 100) + "%";
+
+  // ---------- sequence: emails, waits, a calendar strip ----------
+  let seq = state(seqStart.map((s) => ({ ...s })));
+  let seqStop = state(true);
+  const seqDay = (i: number) =>
+    seq.slice(0, i + 1).reduce((a, s) => a + s.wait, 0);
+  const seqLen = derived(() => seqDay(seq.length - 1));
+  const seqStrip = derived(() =>
+    Array.from({ length: 21 }, (_, d) => ({
+      d,
+      send: seq.some((_, i) => seqDay(i) === d),
+    })),
+  );
+  function seqBump(i: number, d: number) {
+    seq = seq.map((s, j) =>
+      j === i && seqLen + d <= 20
+        ? { ...s, wait: Math.min(14, Math.max(1, s.wait + d)) }
+        : s,
+    );
+  }
+  function seqAdd() {
+    seq = [...seq, { subject: "Untitled email", wait: 3, open: 0 }];
+  }
+  const seqDrop = (i: number) => (seq = seq.filter((_, j) => j !== i));
+  const dayCls = (send: boolean) =>
+    "grid h-8 place-items-center rounded text-xs " +
+    (send ? "bg-accent text-on-accent font-bold" : "bg-surface text-muted");
+
+  // ---------- parser: highlight words in an email to fill fields ----------
+  const words = parseEmail.map((line, r) =>
+    line.map((w, c) => ({ k: r + "-" + c, w })),
+  );
+  const wordOf: Record<string, string> = Object.fromEntries(
+    words.flat().map((x) => [x.k, x.w]),
+  );
+  let pField = state(parseFields[0]);
+  let picks = state<Record<string, string[]>>({});
+  const ownerOf = (k: string) =>
+    Object.keys(picks).find((f) => picks[f].includes(k)) ?? "";
+  function pickWord(k: string) {
+    const mine = (picks[pField] ?? []).includes(k);
+    const next: Record<string, string[]> = {};
+    for (const f of Object.keys(picks))
+      next[f] = picks[f].filter((x) => x !== k);
+    next[pField] = mine ? (next[pField] ?? []) : [...(next[pField] ?? []), k];
+    picks = next;
+  }
+  const valueOf = (f: string) =>
+    (picks[f] ?? [])
+      .map((k) => wordOf[k])
+      .join(" ")
+      .replace(/[.,]$/, "");
+  const filled = derived(() => parseFields.filter((f) => valueOf(f)).length);
+  const wordCls = (k: string) => {
+    const o = ownerOf(k);
+    return (
+      "rounded px-0.5 transition-colors " +
+      (o === pField
+        ? "bg-accent text-on-accent"
+        : o
+          ? "bg-accent-soft text-accent"
+          : "hover:bg-surface-2")
+    );
+  };
+  const fieldCls = (f: string) =>
+    "grid w-full grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 rounded-theme border px-3 py-2 text-left transition-colors " +
+    (f === pField
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:bg-surface-2");
+</script>
+
+@if (variant === "webhook") {
+  <div [class]="panel + ' overflow-hidden'">
+    <header class="border-border grid gap-3 border-b p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <span [class]="appTint('Tidewire')"
+          ><icon name="lucide:webhook" class="size-4"
+        /></span>
+        <div class="min-w-0 flex-1">
+          <h2 class="text-lg font-semibold">Catch hook</h2>
+          <p class="text-muted text-xs">
+            Send a POST to this URL. Each event becomes a run.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary text-xs"
+          (click)="sendTest()"
+        >
+          <icon name="lucide:send" class="size-4" />Send test event
+        </button>
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface grid grid-cols-[minmax(0,1fr)_auto] items-center border"
+      >
+        <code class="truncate px-3 font-mono text-xs">{{ hookUrl }}</code>
+        <button
+          type="button"
+          class="border-border hover:bg-surface-2 inline-flex items-center gap-1 border-l px-3 py-2 text-xs"
+          (click)="copyHook()"
+        >
+          @if (copied) {
+            <icon name="lucide:check" class="size-3.5" />
+          } @else {
+            <icon name="lucide:copy" class="size-3.5" />
+          }
+          {{ copied ? "Copied" : "Copy" }}
+        </button>
+      </div>
+    </header>
+    <div class="grid grid-cols-[16rem_minmax(0,1fr)] @max-3xl:grid-cols-1">
+      <div
+        class="border-border grid content-start gap-1 border-r p-2 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <p class="text-muted px-3 py-1 text-xs" aria-live="polite">
+          {{ evts.length }} events received
+        </p>
+        @for (e of evts; track e.id) {
+          <button
+            type="button"
+            [class]="evCls(e.id)"
+            [aria-pressed]="String(e.id === evSel)"
+            (click)="evSel = e.id"
+          >
+            <span class="truncate font-mono text-xs font-medium">{{
+              e.name
+            }}</span>
+            <span class="text-muted num text-xs">{{ e.at }}</span>
+            <span class="text-muted truncate font-mono text-[11px]">{{
+              e.id
+            }}</span>
+            <span class="text-success text-xs font-medium">200</span>
+          </button>
+        }
+      </div>
+      <div class="grid min-w-0 content-start gap-3 p-4">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 class="font-mono font-semibold">{{ evNow.name }}</h3>
+          <span class="text-muted text-xs"
+            >{{ evNow.id }} · received {{ evNow.at }}</span
+          >
+        </div>
+        <pre
+          class="rounded-theme bg-surface border-border overflow-x-auto border p-3 font-mono text-xs leading-relaxed"
+          >{{ json(evNow.body) }}</pre>
+        <p class="text-muted text-xs">
+          Fields from the latest event are what later steps can map, so send one
+          that looks like real traffic.
+        </p>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "usage") {
+  <div [class]="panel + ' grid gap-5 p-5'">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="flex-1 text-lg font-semibold">Task usage</h2>
+      <div class="flex gap-1" role="tablist" aria-label="Billing cycle">
+        @for (p of ["This cycle", "Last cycle"]; track p) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="String(p === period)"
+            [class]="tabCls(p === period)"
+            (click)="period = p"
+          >
+            {{ p }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="grid gap-2">
+      <p class="flex flex-wrap items-baseline gap-x-2">
+        <b class="num text-step-3">{{ n0(used) }}</b>
+        <span class="text-muted">of {{ n0(usagePlan) }} tasks</span>
+        <span class="flex-1"></span>
+        @if (period === "This cycle") {
+          <span class="text-xs"
+            >Day {{ usageDay }} of {{ cycleDays }} · on pace for
+            <b [class]="projected > usagePlan ? 'text-warning' : ''">{{
+              n0(projected)
+            }}</b></span
+          >
+        }
+      </p>
+      <div
+        class="bg-surface relative h-3 overflow-hidden rounded-full"
+        role="meter"
+        [aria-valuenow]="used"
+        aria-valuemin="0"
+        [aria-valuemax]="usagePlan"
+        aria-label="Tasks used"
+      >
+        <span
+          class="bg-warning/40 absolute inset-y-0 left-0"
+          [style]="'width: ' + projPct + '%'"
+        ></span>
+        <span
+          class="bg-accent absolute inset-y-0 left-0 rounded-full"
+          [style]="'width: ' + usedPct + '%'"
+        ></span>
+      </div>
+    </div>
+    <div class="grid gap-1">
+      <div class="flex h-32 items-end gap-[2px]" aria-hidden="true">
+        @for (i of slots; track i) {
+          <span [class]="barCls(i)" [style]="barH(i)"></span>
+        }
+      </div>
+      <p class="text-muted flex justify-between text-xs">
+        <span>Day 1</span><span>Day {{ cycleDays }}</span>
+      </p>
+    </div>
+    <div class="grid grid-cols-2 gap-6 @max-3xl:grid-cols-1">
+      <div class="grid content-start gap-2">
+        <h3 class="font-semibold">Where the tasks go</h3>
+        @for (f of usageFlows; track f.name) {
+          <div class="grid gap-1">
+            <p class="flex justify-between gap-3 text-xs">
+              <span class="truncate">{{ f.name }}</span><span class="num">{{
+                n0(f.tasks)
+              }}</span>
+            </p>
+            <span class="bg-surface block h-1.5 rounded-full"
+              ><span
+                class="bg-accent block h-full rounded-full"
+                [style]="flowW(f.tasks)"
+              ></span
+            ></span>
+          </div>
+        }
+      </div>
+      <fieldset class="grid content-start gap-2">
+        <legend class="mb-2 font-semibold">When you hit the limit</legend>
+        <label [class]="policyCls(policy === 'pause')">
+          <input
+            type="radio"
+            name="usage-policy"
+            class="mt-1"
+            value="pause"
+            [checked]="policy === 'pause'"
+            (change)="policy = 'pause'"
+          />
+          <span class="grid gap-0.5">
+            <b>Pause workflows</b>
+            <span class="text-muted text-xs">
+              @if (projected > usagePlan) {
+                At this pace they stop around day {{ limitDay }}.
+              } @else {
+                You stay under the limit at this pace.
+              }
+            </span>
+          </span>
+        </label>
+        <label [class]="policyCls(policy === 'overage')">
+          <input
+            type="radio"
+            name="usage-policy"
+            class="mt-1"
+            value="overage"
+            [checked]="policy === 'overage'"
+            (change)="policy = 'overage'"
+          />
+          <span class="grid gap-0.5">
+            <b>Keep running, pay per 1,000</b>
+            <span class="text-muted text-xs"
+              >£{{ overagePer1k.toFixed(2) }} per 1,000 extra · estimated
+              <b class="text-fg">£{{ overCost.toFixed(2) }}</b> this cycle</span
+            >
+          </span>
+        </label>
+      </fieldset>
+    </div>
+  </div>
+} @else if (variant === "applets") {
+  <div class="grid gap-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="flex-1 text-lg font-semibold">Quick automations</h2>
+      <div class="flex gap-1" role="tablist" aria-label="Show">
+        @for (t of ["All", "Connected"]; track t) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="String(t === appTab)"
+            [class]="tabCls(t === appTab)"
+            (click)="appTab = t"
+          >
+            {{ t }}
+            <span class="num opacity-60">{{
+              t === "All" ? applets.length : appOn.length
+            }}</span>
+          </button>
+        }
+      </div>
+    </div>
+    <ul class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1">
+      @for (a of appShown; track a.id) {
+        <li [class]="cardTint($index)">
+          <p class="text-step-1 flex-1 leading-snug font-semibold">
+            <span class="opacity-70">If</span> {{ a.if }},
+            <span class="opacity-70">then</span> {{ a.then }}
+          </p>
+          <div class="flex items-center gap-2 text-xs">
+            <icon name="lucide:users" class="size-3.5" />{{ a.users }} use this
+            <span class="flex-1"></span>
+            <span class="font-medium">{{
+              appOn.includes(a.id) ? "On" : "Off"
+            }}</span>
+            <button
+              type="button"
+              role="switch"
+              [aria-checked]="String(appOn.includes(a.id))"
+              [aria-label]="'Connect: ' + a.if"
+              [class]="switchCls(appOn.includes(a.id))"
+              (click)="toggleApplet(a.id)"
+            >
+              <span [class]="knobCls(appOn.includes(a.id))"></span>
+            </button>
+          </div>
+        </li>
+      } @empty {
+        <li class="text-muted col-span-full py-10 text-center">
+          Nothing connected yet. Switch one on under All.
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "datapicker") {
+  <div
+    [class]="
+      panel +
+      ' grid grid-cols-[minmax(0,1fr)_17rem] overflow-hidden @max-3xl:grid-cols-1'
+    "
+    data-picker
+  >
+    <div class="grid content-start gap-4 p-5">
+      <div class="flex items-center gap-3">
+        <span [class]="appTint('Pinecall')">{{ appTag("Pinecall") }}</span>
+        <div>
+          <p class="text-muted text-xs">Step 3 · Pinecall</p>
+          <h2 class="font-semibold">Post a message in #wins</h2>
+        </div>
+      </div>
+      <label class="grid gap-1">
+        <span class="text-xs font-medium">Message</span>
+        <textarea
+          class="input min-h-24 font-mono text-xs"
+          [value]="tpl"
+          (input)="tpl = valOf($event)"
+        ></textarea>
+        <span class="text-muted text-xs"
+          >Click a field on the right to insert it at the cursor.</span
+        >
+      </label>
+      <div class="grid gap-1">
+        <p class="text-xs font-medium">Preview with the last run's data</p>
+        <p
+          class="rounded-theme bg-surface p-3 leading-relaxed"
+          aria-live="polite"
+        >
+          @for (p of parts; track $index) {
+            <span [class]="partCls(p.f, p.bad)">{{ p.t }}</span>
+          }
+        </p>
+        @if (badCount) {
+          <p class="text-danger text-xs">
+            {{ badCount }} field{{ badCount > 1 ? "s" : "" }} no earlier step
+            provides.
+          </p>
+        }
+      </div>
+    </div>
+    <aside
+      class="border-border bg-surface grid content-start gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+    >
+      <label class="relative">
+        <span class="sr-only">Search fields</span>
+        <icon
+          name="lucide:search"
+          class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+        />
+        <input
+          class="input pl-9 text-xs"
+          type="search"
+          placeholder="Search fields"
+          [value]="pickQ"
+          (input)="pickQ = valOf($event)"
+        />
+      </label>
+      @for (s of pickShown; track s.step) {
+        <div class="grid gap-1">
+          <p class="text-muted text-xs font-medium">{{ s.step }}</p>
+          @for (f of s.fields; track f.k) {
+            <button
+              type="button"
+              class="rounded-theme bg-bg border-border hover:border-accent grid grid-cols-[minmax(0,1fr)] border px-2.5 py-1.5 text-left transition-colors"
+              (click)="insertField($event, f.k)"
+            >
+              <span class="text-xs font-medium">{{ f.k }}</span>
+              <span class="text-muted truncate text-xs">{{ f.v }}</span>
+            </button>
+          }
+        </div>
+      } @empty {
+        <p class="text-muted text-xs">No field matches “{{ pickQ }}”.</p>
+      }
+    </aside>
+  </div>
+} @else if (variant === "errors") {
+  <div [class]="panel + ' relative overflow-hidden'">
+    <header
+      class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+    >
+      <h2 class="flex-1 text-lg font-semibold">Errors</h2>
+      <div class="flex gap-1" role="tablist" aria-label="Status">
+        @for (t of errTabs; track t) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="String(t === errTab)"
+            [class]="tabCls(t === errTab)"
+            (click)="errTab = t"
+          >
+            {{ cap(t) }} <span class="num opacity-60">{{ errCount(t) }}</span>
+          </button>
+        }
+      </div>
+    </header>
+    <ul class="divide-border divide-y">
+      @for (g of errShown; track g.id) {
+        <li class="grid gap-3 p-4">
+          <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+            <button
+              type="button"
+              class="grid min-w-0 gap-0.5 text-left"
+              [aria-expanded]="String(errOpen === g.id)"
+              (click)="errOpen = errOpen === g.id ? '' : g.id"
+            >
+              <span class="flex items-center gap-2 font-semibold">
+                <icon
+                  name="lucide:chevron-right"
+                  [class]="
+                    'size-4 flex-none transition-transform ' +
+                    (errOpen === g.id ? 'rotate-90' : '')
+                  "
+                />
+                <span class="truncate">{{ g.title }}</span>
+              </span>
+              <span class="text-muted truncate pl-6 text-xs"
+                >{{ g.flow }} · step “{{ g.step }}”</span
+              >
+            </button>
+            <div class="flex items-center gap-3">
+              <span class="flex h-6 w-16 items-end gap-px" aria-hidden="true">
+                @for (v of g.spark; track $index) {
+                  <span
+                    class="bg-danger/70 flex-1 rounded-t-sm"
+                    [style]="sparkH(g, v)"
+                  ></span>
+                }
+              </span>
+              <b class="num text-danger w-8 text-right">{{ g.count }}</b>
+            </div>
+          </div>
+          @if (errOpen === g.id) {
+            <div class="bg-surface rounded-theme grid gap-3 p-3 text-xs">
+              <p class="flex gap-2">
+                <icon
+                  name="lucide:lightbulb"
+                  class="text-warning size-4 flex-none"
+                />{{ g.hint }}
+              </p>
+              <p class="text-muted">
+                First seen {{ g.first }} · last {{ g.last }}
+              </p>
+              @if (g.status === "open") {
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-primary px-2.5 py-1 text-xs"
+                    (click)="
+                      setErr(
+                        g.id,
+                        'resolved',
+                        'Replaying ' + g.count + ' runs from “' + g.step + '”.'
+                      )
+                    "
+                  >
+                    <icon name="lucide:rotate-ccw" class="size-3.5" />Replay
+                    {{ g.count }} runs
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost px-2.5 py-1 text-xs"
+                    (click)="setErr(g.id, 'muted', 'Muted for 24 hours.')"
+                  >
+                    <icon name="lucide:bell-off" class="size-3.5" />Mute 24 h
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost px-2.5 py-1 text-xs"
+                    (click)="setErr(g.id, 'resolved', 'Marked resolved.')"
+                  >
+                    Resolve
+                  </button>
+                </div>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-ghost w-fit px-2.5 py-1 text-xs"
+                  (click)="setErr(g.id, 'open', 'Reopened.')"
+                >
+                  Reopen
+                </button>
+              }
+            </div>
+          }
+        </li>
+      } @empty {
+        <li class="text-muted p-10 text-center">Nothing {{ errTab }}.</li>
+      }
+    </ul>
+    @if (toast) {
+      <p
+        class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg"
+        role="status"
+      >
+        {{ toast }}
+      </p>
+    }
+  </div>
+} @else if (variant === "ai") {
+  <div [class]="panel + ' mx-auto grid max-w-[720px] gap-4 p-5'">
+    <div class="flex items-center gap-2">
+      <icon name="lucide:sparkles" class="text-accent size-5" />
+      <h2 class="text-lg font-semibold">Describe what should happen</h2>
+    </div>
+    <label class="grid gap-1">
+      <span class="sr-only">Describe the workflow</span>
+      <textarea
+        class="input min-h-20"
+        placeholder="When … then …"
+        [value]="aiPrompt"
+        [aria-invalid]="String(aiErr)"
+        (input)="aiPrompt = valOf($event)"
+      ></textarea>
+      <span class="text-danger min-h-4 text-xs" aria-live="polite">{{
+        aiErr ? "Say what starts it and what should happen next." : ""
+      }}</span>
+    </label>
+    <div class="flex flex-wrap gap-2">
+      @for (x of aiExamples; track x) {
+        <button
+          type="button"
+          class="border-border hover:bg-surface-2 rounded-full border px-3 py-1 text-left text-xs"
+          (click)="aiPrompt = x; aiErr = false"
+        >
+          {{ x }}
+        </button>
+      }
+    </div>
+    <button type="button" class="btn btn-primary w-fit" (click)="generate()">
+      <icon name="lucide:wand-sparkles" class="size-4" />Draft workflow
+    </button>
+    @if (aiPlan) {
+      <div class="border-border grid gap-2 border-t pt-4" aria-live="polite">
+        <p class="flex flex-wrap items-baseline gap-2">
+          <b>{{ aiPlan.name }}</b>
+          <span class="text-muted text-xs"
+            >Draft · check each step before turning it on</span
+          >
+        </p>
+        <ol class="grid gap-2">
+          @for (s of aiPlan.steps.slice(0, aiShown); track s.title) {
+            <li
+              class="rounded-theme border-border grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border p-3"
+            >
+              <span [class]="appTint(s.app)">{{ appTag(s.app) }}</span>
+              <span class="grid min-w-0">
+                <b class="truncate">{{ s.title }}</b>
+                <span class="text-muted truncate text-xs"
+                  >{{ s.app }} · {{ s.detail }}</span
+                >
+              </span>
+              <span class="flex items-center gap-1">
+                @if (!s.connected) {
+                  <button
+                    type="button"
+                    class="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-medium"
+                    (click)="aiConnect($index)"
+                  >
+                    Connect {{ s.app }}
+                  </button>
+                }
+                @if ($index > 0) {
+                  <button
+                    type="button"
+                    class="text-muted hover:text-danger grid size-7 place-items-center rounded"
+                    [aria-label]="'Remove ' + s.title"
+                    (click)="aiDrop($index)"
+                  >
+                    <icon name="lucide:x" class="size-4" />
+                  </button>
+                }
+              </span>
+            </li>
+          }
+        </ol>
+        @if (aiShown < aiPlan.steps.length) {
+          <p class="text-muted text-xs">Drafting step {{ aiShown + 1 }}…</p>
+        } @else {
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!aiReady"
+              (click)="aiLive = true"
+            >
+              Turn on
+            </button>
+            <span class="text-muted text-xs">
+              @if (aiLive) {
+                <span class="text-success font-medium"
+                  >Live. It runs on the next event.</span
+                >
+              } @else if (!aiReady) {
+                Connect the remaining apps first.
+              } @else {
+                Ready.
+              }
+            </span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+} @else if (variant === "versions") {
+  <div
+    [class]="
+      panel +
+      ' relative grid grid-cols-[16rem_minmax(0,1fr)] overflow-hidden @max-3xl:grid-cols-1'
+    "
+  >
+    <aside
+      class="border-border grid content-start gap-1 border-r p-2 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <p class="px-3 py-1 font-semibold">Invoice reminders</p>
+      @for (v of versions; track v.v) {
+        <button
+          type="button"
+          [class]="verCls(v.v)"
+          [aria-pressed]="String(v.v === verSel)"
+          (click)="verSel = v.v"
+        >
+          <span class="flex items-center gap-2">
+            <b>v{{ v.v }}</b>
+            @if (v.v === live.v) {
+              <span
+                class="bg-success-soft text-success rounded-full px-1.5 text-[11px] font-medium"
+                >Live</span
+              >
+            }
+            <span class="text-muted ml-auto text-xs">{{ v.at }}</span>
+          </span>
+          <span class="text-muted truncate text-xs">{{ v.msg }}</span>
+        </button>
+      }
+    </aside>
+    <div class="grid min-w-0 content-start gap-3 p-5">
+      @if (verSel === live.v) {
+        <h3 class="font-semibold">v{{ live.v }} is live</h3>
+        <p class="text-muted text-xs">
+          Pick an older version to see what changed since.
+        </p>
+        <ol class="grid gap-1.5">
+          @for (s of live.steps; track s) {
+            <li [class]="diffCls('same')"><span></span>{{ s }}</li>
+          }
+        </ol>
+      } @else {
+        <div class="flex flex-wrap items-center gap-3">
+          <h3 class="flex-1 font-semibold">
+            v{{ verNow.v }} → v{{ live.v }} (live)
+          </h3>
+          <button
+            type="button"
+            class="btn btn-ghost text-xs"
+            (click)="
+              say(
+                'v' +
+                  verNow.v +
+                  ' copied to a draft (v8). Live stays on v' +
+                  live.v +
+                  ' until you publish.'
+              )
+            "
+          >
+            <icon name="lucide:history" class="size-4" />Restore as draft
+          </button>
+        </div>
+        <p class="text-muted text-xs">
+          {{ verNow.by }}, {{ verNow.at }}: “{{ verNow.msg }}”
+        </p>
+        <ol class="grid gap-1.5" aria-label="Changes">
+          @for (d of diff; track $index) {
+            <li [class]="diffCls(d.k)">
+              <span aria-hidden="true">{{ diffMark(d.k) }}</span>
+              <span
+                >{{ d.s
+                }}<span class="sr-only">{{
+                  d.k === "add" ? " (added)" : d.k === "del" ? " (removed)" : ""
+                }}</span></span
+              >
+            </li>
+          }
+        </ol>
+      }
+    </div>
+    @if (toast) {
+      <p
+        class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg"
+        role="status"
+      >
+        {{ toast }}
+      </p>
+    }
+  </div>
+} @else if (variant === "connections") {
+  <div [class]="panel + ' relative overflow-hidden'">
+    <header
+      class="border-border flex flex-wrap items-center gap-3 border-b p-4"
+    >
+      <h2 class="flex-1 text-lg font-semibold">Connected accounts</h2>
+      @if (cxBad) {
+        <span
+          class="bg-danger-soft text-danger rounded-full px-2.5 py-1 text-xs font-medium"
+          >{{ cxBad }} need attention</span
+        >
+      } @else {
+        <span
+          class="bg-success-soft text-success rounded-full px-2.5 py-1 text-xs font-medium"
+          >All healthy</span
+        >
+      }
+    </header>
+    <ul class="divide-border divide-y">
+      @for (c of cx; track c.app) {
+        <li class="grid gap-2 p-4">
+          <div
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 @max-md:grid-cols-[auto_minmax(0,1fr)]"
+          >
+            <span [class]="appTint(c.app)">{{ appTag(c.app) }}</span>
+            <span class="grid min-w-0">
+              <span class="flex flex-wrap items-center gap-2">
+                <b>{{ c.app }}</b><span [class]="cxBadge(c.status)">{{
+                  cxLabel(c.status)
+                }}</span>
+              </span>
+              <span class="text-muted truncate text-xs"
+                >{{ c.account }} · {{ c.note }}</span
+              >
+            </span>
+            <span class="flex gap-2 @max-md:col-span-2">
+              @if (c.status !== "ok") {
+                <button
+                  type="button"
+                  class="btn btn-primary px-2.5 py-1 text-xs"
+                  [disabled]="cxBusy === c.app"
+                  (click)="reconnect(c.app)"
+                >
+                  {{ cxBusy === c.app ? "Connecting…" : "Reconnect" }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-ghost px-2.5 py-1 text-xs"
+                (click)="cxAsk = cxAsk === c.app ? '' : c.app"
+              >
+                Disconnect
+              </button>
+            </span>
+          </div>
+          @if (cxAsk === c.app) {
+            <div
+              class="bg-danger-soft rounded-theme grid gap-2 p-3 text-xs"
+              role="alertdialog"
+              [aria-label]="'Disconnect ' + c.app"
+            >
+              <p class="text-danger font-medium">
+                @if (c.flows.length) {
+                  {{ c.flows.length }} workflow{{
+                    c.flows.length > 1 ? "s" : ""
+                  }}
+                  will stop: {{ c.flows.join(", ") }}.
+                } @else {
+                  No workflow uses this account.
+                }
+              </p>
+              <span class="flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="cxAsk = ''"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="bg-danger rounded-theme text-on-accent px-2.5 py-1 font-medium"
+                  (click)="disconnect(c.app)"
+                >
+                  Disconnect {{ c.app }}
+                </button>
+              </span>
+            </div>
+          } @else if (c.flows.length) {
+            <details class="pl-11 text-xs">
+              <summary class="text-muted cursor-pointer">
+                Used by {{ c.flows.length }} workflow{{
+                  c.flows.length > 1 ? "s" : ""
+                }}
+              </summary>
+              <ul class="mt-1 grid gap-0.5">
+                @for (f of c.flows; track f) {
+                  <li>{{ f }}</li>
+                }
+              </ul>
+            </details>
+          }
+        </li>
+      }
+    </ul>
+    @if (toast) {
+      <p
+        class="bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg"
+        role="status"
+      >
+        {{ toast }}
+      </p>
+    }
+  </div>
+} @else if (variant === "replay") {
+  <div [class]="panel + ' grid gap-5 p-5'">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 class="text-lg font-semibold">
+        Run #8812 · New lead → Ledgerly + Pinecall
+      </h2>
+      <span class="text-muted text-xs">Today 10:42 · failed at step 5</span>
+    </div>
+    <div
+      class="overflow-x-auto"
+      tabindex="0"
+      role="group"
+      aria-label="Steps, use left and right arrows"
+      (keydown)="rKeys($event)"
+    >
+      <ol class="flex min-w-[460px] items-center">
+        @for (s of replaySteps; track s.title) {
+          <li class="flex flex-1 items-center last:flex-none">
+            <button
+              type="button"
+              [class]="rDot($index)"
+              [aria-current]="$index === rAt ? 'step' : null"
+              [aria-label]="'Step ' + ($index + 1) + ': ' + s.title"
+              (click)="rAt = $index"
+            >
+              @if (rFailed($index)) {
+                <icon name="lucide:x" class="size-4" />
+              } @else {
+                {{ $index + 1 }}
+              }
+            </button>
+            @if (!$last) {
+              <span
+                [class]="
+                  'h-0.5 flex-1 ' + ($index < rAt ? 'bg-accent' : 'bg-border')
+                "
+              ></span>
+            }
+          </li>
+        }
+      </ol>
+    </div>
+    <input
+      type="range"
+      class="w-full accent-[var(--accent)]"
+      min="0"
+      [max]="replaySteps.length - 1"
+      [value]="rAt"
+      aria-label="Scrub through the run"
+      (input)="rAt = Number(valOf($event))"
+    />
+    <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+      <span [class]="appTint(rNow.app)">{{ appTag(rNow.app) }}</span>
+      <div class="grid min-w-0">
+        <b class="truncate">{{ rNow.title }}</b>
+        <p class="text-muted truncate text-xs">
+          {{ rNow.app }} · took {{ ms(rNow.ms) }} · {{ ms(rElapsed) }} into the
+          run
+        </p>
+      </div>
+      <span class="flex gap-1">
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          [disabled]="rAt === 0"
+          (click)="rAt = rAt - 1"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />Prev
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          [disabled]="rAt === replaySteps.length - 1"
+          (click)="rAt = rAt + 1"
+        >
+          Next<icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </span>
+    </div>
+    <div class="grid grid-cols-2 gap-3 @max-3xl:grid-cols-1">
+      <div class="grid min-w-0 gap-1">
+        <p class="text-muted text-xs font-medium">Input</p>
+        <pre
+          class="rounded-theme bg-surface overflow-x-auto p-3 font-mono text-xs"
+          >{{ json(rNow.input) }}</pre>
+      </div>
+      <div class="grid min-w-0 gap-1">
+        <p
+          [class]="
+            'text-xs font-medium ' +
+            (rFailed(rAt) ? 'text-danger' : 'text-muted')
+          "
+        >
+          Output
+        </p>
+        <pre
+          [class]="
+            'rounded-theme overflow-x-auto p-3 font-mono text-xs ' +
+            (rFailed(rAt) ? 'bg-danger-soft text-danger' : 'bg-surface')
+          "
+          >{{ json(rNow.output) }}</pre>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "escalation") {
+  <div [class]="panel + ' mx-auto grid max-w-[820px] gap-4 p-5'">
+    <div class="flex flex-wrap items-start gap-3">
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold">Escalation: warehouse systems</h2>
+        <p class="text-muted text-xs">
+          If an alert isn't acknowledged, it moves to the next level.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost text-xs"
+        [disabled]="esc.length >= 5"
+        (click)="escAdd()"
+      >
+        <icon name="lucide:plus" class="size-4" />Add level
+      </button>
+    </div>
+    <div class="bg-surface rounded-theme grid gap-2 p-3">
+      <div class="flex h-2 gap-1" aria-hidden="true">
+        @for (l of esc.slice(0, -1); track $index) {
+          <span class="bg-accent rounded-full" [style]="escSeg(l)"></span>
+        }
+      </div>
+      <p class="text-xs" aria-live="polite">
+        Level {{ esc.length }} is paged {{ escTotal }} minutes after the alert{{
+          escRepeat === "0"
+            ? "."
+            : ", then the policy repeats " + escRepeat + "×."
+        }}
+      </p>
+      <label class="flex items-center gap-2 text-xs">
+        If no one answers, repeat
+        <select
+          class="input w-auto flex-none py-1 text-xs"
+          (change)="escRepeat = valOf($event)"
+        >
+          @for (r of ["0", "1", "2"]; track r) {
+            <option [value]="r" [selected]="r === escRepeat">
+              {{ r }} time{{ r === "1" ? "" : "s" }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    <ol class="grid gap-0">
+      @for (l of esc; track $index) {
+        <li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3">
+          <span class="flex flex-col items-center">
+            <span
+              class="bg-accent text-on-accent grid size-8 place-items-center rounded-full text-xs font-bold"
+              >{{ $index + 1 }}</span
+            >
+            @if (!$last) {
+              <span class="bg-border min-h-4 w-0.5 flex-1"></span>
+            }
+          </span>
+          <div class="grid gap-2 pb-4">
+            <p class="text-muted text-xs">
+              {{
+                $index === 0 ? "Immediately" : "At " + escAt($index) + " min"
+              }}
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <span>Notify</span>
+              <select
+                class="input w-auto flex-none py-1 text-xs"
+                [aria-label]="'Level ' + ($index + 1) + ' person'"
+                (change)="escSet($index, 'who', $event)"
+              >
+                @for (t of escTargets; track t) {
+                  <option [value]="t" [selected]="t === l.who">
+                    {{ t }}
+                  </option>
+                }
+              </select>
+              <span>by</span>
+              <select
+                class="input w-auto flex-none py-1 text-xs"
+                [aria-label]="'Level ' + ($index + 1) + ' channel'"
+                (change)="escSet($index, 'via', $event)"
+              >
+                @for (c of escChannels; track c) {
+                  <option [value]="c" [selected]="c === l.via">
+                    {{ c }}
+                  </option>
+                }
+              </select>
+              @if (!$last) {
+                <span>then wait</span>
+                <select
+                  class="input w-auto flex-none py-1 text-xs"
+                  [aria-label]="'Level ' + ($index + 1) + ' wait'"
+                  (change)="escSet($index, 'wait', $event)"
+                >
+                  @for (w of waits; track w) {
+                    <option [value]="String(w)" [selected]="w === l.wait">
+                      {{ w }} min
+                    </option>
+                  }
+                </select>
+              }
+              @if (esc.length > 1) {
+                <button
+                  type="button"
+                  class="text-muted hover:text-danger grid size-7 place-items-center rounded"
+                  [aria-label]="'Remove level ' + ($index + 1)"
+                  (click)="escDrop($index)"
+                >
+                  <icon name="lucide:trash-2" class="size-4" />
+                </button>
+              }
+            </div>
+          </div>
+        </li>
+      }
+    </ol>
+  </div>
+} @else if (variant === "sequence") {
+  <div [class]="panel + ' grid gap-5 p-5'">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="min-w-48 flex-1">
+        <h2 class="text-lg font-semibold">Onboarding emails</h2>
+        <p class="text-muted text-xs">
+          {{ seq.length }} emails over {{ seqLen }} days
+        </p>
+      </div>
+      <span class="flex items-center gap-2 text-xs">
+        <button
+          type="button"
+          role="switch"
+          aria-label="Stop when they reply"
+          [aria-checked]="String(seqStop)"
+          [class]="switchCls(seqStop)"
+          (click)="seqStop = !seqStop"
+        >
+          <span [class]="knobCls(seqStop)"></span>
+        </button>
+        Stop when they reply
+      </span>
+      <button
+        type="button"
+        class="btn btn-ghost text-xs"
+        [disabled]="seqLen + 3 > 20"
+        (click)="seqAdd()"
+      >
+        <icon name="lucide:plus" class="size-4" />Add email
+      </button>
+    </div>
+    <div
+      class="grid grid-cols-7 gap-1"
+      aria-label="First three weeks, send days filled"
+    >
+      @for (x of seqStrip; track x.d) {
+        <span [class]="dayCls(x.send)" [title]="'Day ' + x.d">{{ x.d }}</span>
+      }
+    </div>
+    <ol class="grid gap-2">
+      @for (s of seq; track $index) {
+        @if ($index > 0) {
+          <li class="text-muted flex items-center gap-2 pl-4 text-xs">
+            <icon name="lucide:hourglass" class="size-3.5" />Wait
+            <span
+              class="border-border inline-flex items-center rounded-full border"
+            >
+              <button
+                type="button"
+                class="hover:bg-surface-2 grid size-6 place-items-center rounded-full"
+                [aria-label]="'One day less before email ' + ($index + 1)"
+                (click)="seqBump($index, -1)"
+              >
+                <icon name="lucide:minus" class="size-3" />
+              </button>
+              <b class="num text-fg w-14 text-center"
+                >{{ s.wait }} day{{ s.wait > 1 ? "s" : "" }}</b
+              >
+              <button
+                type="button"
+                class="hover:bg-surface-2 grid size-6 place-items-center rounded-full"
+                [aria-label]="'One day more before email ' + ($index + 1)"
+                (click)="seqBump($index, 1)"
+              >
+                <icon name="lucide:plus" class="size-3" />
+              </button>
+            </span>
+            @if (seqStop) {
+              <span>· skipped if they replied</span>
+            }
+          </li>
+        }
+        <li
+          class="rounded-theme border-border grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border p-3"
+        >
+          <span
+            class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full"
+            ><icon name="lucide:mail" class="size-4"
+          /></span>
+          <span class="grid min-w-0">
+            <b class="truncate">{{ s.subject }}</b>
+            <span class="text-muted text-xs"
+              >Day {{ seqDay($index)
+              }}{{
+                s.open ? " · " + s.open + "% open" : " · not sent yet"
+              }}</span
+            >
+          </span>
+          @if ($index > 0) {
+            <button
+              type="button"
+              class="text-muted hover:text-danger grid size-7 place-items-center rounded"
+              [aria-label]="'Remove ' + s.subject"
+              (click)="seqDrop($index)"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          }
+        </li>
+      }
+    </ol>
+  </div>
+} @else if (variant === "parser") {
+  <div
+    [class]="
+      panel +
+      ' grid grid-cols-[minmax(0,1fr)_18rem] overflow-hidden @max-3xl:grid-cols-1'
+    "
+  >
+    <div class="grid content-start gap-3 p-5">
+      <div>
+        <h2 class="text-lg font-semibold">Teach the parser</h2>
+        <p class="text-muted text-xs">
+          Pick a field, then click the words in the email that fill it.
+        </p>
+      </div>
+      <div class="rounded-theme border-border bg-surface grid gap-1 border p-4">
+        <p class="text-muted text-xs">
+          From: orders@harbor.example · Subject: Order NL-20418
+        </p>
+        <div class="leading-loose">
+          @for (line of words; track $index) {
+            <p class="flex flex-wrap gap-x-1">
+              @for (w of line; track w.k) {
+                <button
+                  type="button"
+                  [class]="wordCls(w.k)"
+                  [aria-pressed]="String(ownerOf(w.k) === pField)"
+                  (click)="pickWord(w.k)"
+                >
+                  {{ w.w }}
+                </button>
+              }
+            </p>
+          }
+        </div>
+      </div>
+    </div>
+    <aside
+      class="border-border grid content-start gap-2 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+    >
+      <p class="flex justify-between text-xs font-medium">
+        <span>Fields</span
+        ><span class="text-muted"
+          >{{ filled }} of {{ parseFields.length }}</span
+        >
+      </p>
+      @for (f of parseFields; track f) {
+        <button
+          type="button"
+          [class]="fieldCls(f)"
+          [aria-pressed]="String(f === pField)"
+          (click)="pField = f"
+        >
+          <span class="text-xs font-medium">{{ f }}</span>
+          <span
+            [class]="
+              'truncate font-mono text-xs ' + (valueOf(f) ? '' : 'text-muted')
+            "
+            >{{ valueOf(f) || "not set" }}</span
+          >
+        </button>
+      }
+      <button
+        type="button"
+        class="btn btn-primary mt-2"
+        [disabled]="filled < parseFields.length"
+        (click)="
+          say('Template saved. New emails to orders@ are parsed with it.')
+        "
+      >
+        Save template
+      </button>
+      @if (toast) {
+        <p class="text-success text-xs font-medium" role="status">
+          {{ toast }}
+        </p>
+      }
+    </aside>
+  </div>
+}
