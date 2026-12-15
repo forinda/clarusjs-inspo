@@ -2912,6 +2912,66 @@ export const catalog: Record<
         label: "User hover card",
         note: "Preview on hover with close grace; keep a real link.",
       },
+      {
+        id: "context",
+        label: "Context menu",
+        note: "Right-click, Shift+F10 or a ⋯ button open the same menu at the pointer, clamped inside the frame, as in Figma and Finder; arrow keys move, Enter runs.",
+      },
+      {
+        id: "sheet",
+        label: "Bottom sheet",
+        note: "Peek, half and full snap points over a map, as in Apple Maps and Google Maps; drag the handle or press ↑↓, a tap steps to the next height.",
+      },
+      {
+        id: "lightbox",
+        label: "Photo lightbox",
+        note: "Full-frame photo with a counter, arrows and a thumbnail strip, as in Airbnb's photo tour; ←→ browse, Esc returns to the grid.",
+      },
+      {
+        id: "tour",
+        label: "Coachmark tour",
+        note: "Dims the page and rings one control at a time with Back, Next and Skip, like Intercom product tours; three steps at most, and it can be restarted.",
+      },
+      {
+        id: "type-confirm",
+        label: "Type to confirm",
+        note: "For deletes that can't be undone, the button unlocks only once the name is typed, as GitHub, Plane and Braintrust do; lists what goes with it.",
+      },
+      {
+        id: "mention",
+        label: "@mention picker",
+        note: "Typing @ opens a filtered people list above the composer, as in Slack and GitHub; ↑↓ and Enter or Tab insert the handle, which renders as a chip.",
+      },
+      {
+        id: "inbox",
+        label: "Notification centre",
+        note: "Bell with an unread count opens an inbox with All and Mentions tabs, per-item read and archive, and Mark all read, as in GitHub and Linear.",
+      },
+      {
+        id: "dial",
+        label: "Speed dial",
+        note: "One floating button fans out labelled actions over a scrim, Material's speed dial as in Google Drive mobile; for 3 to 6 create actions.",
+      },
+      {
+        id: "selection",
+        label: "Selection toolbar",
+        note: "Selecting text raises a small toolbar over it to highlight, comment or copy, as in Medium and Notion; the toolbar keeps the selection while clicked.",
+      },
+      {
+        id: "bulk-bar",
+        label: "Bulk action bar",
+        note: "Ticking rows slides up a floating bar with the count, the total and batch actions, as in Expensify and Dovetail; Esc or × clears the selection.",
+      },
+      {
+        id: "compose",
+        label: "Docked compose window",
+        note: "A non-modal draft docked bottom-right that minimises to its title or goes full screen, as Gmail's compose does, so you can read the inbox while writing.",
+      },
+      {
+        id: "shortcuts",
+        label: "Shortcuts sheet",
+        note: "Press ? for every shortcut grouped and searchable, with a Mac or Windows key toggle, as in Dovetail, VEED and GitHub.",
+      },
     ],
   },
   effects: {
