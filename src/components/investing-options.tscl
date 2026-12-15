@@ -1,0 +1,170 @@
+<script lang="ts">
+  // Options chain: expiry tabs, calls or puts, strikes around a "share price" divider with in-the-money rows shaded,
+  // and the picked contract restated as breakeven, the move it needs and the most you can lose (Robinhood options).
+  import { expiries, strikes, px } from "~/data/investing.ts";
+  import { usd, pct } from "~/lib/fx.ts";
+
+  let ei = state(1);
+  let puts = state(false);
+  let sel = state(215);
+  // ponytail: a toy premium (intrinsic + a bell of time value), not Black-Scholes; a real chain streams quotes
+  const prem = (k: number, put: boolean, days: number) => {
+    const intrinsic = Math.max(0, put ? k - px : px - k);
+    const z = (px - k) / (px * 0.06);
+    return intrinsic + 0.55 * Math.sqrt(days) * Math.exp((-z * z) / 2) + 0.05;
+  };
+  const exp = derived(() => expiries[ei]);
+  const mid = (k: number) => prem(k, puts, exp.days);
+  const itm = (k: number) => (puts ? k > px : k < px);
+  const beOf = (k: number) => (puts ? k - mid(k) : k + mid(k));
+  const be = derived(() => beOf(sel));
+  const need = derived(() => (be / px - 1) * 100);
+  const above = derived(() => strikes.filter((k) => k > px).reverse());
+  const below = derived(() => strikes.filter((k) => k <= px).reverse());
+  const row = (k: number) =>
+    "grid w-full grid-cols-[1fr_1fr_1fr_1fr] gap-2 px-3 py-2 text-right text-sm num transition-colors " +
+    (k === sel
+      ? "outline-accent outline-2 -outline-offset-2 rounded-theme "
+      : "") +
+    (itm(k) ? "bg-accent-soft" : "hover:bg-surface-2");
+  const tab = (on: boolean) =>
+    "border-b-2 px-3 py-2 text-sm " +
+    (on
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const money = (n: number) => usd(n);
+</script>
+
+<div
+  class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+>
+  <div
+    class="border-border min-w-0 border-r @max-3xl:border-r-0 @max-3xl:border-b"
+  >
+    <div class="border-border flex flex-wrap items-end gap-2 border-b px-3">
+      <div class="flex" role="tablist" aria-label="Expiry">
+        @for (e of expiries; track e.id) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="ei === $index"
+            [class]="tab(ei === $index)"
+            (click)="ei = $index"
+          >
+            {{ e.id }}
+          </button>
+        }
+      </div>
+      <span class="flex-1"></span>
+      <div
+        class="bg-surface-2 rounded-theme my-2 flex p-0.5"
+        role="group"
+        aria-label="Type"
+      >
+        <button
+          type="button"
+          [class]="seg(!puts)"
+          [aria-pressed]="!puts"
+          (click)="puts = false"
+        >
+          Calls
+        </button>
+        <button
+          type="button"
+          [class]="seg(puts)"
+          [aria-pressed]="puts"
+          (click)="puts = true"
+          data-puts
+        >
+          Puts
+        </button>
+      </div>
+    </div>
+    <div
+      class="text-muted grid grid-cols-[1fr_1fr_1fr_1fr] gap-2 px-3 pt-2 text-right text-xs"
+    >
+      <span class="text-left">Strike</span><span>Bid</span><span>Ask</span
+      ><span>Breakeven</span>
+    </div>
+    <div class="grid p-1" role="listbox" aria-label="Contracts">
+      @for (k of above; track k) {
+        <button
+          type="button"
+          role="option"
+          [aria-selected]="sel === k"
+          [class]="row(k)"
+          (click)="sel = k"
+        >
+          <span class="text-left font-medium">{{ usd(k, 0) }}</span><span>{{
+            money(mid(k) - 0.03)
+          }}</span
+          ><span>{{ money(mid(k) + 0.03) }}</span>
+          <span>{{ usd(beOf(k)) }}</span>
+        </button>
+      }
+      <p
+        class="text-accent my-1 flex items-center gap-2 px-3 text-xs font-medium"
+        data-spot
+      >
+        <i class="bg-accent h-px flex-1"></i>Share price {{ usd(px)
+        }}<i class="bg-accent h-px flex-1"></i>
+      </p>
+      @for (k of below; track k) {
+        <button
+          type="button"
+          role="option"
+          [aria-selected]="sel === k"
+          [class]="row(k)"
+          (click)="sel = k"
+        >
+          <span class="text-left font-medium">{{ usd(k, 0) }}</span><span>{{
+            money(mid(k) - 0.03)
+          }}</span
+          ><span>{{ money(mid(k) + 0.03) }}</span>
+          <span>{{ usd(beOf(k)) }}</span>
+        </button>
+      }
+    </div>
+  </div>
+  <div
+    class="grid content-start gap-3 p-6 @max-md:p-4"
+    aria-live="polite"
+    data-pick
+  >
+    <h3 class="font-semibold">
+      NWND {{ usd(sel, 0) }} {{ puts ? "Put" : "Call" }} · {{ exp.id }}
+    </h3>
+    <p class="text-muted text-sm">
+      {{ itm(sel) ? "In the money" : "Out of the money" }} · {{ exp.days }} days
+      left
+    </p>
+    <dl class="grid grid-cols-2 gap-3 text-sm">
+      <div>
+        <dt class="text-muted text-xs">Cost per contract</dt>
+        <dd class="num font-semibold">{{ usd(mid(sel) * 100) }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">Breakeven</dt>
+        <dd class="num font-semibold" data-be>{{ usd(be) }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">
+          Needs to {{ need >= 0 ? "rise" : "fall" }}
+        </dt>
+        <dd class="num font-semibold">{{ pct(need) }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">Max loss</dt>
+        <dd class="num font-semibold">{{ usd(mid(sel) * 100) }}</dd>
+      </div>
+    </dl>
+    <p class="bg-warning-soft rounded-theme p-3 text-xs">
+      Options can expire worthless. You can lose the whole amount you pay.
+    </p>
+  </div>
+</div>

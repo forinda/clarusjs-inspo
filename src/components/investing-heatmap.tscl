@@ -1,0 +1,101 @@
+<script lang="ts">
+  // Market heatmap: tiles sized by index weight and shaded by move, grouped by sector, so where the day went is read at a
+  // glance (Finviz map, Origin's sectors at a glance). Each tile states its move in text too.
+  import { heat } from "~/data/investing.ts";
+  import { pct } from "~/lib/fx.ts";
+
+  type Tile = { tk: string; w: number; d1: number; d5: number };
+  let week = state(false);
+  let pick = state<Tile | null>(null);
+  const mv = (s: Tile) => (week ? s.d5 : s.d1);
+  const sectorMove = (g: (typeof heat)[number]) => {
+    const w = g.stocks.reduce((a, s) => a + s.w, 0);
+    return g.stocks.reduce((a, s) => a + mv(s) * s.w, 0) / w;
+  };
+  const weight = (g: (typeof heat)[number]) =>
+    g.stocks.reduce((a, s) => a + s.w, 0);
+  const shade = (v: number) =>
+    "background: color-mix(in srgb, var(" +
+    (v >= 0 ? "--success" : "--danger") +
+    ") " +
+    Math.round(15 + Math.min(1, Math.abs(v) / 6) * 70) +
+    "%, var(--bg)); flex-grow:";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div class="p-6 @max-md:p-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <h3 class="font-semibold">Market map</h3>
+    <span class="flex-1"></span>
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Period"
+    >
+      <button
+        type="button"
+        [class]="seg(!week)"
+        [aria-pressed]="!week"
+        (click)="week = false"
+      >
+        1D
+      </button>
+      <button
+        type="button"
+        [class]="seg(week)"
+        [aria-pressed]="week"
+        (click)="week = true"
+        data-week
+      >
+        1W
+      </button>
+    </div>
+  </div>
+  <div class="mt-4 flex flex-wrap gap-1.5">
+    @for (g of heat; track g.sector) {
+      <div
+        class="flex min-w-[9rem] flex-col gap-1"
+        [style]="
+          'flex-grow:' + weight(g) + ';flex-basis:' + weight(g) * 8 + 'px'
+        "
+      >
+        <p class="flex justify-between gap-2 text-xs font-medium">
+          <span class="truncate">{{ g.sector }}</span><span
+            class="num text-muted"
+            >{{ pct(sectorMove(g)) }}</span
+          >
+        </p>
+        <div class="flex h-36 flex-wrap gap-1">
+          @for (s of g.stocks; track s.tk) {
+            <button
+              type="button"
+              class="text-fg grid min-w-[3.5rem] basis-0 place-content-center rounded-[4px] text-center text-xs outline-offset-1"
+              [style]="shade(mv(s)) + s.w"
+              [aria-label]="s.tk + ' ' + pct(mv(s))"
+              (pointerenter)="pick = s"
+              (focus)="pick = s"
+              (click)="pick = s"
+              data-tile
+            >
+              <b class="text-sm">{{ s.tk }}</b><span class="num">{{
+                pct(mv(s), 1)
+              }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  <p class="text-muted mt-3 text-sm" aria-live="polite" data-readout>
+    @if (pick) {
+      <b class="text-fg">{{ pick.tk }}</b> {{ pct(mv(pick)) }}
+      {{ week ? "this week" : "today" }} · {{ pick.w }}% of the index
+    } @else {
+      Size is index weight; colour is the move.
+    }
+  </p>
+</div>

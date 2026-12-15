@@ -1,0 +1,110 @@
+<script lang="ts">
+  // Round-ups: each card purchase rounded to the next dollar, the spare change times a multiplier, invested once the
+  // pending total passes a threshold (Acorns Round-Ups, Chime). Untick a purchase to leave it out.
+  import { purchases, multipliers, ROUNDUP_AT } from "~/data/investing.ts";
+  import { usd } from "~/lib/fx.ts";
+
+  let mult = state(1);
+  let skip = state<string[]>([]);
+  // a whole-dollar purchase rounds up a full dollar, as Acorns does
+  const spare = (a: number) => Math.round((Math.floor(a) + 1 - a) * 100) / 100;
+  const pending = derived(() =>
+    purchases
+      .filter((p) => !skip.includes(p.what))
+      .reduce((s, p) => s + spare(p.amt) * mult, 0),
+  );
+  const fill = derived(
+    () =>
+      "width:" + Math.min(100, (pending / ROUNDUP_AT) * 100).toFixed(1) + "%",
+  );
+  const nowVal = derived(() => Math.round(pending * 100) / 100);
+  const toggle = (w: string) =>
+    (skip = skip.includes(w) ? skip.filter((x) => x !== w) : [...skip, w]);
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @max-3xl:grid-cols-1"
+>
+  <div
+    class="border-border grid content-start gap-4 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+  >
+    <p class="text-muted text-sm">Pending round-ups</p>
+    <p class="text-step-3 num font-semibold" data-pending>{{ usd(pending) }}</p>
+    <div
+      class="bg-surface-2 h-2 overflow-hidden rounded-full"
+      role="progressbar"
+      aria-label="Toward the next investment"
+      [aria-valuenow]="nowVal"
+      aria-valuemin="0"
+      [aria-valuemax]="ROUNDUP_AT"
+    >
+      <div
+        class="bg-accent h-full rounded-full transition-[width]"
+        [style]="fill"
+      ></div>
+    </div>
+    <p class="text-muted min-h-10 text-sm" aria-live="polite">
+      @if (pending >= ROUNDUP_AT) {
+        Ready: {{ usd(pending) }} goes into your portfolio tomorrow.
+      } @else {
+        Invests automatically at {{ usd(ROUNDUP_AT, 0) }};
+        {{ usd(ROUNDUP_AT - pending) }} to go.
+      }
+    </p>
+    <div>
+      <p class="mb-2 text-sm">Multiplier</p>
+      <div
+        class="bg-surface-2 rounded-theme inline-flex p-0.5"
+        role="group"
+        aria-label="Multiplier"
+      >
+        @for (m of multipliers; track m) {
+          <button
+            type="button"
+            [class]="seg(mult === m)"
+            [aria-pressed]="mult === m"
+            (click)="mult = m"
+          >
+            {{ m }}×
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+  <ul class="divide-border divide-y p-2">
+    @for (p of purchases; track p.what) {
+      <li>
+        <label
+          class="hover:bg-surface-2 rounded-theme grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-sm"
+        >
+          <input
+            type="checkbox"
+            class="size-4 accent-[var(--accent)]"
+            [checked]="!skip.includes(p.what)"
+            (change)="toggle(p.what)"
+          />
+          <span class="min-w-0">
+            <span class="block truncate">{{ p.what }}</span>
+            <span class="text-muted text-xs"
+              >{{ p.when }} · {{ usd(p.amt) }}</span
+            >
+          </span>
+          <span
+            [class]="
+              'num font-medium ' +
+              (skip.includes(p.what)
+                ? 'text-muted line-through'
+                : 'text-accent')
+            "
+            >+{{ usd(spare(p.amt) * mult) }}</span
+          >
+        </label>
+      </li>
+    }
+  </ul>
+</div>

@@ -3622,6 +3622,66 @@ export const catalog: Record<
         label: "Goals and projection",
         note: "Progress, projection with likely-range band, contribution slider.",
       },
+      {
+        id: "dividends",
+        label: "Dividend income",
+        note: "Twelve monthly bars you can pick to see who pays that month, the yearly total and monthly average, and a reinvest switch that changes next year's estimate (M1, Snowball, Trading 212).",
+      },
+      {
+        id: "earnings",
+        label: "Earnings calendar",
+        note: "A week strip with how many companies report each day, then who, before open or after close, the EPS estimate and their beat record; one switch narrows it to what you own (Perplexity Finance, Robinhood).",
+      },
+      {
+        id: "screener",
+        label: "Stock screener",
+        note: "Sector, P/E ceiling and yield floor with presets that set them, a live match count, sortable columns and an empty state that says what to loosen (Finviz, Yahoo Finance).",
+      },
+      {
+        id: "heatmap",
+        label: "Market heatmap",
+        note: "Tiles sized by index weight and shaded by the move, grouped by sector with each sector's weighted change; 1D/1W, and every tile says its move in text (Finviz map).",
+      },
+      {
+        id: "recurring",
+        label: "Recurring investment",
+        note: "Amount, cadence and asset with the next four buy dates, fractional shares and the yearly total spelled out, then a set-up state you can pause or edit (Robinhood, Acorns).",
+      },
+      {
+        id: "roundups",
+        label: "Round-ups",
+        note: "Card purchases rounded up to the next dollar with a 1–10× multiplier, purchases you can leave out, and a progress bar to the amount that triggers an investment (Acorns).",
+      },
+      {
+        id: "compare",
+        label: "Compare performance",
+        note: "Up to four tickers and the index rebased to 0% at the start so different prices compare fairly, range switch, and each return in the legend as text (Google Finance).",
+      },
+      {
+        id: "options",
+        label: "Options chain",
+        note: "Expiry tabs, calls or puts, in-the-money rows shaded around a share-price divider; the picked contract restated as cost, breakeven, the move it needs and max loss (Robinhood).",
+      },
+      {
+        id: "orders",
+        label: "Order history",
+        note: "Open, filled and cancelled in tabs with counts; open orders cancel in place and move tabs, and each order opens a timeline of fills (Robinhood, Schwab).",
+      },
+      {
+        id: "lots",
+        label: "Tax lots",
+        note: "First in, highest cost or pick lots by hand; the sale splits into short- and long-term gain with an estimated tax, and recent buys raise a wash-sale note (Fidelity, Wealthfront).",
+      },
+      {
+        id: "risk",
+        label: "Risk profile",
+        note: "Two questions suggest a risk level, a slider overrides it with a way back, and the stock/bond mix and a bad/typical/good 10-year outcome update live (Betterment, Wealthfront).",
+      },
+      {
+        id: "analyst",
+        label: "Analyst ratings",
+        note: "Buy/hold/sell as one bar with counts, the price-target range with today's price and the average on it, upside in words, and how the consensus moved (TipRanks, Robinhood).",
+      },
     ],
   },
   inputs: {
