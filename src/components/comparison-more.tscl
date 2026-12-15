@@ -1,0 +1,657 @@
+<script lang="ts">
+  import {
+    brands,
+    rows,
+    seatPrice,
+    extras,
+    groups,
+    myths,
+    setupDays,
+    notes,
+    verdicts,
+    ratings,
+    questions,
+    switchers,
+  } from "~/data/comparison.ts";
+  const { variant = "diff" } = defProps<{ variant?: string }>();
+
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const mark = (v: string) =>
+    v === "y"
+      ? "Included"
+      : v === "p"
+        ? "Partly, or paid add-on"
+        : "Not available";
+  const th = (i: number) =>
+    "px-3 py-3 text-center font-semibold " +
+    (i === 0 ? "bg-accent-soft text-fg" : "text-muted");
+  const td = (i: number) =>
+    "px-3 py-3 text-center " + (i === 0 ? "bg-accent-soft" : "");
+
+  // diff: hide rows where every brand matches
+  let onlyDiff = state(false);
+  const diffRows = derived(() =>
+    onlyDiff ? rows.filter((r) => new Set(r.v).size > 1) : rows,
+  );
+
+  // cost
+  let seats = state(10);
+  const yearly = (b: string) =>
+    seats * seatPrice[b] * 12 +
+    extras.reduce(
+      (s, e) => s + (e.item === "Data import" ? e.cost[b] : e.cost[b] * 12),
+      0,
+    );
+  const fmt = (n: number) => "$" + n.toLocaleString("en-US");
+  const saving = derived(
+    () => Math.min(...brands.slice(1).map((b) => yearly(b))) - yearly("Acme"),
+  );
+  const onSeats = (e: Event) =>
+    (seats = Number((e.target as HTMLInputElement).value));
+
+  // grouped
+  let shut = state<string[]>([]);
+  const flipGroup = (g: string) =>
+    (shut = shut.includes(g) ? shut.filter((x) => x !== g) : [...shut, g]);
+
+  // pick two
+  let left = state("Acme");
+  let right = state("Tally");
+  const col = (b: string) => brands.indexOf(b);
+  const onLeft = (e: Event) => (left = (e.target as HTMLSelectElement).value);
+  const onRight = (e: Event) => (right = (e.target as HTMLSelectElement).value);
+
+  // myths
+  let revealed = state<number[]>([]);
+  const reveal = (i: number) =>
+    (revealed = revealed.includes(i) ? revealed : [...revealed, i]);
+
+  // setup race: bars grow when started
+  let raced = state(false);
+  const maxDays = Math.max(...setupDays.map((s) => s.days));
+  const raceW = (d: number) =>
+    "width:" + (raced ? Math.max(2, (d / maxDays) * 100) : 0) + "%";
+
+  // footnotes
+  let note = state("");
+  const noteKey = (r: number, b: number) => r + ":" + b;
+
+  // stacked: one feature open
+  let features = state<number[]>([0]);
+  const flipFeature = (i: number) =>
+    (features = features.includes(i)
+      ? features.filter((x) => x !== i)
+      : [...features, i]);
+
+  // quiz
+  let answers = state<("yes" | "no" | "")[]>(questions.map(() => ""));
+  const answer = (i: number, a: "yes" | "no") =>
+    (answers = answers.map((x, k) => (k === i ? a : x)));
+  const fit = derived(() => {
+    if (answers.some((a) => !a)) return "";
+    const tally: Record<string, number> = {};
+    answers.forEach((a, i) => {
+      const b = a === "yes" ? questions[i].yes : questions[i].no;
+      tally[b] = (tally[b] ?? 0) + 1;
+    });
+    return Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0];
+  });
+  const ansCls = (on: boolean) =>
+    "rounded-theme border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:bg-surface-2");
+
+  // switchers
+  const froms = ["All", ...new Set(switchers.map((s) => s.from))];
+  let from = state("All");
+  const quotes = derived(() =>
+    from === "All" ? switchers : switchers.filter((s) => s.from === from),
+  );
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "diff") {
+      <div class="grid gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">Acme vs the rest</h2>
+          <label class="t-small inline-flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              [checked]="onlyDiff"
+              (change)="onlyDiff = !onlyDiff"
+            />
+            Only show differences
+          </label>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr>
+                <th class="px-3 py-3 text-left font-semibold">Feature</th>
+                @for (b of brands; track b) {
+                  <th [class]="th($index)">{{ b }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody aria-live="polite">
+              @for (r of diffRows; track r.label) {
+                <tr class="border-border border-t">
+                  <td class="px-3 py-3">{{ r.label }}</td>
+                  @for (v of r.v; track $index) {
+                    <td [class]="td($index)">
+                      @if (v === "y") {
+                        <icon
+                          name="lucide:check"
+                          class="text-success mx-auto size-4"
+                          [aria-label]="mark(v)"
+                        />
+                      } @else if (v === "p") {
+                        <icon
+                          name="lucide:circle-dashed"
+                          class="text-warning mx-auto size-4"
+                          [aria-label]="mark(v)"
+                        />
+                      } @else {
+                        <icon
+                          name="lucide:minus"
+                          class="text-muted mx-auto size-4"
+                          [aria-label]="mark(v)"
+                        />
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="t-small muted">
+          {{ diffRows.length }} of {{ rows.length }} features shown.
+        </p>
+      </div>
+    } @else if (variant === "cost") {
+      <div class="grid grid-cols-[1fr_1.2fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <h2 class="t-h2">What a year really costs</h2>
+          <label class="grid gap-2">
+            <span class="flex justify-between text-sm font-medium"
+              >Team size <b class="num">{{ seats }} people</b></span
+            >
+            <input
+              type="range"
+              min="1"
+              max="50"
+              [value]="seats"
+              (input)="onSeats($event)"
+              class="accent-accent w-full"
+            />
+          </label>
+          <p class="t-small muted">
+            Seats plus the add-ons each needs to match Acme's features. Prices
+            from public pricing pages, December 2026.
+          </p>
+        </div>
+        <div class="card grid gap-3 p-6" aria-live="polite">
+          @for (b of brands; track b) {
+            <div class="flex items-baseline justify-between gap-3">
+              <span [class]="$index === 0 ? 'font-semibold' : 'muted'">{{
+                b
+              }}</span>
+              <b class="num text-step-2"
+                >{{ fmt(yearly(b))
+                }}<span class="t-small muted font-normal">/yr</span></b
+              >
+            </div>
+          }
+          <p
+            class="bg-success/10 text-success rounded-theme mt-2 px-3 py-2 text-sm font-semibold"
+          >
+            You'd save at least {{ fmt(saving) }} a year.
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "grouped") {
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[520px] text-sm">
+          <thead>
+            <tr>
+              <th class="px-3 py-3 text-left font-semibold">Feature</th>
+              @for (b of brands; track b) {
+                <th [class]="th($index)">{{ b }}</th>
+              }
+            </tr>
+          </thead>
+          @for (g of groups; track g.name) {
+            <tbody>
+              <tr class="border-border border-t">
+                <th colspan="4" class="px-0 py-0 text-left">
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 px-3 py-3 text-xs font-bold tracking-[0.06em] uppercase"
+                    [aria-expanded]="String(!shut.includes(g.name))"
+                    (click)="flipGroup(g.name)"
+                  >
+                    <icon
+                      name="lucide:chevron-down"
+                      [class]="
+                        'size-4 transition-transform ' +
+                        (shut.includes(g.name) ? '-rotate-90' : '')
+                      "
+                    />
+                    {{ g.name }}
+                    <span class="muted font-normal normal-case"
+                      >· {{ g.rows.length }}</span
+                    >
+                  </button>
+                </th>
+              </tr>
+              @if (!shut.includes(g.name)) {
+                @for (i of g.rows; track i) {
+                  <tr class="border-border border-t">
+                    <td class="px-3 py-3 pl-9">{{ rows[i].label }}</td>
+                    @for (v of rows[i].v; track $index) {
+                      <td [class]="td($index)">
+                        {{ v === "y" ? "✓" : v === "p" ? "Partial" : "—" }}
+                      </td>
+                    }
+                  </tr>
+                }
+              }
+            </tbody>
+          }
+        </table>
+      </div>
+    } @else if (variant === "pick") {
+      <div class="mx-auto grid max-w-[720px] gap-4">
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <select
+            class="input h-10 w-auto"
+            aria-label="First product"
+            (change)="onLeft($event)"
+          >
+            @for (b of brands; track b) {
+              <option [selected]="b === left" [disabled]="b === right">
+                {{ b }}
+              </option>
+            }
+          </select>
+          <span class="muted font-semibold">vs</span>
+          <select
+            class="input h-10 w-auto"
+            aria-label="Second product"
+            (change)="onRight($event)"
+          >
+            @for (b of brands; track b) {
+              <option [selected]="b === right" [disabled]="b === left">
+                {{ b }}
+              </option>
+            }
+          </select>
+        </div>
+        <dl
+          class="divide-border border-border divide-y border-y text-sm"
+          aria-live="polite"
+        >
+          @for (r of rows; track r.label) {
+            <div
+              class="grid grid-cols-[1fr_6rem_6rem] items-center gap-3 py-2.5 @max-md:grid-cols-[1fr_4.5rem_4.5rem]"
+            >
+              <dt>{{ r.label }}</dt>
+              <dd class="text-center">
+                {{
+                  r.v[col(left)] === "y"
+                    ? "✓"
+                    : r.v[col(left)] === "p"
+                      ? "Partial"
+                      : "—"
+                }}
+              </dd>
+              <dd class="text-center">
+                {{
+                  r.v[col(right)] === "y"
+                    ? "✓"
+                    : r.v[col(right)] === "p"
+                      ? "Partial"
+                      : "—"
+                }}
+              </dd>
+            </div>
+          }
+        </dl>
+      </div>
+    } @else if (variant === "myths") {
+      <div class="section-head">
+        <h2 class="t-h2">What you may have heard</h2>
+      </div>
+      <ul class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (m of myths; track m.myth) {
+          <li class="card grid min-h-[13rem] content-between gap-4 p-6">
+            <p class="t-h3">“{{ m.myth }}”</p>
+            @if (revealed.includes($index)) {
+              <p class="text-sm">
+                <b class="text-success">Actually:</b> {{ m.fact }}
+              </p>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-outline w-fit"
+                (click)="reveal($index)"
+              >
+                See the facts
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (variant === "setup") {
+      <div class="mx-auto grid max-w-[760px] gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">From sign-up to first booking</h2>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="raced = !raced"
+          >
+            {{ raced ? "Reset" : "Start the race" }}
+          </button>
+        </div>
+        @for (s of setupDays; track s.name) {
+          <div
+            class="grid grid-cols-[5rem_1fr_7rem] items-center gap-3 @max-md:grid-cols-[4rem_1fr]"
+          >
+            <b class="text-sm">{{ s.name }}</b>
+            <div class="bg-surface-2 h-3 overflow-hidden rounded-full">
+              <div
+                [class]="
+                  'h-full rounded-full transition-[width] duration-1000 ease-out ' +
+                  ($index === 0 ? 'bg-accent' : 'bg-muted/50')
+                "
+                [style]="raceW(s.days)"
+              ></div>
+            </div>
+            <span class="t-small muted @max-md:col-start-2">{{
+              raced ? s.label : ""
+            }}</span>
+          </div>
+        }
+        <p class="t-small muted">
+          Median for teams of up to 20, from onboarding calls in 2026.
+        </p>
+      </div>
+    } @else if (variant === "footnotes") {
+      <div class="grid gap-3">
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr>
+                <th class="px-3 py-3 text-left font-semibold">Feature</th>
+                @for (b of brands; track b) {
+                  <th [class]="th($index)">{{ b }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows; track r.label; let ri = $index) {
+                <tr class="border-border border-t">
+                  <td class="px-3 py-3">{{ r.label }}</td>
+                  @for (v of r.v; track $index) {
+                    <td [class]="td($index)">
+                      {{ v === "y" ? "✓" : v === "p" ? "Partial" : "—" }}
+                      @if (notes[noteKey(ri, $index)]) {
+                        <button
+                          type="button"
+                          class="text-accent ml-0.5 align-super text-xs font-bold"
+                          [aria-label]="'Note: ' + notes[noteKey(ri, $index)]"
+                          [aria-pressed]="String(note === noteKey(ri, $index))"
+                          (click)="
+                            note =
+                              note === noteKey(ri, $index)
+                                ? ''
+                                : noteKey(ri, $index)
+                          "
+                        >
+                          *
+                        </button>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="t-small min-h-10" aria-live="polite">
+          {{ note ? "* " + notes[note] : "Tap a * for the fine print." }}
+        </p>
+      </div>
+    } @else if (variant === "verdict") {
+      <div class="section-head">
+        <h2 class="t-h2">An honest guide to choosing</h2>
+        <p class="muted">We'd rather you pick the right tool than ours.</p>
+      </div>
+      <ul class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (v of verdicts; track v.name) {
+          <li
+            [class]="
+              'card grid content-start gap-2 p-6 ' +
+              ($index === 0 ? 'border-accent' : '')
+            "
+          >
+            <span class="eyebrow">Choose {{ v.name }} if</span>
+            <p>{{ v.fit }}</p>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "stacked") {
+      <div class="mx-auto grid max-w-[640px] gap-2">
+        <h2 class="t-h2 mb-2">Feature by feature</h2>
+        @for (r of rows; track r.label) {
+          <div class="border-border border-b">
+            <button
+              type="button"
+              class="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-semibold"
+              [aria-expanded]="String(features.includes($index))"
+              (click)="flipFeature($index)"
+            >
+              {{ r.label }}
+              <icon
+                name="lucide:chevron-down"
+                [class]="
+                  'size-4 flex-none transition-transform ' +
+                  (features.includes($index) ? 'rotate-180' : '')
+                "
+              />
+            </button>
+            @if (features.includes($index)) {
+              <dl class="grid grid-cols-3 gap-2 pb-4">
+                @for (b of brands; track b) {
+                  <div
+                    [class]="
+                      'rounded-theme grid justify-items-center gap-1 p-2 text-center text-sm ' +
+                      ($index === 0 ? 'bg-accent-soft' : 'bg-surface-2')
+                    "
+                  >
+                    <dt class="font-medium">{{ b }}</dt>
+                    <dd class="t-small">{{ mark(r.v[$index]) }}</dd>
+                  </div>
+                }
+              </dl>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "bars") {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">How users rate them</h2>
+          <div class="t-small flex gap-4">
+            @for (b of brands; track b) {
+              <span class="inline-flex items-center gap-1.5"
+                ><span
+                  [class]="
+                    'size-3 rounded-sm ' +
+                    ($index === 0
+                      ? 'bg-accent'
+                      : $index === 1
+                        ? 'bg-muted/60'
+                        : 'bg-muted/30')
+                  "
+                ></span
+                >{{ b }}</span
+              >
+            }
+          </div>
+        </div>
+        <dl class="grid grid-cols-2 gap-x-10 gap-y-6 @max-3xl:grid-cols-1">
+          @for (r of ratings; track r.label) {
+            <div class="grid gap-1.5">
+              <dt class="text-sm font-medium">{{ r.label }}</dt>
+              @for (v of r.v; track $index) {
+                <dd class="grid grid-cols-[1fr_2.5rem] items-center gap-2">
+                  <span class="bg-surface-2 h-2.5 overflow-hidden rounded-full"
+                    ><span
+                      [class]="
+                        'block h-full rounded-full ' +
+                        ($index === 0
+                          ? 'bg-accent'
+                          : $index === 1
+                            ? 'bg-muted/60'
+                            : 'bg-muted/30')
+                      "
+                      [style]="'width:' + v * 10 + '%'"
+                    ></span
+                  ></span>
+                  <span class="num t-small text-right">{{ v }}</span>
+                </dd>
+              }
+            </div>
+          }
+        </dl>
+        <p class="t-small muted">
+          Average review scores out of 10, December 2026.
+        </p>
+      </div>
+    } @else if (variant === "quiz") {
+      <div class="card mx-auto grid max-w-[640px] gap-5 p-8 @max-md:p-5">
+        <h2 class="t-h3">Which one fits you?</h2>
+        <ol class="grid gap-4">
+          @for (q of questions; track q.q) {
+            <li class="grid gap-2">
+              <span class="text-sm font-medium"
+                >{{ $index + 1 }}. {{ q.q }}</span
+              >
+              <div class="flex gap-2" role="radiogroup" [aria-label]="q.q">
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(answers[$index] === 'yes')"
+                  [class]="ansCls(answers[$index] === 'yes')"
+                  (click)="answer($index, 'yes')"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(answers[$index] === 'no')"
+                  [class]="ansCls(answers[$index] === 'no')"
+                  (click)="answer($index, 'no')"
+                >
+                  No
+                </button>
+              </div>
+            </li>
+          }
+        </ol>
+        <p
+          class="bg-surface-2 rounded-theme min-h-12 px-4 py-3 text-sm"
+          aria-live="polite"
+        >
+          @if (fit) {
+            Best fit: <b>{{ fit }}</b>.
+            {{
+              fit === "Acme"
+                ? "Start a free trial and we'll import your data."
+                : "Honestly, it may suit you better than we would."
+            }}
+          } @else {
+            Answer all three to see a recommendation.
+          }
+        </p>
+      </div>
+    } @else if (variant === "hidden") {
+      <div class="mx-auto grid max-w-[760px] gap-4">
+        <h2 class="t-h2">The costs that aren't on the pricing page</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr>
+                <th class="px-3 py-3 text-left font-semibold">Extra</th>
+                @for (b of brands; track b) {
+                  <th [class]="th($index)">{{ b }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (e of extras; track e.item) {
+                <tr class="border-border border-t">
+                  <td class="px-3 py-3">
+                    <span class="grid"
+                      ><span>{{ e.item }}</span
+                      ><span class="t-small muted">{{ e.note }}</span></span
+                    >
+                  </td>
+                  @for (b of brands; track b) {
+                    <td [class]="td($index) + ' num'">
+                      {{ e.cost[b] ? fmt(e.cost[b]) : "Included" }}
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    } @else {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">From people who switched</h2>
+          <div
+            class="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Switched from"
+          >
+            @for (f of froms; track f) {
+              <button
+                type="button"
+                [class]="chip(from === f)"
+                [aria-pressed]="String(from === f)"
+                (click)="from = f"
+              >
+                {{ f === "All" ? "All" : "From " + f }}
+              </button>
+            }
+          </div>
+        </div>
+        <ul
+          class="grid grid-cols-2 gap-4 @max-md:grid-cols-1"
+          aria-live="polite"
+        >
+          @for (s of quotes; track s.text) {
+            <li class="card grid content-between gap-3 p-5">
+              <blockquote>“{{ s.text }}”</blockquote>
+              <p class="t-small muted">{{ s.who }} · from {{ s.from }}</p>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+</section>
