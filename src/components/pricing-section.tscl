@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "clarusjs/runtime";
   import { pic } from "~/lib/img.ts";
   import {
     subs,
@@ -277,8 +278,10 @@
   // Pay what you want: suggested amounts, a floor, and tiers that unlock.
   let payRaw = state("10");
   const pay = derived(() => {
-    const n = Number(payRaw.replace("$", ""));
+    // whole cents, so the button, the split and the unlocks all use the same amount
+    const n = Math.round(Number(payRaw.replace("$", "")) * 100) / 100;
     const ok = payRaw.trim() !== "" && Number.isFinite(n) && n >= PWYW_MIN;
+    const maker = ok ? Math.round(n * 100 * PWYW_SHARE) / 100 : 0;
     return {
       n: ok ? n : 0,
       ok,
@@ -288,8 +291,8 @@
           : ok
             ? ""
             : "The minimum is $" + PWYW_MIN + ".",
-      maker: ok ? Math.round(n * PWYW_SHARE * 100) / 100 : 0,
-      fee: ok ? Math.round(n * (1 - PWYW_SHARE) * 100) / 100 : 0,
+      maker,
+      fee: ok ? (Math.round(n * 100) - Math.round(maker * 100)) / 100 : 0,
     };
   });
   const cover = pic("pricing-typeface", 480, 360);
@@ -374,7 +377,7 @@
   };
   // Open on the featured plan. No element refs in clarusjs templates, so find untouched tracks once mounted.
   effect(() => {
-    if (typeof window === "undefined" || variant !== "carousel") return;
+    if (!browser || variant !== "carousel") return;
     setTimeout(() =>
       document
         .querySelectorAll<HTMLElement>(
@@ -415,19 +418,20 @@
       (b, q) => (costOn(q, ovUse) < costOn(b, ovUse) ? q : b),
       ovPlans[0],
     );
-    const save = Math.round((total - costOn(cheapest, ovUse)) * 100) / 100;
+    const bill = capped ? cap : total;
+    const save = Math.round((bill - costOn(cheapest, ovUse)) * 100) / 100;
     return {
       p,
       over,
       inUse: Math.min(ovUse, p.inc),
-      bill: capped ? cap : total,
+      bill,
       total,
       capErr,
       capped,
       stopAt,
       cheapest,
       save,
-      overCost: Math.round(over * p.rate * 100) / 100,
+      overCost: capped ? cap - p.base : Math.round(over * p.rate * 100) / 100,
     };
   });
 
@@ -885,14 +889,13 @@
             <p class="text-step-s muted font-semibold">Site plan</p>
             <div
               class="grid grid-cols-2 gap-3 @max-md:grid-cols-1"
-              role="radiogroup"
+              role="group"
               aria-label="Site plan"
             >
               @for (sp of sitePlans; track sp.name) {
                 <button
                   type="button"
-                  role="radio"
-                  [aria-checked]="bPlan === sp.name ? 'true' : 'false'"
+                  [aria-pressed]="bPlan === sp.name ? 'true' : 'false'"
                   [class]="pickCls(bPlan === sp.name)"
                   (click)="bPlan = sp.name"
                 >
@@ -1080,14 +1083,13 @@
         </div>
         <div
           class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1"
-          role="radiogroup"
+          role="group"
           aria-label="Credit pack"
         >
           @for (p of packs; track p.credits) {
             <button
               type="button"
-              role="radio"
-              [aria-checked]="pack === $index ? 'true' : 'false'"
+              [aria-pressed]="pack === $index ? 'true' : 'false'"
               [class]="'relative ' + pickCls(pack === $index) + ' gap-3 p-5'"
               (click)="pack = $index"
             >
@@ -1787,7 +1789,7 @@
                 class="text-success mt-0.5 shrink-0"
               />
               At this usage {{ ov.cheapest.name }} costs
-              {{ usd(ov.total - ov.save) }}, saving {{ usd(ov.save) }} a month.
+              {{ usd(ov.bill - ov.save) }}, saving {{ usd(ov.save) }} a month.
             </p>
           }
           <a href="#" class="btn btn-primary">Choose {{ ov.p.name }}</a>

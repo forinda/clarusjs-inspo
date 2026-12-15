@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyText } from "~/lib/copy.ts";
   import {
     topics,
     label,
@@ -98,8 +99,12 @@
 
   // upload: list picked files (nothing is uploaded)
   let files = state<{ name: string; size: string }[]>([]);
+  let tooBig = state<string[]>([]);
+  let rSent = state(false);
   function onFiles(e: Event) {
-    const list = [...((e.target as HTMLInputElement).files ?? [])];
+    const all = [...((e.target as HTMLInputElement).files ?? [])];
+    const list = all.filter((f) => f.size <= 10e6);
+    tooBig = all.filter((f) => f.size > 10e6).map((f) => f.name);
     files = [
       ...files,
       ...list.map((f) => ({
@@ -122,8 +127,8 @@
 
   // copy
   let copied = state("");
-  function copy(v: string) {
-    navigator.clipboard?.writeText(v).catch(() => {});
+  async function copy(v: string) {
+    if (!(await copyText(v))) return;
     copied = v;
     setTimeout(() => {
       if (copied === v) copied = "";
@@ -151,16 +156,11 @@
         @if (step === 0) {
           <form class="grid gap-4" (submit)="next($event)">
             <h2 class="t-h3">What's it about?</h2>
-            <div
-              class="flex flex-wrap gap-2"
-              role="radiogroup"
-              aria-label="Topic"
-            >
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Topic">
               @for (t of topics; track t) {
                 <button
                   type="button"
-                  role="radio"
-                  [aria-checked]="String(topic === t)"
+                  [aria-pressed]="String(topic === t)"
                   [class]="chip(topic === t)"
                   (click)="topic = t"
                 >
@@ -189,6 +189,7 @@
             <label [class]="label"
               >Message<textarea
                 [class]="field + ' min-h-24'"
+                [value]="wMsg"
                 (input)="wMsg = ($event.target as HTMLTextAreaElement).value"
                 required
               ></textarea>
@@ -221,12 +222,11 @@
       <div class="grid grid-cols-[1fr_1.2fr] gap-10 @max-3xl:grid-cols-1">
         <div class="grid content-start gap-4">
           <h2 class="t-h2">What do you need?</h2>
-          <div class="grid gap-2" role="radiogroup" aria-label="What you need">
+          <div class="grid gap-2" role="group" aria-label="What you need">
             @for (n of needs; track n.id) {
               <button
                 type="button"
-                role="radio"
-                [aria-checked]="String(need === n.id)"
+                [aria-pressed]="String(need === n.id)"
                 [class]="
                   'rounded-theme border p-3 text-left font-medium transition-colors ' +
                   (need === n.id
@@ -481,48 +481,68 @@
     } @else if (variant === "upload") {
       <div class="card mx-auto grid max-w-[560px] gap-4 p-8 @max-md:p-5">
         <h2 class="t-h3">Report a problem</h2>
-        <form class="grid gap-4" (submit)="stop($event)">
-          <label [class]="label"
-            >What happened?<textarea [class]="field + ' min-h-20'"></textarea>
-          </label>
-          <label
-            class="border-border hover:bg-surface-2 rounded-theme focus-within:border-accent grid cursor-pointer justify-items-center gap-1 border-2 border-dashed p-6 text-center transition-colors"
-          >
-            <icon name="lucide:paperclip" class="text-muted size-5" />
-            <span class="text-sm font-medium">Attach screenshots or logs</span>
-            <span class="t-small muted">Up to 10 MB each</span>
-            <input
-              type="file"
-              multiple
-              class="sr-only"
-              (change)="onFiles($event)"
-            />
-          </label>
-          @if (files.length) {
-            <ul class="grid gap-1.5">
-              @for (f of files; track $index) {
-                <li
-                  class="bg-surface-2 rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
-                >
-                  <icon name="lucide:paperclip" class="text-muted size-4" />
-                  <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
-                  <span class="t-small muted">{{ f.size }}</span>
-                  <button
-                    type="button"
-                    class="text-muted hover:text-fg"
-                    [aria-label]="'Remove ' + f.name"
-                    (click)="dropFile($index)"
+        @if (rSent) {
+          <p class="flex items-center gap-2" role="status">
+            <icon name="lucide:check" class="text-accent size-4" />
+            Thanks, we got your report{{
+              files.length
+                ? " and " +
+                  files.length +
+                  (files.length === 1 ? " file" : " files")
+                : ""
+            }}.
+          </p>
+        } @else {
+          <form class="grid gap-4" (submit)="stop($event); rSent = true">
+            <label [class]="label"
+              >What happened?<textarea [class]="field + ' min-h-20'"></textarea>
+            </label>
+            <label
+              class="border-border hover:bg-surface-2 rounded-theme focus-within:border-accent grid cursor-pointer justify-items-center gap-1 border-2 border-dashed p-6 text-center transition-colors"
+            >
+              <icon name="lucide:paperclip" class="text-muted size-5" />
+              <span class="text-sm font-medium"
+                >Attach screenshots or logs</span
+              >
+              <span class="t-small muted">Up to 10 MB each</span>
+              <input
+                type="file"
+                multiple
+                class="sr-only"
+                (change)="onFiles($event)"
+              />
+            </label>
+            @if (tooBig.length) {
+              <p class="t-small text-danger" role="alert">
+                Over 10 MB, not attached: {{ tooBig.join(", ") }}
+              </p>
+            }
+            @if (files.length) {
+              <ul class="grid gap-1.5">
+                @for (f of files; track $index) {
+                  <li
+                    class="bg-surface-2 rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
                   >
-                    <icon name="lucide:x" class="size-4" />
-                  </button>
-                </li>
-              }
-            </ul>
-          }
-          <button type="submit" class="btn btn-primary w-fit">
-            Send report
-          </button>
-        </form>
+                    <icon name="lucide:paperclip" class="text-muted size-4" />
+                    <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
+                    <span class="t-small muted">{{ f.size }}</span>
+                    <button
+                      type="button"
+                      class="text-muted hover:text-fg"
+                      [aria-label]="'Remove ' + f.name"
+                      (click)="dropFile($index)"
+                    >
+                      <icon name="lucide:x" class="size-4" />
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            <button type="submit" class="btn btn-primary w-fit">
+              Send report
+            </button>
+          </form>
+        }
       </div>
     } @else if (variant === "community") {
       <div class="section-head">
@@ -656,14 +676,13 @@
           <h2 class="t-h3">How are we doing?</h2>
           <div
             class="grid grid-cols-4 gap-2"
-            role="radiogroup"
+            role="group"
             aria-label="Your rating"
           >
             @for (m of moods; track m.id) {
               <button
                 type="button"
-                role="radio"
-                [aria-checked]="String(mood === m.id)"
+                [aria-pressed]="String(mood === m.id)"
                 [class]="moodCls(mood === m.id)"
                 (click)="mood = m.id"
               >

@@ -142,20 +142,30 @@ export const seatPrice = { Acme: 29, Tally: 45, Vertex: 38 } as Record<
   string,
   number
 >;
-export const extras = [
+// null: not available at any price
+export const extras: {
+  item: string;
+  cost: Record<string, number | null>;
+  note: string;
+}[] = [
+  {
+    item: "Scheduling add-on",
+    cost: { Acme: 0, Tally: 0, Vertex: 19 },
+    note: "Vertex booking forms need it.",
+  },
   {
     item: "Payments add-on",
-    cost: { Acme: 0, Tally: 0, Vertex: 49 } as Record<string, number>,
+    cost: { Acme: 0, Tally: null, Vertex: 49 },
     note: "Tally has no payments at all.",
   },
   {
     item: "Text reminders",
-    cost: { Acme: 0, Tally: 25, Vertex: 0 } as Record<string, number>,
+    cost: { Acme: 0, Tally: 25, Vertex: null },
     note: "Vertex can't send texts.",
   },
   {
     item: "Data import",
-    cost: { Acme: 0, Tally: 300, Vertex: 150 } as Record<string, number>,
+    cost: { Acme: 0, Tally: 300, Vertex: 150 },
     note: "One-off.",
   },
   {

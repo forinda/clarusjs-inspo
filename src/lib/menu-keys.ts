@@ -14,7 +14,7 @@ export function rove(
 ): number {
   if (!root) return -1;
   const items = Array.from(root.querySelectorAll<HTMLElement>(sel)).filter(
-    (el) => el.getClientRects().length > 0,
+    focusable,
   );
   if (!items.length) return -1;
   const at = items.indexOf(document.activeElement as HTMLElement);
@@ -35,10 +35,16 @@ export function rove(
   return next;
 }
 
-/** Focus the first `sel` inside `root` once the menu that holds it has rendered. */
+/** Shown and not disabled: an item focus can land on. */
+const focusable = (el: HTMLElement) =>
+  el.getClientRects().length > 0 && !el.matches(":disabled");
+
+/** Focus the first focusable `sel` inside `root` once the menu that holds it has rendered. */
 export const focusFirst = (root: Element | null, sel = "[data-item]") =>
   setTimeout(() =>
-    root?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true }),
+    Array.from(root?.querySelectorAll<HTMLElement>(sel) ?? [])
+      .find(focusable)
+      ?.focus({ preventScroll: true }),
   );
 
 /** Next open index after a click on trigger `i` of a menu that also opens on hover: a mouse click keeps it open

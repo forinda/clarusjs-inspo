@@ -324,7 +324,7 @@ export const barsPri = [
 // nav-subtabs
 export const subtabsTabs = [
   { id: "code", label: "Code", count: 0 },
-  { id: "subtabsIssues", label: "Issues", count: 24 },
+  { id: "issues", label: "Issues", count: 24 },
   { id: "pulls", label: "Pull requests", count: 6 },
   { id: "runs", label: "Runs", count: 0 },
   { id: "insights", label: "Insights", count: 0 },

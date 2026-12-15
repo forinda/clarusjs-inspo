@@ -9,6 +9,10 @@ const gtm = `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-T
   gtag('js', new Date());
 </script>`;
 
+// The section previews (.theme) are full of demo links to "#". Following one would empty the URL's hash, which holds
+// a Composer page or the gallery's section, so those clicks go nowhere. Real links are untouched.
+const demoLinks = `<script>addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('.theme a[href="#"]');if(a)e.preventDefault()})</script>`;
+
 export function transformHead(head: string): string {
-  return `${head}<meta name="generator" content="clarusjs">${process.env.NO_ANALYTICS ? "" : gtm}`;
+  return `${head}<meta name="generator" content="clarusjs">${demoLinks}${process.env.NO_ANALYTICS ? "" : gtm}`;
 }

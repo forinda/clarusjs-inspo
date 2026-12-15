@@ -126,8 +126,20 @@
   // hotspots: numbered dots on a screenshot, one note open at a time.
   let spot = state(0);
   const spotNow = derived(() => [spots[spot]]);
-  const stepSpot = (d: number) =>
-    (spot = (spot + d + spots.length) % spots.length);
+  // the note row re-renders per step (its fade-up), so keep focus on the arrow that was pressed
+  const stepSpot = (e: Event, d: number) => {
+    const btn = e.currentTarget as HTMLElement;
+    const label = btn.getAttribute("aria-label");
+    const root = btn.closest("section") ?? document;
+    const had = document.activeElement === btn;
+    spot = (spot + d + spots.length) % spots.length;
+    if (had)
+      setTimeout(() =>
+        root
+          .querySelector<HTMLElement>(`[aria-label="${label}"]`)
+          ?.focus({ preventScroll: true }),
+      );
+  };
 
   // carousel: arrows scroll the snap track in this section.
   function scrollFeat(e: Event, dir: number) {
@@ -425,6 +437,7 @@
                 </h3>
                 <div
                   [id]="'feat-acc-' + $index"
+                  [inert]="!isAcc($index)"
                   [class]="
                     'grid transition-[grid-template-rows] duration-300 ' +
                     (isAcc($index) ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')
@@ -721,15 +734,14 @@
             <p class="muted t-small">Same data, the format you need</p>
           </div>
           <div
-            role="radiogroup"
+            role="group"
             aria-label="Format"
             class="bg-surface-2 rounded-theme inline-flex w-fit gap-1 p-1"
           >
             @for (f of formats; track f) {
               <button
                 type="button"
-                role="radio"
-                [aria-checked]="format === f ? 'true' : 'false'"
+                [aria-pressed]="format === f ? 'true' : 'false'"
                 [class]="seg(format === f)"
                 (click)="format = f"
               >
@@ -751,15 +763,14 @@
               <p class="muted t-small">How long people get to convert</p>
             </div>
             <div
-              role="radiogroup"
+              role="group"
               aria-label="Conversion window"
               class="bg-surface-2 rounded-theme inline-flex gap-1 p-1"
             >
               @for (w of windows; track w) {
                 <button
                   type="button"
-                  role="radio"
-                  [aria-checked]="win === w ? 'true' : 'false'"
+                  [aria-pressed]="win === w ? 'true' : 'false'"
                   [class]="seg(win === w)"
                   (click)="win = w"
                 >
@@ -996,7 +1007,7 @@
                 type="button"
                 [class]="arrow"
                 aria-label="Previous note"
-                (click)="stepSpot(-1)"
+                (click)="stepSpot($event, -1)"
               >
                 <icon name="lucide:chevron-left" class="size-4" />
               </button>
@@ -1004,7 +1015,7 @@
                 type="button"
                 [class]="arrow"
                 aria-label="Next note"
-                (click)="stepSpot(1)"
+                (click)="stepSpot($event, 1)"
                 data-spot-next
               >
                 <icon name="lucide:chevron-right" class="size-4" />

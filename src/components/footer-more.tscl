@@ -9,7 +9,11 @@
     certs,
     release,
   } from "~/data/footer.ts";
-  const { variant = "locale" } = defProps<{ variant?: string }>();
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "locale", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
 
   const link = "t-small muted hover:text-fg";
   const bottom =
@@ -28,14 +32,24 @@
     "size-4 flex-none transition-transform duration-200 " +
     (on ? "rotate-180" : "");
 
-  // backtotop: scrolls the page to its top (the gallery wraps sections, so the nearest top is the page's)
-  const toTop = () =>
-    window.scrollTo({
+  // backtotop: scrolls its nearest scrolling ancestor (the gallery's pane, or the page) to the top
+  const toTop = (e: Event) => {
+    let el = (e.currentTarget as HTMLElement).parentElement;
+    while (
+      el &&
+      !(
+        el.scrollHeight > el.clientHeight &&
+        /auto|scroll/.test(getComputedStyle(el).overflowY)
+      )
+    )
+      el = el.parentElement;
+    (el ?? window).scrollTo({
       top: 0,
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "auto"
         : "smooth",
     });
+  };
 
   // legal: cookie choices
   let prefsOpen = state(false);
@@ -167,7 +181,7 @@
           <a href="#" [class]="link">{{ l }}</a>
         }
       </nav>
-      <button type="button" class="btn btn-outline h-9" (click)="toTop()">
+      <button type="button" class="btn btn-outline h-9" (click)="toTop($event)">
         <icon name="lucide:arrow-up" class="size-4" /> Back to top
       </button>
     </div>
@@ -186,7 +200,7 @@
             type="button"
             class="t-small text-accent font-medium"
             [aria-expanded]="String(prefsOpen)"
-            aria-controls="cookie-prefs"
+            [aria-controls]="'cookie-prefs' + (uid ? '-' + uid : '')"
             (click)="prefsOpen = !prefsOpen"
           >
             Cookie settings
@@ -194,7 +208,10 @@
         </nav>
       </div>
       @if (prefsOpen) {
-        <div id="cookie-prefs" class="card grid gap-3 p-5">
+        <div
+          [id]="'cookie-prefs' + (uid ? '-' + uid : '')"
+          class="card grid gap-3 p-5"
+        >
           @for (k of cookieKinds; track k.id) {
             <div class="flex items-center justify-between gap-4">
               <div class="grid">

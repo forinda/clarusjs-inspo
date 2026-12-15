@@ -43,7 +43,7 @@
   const yearly = (b: string) =>
     seats * seatPrice[b] * 12 +
     extras.reduce(
-      (s, e) => s + (e.item === "Data import" ? e.cost[b] : e.cost[b] * 12),
+      (s, e) => s + (e.cost[b] ?? 0) * (e.item === "Data import" ? 1 : 12),
       0,
     );
   const fmt = (n: number) => "$" + n.toLocaleString("en-US");
@@ -547,11 +547,10 @@
               <span class="text-sm font-medium"
                 >{{ $index + 1 }}. {{ q.q }}</span
               >
-              <div class="flex gap-2" role="radiogroup" [aria-label]="q.q">
+              <div class="flex gap-2" role="group" [aria-label]="q.q">
                 <button
                   type="button"
-                  role="radio"
-                  [aria-checked]="String(answers[$index] === 'yes')"
+                  [aria-pressed]="String(answers[$index] === 'yes')"
                   [class]="ansCls(answers[$index] === 'yes')"
                   (click)="answer($index, 'yes')"
                 >
@@ -559,8 +558,7 @@
                 </button>
                 <button
                   type="button"
-                  role="radio"
-                  [aria-checked]="String(answers[$index] === 'no')"
+                  [aria-pressed]="String(answers[$index] === 'no')"
                   [class]="ansCls(answers[$index] === 'no')"
                   (click)="answer($index, 'no')"
                 >
@@ -610,7 +608,13 @@
                   </td>
                   @for (b of brands; track b) {
                     <td [class]="td($index) + ' num'">
-                      {{ e.cost[b] ? fmt(e.cost[b]) : "Included" }}
+                      {{
+                        e.cost[b] === null
+                          ? "Not available"
+                          : e.cost[b]
+                            ? fmt(e.cost[b]!)
+                            : "Included"
+                      }}
                     </td>
                   }
                 </tr>

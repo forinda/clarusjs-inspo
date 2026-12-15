@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyText } from "~/lib/copy.ts";
   import {
     preview,
     cadences,
@@ -38,11 +39,13 @@
     waiting = true;
     startCooldown();
   }
+  let tick: ReturnType<typeof setInterval> | undefined;
   function startCooldown() {
+    clearInterval(tick);
     cooldown = 30;
-    const id = setInterval(() => {
+    tick = setInterval(() => {
       cooldown = cooldown - 1;
-      if (cooldown <= 0) clearInterval(id);
+      if (cooldown <= 0) clearInterval(tick);
     }, 1000);
   }
 
@@ -52,7 +55,7 @@
   const err = derived(() =>
     !vEmail.trim()
       ? "Enter your email to subscribe."
-      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vEmail.trim())
+      : /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(vEmail.trim())
         ? ""
         : "Check the address: it needs an @ and a domain.",
   );
@@ -75,10 +78,8 @@
   // format
   let format = state<"email" | "rss">("email");
   let copiedFeed = state(false);
-  function copyFeed() {
-    navigator.clipboard
-      ?.writeText("https://acme.example/newsletter.rss")
-      .catch(() => {});
+  async function copyFeed() {
+    if (!(await copyText("https://acme.example/newsletter.rss"))) return;
     copiedFeed = true;
     setTimeout(() => (copiedFeed = false), 1600);
   }
@@ -100,14 +101,13 @@
         <div class="flex justify-center">
           <div
             class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
-            role="radiogroup"
+            role="group"
             aria-label="How often"
           >
             @for (c of cadences; track c.id) {
               <button
                 type="button"
-                role="radio"
-                [aria-checked]="String(cadence === c.id)"
+                [aria-pressed]="String(cadence === c.id)"
                 [class]="seg(cadence === c.id)"
                 (click)="cadence = c.id"
               >
@@ -198,10 +198,9 @@
             </form>
           }
         </div>
-        <div
+        <article
           class="card grid gap-0 overflow-hidden p-0 shadow-lg"
           aria-label="Sample email"
-          role="img"
         >
           <div
             class="border-border bg-surface-2 grid gap-0.5 border-b px-4 py-3 text-sm"
@@ -222,7 +221,7 @@
               </div>
             }
           </div>
-        </div>
+        </article>
       </div>
     } @else if (variant === "confirm") {
       <div
@@ -437,13 +436,12 @@
         <div class="flex justify-center">
           <div
             class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
-            role="radiogroup"
+            role="group"
             aria-label="Format"
           >
             <button
               type="button"
-              role="radio"
-              [aria-checked]="String(format === 'email')"
+              [aria-pressed]="String(format === 'email')"
               [class]="seg(format === 'email')"
               (click)="format = 'email'"
             >
@@ -451,8 +449,7 @@
             </button>
             <button
               type="button"
-              role="radio"
-              [aria-checked]="String(format === 'rss')"
+              [aria-pressed]="String(format === 'rss')"
               [class]="seg(format === 'rss')"
               (click)="format = 'rss'"
             >
@@ -583,14 +580,13 @@
         <h2 class="t-h3">Pick the day it lands</h2>
         <div
           class="grid grid-cols-7 gap-1.5"
-          role="radiogroup"
+          role="group"
           aria-label="Delivery day"
         >
           @for (d of weekdays; track d) {
             <button
               type="button"
-              role="radio"
-              [aria-checked]="String(day === d)"
+              [aria-pressed]="String(day === d)"
               [class]="
                 'rounded-theme border py-2 text-sm font-medium transition-colors ' +
                 (day === d

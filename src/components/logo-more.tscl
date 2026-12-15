@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rove } from "~/lib/menu-keys.ts";
   import {
     logos,
     brands,
@@ -45,6 +46,11 @@
   // regions
   let region = state("Americas");
   const inRegion = derived(() => brands.filter((b) => b.region === region));
+  // arrows move focus and select (automatic tabs)
+  const onRegionKey = (e: KeyboardEvent) => {
+    const i = rove(e, e.currentTarget as Element, "[role=tab]", "x");
+    if (i >= 0) region = regions[i];
+  };
 
   // paged: six a page
   let page = state(0);
@@ -302,11 +308,15 @@
         class="border-border flex justify-center gap-6 border-b"
         role="tablist"
         aria-label="Region"
+        (keydown)="onRegionKey($event)"
       >
         @for (r of regions; track r) {
           <button
             type="button"
             role="tab"
+            [id]="'region-tab-' + $index"
+            aria-controls="region-panel"
+            [tabindex]="region === r ? 0 : -1"
             [aria-selected]="String(region === r)"
             [class]="tab(region === r)"
             (click)="region = r"
@@ -318,6 +328,8 @@
       <ul
         class="flex min-h-16 flex-wrap items-center justify-center gap-x-12 gap-y-4"
         role="tabpanel"
+        id="region-panel"
+        [aria-labelledby]="'region-tab-' + regions.indexOf(region)"
         aria-live="polite"
       >
         @for (b of inRegion; track b.name) {

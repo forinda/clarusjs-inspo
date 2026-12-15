@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import { copyText } from "~/lib/copy.ts";
   import { pic } from "~/lib/img.ts";
   import { initials } from "~/lib/fake.ts";
   import {
@@ -44,7 +46,6 @@
         ? "-translate-y-full opacity-0"
         : "translate-y-full opacity-0";
   let sent = state(false);
-  const browser = typeof window !== "undefined";
   const valOf = (e: Event) => (e.target as HTMLInputElement).value;
 
   // prompt: AI prompt box. Chips fill the box; Enter sends, Shift+Enter breaks a line.
@@ -76,8 +77,8 @@
   // install: package-manager tabs and a copy button, as on developer-tool homepages.
   let pm = state(0);
   let copied = state(false);
-  const copy = (text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => {});
+  const copy = async (text: string) => {
+    if (!(await copyText(text))) return;
     copied = true;
     setTimeout(() => (copied = false), 1500);
   };
@@ -126,7 +127,7 @@
   let amount = state("1000");
   let cur = state("EUR");
   const amt = derived(() => Number(amount));
-  const amtBad = derived(() => !(amt > 0) || amt > 1000000);
+  const amtBad = derived(() => !(amt >= 1) || amt > 1000000);
   const fee = derived(() =>
     amtBad ? 0 : Math.round((amt * 0.0041 + 0.5) * 100) / 100,
   );
@@ -135,8 +136,9 @@
     new Intl.NumberFormat("en-US", { style: "currency", currency: c }).format(
       n,
     );
-  const onCur = (e: Event) => (cur = valOf(e));
-  const onAmount = (e: Event) => (amount = valOf(e));
+  // a changed quote needs sending again
+  const onCur = (e: Event) => ((cur = valOf(e)), (sent = false));
+  const onAmount = (e: Event) => ((amount = valOf(e)), (sent = false));
 
   // demo: try the product in the hero. Fixed week (Mon 9 to Fri 13 Mar 2026) so server and browser match.
   let day = state(1);
@@ -1044,6 +1046,7 @@
             inputmode="decimal"
             min="1"
             max="1000000"
+            step="0.01"
             class="input text-step-1 num"
             [value]="amount"
             [aria-invalid]="amtBad ? 'true' : 'false'"
