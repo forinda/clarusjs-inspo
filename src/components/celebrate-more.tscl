@@ -1,0 +1,843 @@
+<script lang="ts">
+  // Celebrations, part two: payment done, level up, a first sale, a year in review, kudos, a scratch card,
+  // a certificate and a launch countdown. Data in ~/data/celebrate.ts, confetti in ~/lib/confetti.ts.
+  import { browser } from "clarusjs/runtime";
+  import { confettiCanvas, reducedMotion } from "~/lib/confetti.ts";
+  import { copyText } from "~/lib/copy.ts";
+  import {
+    orderItems,
+    orderShipping,
+    orderNumber,
+    orderEmail,
+    xpPerLevel,
+    xpPerLesson,
+    levelRewards,
+    saleItems,
+    firstOrderNo,
+    wrappedSlides,
+    activity,
+    reactions,
+    floatOffsets,
+    scratchReward,
+    course,
+    launchIn,
+    launchProduct,
+    upvoteSteps,
+  } from "~/data/celebrate.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  const { variant = "checkout" } = defProps<{ variant?: string }>();
+
+  const box = "rounded-theme border-border bg-bg border p-5";
+  const money = (n: number) => "$" + n.toFixed(2);
+
+  // one confetti canvas over the whole variant
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  const setCanvas = (el: HTMLCanvasElement) => {
+    fx = confettiCanvas(el);
+    return () => fx?.stop();
+  };
+  const burstAt = (el: Element | null, count = 70) => {
+    if (!fx || !el) return;
+    fx.fire({ ...fx.from(el), count, spread: 360, speed: 520, life: 2.2 });
+  };
+  const cannons = (count = 60) => {
+    if (!fx) return;
+    const r = fx.size();
+    fx.fire({ x: 0, y: r.height, count, angle: -60, spread: 40, speed: 1000 });
+    fx.fire({
+      x: r.width,
+      y: r.height,
+      count,
+      angle: -120,
+      spread: 40,
+      speed: 1000,
+    });
+  };
+  const target = (e: Event) => e.currentTarget as HTMLElement;
+
+  // checkout
+  const subtotal = orderItems.reduce((s, i) => s + i.qty * i.price, 0);
+  const total = subtotal + orderShipping;
+  let pay = state<"pay" | "busy" | "done">("pay");
+  let checkEl: HTMLElement | null = null;
+  const setCheck = (el: HTMLElement) => {
+    checkEl = el;
+  };
+  const doPay = () => {
+    if (pay !== "pay") return;
+    pay = "busy";
+    // ponytail: simulated payment; a real checkout waits for the payment provider's answer
+    setTimeout(() => {
+      pay = "done";
+      setTimeout(() => burstAt(checkEl, 50), 350);
+    }, 900);
+  };
+
+  // levelup
+  let level = state(4);
+  let xp = state(130);
+  let unlocked = state<string[]>([]);
+  const xpPct = derived(() => Math.round((xp / xpPerLevel) * 100));
+  const lesson = (e: Event) => {
+    const next = xp + xpPerLesson;
+    if (next >= xpPerLevel) {
+      unlocked = levelRewards[(level - 4) % levelRewards.length];
+      level = level + 1;
+      xp = next - xpPerLevel;
+      burstAt(target(e), 80);
+    } else xp = next;
+  };
+
+  // sale: only the first one gets confetti, the rest a quiet toast
+  let orders = state<{ no: number; name: string; price: number }[]>([]);
+  let firstOpen = state(false);
+  const revenue = derived(() => orders.reduce((s, o) => s + o.price, 0));
+  const sell = () => {
+    const item = saleItems[orders.length % saleItems.length];
+    orders = [{ no: firstOrderNo + orders.length, ...item }, ...orders];
+    if (orders.length === 1) {
+      firstOpen = true;
+      cannons(70);
+    }
+  };
+
+  // wrapped: tap through a year, arrows on the keyboard
+  let slide = state(0);
+  const last = wrappedSlides.length - 1;
+  const go = (d: number) => {
+    const n = Math.max(0, Math.min(last, slide + d));
+    if (n === last && slide !== last && fx) {
+      const r = fx.size();
+      fx.fire({
+        x: r.width / 2,
+        y: 0,
+        count: 80,
+        angle: 90,
+        spread: 120,
+        speed: 300,
+        life: 3,
+      });
+    }
+    slide = n;
+  };
+  const storyKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
+    else return;
+    e.preventDefault();
+  };
+  const segCls = (i: number) =>
+    "h-1 flex-1 rounded-full " +
+    (i <= slide ? "bg-on-accent" : "bg-on-accent/30");
+
+  // kudos: reactions you can toggle, emoji float up when you add one
+  let mine = state<string[]>([]);
+  let floats = state<{ id: number; e: string; x: number }[]>([]);
+  let floatId = 0;
+  const count = (r: { emoji: string; base: number }) =>
+    r.base + (mine.includes(r.emoji) ? 1 : 0);
+  const react = (emoji: string) => {
+    if (mine.includes(emoji)) {
+      mine = mine.filter((x) => x !== emoji);
+      return;
+    }
+    mine = [...mine, emoji];
+    if (reducedMotion()) return;
+    const batch = floatOffsets.map((x) => ({ id: ++floatId, e: emoji, x }));
+    floats = [...floats, ...batch];
+    const ids = batch.map((b) => b.id);
+    setTimeout(
+      () => (floats = floats.filter((f) => !ids.includes(f.id))),
+      1400,
+    );
+  };
+  const floatCss = (f: { x: number }, i: number) =>
+    "left: calc(50% + " + f.x + "%); animation-delay:" + (i % 6) * 70 + "ms";
+  const reactCls = (on: boolean) =>
+    "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // scratch: scratch off a layer; past ~45% it clears and the reward is yours
+  let scratched = state(false);
+  let codeCopied = state(false);
+  let card: HTMLCanvasElement | null = null;
+  let down = false;
+  let moves = 0;
+  const paint = () => {
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.width = Math.round(r.width);
+    card.height = Math.round(r.height);
+    const ctx = card.getContext("2d", { willReadFrequently: true })!;
+    const cs = getComputedStyle(card);
+    const g = ctx.createLinearGradient(0, 0, card.width, card.height);
+    g.addColorStop(0, cs.getPropertyValue("--accent").trim() || "#888");
+    g.addColorStop(1, cs.getPropertyValue("--accent-2").trim() || "#aaa");
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, card.width, card.height);
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.font = "600 15px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("Scratch here", card.width / 2, card.height / 2 + 5);
+  };
+  const setCard = (el: HTMLCanvasElement) => {
+    card = el;
+    paint();
+  };
+  const cleared = () => {
+    if (!card) return 0;
+    const d = card
+      .getContext("2d", { willReadFrequently: true })!
+      .getImageData(0, 0, card.width, card.height).data;
+    let clear = 0;
+    let all = 0;
+    for (let i = 3; i < d.length; i += 4 * 16) {
+      all++;
+      if (d[i] === 0) clear++;
+    }
+    return clear / all;
+  };
+  const revealCard = () => {
+    if (scratched) return;
+    scratched = true;
+    burstAt(card, 90);
+  };
+  const scratchAt = (e: PointerEvent) => {
+    if (!down || !card || scratched) return;
+    const r = card.getBoundingClientRect();
+    const ctx = card.getContext("2d")!;
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.arc(e.clientX - r.left, e.clientY - r.top, 18, 0, Math.PI * 2);
+    ctx.fill();
+    if (++moves % 8 === 0 && cleared() > 0.45) revealCard();
+  };
+  const scratchDown = (e: PointerEvent) => {
+    down = true;
+    target(e).setPointerCapture(e.pointerId);
+    scratchAt(e);
+  };
+  const scratchUp = () => (down = false);
+  const newCard = () => {
+    scratched = false;
+    codeCopied = false;
+    setTimeout(paint);
+  };
+  const copyCode = async () =>
+    (codeCopied = await copyText(scratchReward.code));
+
+  // certificate
+  let learner = state("");
+  let certError = state("");
+  let claimed = state(false);
+  let linkCopied = state(false);
+  const certName = derived(() => learner.trim() || "Your name");
+  const onName = (e: Event) => {
+    learner = (e.target as HTMLInputElement).value;
+    if (certError) certError = "";
+  };
+  const claim = (e: Event) => {
+    e.preventDefault();
+    const n = learner.trim();
+    if (n.length < 2) {
+      certError = "Enter your name as it should appear, at least 2 letters.";
+      return;
+    }
+    claimed = true;
+    cannons(50);
+  };
+  const shareLink = derived(
+    () => "https://lumen.school/c/" + course.id.toLowerCase(),
+  );
+  const copyLink = async () => (linkCopied = await copyText(shareLink));
+
+  // launch: a countdown that turns into the launch itself
+  let left = state(launchIn);
+  let upvotes = state(0);
+  let voted = state(false);
+  let tick: ReturnType<typeof setInterval> | undefined;
+  let ups: ReturnType<typeof setInterval> | undefined;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = derived(
+    () =>
+      pad(Math.floor(left / 3600)) +
+      ":" +
+      pad(Math.floor((left % 3600) / 60)) +
+      ":" +
+      pad(left % 60),
+  );
+  const goLive = () => {
+    left = 0;
+    clearInterval(tick);
+    cannons(80);
+    let i = 0;
+    ups = setInterval(() => {
+      upvotes = upvotes + upvoteSteps[i++ % upvoteSteps.length];
+    }, 700);
+  };
+  const setLaunch = () => {
+    if (!browser) return;
+    tick = setInterval(() => {
+      if (left <= 1) goLive();
+      else left = left - 1;
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      clearInterval(ups);
+    };
+  };
+  const relaunch = () => {
+    clearInterval(ups);
+    clearInterval(tick);
+    upvotes = 0;
+    voted = false;
+    left = launchIn;
+    tick = setInterval(() => {
+      if (left <= 1) goLive();
+      else left = left - 1;
+    }, 1000);
+  };
+</script>
+
+<style>
+  @keyframes cel-pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+  @keyframes cel-draw {
+    from {
+      stroke-dashoffset: 48;
+    }
+  }
+  @keyframes cel-rise {
+    from {
+      transform: translateY(0) scale(0.6);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    to {
+      transform: translateY(-9rem) scale(1.2);
+      opacity: 0;
+    }
+  }
+</style>
+
+<div class="relative">
+  <canvas
+    class="pointer-events-none absolute inset-0 z-20 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+  ></canvas>
+  @if (variant === "checkout") {
+    <div [class]="box + ' mx-auto grid max-w-md gap-4'">
+      @if (pay === "done") {
+        <div class="grid justify-items-center gap-2 text-center" data-paid>
+          <span
+            class="bg-success-soft grid size-16 place-items-center rounded-full"
+            [use]="setCheck"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="text-success size-9"
+              aria-hidden="true"
+            >
+              <path
+                d="M5 12.5l4.5 4.5L19 7.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-dasharray="48"
+                class="motion-safe:animate-[cel-draw_.6s_ease-out_both]"
+              />
+            </svg>
+          </span>
+          <h3 class="text-step-2 font-semibold">Payment received</h3>
+          <p class="text-muted text-sm">
+            Order {{ orderNumber }} · receipt sent to {{ orderEmail }}
+          </p>
+        </div>
+      } @else {
+        <h3 class="font-semibold">Your order</h3>
+      }
+      <ul class="divide-border grid divide-y text-sm">
+        @for (i of orderItems; track i.name) {
+          <li class="flex justify-between py-2">
+            <span>{{ i.qty }} × {{ i.name }}</span>
+            <span class="num">{{ money(i.qty * i.price) }}</span>
+          </li>
+        }
+        <li class="text-muted flex justify-between py-2">
+          <span>Shipping</span
+          ><span class="num">{{ money(orderShipping) }}</span>
+        </li>
+        <li class="flex justify-between py-2 font-semibold">
+          <span>Total</span><span class="num">{{ money(total) }}</span>
+        </li>
+      </ul>
+      @if (pay === "done") {
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="btn btn-primary">Track order</button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            (click)="pay = 'pay'"
+            data-again
+          >
+            Start over
+          </button>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-primary"
+          [aria-busy]="pay === 'busy'"
+          (click)="doPay()"
+          data-pay
+        >
+          @if (pay === "busy") {
+            <icon
+              name="lucide:loader-circle"
+              class="size-4 motion-safe:animate-spin"
+            />
+            Processing
+          } @else {
+            <icon name="lucide:lock" class="size-4" />Pay {{ money(total) }}
+          }
+        </button>
+      }
+    </div>
+  } @else if (variant === "levelup") {
+    <div [class]="box + ' mx-auto grid max-w-lg gap-4'">
+      <div class="flex items-center gap-3">
+        <span
+          class="bg-accent text-on-accent text-step-1 grid size-12 flex-none place-items-center rounded-full font-bold"
+          data-level
+          >{{ level }}</span
+        >
+        <div class="grid min-w-0 flex-1 gap-1">
+          <div class="flex justify-between text-sm">
+            <span class="font-semibold">Level {{ level }}</span>
+            <span class="num text-muted">{{ xp }} / {{ xpPerLevel }} XP</span>
+          </div>
+          <div
+            class="bg-surface-2 h-3 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="XP to next level"
+            [aria-valuenow]="xp"
+            aria-valuemin="0"
+            [aria-valuemax]="xpPerLevel"
+          >
+            <div
+              class="bg-accent h-full rounded-full transition-[width] duration-500"
+              [style]="'width:' + xpPct + '%'"
+            ></div>
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="lesson($event)"
+        data-lesson
+      >
+        Finish a lesson · +{{ xpPerLesson }} XP
+      </button>
+      <div aria-live="polite">
+        @if (unlocked.length) {
+          <div
+            class="bg-accent-soft rounded-theme grid gap-2 p-4 motion-safe:animate-[cel-pop_.4s_cubic-bezier(.2,1.4,.4,1)]"
+            data-levelup
+          >
+            <p class="font-semibold">Level {{ level }} reached</p>
+            <div class="flex flex-wrap gap-2">
+              @for (r of unlocked; track r) {
+                <span
+                  class="bg-surface border-border rounded-full border px-2.5 py-1 text-xs"
+                  ><icon name="lucide:gift" class="mr-1 inline size-3.5" />{{
+                    r
+                  }}</span
+                >
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "sale") {
+    <div
+      [class]="
+        box +
+        ' relative grid min-h-80 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-hidden'
+      "
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="text-muted text-sm">Orders today</p>
+          <p class="text-step-2 num font-semibold" data-orders>
+            {{ orders.length }} · ${{ revenue }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="sell()"
+          data-sell
+        >
+          <icon name="lucide:shopping-bag" class="size-4" />Simulate an order
+        </button>
+      </div>
+      @if (orders.length) {
+        <ul class="divide-border grid divide-y text-sm" aria-live="polite">
+          @for (o of orders; track o.no) {
+            <li class="flex justify-between gap-3 py-2">
+              <span class="truncate">#{{ o.no }} · {{ o.name }}</span>
+              <span class="num">${{ o.price }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="text-muted text-sm">
+          No orders yet. Your store went live this morning.
+        </p>
+      }
+      @if (firstOpen) {
+        <div
+          class="bg-bg/80 absolute inset-0 grid place-items-center p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-label="First sale"
+        >
+          <div
+            class="bg-surface border-border rounded-theme grid max-w-xs justify-items-center gap-2 border p-6 text-center shadow-xl motion-safe:animate-[cel-pop_.4s_cubic-bezier(.2,1.4,.4,1)]"
+            data-first
+          >
+            <icon name="lucide:party-popper" class="text-accent size-8" />
+            <p class="text-step-1 font-semibold">Your first sale!</p>
+            <p class="text-muted text-sm">
+              {{ orders[orders.length - 1].name }} for ${{
+                orders[orders.length - 1].price
+              }}. The first of many.
+            </p>
+            <button
+              type="button"
+              class="btn btn-primary mt-2"
+              (click)="firstOpen = false"
+              data-close
+            >
+              Back to orders
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  } @else if (variant === "wrapped") {
+    <div class="mx-auto grid max-w-xs">
+      <div
+        class="bg-accent text-on-accent rounded-theme focus-visible:outline-fg relative grid aspect-[9/14] grid-rows-[auto_1fr] gap-6 overflow-hidden p-5 focus-visible:outline-2 focus-visible:outline-offset-2"
+        tabindex="0"
+        role="group"
+        aria-roledescription="story"
+        [aria-label]="'Card ' + (slide + 1) + ' of ' + wrappedSlides.length"
+        (keydown)="storyKey($event)"
+        data-story
+      >
+        <div
+          class="from-accent-2/40 pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent"
+          aria-hidden="true"
+        ></div>
+        <div class="relative flex gap-1">
+          @for (s of wrappedSlides; track s.kicker) {
+            <span [class]="segCls($index)"></span>
+          }
+        </div>
+        <div class="relative grid content-center gap-3" aria-live="polite">
+          <p class="text-sm opacity-80">{{ wrappedSlides[slide].kicker }}</p>
+          <p class="text-step-4 leading-none font-black" data-big>
+            {{ wrappedSlides[slide].big }}
+          </p>
+          <p class="opacity-90">{{ wrappedSlides[slide].sub }}</p>
+        </div>
+        <button
+          type="button"
+          class="absolute inset-y-0 left-0 w-1/3"
+          aria-label="Previous"
+          (click)="go(-1)"
+          data-prev
+        ></button>
+        <button
+          type="button"
+          class="absolute inset-y-0 right-0 w-2/3"
+          aria-label="Next"
+          (click)="go(1)"
+          data-next
+        ></button>
+      </div>
+      <p class="text-muted mt-2 text-center text-xs">
+        Tap the right side or press → for the next card.
+      </p>
+    </div>
+  } @else if (variant === "kudos") {
+    <div [class]="box + ' mx-auto grid max-w-lg gap-4'">
+      <div class="flex items-center gap-3">
+        <span
+          class="bg-accent-soft text-accent grid size-10 place-items-center rounded-full text-sm font-bold"
+          >{{ initials(activity.who) }}</span
+        >
+        <div>
+          <p class="text-sm font-semibold">{{ activity.who }}</p>
+          <p class="text-muted text-xs">Today at 6:42 · Morning run</p>
+        </div>
+      </div>
+      <h3 class="text-step-1 font-semibold">{{ activity.title }}</h3>
+      <dl class="grid grid-cols-3 gap-3">
+        @for (s of activity.stats; track s.label) {
+          <div>
+            <dt class="text-muted text-xs">{{ s.label }}</dt>
+            <dd class="num font-semibold">{{ s.value }}</dd>
+          </div>
+        }
+      </dl>
+      <div
+        class="relative flex flex-wrap gap-2"
+        role="group"
+        aria-label="Reactions"
+      >
+        @for (r of reactions; track r.emoji) {
+          <button
+            type="button"
+            [class]="reactCls(mine.includes(r.emoji))"
+            [aria-pressed]="mine.includes(r.emoji)"
+            [aria-label]="r.label + ', ' + count(r)"
+            (click)="react(r.emoji)"
+            data-react
+          >
+            <span>{{ r.emoji }}</span>
+            <span class="num">{{ count(r) }}</span>
+          </button>
+        }
+        @for (f of floats; track f.id) {
+          <span
+            class="pointer-events-none absolute bottom-0 text-2xl motion-safe:animate-[cel-rise_1.2s_ease-out_both]"
+            [style]="floatCss(f, $index)"
+            aria-hidden="true"
+            data-float
+            >{{ f.e }}</span
+          >
+        }
+      </div>
+    </div>
+  } @else if (variant === "scratch") {
+    <div
+      [class]="
+        box + ' mx-auto grid max-w-md justify-items-center gap-4 text-center'
+      "
+    >
+      <p class="font-semibold">You earned a scratch card</p>
+      <div
+        class="rounded-theme bg-surface-2 border-border relative grid h-40 w-full place-items-center overflow-hidden border"
+      >
+        <div class="grid gap-1" data-prize>
+          <p class="text-step-1 font-semibold">{{ scratchReward.title }}</p>
+          <p class="text-muted text-sm">{{ scratchReward.note }}</p>
+        </div>
+        @if (!scratched) {
+          <canvas
+            class="absolute inset-0 size-full cursor-grab touch-none"
+            aria-hidden="true"
+            [use]="setCard"
+            (pointerdown)="scratchDown($event)"
+            (pointermove)="scratchAt($event)"
+            (pointerup)="scratchUp()"
+            data-card
+          ></canvas>
+        }
+      </div>
+      @if (scratched) {
+        <div
+          class="flex flex-wrap items-center justify-center gap-2"
+          aria-live="polite"
+        >
+          <code
+            class="bg-surface-2 rounded-theme px-3 py-1.5 font-semibold"
+            data-code
+            >{{ scratchReward.code }}</code
+          >
+          <button
+            type="button"
+            class="btn btn-primary text-sm"
+            (click)="copyCode()"
+          >
+            @if (codeCopied) {
+              <icon name="lucide:check" class="size-4" />Copied
+            } @else {
+              <icon name="lucide:copy" class="size-4" />Copy code
+            }
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            (click)="newCard()"
+            data-new
+          >
+            New card
+          </button>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          (click)="revealCard()"
+          data-reveal
+        >
+          Reveal without scratching
+        </button>
+      }
+    </div>
+  } @else if (variant === "certificate") {
+    <div
+      [class]="
+        box + ' grid grid-cols-[minmax(0,1fr)_16rem] gap-6 @max-3xl:grid-cols-1'
+      "
+    >
+      <div
+        class="border-accent rounded-theme bg-surface grid content-center justify-items-center gap-2 border-4 border-double p-6 text-center"
+        data-cert
+      >
+        <icon name="lucide:award" class="text-accent size-10" />
+        <p class="text-muted text-xs tracking-widest uppercase">
+          Certificate of completion
+        </p>
+        <p class="text-step-3 font-serif break-all" data-cert-name>
+          {{ certName }}
+        </p>
+        <p class="text-sm">
+          completed <span class="font-semibold">{{ course.name }}</span>,
+          {{ course.hours }} hours
+        </p>
+        <p class="text-muted text-xs">
+          {{ course.school }} · {{ course.date }} · {{ course.id }}
+        </p>
+      </div>
+      <form
+        class="grid content-start gap-3"
+        novalidate
+        (submit)="claim($event)"
+      >
+        @if (claimed) {
+          <p
+            class="text-success flex items-center gap-2 font-semibold"
+            data-claimed
+          >
+            <icon name="lucide:badge-check" class="size-5" />Certificate issued
+          </p>
+          <p class="text-muted text-sm">
+            Add it to your profile or send the link to whoever asked.
+          </p>
+          <code class="bg-surface-2 rounded-theme p-2 text-xs break-all">{{
+            shareLink
+          }}</code>
+          <button type="button" class="btn btn-primary" (click)="copyLink()">
+            @if (linkCopied) {
+              <icon name="lucide:check" class="size-4" />Link copied
+            } @else {
+              <icon name="lucide:link" class="size-4" />Copy share link
+            }
+          </button>
+        } @else {
+          <label class="grid gap-1 text-sm">
+            Name on the certificate
+            <input
+              class="input flex-none"
+              [value]="learner"
+              (input)="onName($event)"
+              autocomplete="name"
+              [aria-invalid]="!!certError"
+              data-name
+            />
+          </label>
+          <p class="text-danger min-h-10 text-sm" role="alert" data-error>
+            {{ certError }}
+          </p>
+          <button type="submit" class="btn btn-primary" data-claim>
+            Claim certificate
+          </button>
+        }
+      </form>
+    </div>
+  } @else {
+    <div
+      [class]="
+        box + ' mx-auto grid max-w-lg justify-items-center gap-4 text-center'
+      "
+      [use]="setLaunch"
+    >
+      <span
+        class="bg-accent text-on-accent grid size-14 place-items-center rounded-2xl text-xl font-black"
+        >{{ launchProduct.name[0] }}</span
+      >
+      <div>
+        <p class="text-step-1 font-semibold">{{ launchProduct.name }}</p>
+        <p class="text-muted text-sm">{{ launchProduct.tagline }}</p>
+      </div>
+      @if (left > 0) {
+        <p class="text-muted text-sm">Launching on Launchboard in</p>
+        <p class="text-step-4 num font-bold tracking-tight" data-clock>
+          {{ clock }}
+        </p>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button type="button" class="btn btn-ghost text-sm">
+            <icon name="lucide:bell" class="size-4" />Remind me
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary text-sm"
+            (click)="goLive()"
+            data-skip
+          >
+            Skip to launch
+          </button>
+        </div>
+      } @else {
+        <p class="text-success flex items-center gap-2 font-semibold" data-live>
+          <span
+            class="bg-success size-2 rounded-full motion-safe:animate-pulse"
+          ></span>
+          We're live
+        </p>
+        <button
+          type="button"
+          [class]="
+            'rounded-theme flex items-center gap-3 border px-5 py-3 transition-colors ' +
+            (voted
+              ? 'border-accent bg-accent-soft'
+              : 'border-border hover:bg-surface-2')
+          "
+          [aria-pressed]="voted"
+          (click)="voted = !voted"
+          data-upvote
+        >
+          <icon name="lucide:triangle" class="text-accent size-4" />
+          <span class="text-step-2 num font-bold" data-votes>{{
+            upvotes + (voted ? 1 : 0)
+          }}</span>
+          <span class="text-muted text-sm">upvotes</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          (click)="relaunch()"
+        >
+          Reset demo
+        </button>
+      }
+    </div>
+  }
+</div>
