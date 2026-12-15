@@ -74,3 +74,114 @@ export const offices = [
     phone: "+351 21 000 4412",
   },
 ];
+
+// ---- the variants in contact-more.tscl ----
+
+// router: what you need, and where it goes
+export const needs = [
+  {
+    id: "buy",
+    label: "I want to buy",
+    to: "Sales",
+    text: "A person on the sales team replies within two hours on weekdays.",
+    action: "Book a call",
+    time: "~2 h",
+  },
+  {
+    id: "help",
+    label: "Something's broken",
+    to: "Support",
+    text: "Open a ticket and include what you clicked; we reply within one business day.",
+    action: "Open a ticket",
+    time: "<1 day",
+  },
+  {
+    id: "bill",
+    label: "A billing question",
+    to: "Billing",
+    text: "Invoices, refunds and plan changes. Have your workspace name ready.",
+    action: "Email billing",
+    time: "<1 day",
+  },
+  {
+    id: "other",
+    label: "Something else",
+    to: "Hello inbox",
+    text: "Partnerships, press or anything that doesn't fit. It all gets read.",
+    action: "Write to us",
+    time: "2–3 days",
+  },
+];
+
+// deflect: help articles suggested while you type
+export const articles = [
+  {
+    title: "Reset your password",
+    keys: ["password", "login", "sign in", "reset"],
+  },
+  {
+    title: "Change or cancel your plan",
+    keys: ["cancel", "plan", "downgrade", "upgrade", "billing"],
+  },
+  {
+    title: "Download an invoice",
+    keys: ["invoice", "receipt", "billing", "vat"],
+  },
+  { title: "Invite teammates", keys: ["invite", "team", "seat", "member"] },
+  { title: "Export your data", keys: ["export", "csv", "download", "data"] },
+];
+
+// response: channels and how fast each answers
+export const responseTimes = [
+  {
+    channel: "Live chat",
+    when: "Mon–Fri, 9–18 CET",
+    time: "~3 min",
+    icon: "chat",
+  },
+  { channel: "Email", when: "Every day", time: "<4 h", icon: "mail" },
+  { channel: "Phone", when: "Business plan", time: "Instant", icon: "phone" },
+  { channel: "Community", when: "Any time", time: "~1 h", icon: "users" },
+];
+
+// community
+export const community = [
+  {
+    name: "Forum",
+    text: "4,200 members answer each other's questions.",
+    icon: "messages",
+  },
+  {
+    name: "Discord",
+    text: "Chat with the team and other builders.",
+    icon: "chat",
+  },
+  {
+    name: "GitHub",
+    text: "Report a bug in the SDKs or send a fix.",
+    icon: "code",
+  },
+  {
+    name: "Office hours",
+    text: "A live Q&A with engineers every Thursday.",
+    icon: "video",
+  },
+];
+
+// sales: team size decides the questions
+export const sizes = ["1–10", "11–50", "51–200", "201–1,000", "1,000+"];
+
+// callback times
+export const callWindows = [
+  "Morning (9–12)",
+  "Afternoon (12–17)",
+  "Evening (17–19)",
+];
+
+// feedback faces
+export const moods = [
+  { id: 1, label: "Bad", icon: "frown" },
+  { id: 2, label: "Okay", icon: "meh" },
+  { id: 3, label: "Good", icon: "smile" },
+  { id: 4, label: "Great", icon: "laugh" },
+];
