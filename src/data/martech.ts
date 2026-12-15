@@ -336,3 +336,534 @@ export const keywords = [
     kd: 19,
   },
 ];
+
+// ---------- martech-more.tscl ----------
+
+// journey: a post-purchase flow. Steps run top to bottom; the split sends people down yes or no.
+export const flowSteps = [
+  {
+    id: "trigger",
+    kind: "trigger",
+    title: "Placed first order",
+    sub: "Trigger · 1,284 entered this month",
+  },
+  { id: "wait1", kind: "wait", title: "Wait 2 days", sub: "Delay" },
+  {
+    id: "email1",
+    kind: "email",
+    title: "How's the coffee?",
+    sub: "Email",
+    sent: 1190,
+    open: 0.52,
+    click: 0.11,
+    revenue: 2140,
+  },
+  {
+    id: "split",
+    kind: "split",
+    title: "Opened the email?",
+    sub: "Conditional split",
+  },
+];
+export const flowBranches = [
+  {
+    id: "yes",
+    label: "Yes",
+    step: {
+      id: "email2",
+      kind: "email",
+      title: "Reorder with 10% off",
+      sub: "Email",
+      sent: 612,
+      open: 0.61,
+      click: 0.19,
+      revenue: 5880,
+    },
+  },
+  {
+    id: "no",
+    label: "No",
+    step: {
+      id: "sms1",
+      kind: "sms",
+      title: "Beans going stale?",
+      sub: "SMS",
+      sent: 540,
+      open: 0.94,
+      click: 0.08,
+      revenue: 1720,
+    },
+  },
+];
+
+// calendar: December 2026 starts on a Tuesday. day = date in the month.
+export const calChannels = [
+  { id: "email", label: "Email", dot: "bg-accent" },
+  { id: "social", label: "Social", dot: "bg-accent-2" },
+  { id: "ads", label: "Ads", dot: "bg-accent-3" },
+  { id: "blog", label: "Blog", dot: "bg-accent-4" },
+];
+export const calItems = [
+  { day: 1, ch: "email", title: "Giving Tuesday: 1% for farmers" },
+  { day: 2, ch: "social", title: "Roastery tour reel" },
+  { day: 4, ch: "blog", title: "Gift guide: under $30" },
+  { day: 4, ch: "ads", title: "Gift guide retargeting" },
+  { day: 8, ch: "email", title: "Gift guide" },
+  { day: 10, ch: "social", title: "Barista Q&A live" },
+  { day: 12, ch: "email", title: "Guji harvest launch" },
+  { day: 12, ch: "social", title: "Guji launch carousel" },
+  { day: 12, ch: "ads", title: "Guji launch, search" },
+  { day: 15, ch: "email", title: "Last day for holiday shipping" },
+  { day: 15, ch: "social", title: "Shipping cut-off story" },
+  { day: 18, ch: "blog", title: "Brewing for a crowd" },
+  { day: 22, ch: "ads", title: "Gift cards, last minute" },
+  { day: 22, ch: "email", title: "E-gift cards still on time" },
+  { day: 27, ch: "social", title: "Year in beans" },
+  { day: 29, ch: "email", title: "Subscriber year in review" },
+  { day: 31, ch: "social", title: "New Year hours" },
+];
+export const calFirstWeekday = 1; // Monday = 0, so Dec 1 2026 is a Tuesday
+export const calDays = 31;
+
+// popup: the sign-up form's options.
+export const popTriggers = [
+  {
+    id: "exit",
+    label: "Exit intent",
+    rule: "when the cursor leaves the window",
+  },
+  {
+    id: "delay",
+    label: "After 8 seconds",
+    rule: "8 seconds after the page loads",
+  },
+  { id: "scroll", label: "50% scroll", rule: "when they scroll halfway down" },
+];
+export const popOffers = [
+  {
+    id: "pct",
+    label: "10% off",
+    head: "Take 10% off your first bag",
+    cta: "Get my code",
+  },
+  {
+    id: "ship",
+    label: "Free shipping",
+    head: "Free shipping on your first order",
+    cta: "Unlock free shipping",
+  },
+  {
+    id: "guide",
+    label: "Brew guide",
+    head: "Get our free brewing guide",
+    cta: "Send me the guide",
+  },
+];
+export const popFreq = [
+  { id: "once", label: "Once per visitor" },
+  { id: "week", label: "Once a week" },
+  { id: "session", label: "Every session" },
+];
+
+// inbox: messages from the made-up networks.
+export const inboxMsgs = [
+  {
+    id: "m1",
+    net: "Chirp",
+    who: "Maya Lindqvist",
+    handle: "@mayabrews",
+    sentiment: "negative",
+    text: "Ordered the Guji on Monday and it still says label created. Any update?",
+    ago: "12m",
+  },
+  {
+    id: "m2",
+    net: "Snapgram",
+    who: "Theo Brandt",
+    handle: "@theo.pours",
+    sentiment: "positive",
+    text: "This decaf is the first one my partner can't tell apart. Witchcraft.",
+    ago: "40m",
+  },
+  {
+    id: "m3",
+    net: "Linkfolio",
+    who: "Priya Raman",
+    handle: "Office manager, Kettle & Co",
+    sentiment: "neutral",
+    text: "Do you do office subscriptions for 30 people? Looking for a quote.",
+    ago: "1h",
+  },
+  {
+    id: "m4",
+    net: "Chirp",
+    who: "Jonas Weber",
+    handle: "@jweber",
+    sentiment: "negative",
+    text: "Grinder setting on the bag is way off for espresso. Took me 6 shots.",
+    ago: "2h",
+  },
+  {
+    id: "m5",
+    net: "Snapgram",
+    who: "Lucia Romero",
+    handle: "@lucia.r",
+    sentiment: "positive",
+    text: "Gift box arrived and the card was handwritten. You lot are lovely.",
+    ago: "3h",
+  },
+];
+
+// sov: share of voice against made-up competitors, per period.
+export const sovBrands = [
+  {
+    id: "fernhill",
+    name: "Fernhill Coffee",
+    you: true,
+    bar: "bg-accent",
+    w30: 0.34,
+    w90: 0.29,
+    pos: 0.71,
+    neg: 0.08,
+  },
+  {
+    id: "copperpot",
+    name: "Copperpot Roasters",
+    you: false,
+    bar: "bg-accent-2",
+    w30: 0.27,
+    w90: 0.31,
+    pos: 0.58,
+    neg: 0.14,
+  },
+  {
+    id: "bloom",
+    name: "Bean & Bloom",
+    you: false,
+    bar: "bg-accent-3",
+    w30: 0.22,
+    w90: 0.24,
+    pos: 0.64,
+    neg: 0.11,
+  },
+  {
+    id: "north",
+    name: "Northroast",
+    you: false,
+    bar: "bg-accent-4",
+    w30: 0.17,
+    w90: 0.16,
+    pos: 0.49,
+    neg: 0.21,
+  },
+];
+export const sovMentions = { w30: 8420, w90: 23900 };
+export const sovTopics: Record<string, string[]> = {
+  fernhill: ["handwritten card", "decaf", "Guji", "fast shipping"],
+  copperpot: ["subscription", "price rise", "espresso"],
+  bloom: ["packaging", "single origin", "cafés"],
+  north: ["late delivery", "dark roast", "discount code"],
+};
+
+// influencer: creators to shortlist.
+export const niches = ["Coffee", "Food", "Lifestyle", "Fitness"];
+export const creators = [
+  {
+    id: "c1",
+    name: "Ines Moreau",
+    handle: "@ines.brews",
+    niche: "Coffee",
+    followers: 48200,
+    er: 0.061,
+    cost: 650,
+  },
+  {
+    id: "c2",
+    name: "Kofi Mensah",
+    handle: "@kofikitchen",
+    niche: "Food",
+    followers: 212000,
+    er: 0.028,
+    cost: 2400,
+  },
+  {
+    id: "c3",
+    name: "Hana Sato",
+    handle: "@slowmornings",
+    niche: "Lifestyle",
+    followers: 96500,
+    er: 0.044,
+    cost: 1200,
+  },
+  {
+    id: "c4",
+    name: "Ravi Kapoor",
+    handle: "@ravi.roasts",
+    niche: "Coffee",
+    followers: 18900,
+    er: 0.087,
+    cost: 300,
+  },
+  {
+    id: "c5",
+    name: "Elle Foster",
+    handle: "@ellelifts",
+    niche: "Fitness",
+    followers: 340000,
+    er: 0.019,
+    cost: 3800,
+  },
+  {
+    id: "c6",
+    name: "Mateo Silva",
+    handle: "@mateo.espresso",
+    niche: "Coffee",
+    followers: 7400,
+    er: 0.112,
+    cost: 150,
+  },
+  {
+    id: "c7",
+    name: "Grace Liu",
+    handle: "@gracebakes",
+    niche: "Food",
+    followers: 61000,
+    er: 0.052,
+    cost: 800,
+  },
+];
+export const followerTiers = [
+  { id: "all", label: "Any size", min: 0, max: Infinity },
+  { id: "nano", label: "Nano (<10k)", min: 0, max: 10000 },
+  { id: "micro", label: "Micro (10k–100k)", min: 10000, max: 100000 },
+  { id: "macro", label: "Macro (100k+)", min: 100000, max: Infinity },
+];
+
+// leads: score = sum of signal points.
+export const leads = [
+  {
+    id: "l1",
+    name: "Amara Okafor",
+    company: "Kettle & Co",
+    signals: [
+      ["Visited pricing 3×", 25],
+      ["Opened 4 emails", 12],
+      ["Company size 50–200", 20],
+      ["Requested a quote", 30],
+    ],
+  },
+  {
+    id: "l2",
+    name: "Daniel Novak",
+    company: "Brightdesk",
+    signals: [
+      ["Visited pricing", 10],
+      ["Opened 2 emails", 6],
+      ["Company size 10–50", 10],
+      ["Downloaded brew guide", 15],
+    ],
+  },
+  {
+    id: "l3",
+    name: "Sofia Marin",
+    company: "Harbor Studio",
+    signals: [
+      ["Visited pricing 2×", 18],
+      ["Clicked offer email", 15],
+      ["Company size 50–200", 20],
+      ["Webinar attended", 12],
+    ],
+  },
+  {
+    id: "l4",
+    name: "Kenji Watanabe",
+    company: "Loop Labs",
+    signals: [
+      ["Opened 1 email", 3],
+      ["Company size 1–10", 2],
+      ["Personal email address", -10],
+    ],
+  },
+  {
+    id: "l5",
+    name: "Grace Mutua",
+    company: "Northfield Clinic",
+    signals: [
+      ["Visited pricing", 10],
+      ["Opened 5 emails", 15],
+      ["Company size 200+", 25],
+      ["Unsubscribed from blog", -5],
+    ],
+  },
+] as {
+  id: string;
+  name: string;
+  company: string;
+  signals: [string, number][];
+}[];
+
+// sms: pricing and audience.
+export const smsAudience = 12400;
+export const smsPrice = 0.0079;
+export const smsDefault =
+  "Fernhill: the Guji harvest is back for 10 days. Your code {first_name}10 takes 10% off: fernhill.example/guji";
+export const smsTags = ["{first_name}", "{city}", "{order_link}"];
+
+// budget: monthly budget split, with a diminishing-returns curve per channel (conversions = k * sqrt(spend)).
+export const budgetTotal = 50000;
+export const budgetChannels = [
+  { id: "search", label: "Search", k: 2.1, spend: 20000, bar: "bg-accent" },
+  { id: "social", label: "Social", k: 1.6, spend: 15000, bar: "bg-accent-2" },
+  { id: "video", label: "Video", k: 0.9, spend: 10000, bar: "bg-accent-3" },
+  {
+    id: "email",
+    label: "Email boosts",
+    k: 1.2,
+    spend: 5000,
+    bar: "bg-accent-4",
+  },
+];
+
+// reviews
+export const reviewDist = [
+  { stars: 5, n: 412 },
+  { stars: 4, n: 128 },
+  { stars: 3, n: 41 },
+  { stars: 2, n: 17 },
+  { stars: 1, n: 23 },
+];
+export const reviewList = [
+  {
+    id: "r1",
+    who: "Hannah Becker",
+    stars: 5,
+    site: "Shop",
+    ago: "2 days ago",
+    text: "Guji natural is jammy and bright. Best bag I've had this year.",
+    reply: "",
+  },
+  {
+    id: "r2",
+    who: "Omar Haddad",
+    stars: 2,
+    site: "Maps",
+    ago: "3 days ago",
+    text: "Coffee's great, but the café queue on Saturday was 25 minutes.",
+    reply: "",
+  },
+  {
+    id: "r3",
+    who: "Chloe Martin",
+    stars: 4,
+    site: "Shop",
+    ago: "1 week ago",
+    text: "Lovely decaf. Wish the bags were resealable.",
+    reply: "Thanks Chloe! Resealable bags arrive in January.",
+  },
+  {
+    id: "r4",
+    who: "Lukas Hoffmann",
+    stars: 1,
+    site: "Maps",
+    ago: "1 week ago",
+    text: "Subscription charged twice this month and no reply to my email.",
+    reply: "",
+  },
+  {
+    id: "r5",
+    who: "Aisha Bello",
+    stars: 5,
+    site: "Shop",
+    ago: "2 weeks ago",
+    text: "Handwritten note in my gift box made my week.",
+    reply: "",
+  },
+];
+
+// preferences: topics a subscriber can pick, with emails per month at each frequency.
+export const prefTopics = [
+  {
+    id: "launch",
+    label: "New coffees",
+    desc: "Harvest launches and limited lots",
+    perMonth: 2,
+  },
+  { id: "offers", label: "Offers", desc: "Discounts and bundles", perMonth: 3 },
+  {
+    id: "brew",
+    label: "Brewing tips",
+    desc: "Guides from our baristas",
+    perMonth: 2,
+  },
+  {
+    id: "events",
+    label: "Café events",
+    desc: "Cuppings and tastings near you",
+    perMonth: 1,
+  },
+];
+export const prefFreq = [
+  { id: "all", label: "Everything", mult: 1 },
+  { id: "weekly", label: "Weekly digest", mult: 0 },
+  { id: "monthly", label: "Monthly roundup", mult: 0 },
+];
+export const prefPause = ["30 days", "60 days", "90 days"];
+
+// deliverability: last 30 days, with the mailbox-provider limits for bulk senders.
+export const delivStats = [
+  {
+    id: "spam",
+    label: "Spam complaint rate",
+    v: 0.0012,
+    warn: 0.001,
+    bad: 0.003,
+    fmt: "pct2",
+  },
+  {
+    id: "bounce",
+    label: "Hard bounce rate",
+    v: 0.006,
+    warn: 0.01,
+    bad: 0.02,
+    fmt: "pct1",
+  },
+  {
+    id: "open",
+    label: "Inbox placement",
+    v: 0.943,
+    warn: 0.9,
+    bad: 0.8,
+    fmt: "pct1",
+    higher: true,
+  },
+];
+export const dnsChecks = [
+  {
+    id: "spf",
+    label: "SPF",
+    host: "fernhill.example",
+    ok: true,
+    value: "v=spf1 include:_spf.brightwave.example ~all",
+  },
+  {
+    id: "dkim",
+    label: "DKIM",
+    host: "bw1._domainkey.fernhill.example",
+    ok: true,
+    value: "k=rsa; p=MIIBIjANBgkqh…",
+  },
+  {
+    id: "dmarc",
+    label: "DMARC",
+    host: "_dmarc.fernhill.example",
+    ok: false,
+    value: "v=DMARC1; p=none; rua=mailto:dmarc@fernhill.example",
+  },
+  {
+    id: "unsub",
+    label: "One-click unsubscribe",
+    host: "List-Unsubscribe-Post header",
+    ok: true,
+    value: "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+  },
+];

@@ -2377,6 +2377,66 @@ export const catalog: Record<
         label: "Keyword tracker",
         note: "Position with signed change, volume and ranking URL; up in success, down in danger.",
       },
+      {
+        id: "journey",
+        label: "Automation flow",
+        note: "Trigger, wait, split and messages as one vertical flow, as in Klaviyo flows: select a step for its sent, open, click and revenue, and set each message Live, Manual or Draft.",
+      },
+      {
+        id: "calendar",
+        label: "Marketing calendar",
+        note: "A month of campaigns coloured by channel, as in HubSpot's and CoSchedule's calendars; toggle channels off to see gaps and clashes, and pick a day for its list.",
+      },
+      {
+        id: "popup",
+        label: "Sign-up form builder",
+        note: "Offer, trigger and frequency on the left, a live desktop or mobile preview on the right, as in Klaviyo and Shopify forms; a plain sentence says when it shows.",
+      },
+      {
+        id: "inbox",
+        label: "Social inbox",
+        note: "Every network's messages in one queue with sentiment, as in Sprout Social's Smart Inbox; saved replies fill the box and answered messages move to Done.",
+      },
+      {
+        id: "sov",
+        label: "Share of voice",
+        note: "Your share of mentions against competitors as one 100% bar, with sentiment per brand and what people talk about, as in Brandwatch and Talkwalker.",
+      },
+      {
+        id: "influencer",
+        label: "Creator discovery",
+        note: "Filter creators by audience size, engagement floor and niche, as in Modash and Upfluence; cost per engager beats follower count, and the shortlist totals reach and cost.",
+      },
+      {
+        id: "leads",
+        label: "Lead scoring",
+        note: "Scores built from visible signals, as in HubSpot lead scoring; drag the MQL threshold and watch who qualifies, and open a lead to see where its points came from.",
+      },
+      {
+        id: "sms",
+        label: "SMS composer",
+        note: "Encoding, segment count and cost update as you type, as in Attentive and Twilio's tools; one emoji switches to Unicode and the counter says why it doubled.",
+      },
+      {
+        id: "budget",
+        label: "Budget allocator",
+        note: "Sliders split a fixed budget with diminishing returns per channel, as in Google's Meridian and Recast; 'next $1k' shows the marginal gain, and Optimise balances it.",
+      },
+      {
+        id: "reviews",
+        label: "Review replies",
+        note: "Rating breakdown that filters the list, as in Birdeye and Google Business Profile; unanswered low ratings are flagged, and replies post in place.",
+      },
+      {
+        id: "preferences",
+        label: "Preference center",
+        note: "Topics, frequency and a pause before the unsubscribe-all link, as in Substack and Mailchimp; a live line says how many emails a month to expect.",
+      },
+      {
+        id: "deliverability",
+        label: "Sender health",
+        note: "Spam and bounce rates gauged against Gmail and Yahoo's bulk-sender limits, plus SPF, DKIM, DMARC and one-click unsubscribe checks with the record to copy.",
+      },
     ],
   },
   photography: {
