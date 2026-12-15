@@ -1,6 +1,30 @@
 <script lang="ts">
+  import {
+    DAY,
+    levels,
+    svcNames,
+    msgs,
+    ranges,
+    W,
+    H,
+    PAD,
+    SLO,
+    stages,
+    initialJobs,
+    deploys,
+    incSteps,
+    responders,
+    nsList,
+    apps,
+    appNs,
+    BUDGET,
+    groupings,
+    changes,
+    DAYS,
+    ELAPSED,
+  } from "~/data/devops.ts";
   import { browser } from "clarusjs/runtime";
-  import { fakeList, initials } from "~/lib/fake.ts";
+  import { initials } from "~/lib/fake.ts";
   const { variant = "health" } = defProps<{ variant?: string }>();
 
   // Deterministic noise so SSR and hydration agree.
@@ -8,7 +32,6 @@
     const x = Math.sin(n * 12.9898 + 4.1414) * 43758.5453;
     return x - Math.floor(x);
   };
-  const DAY = 864e5;
   const TODAY = Date.UTC(2026, 11, 9);
   const dayLabel = (back: number) =>
     new Date(TODAY - back * DAY).toLocaleDateString("en-US", {
@@ -186,38 +209,6 @@
   let bannerOpen = state(true);
 
   // ---------- logs: live tail ----------
-  const levels = ["DEBUG", "INFO", "WARN", "ERROR"];
-  const svcNames = [
-    "checkout-api",
-    "auth-gateway",
-    "ledger-worker",
-    "search-indexer",
-    "edge-cdn",
-  ];
-  const msgs: Record<string, string[]> = {
-    DEBUG: [
-      "cache lookup key=cart:{id} hit=true",
-      "pool stats active=14 idle=6 waiting=0",
-      "feature flag new-pricing evaluated=false",
-    ],
-    INFO: [
-      "GET /v2/orders/{id} 200 in {ms}ms",
-      "POST /v2/checkout 201 in {ms}ms",
-      "user session refreshed uid={id}",
-      "job settle-batch completed items=128",
-      "deploy v4.18.2 health check passed",
-    ],
-    WARN: [
-      "slow query on orders_by_customer took {ms}ms",
-      "retrying upstream payments-core attempt=2",
-      "rate limit at 80% for tenant t_{id}",
-    ],
-    ERROR: [
-      "upstream timeout payments-core after 5000ms",
-      "POST /v2/checkout 502 bad gateway",
-      "ledger write failed: deadlock detected, rolling back",
-    ],
-  };
   type Line = {
     seq: number;
     ts: string;
@@ -381,12 +372,6 @@
     );
 
   // ---------- metrics: latency percentiles ----------
-  const ranges = [
-    { id: "1h", n: 60, step: 1, unit: "min" },
-    { id: "6h", n: 72, step: 5, unit: "min" },
-    { id: "24h", n: 96, step: 15, unit: "min" },
-    { id: "7d", n: 84, step: 120, unit: "min" },
-  ];
   let mRange = state("6h");
   const pickRange = (id: string) => {
     mRange = id;
@@ -443,10 +428,6 @@
       }),
     );
   });
-  const W = 640;
-  const H = 240;
-  const PAD = 36;
-  const SLO = 500;
   const yMax = derived(() =>
     Math.max(600, Math.ceil(Math.max(...values.flat()) / 100) * 100),
   );
@@ -490,68 +471,6 @@
   const breaches = derived(() => values[2].filter((v) => v > SLO).length);
 
   // ---------- pipeline: stages with retry and approval ----------
-  const stages = [
-    {
-      id: "build",
-      name: "Build",
-      jobs: [
-        { id: "compile", name: "Compile", d: "1m 12s" },
-        { id: "image", name: "Container image", d: "2m 40s" },
-      ],
-    },
-    {
-      id: "test",
-      name: "Test",
-      jobs: [
-        { id: "unit", name: "Unit tests", d: "3m 05s" },
-        { id: "integ", name: "Integration tests", d: "4m 18s" },
-        { id: "lint", name: "Lint and types", d: "48s" },
-      ],
-    },
-    {
-      id: "scan",
-      name: "Security",
-      jobs: [
-        { id: "sast", name: "Static analysis", d: "1m 31s" },
-        { id: "deps", name: "Dependency audit", d: "22s" },
-      ],
-    },
-    {
-      id: "staging",
-      name: "Staging",
-      jobs: [
-        { id: "deploy-stg", name: "Deploy staging", d: "1m 54s" },
-        { id: "smoke", name: "Smoke tests", d: "39s" },
-      ],
-    },
-    {
-      id: "approve",
-      name: "Approval",
-      jobs: [{ id: "gate", name: "Release manager", d: "" }],
-    },
-    {
-      id: "prod",
-      name: "Production",
-      jobs: [
-        { id: "canary", name: "Canary 10%", d: "5m 00s" },
-        { id: "rollout", name: "Full rollout", d: "3m 12s" },
-      ],
-    },
-  ];
-  const initialJobs: Record<string, string> = {
-    compile: "passed",
-    image: "passed",
-    unit: "passed",
-    integ: "failed",
-    lint: "passed",
-    sast: "passed",
-    deps: "passed",
-    "deploy-stg": "waiting",
-    smoke: "waiting",
-    gate: "waiting",
-    canary: "waiting",
-    rollout: "waiting",
-  };
   let jobs = state<Record<string, string>>({ ...initialJobs });
   let clock = state(10 * 60 + 52);
   const clockText = () => pad(Math.floor(clock / 60)) + ":" + pad(clock % 60);
@@ -662,33 +581,8 @@
           ? "manual"
           : "running";
   });
-  const deploys = fakeList(4410, 4, (f, i) => ({
-    v: "v4.18." + (3 - i),
-    env: i % 2 ? "staging" : "production",
-    who: f.person.firstName() + " " + f.person.lastName(),
-    when: [
-      "Yesterday 17:20",
-      "Yesterday 11:02",
-      "Dec 7, 15:48",
-      "Dec 6, 09:14",
-    ][i],
-    dur: ["9m 41s", "6m 02s", "11m 15s", "8m 30s"][i],
-    s: i === 2 ? "failed" : "passed",
-  }));
-
   // ---------- incident ----------
-  const incSteps = ["Investigating", "Identified", "Monitoring", "Resolved"];
   let incStep = state(1);
-  const responders = fakeList(5120, 4, (f, i) => ({
-    name: f.person.firstName() + " " + f.person.lastName(),
-    role: [
-      "Incident commander",
-      "Communications",
-      "Operations",
-      "Subject expert",
-    ][i],
-    since: ["09:44", "09:51", "09:46", "10:05"][i],
-  }));
   let incUpdates = state([
     {
       t: "10:18",
@@ -763,7 +657,6 @@
   };
 
   // ---------- cluster: nodes and pods heat ----------
-  const nsList = ["all", "payments", "search", "platform", "web"];
   type Pod = {
     id: string;
     app: string;
@@ -773,26 +666,6 @@
     status: string;
     restarts: number;
     age: string;
-  };
-  const apps = [
-    "checkout-api",
-    "ledger-worker",
-    "search-indexer",
-    "query-api",
-    "ingress",
-    "coredns",
-    "web-ssr",
-    "img-resizer",
-  ];
-  const appNs: Record<string, string> = {
-    "checkout-api": "payments",
-    "ledger-worker": "payments",
-    "search-indexer": "search",
-    "query-api": "search",
-    ingress: "platform",
-    coredns: "platform",
-    "web-ssr": "web",
-    "img-resizer": "web",
   };
   const nodes = Array.from({ length: 6 }, (_, n) => {
     const count = 9 + Math.floor(rnd(n * 31) * 7);
@@ -888,34 +761,6 @@
   const restartPod = () => (restarted = podSel);
 
   // ---------- cost: month to date vs budget ----------
-  const BUDGET = 48000;
-  const groupings: Record<string, { name: string; share: number }[]> = {
-    Service: [
-      { name: "Compute", share: 0.38 },
-      { name: "Managed Postgres", share: 0.21 },
-      { name: "Kubernetes", share: 0.14 },
-      { name: "Object storage", share: 0.1 },
-      { name: "Network egress", share: 0.09 },
-      { name: "Other", share: 0.08 },
-    ],
-    Team: [
-      { name: "Payments", share: 0.31 },
-      { name: "Discovery", share: 0.24 },
-      { name: "Platform", share: 0.19 },
-      { name: "Data", share: 0.14 },
-      { name: "Growth", share: 0.07 },
-      { name: "Untagged", share: 0.05 },
-    ],
-    Environment: [
-      { name: "production", share: 0.64 },
-      { name: "staging", share: 0.15 },
-      { name: "preview", share: 0.09 },
-      { name: "ci", share: 0.07 },
-      { name: "sandbox", share: 0.03 },
-      { name: "Untagged", share: 0.02 },
-    ],
-  };
-  const changes = [12.4, -3.1, 28.6, 1.2, -8.4, 4.9];
   let costBy = state("Service");
   let costHov = state(-1);
   const costFills = [
@@ -934,8 +779,6 @@
     "bg-fg/45",
     "bg-border",
   ];
-  const DAYS = 31;
-  const ELAPSED = 9;
   const dailyTotal = Array.from({ length: DAYS }, (_, d) =>
     Math.round(
       1550 + rnd(d * 19) * 280 + (d % 7 > 4 ? -260 : 0) + (d === 6 ? 900 : 0),

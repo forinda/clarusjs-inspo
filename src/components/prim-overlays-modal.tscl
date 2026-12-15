@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { me, draftStart, orders, products } from "~/data/prims/overlays.ts";
   // Dialog, AlertDialog and Drawer demos. Dialogs are native (top layer); the drawers are absolute inside the demo's relative root.
-  import { fake, fakeList, initials } from "~/lib/fake.ts";
-  import { pic } from "~/lib/img.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+
   import { trapTab } from "~/lib/prims/overlays.ts";
   const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
 
@@ -15,18 +16,6 @@
   const remember = () => (back = document.activeElement as HTMLElement | null);
   const restore = () => requestAnimationFrame(() => back?.focus());
 
-  // ── Dialog: edit profile ──────────────────────────────────────────────
-  const me = fake(300, (f) => {
-    const first = f.person.firstName(),
-      last = f.person.lastName();
-    return {
-      name: `${first} ${last}`,
-      email: f.internet
-        .email({ firstName: first, lastName: last })
-        .toLowerCase(),
-      bio: f.person.jobTitle(),
-    };
-  });
   let profile = state({ ...me });
   let dName = state("");
   let dEmail = state("");
@@ -130,12 +119,6 @@
     () => projects.find((p) => p.name === doomed)?.deploys ?? 0,
   );
 
-  // ── AlertDialog: discard unsaved changes ─────────────────────────────
-  const draftStart = fake(
-    303,
-    (f) =>
-      `${f.commerce.productName()} now syncs across devices. We fixed a crash when exporting large reports, and invoices show the customer's tax ID.`,
-  );
   let note = state(draftStart);
   let savedNote = state(draftStart);
   let editorOpen = state(true);
@@ -151,19 +134,6 @@
     editorOpen = false;
   };
 
-  // ── Drawer: order details side sheet ─────────────────────────────────
-  const orders = fakeList(304, 5, (f) => ({
-    id: `#${f.number.int({ min: 1000, max: 9999 })}`,
-    customer: `${f.person.firstName()} ${f.person.lastName()}`,
-    email: f.internet.email().toLowerCase(),
-    item: f.commerce.productName(),
-    total: f.commerce.price({ min: 20, max: 900, symbol: "$" }),
-    status: f.helpers.arrayElement(["Paid", "Pending", "Refunded"]),
-    date: f.date
-      .recent({ days: 14, refDate: "2026-12-09" })
-      .toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    city: f.location.city(),
-  }));
   let sheet = state(-1);
   let lastSheet = state(0);
   const openSheet = (i: number, e: Event) => {
@@ -190,13 +160,6 @@
         ? "bg-warning-soft text-fg"
         : "bg-surface-2 text-muted");
 
-  // ── Drawer: mobile filter bottom sheet ───────────────────────────────
-  const products = fakeList(305, 6, (f, i) => ({
-    name: f.commerce.productName().split(" ").slice(-2).join(" "),
-    price: f.number.int({ min: 18, max: 140 }),
-    size: f.helpers.arrayElement(["S", "M", "L"]),
-    img: pic(`prim-shop-${i}`, 240, 240),
-  }));
   let filterOpen = state(false);
   let sizes = state<string[]>([]);
   let maxPrice = state(140);

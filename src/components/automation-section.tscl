@@ -1,5 +1,24 @@
 <script lang="ts">
-  import { fakeList, initials } from "~/lib/fake.ts";
+  import {
+    appHue,
+    ops,
+    condFields,
+    numOps,
+    textOps,
+    actionKinds,
+    appCats,
+    who,
+    runFilters,
+    ppl,
+    dayNames,
+    monNames,
+    minuteOpts,
+    tplCats,
+    formFields,
+    derivedSrc,
+    targets,
+  } from "~/data/automation.ts";
+  import { initials } from "~/lib/fake.ts";
   const { variant = "builder" } = defProps<{ variant?: string }>();
   // Business workflow automation for a fabricated platform ("Tidewire") at a fabricated company ("Northloop Supply").
   // Every connected app is made up: Ledgerly (CRM), Pinecall (team chat), Mailbarn (email), Taskwell (tasks),
@@ -33,27 +52,6 @@
   const knobCls = (on: boolean) =>
     "bg-bg absolute size-4 rounded-full shadow transition-all " +
     (on ? "left-[18px]" : "left-0.5");
-  // Fake app tiles: a hue per app, so logos stay made up and theme-neutral.
-  const appHue: Record<string, number> = {
-    Ledgerly: 250,
-    Pinecall: 150,
-    Mailbarn: 30,
-    Taskwell: 300,
-    Formjar: 200,
-    Billcove: 85,
-    Sheetly: 140,
-    Hirebay: 0,
-    Helpnest: 330,
-    Signloft: 270,
-    Tidewire: 220,
-    Calendo: 50,
-    Paysprout: 120,
-    Drivebox: 230,
-    Shipcrate: 20,
-    Pulsedesk: 180,
-    Quotewell: 60,
-    Rostery: 280,
-  };
   const appStyle = (app: string) =>
     `background: oklch(0.7 0.13 ${appHue[app] ?? 220} / 0.18); color: oklch(0.55 0.15 ${appHue[app] ?? 220})`;
   const appInitial = (app: string) => app.slice(0, 2);
@@ -257,9 +255,6 @@
       ? "border-accent text-accent"
       : "border-border text-muted hover:border-accent hover:text-accent");
   const branchCls = derived(() => nodeCls("branch"));
-  const ops = ["is over", "is under", "equals", "contains"];
-  const condFields = ["Team size", "Country", "Email domain", "Plan interest"];
-
   // ---------- rules: When / If / Then rows ----------
   type Field = {
     k: string;
@@ -347,24 +342,8 @@
     },
   };
   const ruleTriggerKeys = Object.keys(ruleTriggers);
-  const numOps = ["is over", "is under", "equals"];
-  const textOps = ["is", "is not", "contains"];
   type RCond = { id: number; field: string; op: string; value: string };
   type RAct = { id: number; kind: string; target: string };
-  const actionKinds: Record<
-    string,
-    { label: string; app: string; ph: string }
-  > = {
-    message: { label: "Post a message in", app: "Pinecall", ph: "#channel" },
-    email: { label: "Send an email to", app: "Mailbarn", ph: "person or list" },
-    task: { label: "Create a task for", app: "Taskwell", ph: "assignee" },
-    field: {
-      label: "Set a field on the record",
-      app: "Ledgerly",
-      ph: "Field = value",
-    },
-    sheet: { label: "Add a row to", app: "Sheetly", ph: "sheet name" },
-  };
   const actionKeys = Object.keys(actionKinds);
   let ruleTrig = state("deal");
   let rconds = state<RCond[]>([
@@ -618,16 +597,6 @@
       actions: ["Create shipment"],
     },
   ];
-  const appCats = [
-    "All",
-    "CRM",
-    "Communication",
-    "Productivity",
-    "Finance",
-    "HR",
-    "Support",
-    "Operations",
-  ];
   let appQ = state("");
   let appCat = state("All");
   let appSel = state("Pinecall");
@@ -686,11 +655,6 @@
     by: string;
     steps: RStep[];
   };
-  const who = fakeList(
-    4101,
-    6,
-    (f) => f.person.firstName() + " " + f.person.lastName(),
-  );
   const ok = (name: string, app: string, ms: number, log: string): RStep => ({
     name,
     app,
@@ -834,7 +798,6 @@
   ]);
   let runFilter = state("All");
   let openRun = state("4820");
-  const runFilters = ["All", "Failed", "Running", "Succeeded"];
   const runMatch = (r: Run, f: string) =>
     f === "All" ||
     (f === "Failed" && r.status === "failed") ||
@@ -961,11 +924,6 @@
     steps: AStep[];
     log: string[];
   };
-  const ppl = fakeList(
-    4202,
-    8,
-    (f) => f.person.firstName() + " " + f.person.lastName(),
-  );
   let reqs = state<Req[]>([
     {
       id: "PR-1042",
@@ -1153,21 +1111,6 @@
   };
   // Fixed "now" so the server render and the browser agree: Wed Dec 9 2026, 10:20 local.
   const NOW = new Date(2026, 11, 9, 10, 20);
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const monNames = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
   let jobs = state<Job[]>([
     {
       id: 1,
@@ -1334,7 +1277,6 @@
     "border-border cursor-pointer border-t transition-colors " +
     (id === jobSel ? "bg-accent-soft" : "hover:bg-surface-2");
   const timeVal = derived(() => pad(job.h) + ":" + pad(job.m));
-  const minuteOpts = [0, 5, 10, 15, 20, 30, 45];
   const domOpts = Array.from({ length: 28 }, (_, i) => i + 1);
 
   // ---------- templates: gallery with preview ----------
@@ -1466,7 +1408,6 @@
       mins: 3,
     },
   ];
-  const tplCats = ["All", "Sales", "Finance", "HR", "Support", "Operations"];
   let tplCat = state("All");
   let tplQ = state("");
   let tplSel = state("t2");
@@ -1495,37 +1436,6 @@
   );
 
   // ---------- formmap: form fields → CRM record ----------
-  const formFields = [
-    { k: "full_name", label: "Full name", sample: "Amara Okafor" },
-    {
-      k: "work_email",
-      label: "Work email",
-      sample: "amara@harborfreight.example",
-    },
-    { k: "company", label: "Company", sample: "Harbor Freightworks" },
-    { k: "team_size", label: "Team size", sample: "51–200" },
-    { k: "phone", label: "Phone", sample: "+44 20 7946 0321" },
-    {
-      k: "message",
-      label: "What do you need?",
-      sample: "Route planning for 40 vans.",
-    },
-  ];
-  // Derived sources: split one field so it fills two targets.
-  const derivedSrc = [
-    { k: "full_name:first", label: "Full name → first word" },
-    { k: "full_name:rest", label: "Full name → rest" },
-  ];
-  const targets = [
-    { k: "first", label: "First name", req: true, guess: "full_name:first" },
-    { k: "last", label: "Last name", req: true, guess: "full_name:rest" },
-    { k: "email", label: "Email", req: true, guess: "work_email" },
-    { k: "company", label: "Company", req: false, guess: "company" },
-    { k: "size", label: "Employees", req: false, guess: "team_size" },
-    { k: "phone", label: "Phone", req: false, guess: "phone" },
-    { k: "notes", label: "Notes", req: false, guess: "message" },
-    { k: "source", label: "Lead source", req: false, guess: "fixed" },
-  ];
   let mapping = state<Record<string, string>>({
     first: "",
     last: "",

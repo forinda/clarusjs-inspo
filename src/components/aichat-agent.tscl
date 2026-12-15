@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { accounts, from, TICK } from "~/data/aichat.ts";
   // Agent run: a plan checklist beside a live step log. Tool calls run one by one and expand to show their input
   // and output; the step with side effects (sending email) stops for approve / edit / deny, and a denial changes
   // the next step instead of failing the run. Pause, stop and restart.
   import { browser } from "clarusjs/runtime";
-  import { fakeList } from "~/lib/fake.ts";
 
   type Tool =
     "search" | "file" | "terminal" | "mail" | "send" | "crm" | "summary";
@@ -16,13 +16,6 @@
     approve?: boolean;
   };
   type Phase = "running" | "paused" | "waiting" | "done" | "stopped";
-  const accounts = fakeList(915, 14, (f) => ({
-    name: f.company.name(),
-    owner: f.person.firstName(),
-    drop: f.number.int({ min: 31, max: 72 }),
-    score: f.number.float({ min: 0.55, max: 0.97, fractionDigits: 2 }),
-  })).sort((a, b) => b.score - a.score);
-  const from = "mara@fieldnote.example";
   let subject = state("Checking in before your renewal");
   let decision = state<"" | "approved" | "denied">("");
   const steps = derived<Step[]>(() => [
@@ -104,8 +97,6 @@
   let elapsed = state(0);
   let open = state<number[]>([]);
   let editing = state(false);
-  const TICK = 250;
-
   function tick() {
     if (phase !== "running") return;
     elapsed += TICK;

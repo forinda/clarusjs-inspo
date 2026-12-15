@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { sample, hint, open } from "~/data/prims/editors.ts";
   // Prompt/template editor: typing {{name}} turns into a variable chip (an editor "atom"); a form fills the
   // variables and a live preview shows the result. Variants: 0 AI prompt (with a test run), 1 notification email.
   import { editor, editorOf, type Editor } from "@clarusjs/editor";
   import { kit, option, suggest, toMarkdown, watch } from "~/lib/editor/kit.ts";
   import { mockProvider } from "~/lib/editor/provider.ts";
-  import { fake } from "~/lib/fake.ts";
+
   const { variant = 0 } = defProps<{ variant?: number }>();
 
   const ai = mockProvider({ seed: 21 });
@@ -13,19 +14,6 @@
     `<p>You are a support agent for ${v("product")}. Write a reply to ${v("customer")} about ${v("issue")}.</p><p>Keep it under ${v("words")} words, in a ${v("tone")} tone, and end with one clear next step.</p>`,
     `<p>Hi ${v("first_name")},</p><p>Your ${v("plan")} plan renews on ${v("renewal_date")}. We'll charge ${v("amount")} to the card ending ${v("card_last4")}.</p>`,
   ];
-  const sample = fake(440, (f) => ({
-    product: "Acme Cloud",
-    customer: f.person.firstName(),
-    issue: "a double charge on their last invoice",
-    words: "120",
-    tone: "warm",
-    first_name: f.person.firstName(),
-    plan: "Team",
-    renewal_date: "March 3",
-    amount: "$48.00",
-    card_last4: String(f.number.int({ min: 1000, max: 9999 })),
-  }));
-
   let ed: Editor | null = null;
   let vars = state<string[]>([]);
   let values = state<Record<string, string>>({ ...sample });
@@ -100,8 +88,6 @@
     if (!ed.view.hasFocus()) ed.focus();
     ed.run("variable", name);
   };
-  const hint = "{{name}}";
-  const open = "{{";
   const keep = (e: MouseEvent) => e.preventDefault();
   const setVal = (k: string, e: Event) =>
     (values = { ...values, [k]: (e.target as HTMLInputElement).value });

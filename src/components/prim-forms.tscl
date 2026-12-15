@@ -1,4 +1,25 @@
 <script lang="ts">
+  import {
+    project,
+    mail,
+    contacts,
+    taken,
+    billing,
+    prefs,
+    rows,
+    perms,
+    cats,
+    speeds,
+    subtotal,
+    channels,
+    envs,
+    notes,
+    person,
+    usd,
+    item,
+    codes,
+    email,
+  } from "~/data/prims/forms.ts";
   // Renders one forms primitive: a small thumbnail (thumb) or the live use-case demo [demo] for [name].
   import { fake, fakeList, initials } from "~/lib/fake.ts";
 
@@ -33,10 +54,6 @@
   const money = (n: number) =>
     n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 
-  // ── button ───────────────────────────────────────────────────────────
-  const project = fake(100, (f) =>
-    `${f.word.adjective()}-${f.word.noun()}`.toLowerCase(),
-  );
   let delTyped = state("");
   let delDone = state(false);
   let saveState = state<"idle" | "pending" | "saved">("idle");
@@ -49,21 +66,6 @@
     saveState = "idle";
   };
   let tbNote = state("");
-  const mail = fake(101, (f) => ({
-    from: `${f.person.firstName()} ${f.person.lastName()}`,
-    subject: f.company.catchPhrase(),
-  }));
-
-  // ── input ────────────────────────────────────────────────────────────
-  const contacts = fakeList(102, 8, (f) => {
-    const n = `${f.person.firstName()} ${f.person.lastName()}`;
-    return {
-      name: n,
-      email: f.internet
-        .email({ firstName: n.split(" ")[0], lastName: n.split(" ")[1] })
-        .toLowerCase(),
-    };
-  });
   let q = state("");
   const hits = derived(() =>
     contacts.filter((c) =>
@@ -101,7 +103,6 @@
           ? "Enter an email like name@company.com."
           : "",
   );
-  const taken = ["admin", "support", "acme"];
   let fUser = state("");
   let fUserTouched = state(false);
   const fUserErr = derived(() => {
@@ -115,12 +116,6 @@
   let bio = state(fake(103, (f) => f.person.bio()));
   const bioLeft = derived(() => 160 - bio.length);
 
-  // ── fieldset ─────────────────────────────────────────────────────────
-  const billing = fake(104, (f) => ({
-    street: f.location.streetAddress(),
-    city: f.location.city(),
-    zip: f.location.zipCode("#####"),
-  }));
   let sameAsBilling = state(true);
   let ship = state({ street: "", city: "", zip: "" });
   const shipView = derived(() => (sameAsBilling ? billing : ship));
@@ -226,51 +221,11 @@
   let terms = state(false);
   let termsTried = state(false);
   let termsDone = state(false);
-  const prefs = [
-    {
-      id: "security",
-      label: "Security alerts",
-      hint: "New sign-ins and password changes. Required.",
-      locked: true,
-    },
-    {
-      id: "product",
-      label: "Product updates",
-      hint: "Monthly, what's new in Acme.",
-    },
-    {
-      id: "tips",
-      label: "Tips and tutorials",
-      hint: "Short guides, about twice a month.",
-    },
-    {
-      id: "research",
-      label: "Research invitations",
-      hint: "Paid interviews about upcoming features.",
-    },
-  ];
   let prefOn = state<string[]>(["security", "product"]);
-  const rows = fakeList(106, 5, (f) => ({
-    id: f.string.alphanumeric(6),
-    name: `${f.person.firstName()} ${f.person.lastName()}`,
-    company: f.company.name(),
-    amount: f.number.int({ min: 120, max: 9800 }),
-  }));
   let picked = state<string[]>([rows[1].id, rows[3].id]);
   const allPicked = derived(() => picked.length === rows.length);
   const somePicked = derived(() => picked.length > 0 && !allPicked);
 
-  // ── checkbox-group ───────────────────────────────────────────────────
-  const perms = [
-    {
-      group: "Billing",
-      items: ["View invoices", "Update payment method", "Download receipts"],
-    },
-    {
-      group: "Projects",
-      items: ["Create projects", "Archive projects", "Manage members"],
-    },
-  ];
   let permOn = state<string[]>([
     "View invoices",
     "Download receipts",
@@ -280,47 +235,18 @@
   ]);
   const permCount = (items: string[]) =>
     items.filter((i) => permOn.includes(i)).length + "/" + items.length;
-  const cats = fake(107, (f) =>
-    ["Electronics", "Home", "Garden", "Sports", "Books"].map((c) => ({
-      c,
-      n: f.number.int({ min: 8, max: 140 }),
-    })),
-  );
   let catOn = state<string[]>(["Home", "Garden"]);
   const catNames = cats.map((c) => c.c);
   const catTotal = derived(() =>
     cats.filter((c) => catOn.includes(c.c)).reduce((s, c) => s + c.n, 0),
   );
 
-  // ── radio-group ──────────────────────────────────────────────────────
-  const speeds = [
-    { id: "standard", label: "Standard", eta: "4–6 business days", price: 0 },
-    { id: "express", label: "Express", eta: "2 business days", price: 9 },
-    {
-      id: "overnight",
-      label: "Overnight",
-      eta: "Not available for this address",
-      price: 24,
-      off: true,
-    },
-  ];
   let speed = state("express");
-  const subtotal = 86;
   const speedCost = derived(
     () => speeds.find((s) => s.id === speed)?.price ?? 0,
   );
   let interval = state("year");
 
-  // ── switch ───────────────────────────────────────────────────────────
-  const channels = [
-    {
-      id: "push",
-      label: "Push notifications",
-      hint: "On your phone and desktop",
-    },
-    { id: "email", label: "Email digest", hint: "A summary every morning" },
-    { id: "sms", label: "Text message", hint: "Only for urgent incidents" },
-  ];
   let chOn = state<Record<string, boolean>>({
     push: true,
     email: true,
@@ -332,11 +258,6 @@
     const on = (e.target as HTMLInputElement).checked;
     chSaved = `${label} ${on ? "on" : "off"}. Saved.`;
   };
-  const envs = [
-    { id: "dev", label: "Development" },
-    { id: "staging", label: "Staging" },
-    { id: "prod", label: "Production", locked: true },
-  ];
   let flagOn = state<Record<string, boolean>>({
     dev: true,
     staging: false,
@@ -350,30 +271,10 @@
     flagBusy = "";
   };
 
-  // ── toggle ───────────────────────────────────────────────────────────
-  const notes = fakeList(108, 4, (f, i) => ({
-    id: i,
-    title: [
-      "Q3 launch checklist",
-      "Door code for the studio",
-      "Vendor contacts",
-      "Retro notes",
-    ][i],
-    by: `${f.person.firstName()} ${f.person.lastName()}`,
-    when: f.date
-      .recent({ days: 20, refDate: "2026-12-01" })
-      .toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-  }));
   let pinned = state<Record<number, boolean>>({ 1: true });
   const noteList = derived(() =>
     [...notes].sort((a, b) => +!!pinned[b.id] - +!!pinned[a.id]),
   );
-  const person = fake(109, (f) => ({
-    name: `${f.person.firstName()} ${f.person.lastName()}`,
-    job: f.person.jobTitle(),
-    city: f.location.city(),
-    followers: f.number.int({ min: 200, max: 4000 }),
-  }));
   let following = state(false);
   let starred = state(true);
 
@@ -382,17 +283,6 @@
   let qty = state<number | null>(2);
   let price = state<number | null>(49);
   let temp = state<number | null>(21.5);
-  const usd = { style: "currency", currency: "USD" } as const;
-  const item = fake(111, (f) => ({
-    name: f.commerce.productName(),
-    price: +f.commerce.price({ min: 12, max: 90 }),
-  }));
-
-  // ── otp-field ────────────────────────────────────────────────────────
-  const codes = fake(112, (f) => [f.string.numeric(6), f.string.numeric(6)]);
-  const email = fake(113, (f) =>
-    f.internet.email({ provider: "northwind.io" }).toLowerCase(),
-  );
   let otp = state(["", "", "", "", "", ""]);
   let otpState = state<"idle" | "checking" | "ok" | "bad">("idle");
   let trust = state(true);
