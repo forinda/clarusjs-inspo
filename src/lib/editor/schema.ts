@@ -12,6 +12,7 @@ import type { MarkType, Node as PMNode, NodeType } from "prosemirror-model";
 import {
   liftListItem,
   sinkListItem,
+  splitListItem,
   wrapInList,
 } from "prosemirror-schema-list";
 import {
@@ -152,6 +153,10 @@ export const lists = defineExtension({
     liftListItem: () => liftListItem(s.nodes.list_item!),
   }),
   keys: (s) => ({
+    // Enter splits the item (an empty one leaves the list), before the editor's own Enter (send, or a plain split)
+    Enter: (state, dispatch) =>
+      splitListItem(s.nodes.list_item!)(state, dispatch) ||
+      liftListItem(s.nodes.list_item!)(state, dispatch),
     Tab: sinkListItem(s.nodes.list_item!),
     "Shift-Tab": liftListItem(s.nodes.list_item!),
   }),
@@ -294,6 +299,28 @@ const setAttrs = (
 export const notion = defineExtension({
   name: "notion",
   requires: ["base"],
+  // Enter in a to-do starts the next to-do; in an empty one it turns back into a paragraph
+  keys: (s) => ({
+    Enter: (state, dispatch) => {
+      const { $from, $to } = state.selection;
+      // a selection across blocks takes the editor's own Enter
+      if ($from.parent.type !== s.nodes.todo || !$from.sameParent($to))
+        return false;
+      if (!$from.parent.content.size)
+        return setBlockType(s.nodes.paragraph!)(state, dispatch);
+      if (dispatch) {
+        const tr = state.tr.deleteSelection();
+        dispatch(
+          tr
+            .split(tr.selection.from, 1, [
+              { type: s.nodes.todo!, attrs: { checked: false } },
+            ])
+            .scrollIntoView(),
+        );
+      }
+      return true;
+    },
+  }),
   nodes: {
     todo: {
       attrs: { checked: { default: false } },
