@@ -1,0 +1,1046 @@
+<script lang="ts">
+  import {
+    meteors,
+    meshes,
+    typedWords,
+    rippleRows,
+    dockApps,
+    orbitApps,
+    compare,
+    revenueStart,
+    sales,
+    scrambleHead,
+    scrambleLinks,
+    walletCards,
+    revealCopy,
+  } from "~/data/effects.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "meteors", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => `fx-${uid}-${s}`;
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+
+  // ── meteors ──────────────────────────────────────────────────────────
+  let heavy = state(false);
+  const shownMeteors = derived(() => meteors.slice(0, heavy ? 30 : 14));
+  const meteorStyle = (m: { left: number; delay: number; dur: number }) =>
+    `left:${m.left}%;animation-delay:${m.delay}s;animation-duration:${m.dur}s`;
+
+  // ── mesh gradient: registered custom properties let the blobs glide between layouts ──
+  let mesh = state(0);
+  const meshStyle = derived(() => {
+    const p = meshes[mesh];
+    return `--ax:${p[0]}%;--ay:${p[1]}%;--bx:${p[2]}%;--by:${p[3]}%;--cx:${p[4]}%;--cy:${p[5]}%`;
+  });
+
+  // ── typewriter ───────────────────────────────────────────────────────
+  let typed = state(typedWords[0]);
+  let typing = state(true);
+  // types and deletes one character per tick; stops when the element leaves the page
+  const typewriter = (el: HTMLElement) => {
+    let w = 0,
+      n = typedWords[0].length,
+      dir = -1,
+      hold = 14;
+    const tick = () => {
+      if (!el.isConnected) return;
+      if (typing) {
+        if (hold > 0) hold--;
+        else {
+          n += dir;
+          if (n <= 0) {
+            dir = 1;
+            w = (w + 1) % typedWords.length;
+          } else if (n >= typedWords[w].length) {
+            dir = -1;
+            hold = 14;
+          }
+          typed = typedWords[w].slice(0, Math.max(n, 0));
+        }
+      }
+      setTimeout(tick, dir < 0 && !hold ? 55 : 95);
+    };
+    setTimeout(tick, 400);
+  };
+
+  // ── ripple (Material ink) ────────────────────────────────────────────
+  let toggles = state([true, false, true]);
+  let saved = state(0);
+  const ripple = (e: MouseEvent) => {
+    const el = e.currentTarget as HTMLElement;
+    const r = el.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2;
+    // keyboard clicks (detail 0) ripple from the centre
+    const x = e.detail ? e.clientX - r.left : r.width / 2;
+    const y = e.detail ? e.clientY - r.top : r.height / 2;
+    const s = document.createElement("span");
+    s.className = "fx-ripple";
+    s.style.cssText = `width:${size}px;height:${size}px;left:${x - size / 2}px;top:${y - size / 2}px`;
+    el.append(s);
+    s.addEventListener("animationend", () => s.remove());
+    setTimeout(() => s.remove(), 900); // reduced motion: no animationend
+  };
+  const flip = (e: MouseEvent, i: number) => {
+    ripple(e);
+    toggles = toggles.map((v, j) => (j === i ? !v : v));
+  };
+  const save = (e: MouseEvent) => {
+    ripple(e);
+    saved = saved + 1;
+  };
+  const sw = (on: boolean) =>
+    "relative h-5 w-9 flex-none rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "bg-surface absolute top-0.5 size-4 rounded-full shadow transition-all " +
+    (on ? "left-[1.125rem]" : "left-0.5");
+
+  // ── dock magnification (macOS) ───────────────────────────────────────
+  let opened = state("");
+  let bouncing = state("");
+  const dockMove = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    const items = (
+      e.currentTarget as HTMLElement
+    ).querySelectorAll<HTMLElement>("[data-dock]");
+    items.forEach((it) => {
+      const r = it.getBoundingClientRect();
+      const d = Math.abs(e.clientX - (r.left + r.width / 2));
+      it.style.setProperty("--s", String(1 + 0.55 * Math.max(0, 1 - d / 110)));
+    });
+  };
+  const dockLeave = (e: PointerEvent) =>
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLElement>("[data-dock]")
+      .forEach((it) => it.style.removeProperty("--s"));
+  const launch = (a: string) => {
+    opened = a;
+    bouncing = a;
+    setTimeout(() => (bouncing = ""), 700);
+  };
+
+  // ── orbit ────────────────────────────────────────────────────────────
+  let orbitPick = state("calendar");
+  const picked = derived(
+    () => orbitApps.find((a) => a.id === orbitPick) ?? orbitApps[0],
+  );
+  const orbitPos = (i: number) => {
+    const app = orbitApps[i];
+    const same = orbitApps.filter((a) => a.ring === app.ring);
+    const k = same.indexOf(app);
+    return `--a:${(360 / same.length) * k + app.ring * 30}deg`;
+  };
+  const orbitCls = (aid: string) =>
+    "fx-orbit-item grid size-10 place-items-center rounded-full border shadow-sm transition-colors " +
+    (orbitPick === aid
+      ? "bg-accent text-on-accent border-accent"
+      : "bg-surface border-border");
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // ── retro grid ───────────────────────────────────────────────────────
+  let gridOn = state(true);
+
+  // ── before / after ───────────────────────────────────────────────────
+  let pos = state(50);
+  const posStyle = derived(() => `--pos:${pos}%`);
+
+  // ── odometer ─────────────────────────────────────────────────────────
+  let revenue = state(revenueStart);
+  let saleN = state(0);
+  let last = state(0);
+  const digits = derived(() =>
+    revenue
+      .toLocaleString("en-US")
+      .split("")
+      .map((c) => ({ c, d: c >= "0" && c <= "9" ? Number(c) : -1 })),
+  );
+  const roll = (d: number) => `transform:translateY(${-d * 10}%)`;
+  const addSale = () => {
+    last = sales[saleN % sales.length];
+    revenue = revenue + last;
+    saleN = saleN + 1;
+  };
+
+  // ── scramble ─────────────────────────────────────────────────────────
+  const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#%&*+=<>/";
+  const finals = [scrambleHead, ...scrambleLinks];
+  let shown = state([...finals]);
+  const running = new Set<number>();
+  // ponytail: Math.random glyphs, fine because it only runs after a hover, never during the server render
+  const scramble = (i: number) => {
+    if (running.has(i)) return;
+    running.add(i);
+    const text = finals[i];
+    let frame = 0;
+    const total = 18;
+    const tick = () => {
+      const keep = Math.floor((frame / total) * text.length);
+      const next = text
+        .split("")
+        .map((ch, j) =>
+          j < keep || ch === " "
+            ? ch
+            : glyphs[Math.floor(Math.random() * glyphs.length)],
+        )
+        .join("");
+      shown = shown.map((s, j) => (j === i ? next : s));
+      if (frame++ < total) setTimeout(tick, 35);
+      else {
+        shown = shown.map((s, j) => (j === i ? text : s));
+        running.delete(i);
+      }
+    };
+    tick();
+  };
+
+  // ── wallet stack (Apple Wallet) ──────────────────────────────────────
+  let card = state(-1);
+  const faces = [
+    "bg-accent text-on-accent",
+    "bg-fg text-bg",
+    "bg-accent-soft text-fg border border-border",
+    "bg-surface text-fg border border-border",
+  ];
+  const cardStyle = (i: number) => {
+    if (card < 0) return `transform:translateY(${i * 52}px)`;
+    if (card === i) return "transform:translateY(0)";
+    const rest = walletCards.map((_, j) => j).filter((j) => j !== card);
+    return `transform:translateY(${300 + rest.indexOf(i) * 10}px) scale(${0.94 - rest.indexOf(i) * 0.02})`;
+  };
+  const cardCls = (i: number) =>
+    "rounded-theme absolute inset-x-0 top-0 flex h-48 flex-col justify-between p-5 text-left shadow-lg transition-transform duration-500 " +
+    faces[i];
+
+  // ── circle reveal (Telegram's theme switch) ───────────────────────────
+  let night = state(false);
+  let origin = state("50% 50%");
+  const toggleNight = (e: MouseEvent) => {
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const box = (
+      (e.currentTarget as HTMLElement).closest("[data-reveal]") as HTMLElement
+    ).getBoundingClientRect();
+    origin = `${b.left + b.width / 2 - box.left}px ${b.top + b.height / 2 - box.top}px`;
+    night = !night;
+  };
+  const revealStyle = derived(
+    () =>
+      `clip-path:circle(${night ? "150%" : "0px"} at ${origin});pointer-events:${night ? "auto" : "none"}`,
+  );
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "meteors") {
+      <div
+        class="bg-surface-2 rounded-theme relative isolate overflow-hidden px-8 py-20 text-center @max-md:px-4 @max-md:py-14"
+      >
+        <div class="fx-meteors overflow-x-clip" aria-hidden="true">
+          @for (m of shownMeteors; track $index) {
+            <span class="fx-meteor" [style]="meteorStyle(m)"></span>
+          }
+        </div>
+        <div class="mx-auto grid max-w-[600px] justify-items-center gap-4">
+          <span class="chip">Launch week · day 3</span>
+          <h2 class="t-h1">Edge functions, now in every region</h2>
+          <p class="t-lead">
+            Streaks fall behind the copy at random delays, so the motion never
+            loops in step.
+          </p>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            [aria-pressed]="heavy ? 'true' : 'false'"
+            (click)="heavy = !heavy"
+          >
+            Shower: {{ heavy ? "heavy" : "light" }}
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "mesh") {
+      <div
+        class="fx-mesh rounded-theme relative isolate grid min-h-[420px] place-items-center overflow-hidden px-8 py-16 @max-md:px-4"
+        [style]="meshStyle"
+      >
+        <div
+          class="fx-mesh-glass rounded-theme grid max-w-[560px] gap-4 p-8 text-center @max-md:p-5"
+        >
+          <h2 class="t-h1">Payments that move with you</h2>
+          <p class="t-lead">
+            Three colour fields glide to new positions; registered custom
+            properties make the gradient itself animate.
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <a href="#" class="btn btn-primary">Start now</a>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="mesh = (mesh + 1) % meshes.length"
+            >
+              <icon name="lucide:shuffle" class="size-4" />Shuffle
+            </button>
+          </div>
+          <p class="text-muted num text-xs">
+            Layout {{ mesh + 1 }} / {{ meshes.length }}
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "typewriter") {
+      <div class="grid justify-items-center gap-5 py-10 text-center">
+        <p class="eyebrow">Scheduling</p>
+        <h2 class="t-display max-w-[860px]">
+          Bookings that run themselves for
+          <span class="text-accent whitespace-nowrap" [use]="typewriter"
+            >{{ typed }}<span class="fx-caret" aria-hidden="true"></span
+          ></span>
+        </h2>
+        <p class="sr-only">
+          Bookings that run themselves for {{ typedWords.join(", ") }}.
+        </p>
+        <p class="t-lead max-w-[560px]">
+          The keyword types and deletes itself; the rest of the line holds still
+          so it stays readable.
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          [aria-pressed]="typing ? 'false' : 'true'"
+          (click)="typing = !typing"
+        >
+          @if (typing) {
+            <icon name="lucide:pause" class="size-4" />Pause
+          } @else {
+            <icon name="lucide:play" class="size-4" />Play
+          }
+        </button>
+      </div>
+    } @else if (variant === "ripple") {
+      <div class="mx-auto grid max-w-[520px] gap-4">
+        <div class="section-head mb-0">
+          <p class="eyebrow">Settings</p>
+          <h2 class="t-h2">Ink that starts where you tap</h2>
+        </div>
+        <div class="card divide-border divide-y p-0">
+          @for (r of rippleRows; track r.title) {
+            <button
+              type="button"
+              role="switch"
+              [aria-checked]="toggles[$index] ? 'true' : 'false'"
+              class="fx-ink flex w-full items-center gap-4 px-5 py-4 text-left"
+              (click)="flip($event, $index)"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">{{ r.title }}</span>
+                <span class="text-muted text-sm">{{ r.sub }}</span>
+              </span>
+              <span [class]="sw(toggles[$index])"
+                ><i [class]="knob(toggles[$index])"></i
+              ></span>
+            </button>
+          }
+        </div>
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="fx-ink btn btn-primary"
+            (click)="save($event)"
+          >
+            Save changes
+          </button>
+          @if (saved) {
+            <span class="text-muted num text-sm">Saved {{ saved }}×</span>
+          }
+        </div>
+      </div>
+    } @else if (variant === "dock") {
+      <div
+        class="bg-surface-2 rounded-theme relative isolate grid min-h-[380px] content-between justify-items-center overflow-hidden p-8 @max-md:p-4"
+      >
+        <div class="grid justify-items-center gap-2 text-center">
+          <h2 class="t-h2">Point along the dock</h2>
+          <p class="muted">
+            Icons grow by distance from the pointer and push their neighbours
+            aside. Touch gets plain icons.
+          </p>
+          <p class="num text-sm" aria-live="polite">
+            {{ opened ? "Opened " + opened : "Click an app to open it" }}
+          </p>
+        </div>
+        <div
+          role="toolbar"
+          aria-label="Dock"
+          class="fx-dock bg-surface/70 border-border flex items-end gap-2 rounded-[calc(var(--radius)*1.5)] border px-2 pt-2 pb-2 shadow-lg backdrop-blur"
+          (pointermove)="dockMove($event)"
+          (pointerleave)="dockLeave($event)"
+        >
+          @for (a of dockApps; track a) {
+            <button
+              type="button"
+              data-dock
+              [aria-label]="a"
+              [class]="
+                'fx-dock-item bg-accent-soft text-accent rounded-theme relative grid place-items-center ' +
+                (bouncing === a ? 'fx-bounce' : '')
+              "
+              (click)="launch(a)"
+            >
+              @if (a === "Calendar") {
+                <icon name="lucide:calendar" class="size-1/2" />
+              } @else if (a === "Mail") {
+                <icon name="lucide:mail" class="size-1/2" />
+              } @else if (a === "Messages") {
+                <icon name="lucide:message-circle" class="size-1/2" />
+              } @else if (a === "Files") {
+                <icon name="lucide:folder" class="size-1/2" />
+              } @else if (a === "Music") {
+                <icon name="lucide:music" class="size-1/2" />
+              } @else {
+                <icon name="lucide:settings" class="size-1/2" />
+              }
+              @if (opened === a) {
+                <i
+                  class="bg-fg absolute -bottom-1.5 size-1 rounded-full"
+                  aria-hidden="true"
+                ></i>
+              }
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "orbit") {
+      <div class="grid items-center gap-8 md:grid-cols-2 @max-3xl:grid-cols-1">
+        <div class="grid gap-4">
+          <p class="eyebrow">Integrations</p>
+          <h2 class="t-h2">Plugs into the tools you already pay for</h2>
+          <div class="flex flex-wrap gap-2">
+            @for (a of orbitApps; track a.id) {
+              <button
+                type="button"
+                [class]="chipCls(orbitPick === a.id)"
+                [aria-pressed]="orbitPick === a.id ? 'true' : 'false'"
+                (click)="orbitPick = a.id"
+              >
+                {{ a.name }}
+              </button>
+            }
+          </div>
+          <p class="muted" aria-live="polite">
+            <strong class="text-fg">{{ picked.name }}</strong>:
+            {{ picked.blurb }}
+          </p>
+        </div>
+        <div
+          class="fx-orbit relative mx-auto grid size-[320px] place-items-center"
+          aria-hidden="true"
+        >
+          <span class="fx-ring size-[180px]">
+            @for (a of orbitApps; track a.id) {
+              @if (a.ring === 0) {
+                <span class="fx-orbit-slot" [style]="orbitPos($index)">
+                  <span [class]="orbitCls(a.id)">
+                    @if (a.id === "calendar") {
+                      <icon name="lucide:calendar" class="size-4" />
+                    } @else if (a.id === "mail") {
+                      <icon name="lucide:mail" class="size-4" />
+                    } @else {
+                      <icon name="lucide:message-square" class="size-4" />
+                    }
+                  </span>
+                </span>
+              }
+            }
+          </span>
+          <span class="fx-ring fx-ring-rev size-[300px]">
+            @for (a of orbitApps; track a.id) {
+              @if (a.ring === 1) {
+                <span class="fx-orbit-slot" [style]="orbitPos($index)">
+                  <span [class]="orbitCls(a.id)">
+                    @if (a.id === "pay") {
+                      <icon name="lucide:credit-card" class="size-4" />
+                    } @else if (a.id === "video") {
+                      <icon name="lucide:video" class="size-4" />
+                    } @else if (a.id === "docs") {
+                      <icon name="lucide:file-text" class="size-4" />
+                    } @else {
+                      <icon name="lucide:cloud" class="size-4" />
+                    }
+                  </span>
+                </span>
+              }
+            }
+          </span>
+          <span
+            class="bg-accent text-on-accent rounded-theme relative grid size-16 place-items-center text-xl font-bold shadow-lg"
+            >A</span
+          >
+        </div>
+      </div>
+    } @else if (variant === "retro-grid") {
+      <div
+        class="fx-retro-wrap rounded-theme bg-surface-2 relative isolate grid min-h-[420px] place-items-center overflow-hidden overflow-x-clip px-8 py-16 text-center @max-md:px-4"
+        [class.fx-retro-paused]="!gridOn"
+      >
+        <div class="fx-retro" aria-hidden="true"><div></div></div>
+        <div class="grid max-w-[620px] justify-items-center gap-4">
+          <span class="chip">Conf 26 · Dec 4</span>
+          <h2 class="t-display">The road to version three</h2>
+          <p class="t-lead">
+            A perspective grid scrolls toward you and fades into the horizon,
+            under copy that stays flat.
+          </p>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            (click)="gridOn = !gridOn"
+          >
+            @if (gridOn) {
+              <icon name="lucide:pause" class="size-4" />Pause grid
+            } @else {
+              <icon name="lucide:play" class="size-4" />Play grid
+            }
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "compare") {
+      <div class="mx-auto grid max-w-[860px] gap-4">
+        <div class="section-head mb-0">
+          <p class="eyebrow">Colour grading</p>
+          <h2 class="t-h2">Drag to compare</h2>
+        </div>
+        <div
+          class="fx-compare rounded-theme relative aspect-[16/9] overflow-hidden select-none"
+          [style]="posStyle"
+        >
+          <img
+            [src]="pic(compare.seed, 1200, 675, true)"
+            alt="Original photo"
+            class="absolute inset-0 size-full object-cover"
+          />
+          <img
+            [src]="pic(compare.seed, 1200, 675)"
+            alt="Graded photo"
+            class="fx-compare-after absolute inset-0 size-full object-cover"
+          />
+          <span
+            class="bg-surface/85 absolute top-3 left-3 rounded-full px-2.5 py-1 text-xs font-medium"
+            >{{ compare.before }}</span
+          >
+          <span
+            class="bg-surface/85 absolute top-3 right-3 rounded-full px-2.5 py-1 text-xs font-medium"
+            >{{ compare.after }}</span
+          >
+          <span class="fx-compare-line" aria-hidden="true">
+            <span
+              class="bg-surface border-border grid size-9 place-items-center rounded-full border shadow"
+              ><icon name="lucide:chevrons-left-right" class="size-4"
+            /></span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            class="absolute inset-0 size-full cursor-ew-resize opacity-0"
+            aria-label="Reveal the graded photo"
+            [id]="id('cmp')"
+            [value]="pos"
+            (input)="pos = Number($event.target.value)"
+          />
+        </div>
+        <p class="text-muted num text-center text-sm">
+          <output [for]="id('cmp')">{{ pos }}%</output> graded · ←→ when focused
+        </p>
+      </div>
+    } @else if (variant === "odometer") {
+      <div
+        class="mx-auto grid max-w-[640px] justify-items-center gap-5 text-center"
+      >
+        <p class="eyebrow">Live revenue</p>
+        <p
+          class="num text-step-7 flex leading-none font-bold"
+          aria-hidden="true"
+        >
+          <span>$</span>
+          @for (g of digits; track $index) {
+            @if (g.d < 0) {
+              <span>{{ g.c }}</span>
+            } @else {
+              <span class="fx-odo">
+                <span class="fx-odo-strip" [style]="roll(g.d)">
+                  @for (n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; track n) {
+                    <span>{{ n }}</span>
+                  }
+                </span>
+              </span>
+            }
+          }
+        </p>
+        <p class="sr-only" aria-live="polite">{{ money(revenue) }}</p>
+        <p class="muted">
+          Each digit rolls on its own strip, so only the changed places move.
+        </p>
+        <div class="flex items-center gap-3">
+          <button type="button" class="btn btn-primary" (click)="addSale()">
+            <icon name="lucide:plus" class="size-4" />Record a sale
+          </button>
+          @if (last) {
+            <span class="text-success num text-sm font-medium"
+              >+{{ money(last) }}</span
+            >
+          }
+        </div>
+      </div>
+    } @else if (variant === "scramble") {
+      <div
+        class="bg-surface-2 rounded-theme grid justify-items-start gap-6 p-10 @max-md:p-5"
+      >
+        <nav class="flex flex-wrap gap-x-6 gap-y-2 font-mono text-sm">
+          @for (l of scrambleLinks; track l) {
+            <a
+              href="#"
+              class="text-muted hover:text-fg focus:text-fg"
+              [aria-label]="l"
+              (pointerenter)="scramble($index + 1)"
+              (focus)="scramble($index + 1)"
+              >{{ shown[$index + 1] }}</a
+            >
+          }
+        </nav>
+        <h2
+          class="t-display font-mono tracking-tight"
+          [aria-label]="scrambleHead"
+        >
+          {{ shown[0] }}
+        </h2>
+        <p class="muted max-w-[520px]">
+          Letters decode left to right from random glyphs. Hover a link, or
+          replay the headline.
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          (click)="scramble(0)"
+        >
+          <icon name="lucide:rotate-ccw" class="size-4" />Replay
+        </button>
+      </div>
+    } @else if (variant === "wallet") {
+      <div class="mx-auto grid w-full max-w-[380px] gap-4">
+        <div class="flex items-center">
+          <h2 class="t-h3 flex-1">Wallet</h2>
+          @if (card >= 0) {
+            <button
+              type="button"
+              class="btn btn-ghost px-3 py-1 text-sm"
+              (click)="card = -1"
+            >
+              Done
+            </button>
+          }
+        </div>
+        <div class="relative h-[360px]">
+          @for (c of walletCards; track c.last4) {
+            <button
+              type="button"
+              [class]="cardCls($index)"
+              [style]="cardStyle($index)"
+              [aria-expanded]="card === $index ? 'true' : 'false'"
+              (click)="card = card === $index ? -1 : $index"
+            >
+              <span class="flex w-full items-center justify-between">
+                <span class="font-semibold">{{ c.name }}</span>
+                <icon name="lucide:nfc" class="size-5 opacity-70" />
+              </span>
+              <span class="grid gap-0.5">
+                <span class="num text-step-3 font-bold">{{
+                  money(c.balance)
+                }}</span>
+                <span class="num text-sm opacity-75">•••• {{ c.last4 }}</span>
+              </span>
+            </button>
+          }
+          @if (card >= 0) {
+            <ul
+              class="animate-fade-up absolute inset-x-0 top-52 grid gap-1 text-sm [animation-duration:300ms]"
+            >
+              @for (s of walletCards[card].spend; track $index) {
+                <li class="flex justify-between gap-3 py-1">
+                  <span class="truncate">{{ s.shop }}</span>
+                  <span class="num">−{{ money(s.amount) }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    } @else {
+      <div
+        data-reveal
+        class="rounded-theme border-border relative isolate overflow-hidden border"
+      >
+        @for (layer of [false, true]; track layer) {
+          <div
+            [class]="
+              'grid justify-items-start gap-4 p-10 @max-md:p-5 ' +
+              (layer
+                ? 'bg-fg text-bg absolute inset-0 transition-[clip-path] duration-700 ease-out'
+                : 'bg-surface')
+            "
+            [style]="layer ? revealStyle : ''"
+            [aria-hidden]="layer === night ? 'false' : 'true'"
+          >
+            <p class="text-sm font-medium opacity-70">
+              {{ layer ? "Inverted" : "Normal" }}
+            </p>
+            <h2 class="t-h2">{{ revealCopy.title }}</h2>
+            <p class="max-w-[520px] opacity-75">{{ revealCopy.body }}</p>
+            <button
+              type="button"
+              [class]="
+                'flex items-center gap-2 rounded-full border px-4 py-2 text-sm ' +
+                (layer ? 'border-bg/30' : 'border-border')
+              "
+              [tabindex]="layer === night ? 0 : -1"
+              (click)="toggleNight($event)"
+            >
+              @if (layer) {
+                <icon name="lucide:sun" class="size-4" />Switch back
+              } @else {
+                <icon name="lucide:moon" class="size-4" />Invert colours
+              }
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<style>
+  /* Registered custom properties must live at the top level (not inside @scope). */
+  @property --spin {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 0deg;
+  }
+  @property --ax {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 20%;
+  }
+  @property --ay {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 20%;
+  }
+  @property --bx {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 80%;
+  }
+  @property --by {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 30%;
+  }
+  @property --cx {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 50%;
+  }
+  @property --cy {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 90%;
+  }
+</style>
+
+<style scoped>
+  /* meteors: a dot with a fading tail, flying down-left */
+  .fx-meteors {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+  }
+  .fx-meteor {
+    position: absolute;
+    top: -2%;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent);
+    opacity: 0.5; /* static streaks under reduced motion */
+    transform: rotate(215deg);
+  }
+  .fx-meteor::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 70px;
+    height: 1px;
+    transform: translateY(-50%);
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-meteor {
+      animation: fx-meteor linear infinite;
+    }
+  }
+  @keyframes fx-meteor {
+    0% {
+      opacity: 1;
+      transform: rotate(215deg) translateX(0);
+    }
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: rotate(215deg) translateX(-520px);
+    }
+  }
+
+  /* mesh: three accent fields over the surface; transitions run on the registered properties */
+  .fx-mesh {
+    background:
+      radial-gradient(
+        at var(--ax) var(--ay),
+        color-mix(in oklab, var(--accent) 70%, transparent),
+        transparent 55%
+      ),
+      radial-gradient(
+        at var(--bx) var(--by),
+        color-mix(in oklab, var(--accent-2) 70%, transparent),
+        transparent 55%
+      ),
+      radial-gradient(
+        at var(--cx) var(--cy),
+        color-mix(in oklab, var(--accent-3) 70%, transparent),
+        transparent 55%
+      ),
+      var(--surface-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-mesh {
+      transition:
+        --ax 1.4s ease,
+        --ay 1.4s ease,
+        --bx 1.6s ease,
+        --by 1.6s ease,
+        --cx 1.2s ease,
+        --cy 1.2s ease;
+    }
+  }
+  .fx-mesh-glass {
+    background: color-mix(in oklab, var(--surface) 70%, transparent);
+    border: 1px solid color-mix(in oklab, var(--fg) 10%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  /* typewriter caret */
+  .fx-caret {
+    display: inline-block;
+    width: 0.08em;
+    height: 0.9em;
+    margin-left: 0.05em;
+    vertical-align: -0.08em;
+    background: currentColor;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-caret {
+      animation: fx-blink 1s steps(1) infinite;
+    }
+  }
+  @keyframes fx-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* ripple: an ink circle that grows from the press point */
+  .fx-ink {
+    position: relative;
+    overflow: hidden;
+  }
+  .fx-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.18;
+    pointer-events: none;
+    transform: scale(0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-ripple {
+      animation: fx-ripple 600ms ease-out forwards;
+    }
+  }
+  @keyframes fx-ripple {
+    to {
+      transform: scale(1);
+      opacity: 0;
+    }
+  }
+
+  /* dock: width follows --s so neighbours make room */
+  .fx-dock {
+    --b: 48px;
+  }
+  @container (max-width: 40rem) {
+    .fx-dock {
+      --b: 38px;
+    }
+  }
+  .fx-dock-item {
+    width: calc(var(--b) * var(--s, 1));
+    height: calc(var(--b) * var(--s, 1));
+    transition:
+      width 120ms ease-out,
+      height 120ms ease-out;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-bounce {
+      animation: fx-bounce 700ms ease;
+    }
+  }
+  @keyframes fx-bounce {
+    30% {
+      translate: 0 -14px;
+    }
+    60% {
+      translate: 0 0;
+    }
+    80% {
+      translate: 0 -5px;
+    }
+  }
+
+  /* orbit: a registered --spin angle turns each slot around the ring (the ring itself never
+     rotates, so its box stays put); the trailing rotate keeps icons upright */
+  .fx-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px dashed var(--border);
+    --r: 90px;
+  }
+  .fx-ring-rev {
+    --r: 150px;
+  }
+  .fx-orbit-slot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 0;
+    height: 0;
+    transform: rotate(calc(var(--a) + var(--spin)))
+      translateX(calc(var(--r) - 1px))
+      rotate(calc(-1 * (var(--a) + var(--spin))));
+  }
+  .fx-orbit-item {
+    translate: -50% -50%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-ring {
+      animation: fx-spin 30s linear infinite;
+    }
+    .fx-ring-rev {
+      animation-duration: 45s;
+      animation-direction: reverse;
+    }
+  }
+  @keyframes fx-spin {
+    to {
+      --spin: 360deg;
+    }
+  }
+
+  /* retro grid: a tilted plane of lines that scrolls toward the viewer */
+  .fx-retro {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    perspective: 220px;
+    mask-image: linear-gradient(to bottom, transparent 30%, #000 75%);
+  }
+  .fx-retro > div {
+    position: absolute;
+    left: -100%;
+    right: -100%;
+    top: 50%;
+    height: 200%;
+    transform: rotateX(60deg);
+    transform-origin: top;
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in oklab, var(--accent) 45%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklab, var(--accent) 45%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 48px 48px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-retro > div {
+      animation: fx-retro 2s linear infinite;
+    }
+  }
+  .fx-retro-paused .fx-retro > div {
+    animation-play-state: paused;
+  }
+  @keyframes fx-retro {
+    to {
+      background-position: 0 48px;
+    }
+  }
+
+  /* before / after: the graded copy is clipped at --pos */
+  .fx-compare-after {
+    clip-path: inset(0 0 0 var(--pos));
+  }
+  .fx-compare-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--pos);
+    width: 2px;
+    translate: -50% 0;
+    background: var(--surface);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+  .fx-compare:has(input:focus-visible) .fx-compare-line > span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* odometer: each digit is a 0–9 strip in a one-line window */
+  .fx-odo {
+    display: inline-block;
+    height: 1em;
+    overflow: hidden;
+  }
+  .fx-odo-strip {
+    display: grid;
+    height: 10em;
+  }
+  .fx-odo-strip > span {
+    height: 1em;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-odo-strip {
+      transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+</style>
