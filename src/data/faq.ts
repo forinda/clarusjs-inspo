@@ -58,3 +58,104 @@ export const all = [
 ];
 
 export const cats = ["Billing", "Product", "Data", "Teams"];
+
+// ---- the variants in faq-more.tscl ----
+
+// popular: the most-read questions, with how many people opened them this month
+export const popular = [
+  { q: all[0].q, a: all[0].a, reads: 4210 },
+  { q: all[1].q, a: all[1].a, reads: 3180 },
+  { q: all[6].q, a: all[6].a, reads: 2560 },
+];
+
+// plans: the same questions, answered per plan
+export const planNames = ["Free", "Pro", "Business"] as const;
+export const planFaqs = [
+  {
+    q: "How many events can I send?",
+    a: {
+      Free: "Up to 100k a month. Past that, new events wait until next month.",
+      Pro: "2M a month, then $8 per extra million.",
+      Business: "Unlimited, with volume pricing past 50M.",
+    },
+  },
+  {
+    q: "How long is data kept?",
+    a: {
+      Free: "One year.",
+      Pro: "Three years.",
+      Business: "As long as you like, plus a daily warehouse sync.",
+    },
+  },
+  {
+    q: "Do I get support?",
+    a: {
+      Free: "Community forum and docs.",
+      Pro: "Email, answered within one business day.",
+      Business: "A named contact and a 4-hour response time.",
+    },
+  },
+  {
+    q: "Can I use SSO?",
+    a: {
+      Free: "No; Google sign-in only.",
+      Pro: "Google and Microsoft sign-in.",
+      Business: "SAML SSO and SCIM provisioning.",
+    },
+  },
+];
+
+// glossary: terms by first letter
+export const terms = [
+  {
+    t: "Cohort",
+    d: "A group of users who share a trait or a first action in the same period.",
+  },
+  {
+    t: "Conversion",
+    d: "The share of users who finish a step after starting it.",
+  },
+  {
+    t: "Event",
+    d: "One tracked action, such as a page view, click or purchase.",
+  },
+  {
+    t: "Funnel",
+    d: "An ordered set of steps and how many users get through each.",
+  },
+  {
+    t: "Identify",
+    d: "A call that links anonymous events to a known user. Free on every plan.",
+  },
+  {
+    t: "Property",
+    d: "A detail attached to an event or user, such as plan or country.",
+  },
+  {
+    t: "Retention",
+    d: "How many users come back in the weeks after their first visit.",
+  },
+  {
+    t: "Session",
+    d: "A run of events from one user with no gap longer than 30 minutes.",
+  },
+  {
+    t: "Workspace",
+    d: "Where a team's projects, dashboards and members live.",
+  },
+];
+
+// chat: suggested questions the assistant answers
+export const suggested = [all[0], all[1], all[7], all[2]];
+
+// nested: topics that open into their questions
+export const topics = cats.map((c) => ({
+  c,
+  items: all.filter((f) => f.c === c),
+}));
+
+// ask: who answers, and how fast
+export const askTeam = {
+  names: ["Lena Novak", "Jonas Weber", "Priya Nair"],
+  reply: "under 2 hours",
+};

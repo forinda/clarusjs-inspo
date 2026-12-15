@@ -1,0 +1,663 @@
+<script lang="ts">
+  import {
+    all,
+    cats,
+    popular,
+    planNames,
+    planFaqs,
+    terms,
+    suggested,
+    topics,
+    askTeam,
+  } from "~/data/faq.ts";
+  const { variant = "sidebar" } = defProps<{ variant?: string }>();
+
+  const row =
+    "flex w-full items-center justify-between gap-4 py-4 text-left font-semibold";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const chev = (on: boolean) =>
+    "size-4 flex-none transition-transform duration-200 " +
+    (on ? "rotate-180" : "");
+
+  // one open question per variant (index into its own list; -1 = none)
+  let open = state(-1);
+  const toggle = (i: number) => (open = open === i ? -1 : i);
+
+  // sidebar
+  let cat = state("Billing");
+  const inCat = derived(() => all.filter((f) => f.c === cat));
+  const side = (on: boolean) =>
+    "w-full rounded-theme px-3 py-2 text-left text-sm transition-colors " +
+    (on
+      ? "bg-accent-soft font-semibold text-accent"
+      : "text-muted hover:bg-surface-2 hover:text-fg");
+  const pickCat = (c: string) => {
+    cat = c;
+    open = -1;
+  };
+
+  // feedback: helpful yes/no per question
+  let votes = state<Record<number, "yes" | "no">>({});
+  const vote = (i: number, v: "yes" | "no") => (votes = { ...votes, [i]: v });
+
+  // expandall
+  let opened = state<number[]>([]);
+  const isOpen = (i: number) => opened.includes(i);
+  const flip = (i: number) =>
+    (opened = isOpen(i) ? opened.filter((x) => x !== i) : [...opened, i]);
+  const allOpen = derived(() => opened.length === all.length);
+  const toggleAll = () => (opened = allOpen ? [] : all.map((_, i) => i));
+
+  // plans
+  let plan = state<(typeof planNames)[number]>("Pro");
+
+  // permalinks: copy a question's link
+  let copied = state(-1);
+  function copyLink(i: number) {
+    navigator.clipboard
+      ?.writeText(location.href.split("#")[0] + "#faq-" + (i + 1))
+      .catch(() => {});
+    copied = i;
+    setTimeout(() => {
+      if (copied === i) copied = -1;
+    }, 1600);
+  }
+
+  // ask
+  let draft = state("");
+  let sent = state<string[]>([]);
+  function ask(e: Event) {
+    e.preventDefault();
+    const q = draft.trim();
+    if (!q) return;
+    sent = [...sent, q];
+    draft = "";
+  }
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+
+  // glossary
+  let letter = state("");
+  const letters = [...new Set(terms.map((t) => t.t[0]))];
+  const shownTerms = derived(() =>
+    letter ? terms.filter((t) => t.t[0] === letter) : terms,
+  );
+
+  // chat: each asked question adds a pair of bubbles
+  let thread = state<number[]>([]);
+  const askChat = (i: number) =>
+    (thread = thread.includes(i) ? thread : [...thread, i]);
+  const left = derived(() => suggested.filter((_, i) => !thread.includes(i)));
+  const idxOf = (q: string) => suggested.findIndex((s) => s.q === q);
+
+  // nested: one topic open, then one question in it
+  let topic = state("");
+  const openTopic = (c: string) => {
+    topic = topic === c ? "" : c;
+    open = -1;
+  };
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "sidebar") {
+      <div class="grid grid-cols-[200px_1fr] gap-10 @max-3xl:grid-cols-1">
+        <nav aria-label="Question topics" class="@max-3xl:hidden">
+          <p class="eyebrow mb-3">Topics</p>
+          <ul class="grid gap-1">
+            @for (c of cats; track c) {
+              <li>
+                <button
+                  type="button"
+                  [class]="side(cat === c)"
+                  [aria-current]="cat === c ? 'true' : null"
+                  (click)="pickCat(c)"
+                >
+                  {{ c }}
+                </button>
+              </li>
+            }
+          </ul>
+        </nav>
+        <div class="grid content-start gap-2">
+          <h2 class="t-h2 mb-2">{{ cat }} questions</h2>
+          <div
+            class="mb-2 hidden flex-wrap gap-2 @max-3xl:flex"
+            role="group"
+            aria-label="Question topics"
+          >
+            @for (c of cats; track c) {
+              <button
+                type="button"
+                [class]="chip(cat === c)"
+                [aria-pressed]="String(cat === c)"
+                (click)="pickCat(c)"
+              >
+                {{ c }}
+              </button>
+            }
+          </div>
+          <div class="divide-border border-border divide-y border-y">
+            @for (f of inCat; track f.q) {
+              <div>
+                <button
+                  type="button"
+                  [class]="row"
+                  [aria-expanded]="String(open === $index)"
+                  (click)="toggle($index)"
+                >
+                  {{ f.q }}
+                  <icon
+                    name="lucide:chevron-down"
+                    [class]="chev(open === $index)"
+                  />
+                </button>
+                @if (open === $index) {
+                  <p class="muted pb-4">{{ f.a }}</p>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "cards") {
+      <div class="section-head">
+        <h2 class="t-h2">Questions, answered</h2>
+        <p class="muted">Pick a card to see its answer.</p>
+      </div>
+      <div
+        class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (f of all.slice(0, 6); track f.q) {
+          <button
+            type="button"
+            class="card hover:bg-surface-2 grid min-h-[10rem] content-between gap-3 p-5 text-left transition-colors"
+            [aria-expanded]="String(open === $index)"
+            (click)="toggle($index)"
+          >
+            <span class="eyebrow">{{ f.c }}</span>
+            @if (open === $index) {
+              <span>{{ f.a }}</span>
+            } @else {
+              <span class="t-h3">{{ f.q }}</span>
+            }
+            <span class="t-small text-accent font-semibold">{{
+              open === $index ? "Back to the question" : "Show answer"
+            }}</span>
+          </button>
+        }
+      </div>
+    } @else if (variant === "feedback") {
+      <div class="mx-auto grid max-w-[720px] gap-2">
+        <h2 class="t-h2 mb-4 text-center">Frequently asked questions</h2>
+        <div class="divide-border border-border divide-y border-y">
+          @for (f of all.slice(0, 5); track f.q) {
+            <div>
+              <button
+                type="button"
+                [class]="row"
+                [aria-expanded]="String(open === $index)"
+                (click)="toggle($index)"
+              >
+                {{ f.q }}
+                <icon
+                  name="lucide:chevron-down"
+                  [class]="chev(open === $index)"
+                />
+              </button>
+              @if (open === $index) {
+                <div class="grid gap-3 pb-4">
+                  <p class="muted">{{ f.a }}</p>
+                  <div
+                    class="t-small flex flex-wrap items-center gap-2"
+                    aria-live="polite"
+                  >
+                    @if (votes[$index]) {
+                      <span class="muted">{{
+                        votes[$index] === "yes"
+                          ? "Thanks, glad it helped."
+                          : "Thanks. We'll make this answer clearer."
+                      }}</span>
+                    } @else {
+                      <span class="muted">Was this helpful?</span>
+                      <button
+                        type="button"
+                        class="btn btn-outline h-8 px-3"
+                        (click)="vote($index, 'yes')"
+                      >
+                        <icon name="lucide:thumbs-up" class="size-3.5" /> Yes
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline h-8 px-3"
+                        (click)="vote($index, 'no')"
+                      >
+                        <icon name="lucide:thumbs-down" class="size-3.5" /> No
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "split") {
+      <div
+        class="grid grid-cols-[1fr_1.6fr] gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <div class="grid content-start gap-4">
+          <p class="eyebrow">Support</p>
+          <h2 class="t-h2">Questions before you start?</h2>
+          <p class="muted">
+            The quick answers are here. For anything else, a person replies
+            within a day.
+          </p>
+          <a href="#" class="btn btn-outline w-fit">Contact support</a>
+        </div>
+        <div class="divide-border border-border divide-y border-y">
+          @for (f of all.slice(0, 6); track f.q) {
+            <div>
+              <button
+                type="button"
+                [class]="row"
+                [aria-expanded]="String(open === $index)"
+                (click)="toggle($index)"
+              >
+                {{ f.q }}
+                @if (open === $index) {
+                  <icon name="lucide:minus" class="size-4 flex-none" />
+                } @else {
+                  <icon name="lucide:plus" class="size-4 flex-none" />
+                }
+              </button>
+              @if (open === $index) {
+                <p class="muted pb-4">{{ f.a }}</p>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "numbered") {
+      <div class="section-head">
+        <h2 class="t-h2">Six things people ask first</h2>
+      </div>
+      <ol class="mx-auto grid max-w-[860px]">
+        @for (f of all.slice(0, 6); track f.q) {
+          <li
+            class="border-border grid grid-cols-[3.5rem_1fr] gap-4 border-t py-5"
+          >
+            <span class="num text-accent text-step-4 leading-none font-bold">{{
+              String($index + 1).padStart(2, "0")
+            }}</span>
+            <div class="grid gap-2">
+              <button
+                type="button"
+                class="t-h3 hover:text-accent text-left"
+                [aria-expanded]="String(open === $index)"
+                (click)="toggle($index)"
+              >
+                {{ f.q }}
+              </button>
+              @if (open === $index) {
+                <p class="muted">{{ f.a }}</p>
+              }
+            </div>
+          </li>
+        }
+      </ol>
+    } @else if (variant === "chat") {
+      <div class="mx-auto grid max-w-[640px] gap-4">
+        <div class="text-center">
+          <h2 class="t-h2">Ask us anything</h2>
+          <p class="muted">Tap a question to hear back.</p>
+        </div>
+        <div class="card grid gap-3 p-5" aria-live="polite">
+          <p class="bg-surface-2 rounded-theme w-fit max-w-[85%] px-4 py-2.5">
+            Hi! I'm the Acme help bot. What would you like to know?
+          </p>
+          @for (i of thread; track i) {
+            <p
+              class="bg-accent text-on-accent rounded-theme ml-auto w-fit max-w-[85%] px-4 py-2.5"
+            >
+              {{ suggested[i].q }}
+            </p>
+            <p class="bg-surface-2 rounded-theme w-fit max-w-[85%] px-4 py-2.5">
+              {{ suggested[i].a }}
+            </p>
+          }
+        </div>
+        <div
+          class="flex flex-wrap gap-2"
+          role="group"
+          aria-label="Suggested questions"
+        >
+          @for (s of left; track s.q) {
+            <button
+              type="button"
+              [class]="chip(false)"
+              (click)="askChat(idxOf(s.q))"
+            >
+              {{ s.q }}
+            </button>
+          } @empty {
+            <a href="#" class="link t-small">Still stuck? Talk to a person →</a>
+          }
+        </div>
+      </div>
+    } @else if (variant === "expandall") {
+      <div class="mx-auto grid max-w-[760px] gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">Frequently asked questions</h2>
+          <button type="button" class="btn btn-outline" (click)="toggleAll()">
+            {{ allOpen ? "Collapse all" : "Expand all" }}
+          </button>
+        </div>
+        <p class="t-small muted">
+          {{ opened.length }} of {{ all.length }} open
+        </p>
+        <div class="divide-border border-border divide-y border-y">
+          @for (f of all; track f.q) {
+            <div>
+              <button
+                type="button"
+                [class]="row"
+                [aria-expanded]="String(isOpen($index))"
+                (click)="flip($index)"
+              >
+                {{ f.q }}
+                <icon
+                  name="lucide:chevron-down"
+                  [class]="chev(isOpen($index))"
+                />
+              </button>
+              @if (isOpen($index)) {
+                <p class="muted pb-4">{{ f.a }}</p>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "popular") {
+      <div class="section-head">
+        <p class="eyebrow">Help centre</p>
+        <h2 class="t-h2">What most people ask</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (p of popular; track p.q) {
+          <article class="card grid content-start gap-3 p-6">
+            <p class="t-small muted flex items-center gap-1.5">
+              <icon name="lucide:flame" class="text-accent size-4" />
+              Read {{ p.reads.toLocaleString("en-US") }} times this month
+            </p>
+            <h3 class="t-h3">{{ p.q }}</h3>
+            <p class="muted">{{ p.a }}</p>
+          </article>
+        }
+      </div>
+      <div class="mt-8 grid grid-cols-2 gap-x-10 @max-md:grid-cols-1">
+        @for (f of all.slice(3); track f.q) {
+          <a
+            href="#"
+            class="border-border hover:text-accent flex items-center justify-between gap-3 border-b py-3"
+          >
+            {{ f.q }}
+            <icon name="lucide:arrow-right" class="size-4 flex-none" />
+          </a>
+        }
+      </div>
+    } @else if (variant === "plans") {
+      <div class="mx-auto grid max-w-[760px] gap-6">
+        <div class="text-center">
+          <h2 class="t-h2">What you get on each plan</h2>
+          <p class="muted">Answers change with the plan you pick.</p>
+        </div>
+        <div class="flex justify-center">
+          <div
+            class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+            role="radiogroup"
+            aria-label="Plan"
+          >
+            @for (p of planNames; track p) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(plan === p)"
+                [class]="
+                  'rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ' +
+                  (plan === p
+                    ? 'bg-surface text-fg shadow-sm'
+                    : 'text-muted hover:text-fg')
+                "
+                (click)="plan = p"
+              >
+                {{ p }}
+              </button>
+            }
+          </div>
+        </div>
+        <dl
+          class="divide-border border-border divide-y border-y"
+          aria-live="polite"
+        >
+          @for (f of planFaqs; track f.q) {
+            <div
+              class="grid grid-cols-[1fr_1.4fr] gap-4 py-4 @max-md:grid-cols-1 @max-md:gap-1"
+            >
+              <dt class="font-semibold">{{ f.q }}</dt>
+              <dd class="muted">{{ f.a[plan] }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    } @else if (variant === "permalinks") {
+      <div class="mx-auto grid max-w-[760px] gap-6">
+        <h2 class="t-h2">Frequently asked questions</h2>
+        @for (f of all.slice(0, 5); track f.q) {
+          <article
+            class="group border-border grid gap-2 border-b pb-6"
+            [id]="'faq-' + ($index + 1)"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="t-h3">{{ f.q }}</h3>
+              <button
+                type="button"
+                class="text-muted hover:text-fg t-small inline-flex flex-none items-center gap-1 opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+                [aria-label]="'Copy link to: ' + f.q"
+                (click)="copyLink($index)"
+              >
+                @if (copied === $index) {
+                  <icon name="lucide:check" class="size-4" /> Copied
+                } @else {
+                  <icon name="lucide:link" class="size-4" /> Link
+                }
+              </button>
+            </div>
+            <p class="muted">{{ f.a }}</p>
+          </article>
+        }
+      </div>
+    } @else if (variant === "ask") {
+      <div class="grid grid-cols-[1.3fr_1fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-2">
+          <h2 class="t-h2 mb-2">Common questions</h2>
+          <div class="divide-border border-border divide-y border-y">
+            @for (f of all.slice(0, 5); track f.q) {
+              <div>
+                <button
+                  type="button"
+                  [class]="row"
+                  [aria-expanded]="String(open === $index)"
+                  (click)="toggle($index)"
+                >
+                  {{ f.q }}
+                  <icon
+                    name="lucide:chevron-down"
+                    [class]="chev(open === $index)"
+                  />
+                </button>
+                @if (open === $index) {
+                  <p class="muted pb-4">{{ f.a }}</p>
+                }
+              </div>
+            }
+          </div>
+        </div>
+        <form class="card grid content-start gap-4 p-6" (submit)="ask($event)">
+          <h3 class="t-h3">Didn't find it?</h3>
+          <p class="muted t-small">
+            {{ askTeam.names.join(", ") }} answer new questions, usually in
+            {{ askTeam.reply }}.
+          </p>
+          <label class="grid gap-1.5">
+            <span class="t-small font-medium">Your question</span>
+            <input
+              class="input"
+              [value]="draft"
+              (input)="onDraft($event)"
+              placeholder="e.g. Can I pay yearly?"
+            />
+          </label>
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="!draft.trim()"
+          >
+            Send question
+          </button>
+          @if (sent.length) {
+            <ul class="grid gap-2" aria-live="polite">
+              @for (s of sent; track $index) {
+                <li class="t-small flex items-start gap-2">
+                  <icon
+                    name="lucide:check"
+                    class="text-success mt-0.5 size-4 flex-none"
+                  />
+                  <span>“{{ s }}” sent. We'll reply by email.</span>
+                </li>
+              }
+            </ul>
+          }
+        </form>
+      </div>
+    } @else if (variant === "glossary") {
+      <div class="section-head">
+        <h2 class="t-h2">Terms, explained</h2>
+        <p class="muted">The words you'll see in the product, A to Z.</p>
+      </div>
+      <div
+        class="mb-6 flex flex-wrap justify-center gap-1"
+        role="group"
+        aria-label="Filter by letter"
+      >
+        <button
+          type="button"
+          [class]="chip(letter === '')"
+          [aria-pressed]="String(letter === '')"
+          (click)="letter = ''"
+        >
+          All
+        </button>
+        @for (l of letters; track l) {
+          <button
+            type="button"
+            [class]="chip(letter === l) + ' w-9 px-0'"
+            [aria-pressed]="String(letter === l)"
+            (click)="letter = l"
+          >
+            {{ l }}
+          </button>
+        }
+      </div>
+      <dl
+        class="mx-auto grid max-w-[860px] grid-cols-2 gap-x-10 gap-y-5 @max-md:grid-cols-1"
+        aria-live="polite"
+      >
+        @for (t of shownTerms; track t.t) {
+          <div class="grid gap-1">
+            <dt class="font-semibold">{{ t.t }}</dt>
+            <dd class="muted">{{ t.d }}</dd>
+          </div>
+        }
+      </dl>
+    } @else if (variant === "native") {
+      <div class="mx-auto grid max-w-[720px] gap-2">
+        <h2 class="t-h2 mb-4">Frequently asked questions</h2>
+        {{-- no script: <details name> makes the group exclusive, so opening one closes the rest --}}
+        @for (f of all.slice(0, 6); track f.q) {
+          <details
+            name="faq-native"
+            class="card group p-0 [&_summary::-webkit-details-marker]:hidden"
+          >
+            <summary
+              class="flex cursor-pointer list-none items-center justify-between gap-4 p-4 font-semibold"
+            >
+              {{ f.q }}
+              <icon
+                name="lucide:chevron-down"
+                class="size-4 flex-none transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <p class="muted px-4 pb-4">{{ f.a }}</p>
+          </details>
+        }
+      </div>
+    } @else {
+      <div class="section-head">
+        <h2 class="t-h2">Browse by topic</h2>
+      </div>
+      <div class="mx-auto grid max-w-[760px] gap-3">
+        @for (t of topics; track t.c) {
+          <div class="card p-0">
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 p-4 text-left"
+              [aria-expanded]="String(topic === t.c)"
+              (click)="openTopic(t.c)"
+            >
+              <span
+                class="bg-accent-soft text-accent rounded-theme grid size-9 flex-none place-items-center"
+              >
+                @if (t.c === "Billing") {
+                  <icon name="lucide:credit-card" class="size-4" />
+                } @else if (t.c === "Product") {
+                  <icon name="lucide:box" class="size-4" />
+                } @else if (t.c === "Data") {
+                  <icon name="lucide:database" class="size-4" />
+                } @else {
+                  <icon name="lucide:users" class="size-4" />
+                }
+              </span>
+              <span class="flex-1 font-semibold">{{ t.c }}</span>
+              <span class="t-small muted">{{ t.items.length }} questions</span>
+              <icon name="lucide:chevron-down" [class]="chev(topic === t.c)" />
+            </button>
+            @if (topic === t.c) {
+              <div class="divide-border border-border divide-y border-t px-4">
+                @for (f of t.items; track f.q) {
+                  <div>
+                    <button
+                      type="button"
+                      [class]="row + ' text-sm'"
+                      [aria-expanded]="String(open === $index)"
+                      (click)="toggle($index)"
+                    >
+                      {{ f.q }}
+                      <icon name="lucide:plus" class="size-4 flex-none" />
+                    </button>
+                    @if (open === $index) {
+                      <p class="muted t-small pb-4">{{ f.a }}</p>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
