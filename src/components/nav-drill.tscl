@@ -1,0 +1,166 @@
+<script lang="ts">
+  // Drill-down drawer, as in large retail apps on a phone: one level at a time, each slides in over the last with a
+  // Back row naming where you came from, so a deep tree never turns into a wall of accordions.
+  // Keys: arrows move, Right or Enter opens a level, Left goes back, Escape closes.
+  import { rove, focusFirst } from "~/lib/menu-keys.ts";
+  import { type DrillNode as Node, drillTree as tree } from "~/data/nav.ts";
+
+  let drawer = state(false);
+  let path = state<number[]>([]);
+  // the nodes along the path, root first
+  const trail = derived(() => {
+    const out: Node[] = [];
+    let level = tree;
+    for (const i of path) {
+      out.push(level[i]);
+      level = level[i].kids ?? [];
+    }
+    return out;
+  });
+  const items = derived(() =>
+    trail.length ? (trail[trail.length - 1].kids ?? []) : tree,
+  );
+  const title = derived(() =>
+    trail.length ? trail[trail.length - 1].label : "Menu",
+  );
+  const back = derived(() =>
+    trail.length > 1 ? trail[trail.length - 2].label : "Menu",
+  );
+  // the key remounts the list, which replays the slide-in
+  const key = derived(() => [path.join(".")]);
+
+  const root = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("[data-root]");
+  const into = (i: number, e: Event) => {
+    if (!items[i].kids) return;
+    path = [...path, i];
+    focusFirst(root(e));
+  };
+  const up = (e: Event) => {
+    path = path.slice(0, -1);
+    focusFirst(root(e));
+  };
+  const toggle = (e: Event) => {
+    const was = drawer;
+    drawer = !was;
+    path = [];
+    if (!was) focusFirst(root(e));
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!drawer) return;
+    const r = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      drawer = false;
+      path = [];
+      r.querySelector<HTMLElement>("[data-burger]")?.focus();
+      return;
+    }
+    if (!(e.target as HTMLElement).closest("[data-panel]")) return;
+    if (e.key === "ArrowLeft" && path.length) {
+      e.preventDefault();
+      path = path.slice(0, -1);
+      focusFirst(r);
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      const i = Number((e.target as HTMLElement).dataset.index);
+      if (i >= 0 && items[i]?.kids) {
+        e.preventDefault();
+        path = [...path, i];
+        focusFirst(r);
+      }
+      return;
+    }
+    rove(e, r.querySelector("[data-panel]"));
+  };
+  const wrapCls = derived(
+    () => "relative overflow-hidden " + (drawer ? "min-h-[30rem]" : ""),
+  );
+</script>
+
+<div [class]="wrapCls" (keydown)="onKey($event)" data-root>
+  <header class="border-border bg-bg relative z-10 border-b">
+    <div class="wrap flex h-16 items-center gap-3">
+      <button
+        type="button"
+        class="btn btn-ghost -ml-2 px-2.5"
+        [aria-expanded]="drawer"
+        [aria-label]="drawer ? 'Close menu' : 'Open menu'"
+        (click)="toggle($event)"
+        data-burger
+      >
+        @if (drawer) {
+          <icon name="lucide:x" class="size-5" />
+        } @else {
+          <icon name="lucide:menu" class="size-5" />
+        }
+      </button>
+      <a href="#" aria-label="Acme home"><brand-logo /></a>
+      <a href="#" class="btn btn-ghost ml-auto px-2.5" aria-label="Search"
+        ><icon name="lucide:search" class="size-5"
+      /></a>
+      <a href="#" class="btn btn-ghost px-2.5" aria-label="Basket"
+        ><icon name="lucide:shopping-basket" class="size-5"
+      /></a>
+    </div>
+  </header>
+  @if (drawer) {
+    <div
+      class="bg-fg/30 absolute inset-0 top-16"
+      (click)="toggle($event)"
+      aria-hidden="true"
+    ></div>
+    <nav
+      class="bg-bg border-border absolute top-16 bottom-0 left-0 z-10 w-80 max-w-[calc(100%-3rem)] overflow-y-auto border-r shadow-xl"
+      aria-label="Main"
+      data-panel
+    >
+      @for (k of key; track k) {
+        <div
+          class="grid transition duration-300 motion-reduce:transition-none starting:translate-x-6 starting:opacity-0"
+        >
+          @if (path.length) {
+            <button
+              type="button"
+              class="border-border text-muted hover:text-fg flex items-center gap-2 border-b px-5 py-3 text-left text-sm"
+              (click)="up($event)"
+              data-item
+              data-back
+            >
+              <icon name="lucide:chevron-left" class="size-4" /> {{ back }}
+            </button>
+          }
+          <p class="t-h3 px-5 pt-5 pb-2" data-title>{{ title }}</p>
+          <ul class="grid px-2 pb-4">
+            @for (n of items; track n.label) {
+              <li>
+                @if (n.kids) {
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 rounded-theme flex w-full items-center justify-between px-3 py-3 text-left font-medium"
+                    [data-index]="$index"
+                    (click)="into($index, $event)"
+                    data-item
+                  >
+                    {{ n.label }}
+                    <span class="text-muted flex items-center gap-2 text-xs">
+                      {{ n.kids.length }}
+                      <icon name="lucide:chevron-right" class="size-4" />
+                    </span>
+                  </button>
+                } @else {
+                  <a
+                    href="#"
+                    class="hover:bg-surface-2 rounded-theme block px-3 py-3"
+                    data-item
+                    >{{ n.label }}</a
+                  >
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </nav>
+  }
+</div>

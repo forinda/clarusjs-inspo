@@ -1,0 +1,203 @@
+<script lang="ts">
+  // Bottom tab bar, the phone-app pattern: four to five destinations in the thumb zone, always visible, with the
+  // primary action raised in the middle as a button that opens a sheet rather than a fifth place to go.
+  // Visiting Inbox clears its badge. Left and Right move between tabs; Escape closes the sheet.
+  import { initials } from "~/lib/fake.ts";
+  import { rove, focusFirst } from "~/lib/menu-keys.ts";
+  import { tabbarTabs as tabs, tabbarPosts as posts } from "~/data/nav.ts";
+
+  let at = state(0);
+  let badge = state(3);
+  let sheet = state(false);
+
+  const go = (i: number) => {
+    at = i;
+    if (tabs[i] === "Inbox") badge = 0;
+  };
+  const onTabKey = (e: KeyboardEvent) => {
+    const i = rove(e, e.currentTarget as HTMLElement, "[data-tab]", "x");
+    if (i >= 0) go(i);
+  };
+  const root = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("[data-root]");
+  const openSheet = (e: Event) => {
+    sheet = true;
+    focusFirst(root(e), "[data-sheet] [data-item]");
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!sheet) return;
+    const r = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      sheet = false;
+      r.querySelector<HTMLElement>("[data-fab]")?.focus();
+      return;
+    }
+    if ((e.target as HTMLElement).closest("[data-sheet]"))
+      rove(e, r.querySelector("[data-sheet]"));
+  };
+  const closeSheet = (e: Event) => {
+    sheet = false;
+    root(e)?.querySelector<HTMLElement>("[data-fab]")?.focus();
+  };
+  const tabCls = (on: boolean) =>
+    "relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] transition-colors " +
+    (on ? "text-accent font-medium" : "text-muted hover:text-fg");
+</script>
+
+<div class="bg-surface-2 grid place-items-center px-3 py-8">
+  <div
+    class="bg-bg border-border relative flex h-[32rem] w-full max-w-[22rem] flex-col overflow-hidden rounded-[2rem] border-4 shadow-xl"
+    (keydown)="onKey($event)"
+    data-root
+  >
+    <header
+      class="border-border flex h-12 flex-none items-center justify-between border-b px-4"
+    >
+      <b class="text-step-0" data-title>{{ tabs[at] }}</b>
+      <span
+        class="bg-accent-soft text-accent grid size-7 place-items-center rounded-full text-[11px] font-semibold"
+        >{{ initials(posts[0].who) }}</span
+      >
+    </header>
+    <div
+      class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-3"
+      role="tabpanel"
+      [aria-label]="tabs[at]"
+    >
+      @if (at === 0) {
+        @for (p of posts; track p.who) {
+          <article class="border-border rounded-theme overflow-hidden border">
+            <img
+              [src]="p.img"
+              alt=""
+              width="400"
+              height="220"
+              class="bg-surface-2 aspect-[20/11] w-full object-cover"
+            />
+            <p class="px-3 py-2 text-sm">
+              <b class="font-medium">{{ p.who }}</b>
+              <span class="text-muted">· {{ p.where }}</span>
+            </p>
+          </article>
+        }
+      } @else if (at === 2) {
+        @for (p of posts; track p.who) {
+          <p class="flex items-center gap-3 text-sm">
+            <span
+              class="bg-surface-2 grid size-9 flex-none place-items-center rounded-full text-xs font-semibold"
+              >{{ initials(p.who) }}</span
+            >
+            <span class="min-w-0"
+              ><b class="block truncate font-medium">{{ p.who }}</b
+              ><span class="text-muted">Sent you a photo</span></span
+            >
+          </p>
+        }
+      } @else {
+        <i class="bg-surface-2 rounded-theme block h-28"></i>
+        <i class="bg-surface-2 block h-3 w-3/4 rounded-full"></i>
+        <i class="bg-surface-2 block h-3 w-1/2 rounded-full"></i>
+      }
+    </div>
+    <nav
+      class="border-border bg-bg/95 relative flex flex-none items-end border-t px-1 pb-3 backdrop-blur"
+      aria-label="Main"
+    >
+      <div
+        class="flex flex-1"
+        role="tablist"
+        aria-label="Sections"
+        (keydown)="onTabKey($event)"
+      >
+        @for (t of tabs; track t) {
+          @if ($index === 2) {
+            <span class="w-16 flex-none" aria-hidden="true"></span>
+          }
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="at === $index"
+            [tabindex]="at === $index ? 0 : -1"
+            [class]="tabCls(at === $index)"
+            (click)="go($index)"
+            data-tab
+          >
+            @if (t === "Home") {
+              <icon name="lucide:house" class="size-5" />
+            } @else if (t === "Explore") {
+              <icon name="lucide:compass" class="size-5" />
+            } @else if (t === "Inbox") {
+              <icon name="lucide:message-circle" class="size-5" />
+            } @else {
+              <icon name="lucide:user" class="size-5" />
+            }
+            {{ t }}
+            @if (t === "Inbox" && badge) {
+              <span
+                class="bg-accent text-on-accent num absolute top-1 left-1/2 ml-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
+                data-badge
+                >{{ badge }}</span
+              >
+            }
+          </button>
+        }
+      </div>
+      <button
+        type="button"
+        class="bg-accent text-on-accent absolute -top-5 left-1/2 grid size-13 -translate-x-1/2 place-items-center rounded-full shadow-lg transition-transform hover:scale-105"
+        aria-label="Create"
+        [aria-expanded]="sheet"
+        (click)="openSheet($event)"
+        data-fab
+      >
+        <icon name="lucide:plus" class="size-6" />
+      </button>
+    </nav>
+    @if (sheet) {
+      <div
+        class="bg-fg/30 absolute inset-0 z-10"
+        (click)="closeSheet($event)"
+        aria-hidden="true"
+      ></div>
+      <div
+        class="bg-bg absolute inset-x-0 bottom-0 z-20 grid gap-1 rounded-t-[1.5rem] p-3 pb-5 shadow-xl transition duration-300 starting:translate-y-full"
+        role="menu"
+        aria-label="Create"
+        data-sheet
+      >
+        <i
+          class="bg-border mx-auto mb-2 h-1 w-10 rounded-full"
+          aria-hidden="true"
+        ></i>
+        <button
+          type="button"
+          role="menuitem"
+          class="hover:bg-surface-2 rounded-theme flex items-center gap-3 px-3 py-3 text-left text-sm"
+          (click)="closeSheet($event)"
+          data-item
+        >
+          <icon name="lucide:image" class="text-muted size-5" />New post
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="hover:bg-surface-2 rounded-theme flex items-center gap-3 px-3 py-3 text-left text-sm"
+          (click)="closeSheet($event)"
+          data-item
+        >
+          <icon name="lucide:calendar-plus" class="text-muted size-5" />New
+          event
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="hover:bg-surface-2 rounded-theme flex items-center gap-3 px-3 py-3 text-left text-sm"
+          (click)="closeSheet($event)"
+          data-item
+        >
+          <icon name="lucide:radio" class="text-muted size-5" />Go live
+        </button>
+      </div>
+    }
+  </div>
+</div>

@@ -1,0 +1,217 @@
+<script lang="ts">
+  // Signed-in app bar: the destinations on the left, and on the right the two things that change while you work,
+  // an inbox with an unread count and the account menu, as in most SaaS apps. Opening one closes the other;
+  // reading a notification or "Mark all read" updates the badge. Arrows move, Escape closes.
+  import { initials } from "~/lib/fake.ts";
+  import { rove, focusFirst } from "~/lib/menu-keys.ts";
+  import {
+    accountLinks as links,
+    accountNotifications as seed,
+    accountMe as me,
+  } from "~/data/nav.ts";
+
+  let unread = state([true, true, true, false, false]);
+  let open = state<"" | "inbox" | "me">("");
+  const count = derived(() => unread.filter(Boolean).length);
+
+  const root = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("[data-root]");
+  const toggle = (which: "inbox" | "me", e: Event) => {
+    const next = open === which ? "" : which;
+    open = next;
+    if (next) focusFirst(root(e), "[data-pop] [data-item]");
+  };
+  const read = (i: number) => {
+    unread = unread.map((u, k) => (k === i ? false : u));
+  };
+  const readAll = () => {
+    unread = unread.map(() => false);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!open) return;
+    const r = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      const was = open;
+      open = "";
+      r.querySelector<HTMLElement>(
+        was === "inbox" ? "[data-bell]" : "[data-avatar]",
+      )?.focus();
+      return;
+    }
+    if ((e.target as HTMLElement).closest("[data-pop]"))
+      rove(e, r.querySelector("[data-pop]"));
+  };
+  const pop =
+    "bg-bg border-border rounded-theme absolute top-full right-[var(--space-5)] z-20 grid border shadow-lg";
+  const wrapCls = derived(
+    () =>
+      "relative " +
+      (open === "inbox"
+        ? "min-h-[25rem]"
+        : open === "me"
+          ? "min-h-[20rem]"
+          : ""),
+  );
+</script>
+
+<div [class]="wrapCls" (keydown)="onKey($event)" data-root>
+  <header class="border-border bg-bg relative z-10 border-b">
+    <div class="wrap relative flex h-14 items-center gap-6 @max-md:gap-2">
+      <a href="#" aria-label="Acme home" class="flex-none"
+        ><brand-logo size="sm"
+      /></a>
+      <nav class="flex gap-1 text-sm @max-3xl:hidden" aria-label="Main">
+        @for (l of links; track l) {
+          <a
+            href="#"
+            [class]="
+              'rounded-theme px-3 py-1.5 ' +
+              ($index === 1
+                ? 'bg-surface-2 text-fg font-medium'
+                : 'text-muted hover:text-fg')
+            "
+            [aria-current]="$index === 1 ? 'page' : null"
+            >{{ l }}</a
+          >
+        }
+      </nav>
+      <button
+        type="button"
+        class="btn btn-ghost relative ml-auto px-2.5"
+        [aria-expanded]="open === 'inbox'"
+        [aria-label]="'Notifications, ' + count + ' unread'"
+        (click)="toggle('inbox', $event)"
+        data-bell
+      >
+        <icon name="lucide:bell" class="size-5" />
+        @if (count) {
+          <span
+            class="bg-accent text-on-accent num absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold"
+            data-badge
+            >{{ count }}</span
+          >
+        }
+      </button>
+      <button
+        type="button"
+        class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-xs font-semibold"
+        [aria-expanded]="open === 'me'"
+        [aria-label]="'Account: ' + me.name"
+        (click)="toggle('me', $event)"
+        data-avatar
+      >
+        {{ initials(me.name) }}
+      </button>
+      @if (open === "inbox") {
+        <div
+          [class]="pop + ' w-[22rem] max-w-[calc(100%-2*var(--space-5))]'"
+          role="dialog"
+          aria-label="Notifications"
+          data-pop
+        >
+          <div
+            class="border-border flex items-center justify-between border-b px-4 py-2.5"
+          >
+            <b class="text-sm">Inbox</b>
+            <button
+              type="button"
+              class="text-accent text-xs font-medium disabled:opacity-50"
+              [disabled]="!count"
+              (click)="readAll()"
+              data-item
+              data-readall
+            >
+              Mark all read
+            </button>
+          </div>
+          <ul class="grid p-1">
+            @for (n of seed; track $index) {
+              <li>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded-theme grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-3 py-2.5 text-left text-sm"
+                  (click)="read($index)"
+                  data-item
+                >
+                  <span
+                    class="bg-surface-2 grid size-8 place-items-center rounded-full text-xs font-semibold"
+                    >{{ initials(n.who) }}</span
+                  >
+                  <span [class]="unread[$index] ? '' : 'text-muted'">
+                    <b class="font-medium">{{ n.who }}</b> {{ n.verb }}
+                    <b class="font-medium">{{ n.what }}</b>
+                    <span class="text-muted block text-xs">{{ n.when }}</span>
+                  </span>
+                  @if (unread[$index]) {
+                    <i
+                      class="bg-accent mt-1.5 size-2 rounded-full"
+                      aria-label="Unread"
+                    ></i>
+                  }
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (open === "me") {
+        <div
+          [class]="pop + ' w-60 p-1'"
+          role="menu"
+          aria-label="Account"
+          data-pop
+        >
+          <div class="border-border mb-1 border-b px-3 py-2.5">
+            <b class="block text-sm">{{ me.name }}</b>
+            <span class="text-muted block truncate text-xs">{{
+              me.email
+            }}</span>
+          </div>
+          <a
+            href="#"
+            role="menuitem"
+            class="hover:bg-surface-2 rounded-theme flex items-center gap-2.5 px-3 py-2 text-sm"
+            data-item
+            ><icon name="lucide:user" class="text-muted size-4" />Profile</a
+          >
+          <a
+            href="#"
+            role="menuitem"
+            class="hover:bg-surface-2 rounded-theme flex items-center gap-2.5 px-3 py-2 text-sm"
+            data-item
+            ><icon
+              name="lucide:settings"
+              class="text-muted size-4"
+            />Settings</a
+          >
+          <a
+            href="#"
+            role="menuitem"
+            class="hover:bg-surface-2 rounded-theme flex items-center gap-2.5 px-3 py-2 text-sm"
+            data-item
+            ><icon
+              name="lucide:credit-card"
+              class="text-muted size-4"
+            />Billing<span class="chip ml-auto text-[10px]">Pro</span></a
+          >
+          <a
+            href="#"
+            role="menuitem"
+            class="hover:bg-surface-2 rounded-theme flex items-center gap-2.5 px-3 py-2 text-sm"
+            data-item
+            ><icon
+              name="lucide:keyboard"
+              class="text-muted size-4"
+            />Shortcuts</a
+          >
+          <a
+            href="#"
+            role="menuitem"
+            class="hover:bg-danger-soft text-danger rounded-theme border-border mt-1 flex items-center gap-2.5 border-t px-3 py-2 text-sm"
+            data-item
+            ><icon name="lucide:log-out" class="size-4" />Sign out</a
+          >
+        </div>
+      }
+    </div>
+  </header>
+</div>

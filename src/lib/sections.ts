@@ -114,6 +114,71 @@ export const catalog: Record<
         label: "Hide on scroll",
         note: "Slides away while you read down, comes back after a short scroll up (a tolerance stops trackpad flicker), stays near the top and on focus; with shrink and reading-progress versions.",
       },
+      {
+        id: "preview",
+        label: "Mega menu with preview",
+        note: "A short list beside a picture of the hovered item, as on analytics and research-tool sites: people see where a link leads before they commit; arrows move the preview too.",
+      },
+      {
+        id: "store",
+        label: "Three-tier store header",
+        note: "Utility row, search-and-bag row, then a category row with flyouts, as on large retail sites; on a phone the categories scroll sideways instead of hiding behind a burger.",
+      },
+      {
+        id: "drill",
+        label: "Drill-down drawer",
+        note: "One level at a time with a Back row naming the parent, as in retail apps; deep trees stay readable where nested accordions turn into a wall. Arrows, Right/Left and Esc work.",
+      },
+      {
+        id: "locale",
+        label: "Language and currency",
+        note: "One compact EN · USD control opens both lists, each language in its own name; links relabel and prices convert in place, so the choice confirms itself.",
+      },
+      {
+        id: "account",
+        label: "Signed-in app bar",
+        note: "Inbox with an unread count and an account menu on the right, the two things that change while you work; reading clears the badge, opening one closes the other.",
+      },
+      {
+        id: "search",
+        label: "Search-first",
+        note: "The field sits right after the logo, as on ticketing and travel sites where visitors know what they want: recent searches on focus, grouped matches as you type, / to focus.",
+      },
+      {
+        id: "islands",
+        label: "Split islands",
+        note: "Links and actions in two detached floating cards over the hero, as on brand-platform sites; the hero shows through the middle and each card collapses on its own.",
+      },
+      {
+        id: "ticker",
+        label: "Ticker strip",
+        note: "Several short updates scroll in one strip with a pause button, instead of stacked banners; hover pauses it and reduced motion stops it.",
+      },
+      {
+        id: "glide",
+        label: "Gliding highlight",
+        note: "A highlight slides from link to link under the pointer or focus, as on developer-tool sites; it shows where a click will land without moving the layout.",
+      },
+      {
+        id: "priority",
+        label: "Priority+ links",
+        note: "Links that don't fit fold into a More menu that lists exactly the hidden ones, so the bar keeps as many visible links as width allows instead of all or none.",
+      },
+      {
+        id: "subtabs",
+        label: "Two-tier project tabs",
+        note: "A thin global bar says where you are, a tablist with counts moves within it, as in code hosts and cloud consoles; arrows select, and it scrolls on a phone.",
+      },
+      {
+        id: "sidebar",
+        label: "Collapsible sidebar",
+        note: "Full labels while people learn the app, an icon rail once they know it, with labels back as tooltips; the toggle sits at the bottom and [ toggles it.",
+      },
+      {
+        id: "tabbar",
+        label: "Bottom tab bar",
+        note: "Four destinations in the thumb zone with the main action raised in the middle as a sheet, not a fifth place; visiting Inbox clears its badge.",
+      },
     ],
   },
   hero: {

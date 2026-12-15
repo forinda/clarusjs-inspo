@@ -1,0 +1,143 @@
+<script lang="ts">
+  // Collapsible app sidebar, as in work tools and design apps: full labels while you learn the app, a narrow icon
+  // rail once you know it, with each label coming back as a tooltip on hover or focus. The toggle sits at the bottom
+  // where the hand already is, and "[" toggles it while focus is inside. Arrows move between items.
+  import { rove } from "~/lib/menu-keys.ts";
+  import {
+    sidebarMain as main,
+    sidebarProjects as projects,
+  } from "~/data/nav.ts";
+
+  let wide = state(true);
+  let at = state("Inbox");
+  // demo links: switch the page without following href="#" to the top
+  const pick = (e: Event, label: string) => {
+    e.preventDefault();
+    at = label;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (
+      e.key === "[" &&
+      !(e.target as HTMLElement).closest("input, textarea")
+    ) {
+      wide = !wide;
+      return;
+    }
+    rove(e, (e.currentTarget as HTMLElement).querySelector("[data-side]"));
+  };
+  const asideCls = derived(
+    () =>
+      "bg-surface-2 border-border flex flex-none flex-col border-r transition-[width] duration-200 motion-reduce:transition-none " +
+      (wide ? "w-60 @max-md:w-48" : "w-14"),
+  );
+  const itemCls = (on: boolean) =>
+    "group/item rounded-theme relative flex h-9 items-center gap-3 px-2.5 text-sm transition-colors " +
+    (on
+      ? "bg-bg text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg hover:bg-bg/60");
+  // collapsed: the label turns into a tooltip beside the rail
+  const labelCls = derived(() =>
+    wide
+      ? "min-w-0 flex-1 truncate"
+      : "bg-fg text-bg pointer-events-none absolute left-full z-20 ml-2 rounded px-2 py-1 text-xs whitespace-nowrap opacity-0 group-hover/item:opacity-100 group-focus-visible/item:opacity-100",
+  );
+</script>
+
+<div
+  class="bg-bg border-border flex h-[26rem] overflow-hidden border-b"
+  (keydown)="onKey($event)"
+  data-frame
+>
+  <aside [class]="asideCls" data-side>
+    <div class="flex h-14 items-center gap-2.5 px-3">
+      <span
+        class="bg-accent text-on-accent rounded-theme grid size-8 flex-none place-items-center text-sm font-bold"
+        >A</span
+      >
+      @if (wide) {
+        <span class="min-w-0 leading-tight">
+          <b class="block truncate text-sm">Acme Studio</b>
+          <span class="text-muted block truncate text-xs">Team plan</span>
+        </span>
+      }
+    </div>
+    <nav class="grid content-start gap-0.5 px-2" aria-label="Main">
+      @for (m of main; track m.label) {
+        <a
+          href="#"
+          [class]="itemCls(at === m.label)"
+          [aria-current]="at === m.label ? 'page' : null"
+          (click)="pick($event, m.label)"
+          data-item
+        >
+          @if (m.icon === "home") {
+            <icon name="lucide:house" class="size-4 flex-none" />
+          } @else if (m.icon === "inbox") {
+            <icon name="lucide:inbox" class="size-4 flex-none" />
+          } @else if (m.icon === "check") {
+            <icon name="lucide:circle-check" class="size-4 flex-none" />
+          } @else {
+            <icon name="lucide:chart-column" class="size-4 flex-none" />
+          }
+          <span [class]="labelCls">{{ m.label }}</span>
+          @if (m.count) {
+            @if (wide) {
+              <span class="num text-muted text-xs">{{ m.count }}</span>
+            } @else {
+              <i
+                class="bg-accent absolute top-1.5 right-1.5 size-1.5 rounded-full"
+                aria-hidden="true"
+              ></i>
+            }
+          }
+        </a>
+      }
+      <p [class]="'eyebrow mt-4 mb-1 px-2.5 ' + (wide ? '' : 'sr-only')">
+        Projects
+      </p>
+      @for (p of projects; track p.label) {
+        <a
+          href="#"
+          [class]="itemCls(at === p.label)"
+          [aria-current]="at === p.label ? 'page' : null"
+          (click)="pick($event, p.label)"
+          data-item
+        >
+          <span class="grid size-4 flex-none place-items-center"
+            ><i [class]="'size-2 rounded-full ' + p.dot"></i
+          ></span>
+          <span [class]="labelCls">{{ p.label }}</span>
+        </a>
+      }
+    </nav>
+    <button
+      type="button"
+      class="text-muted hover:text-fg hover:bg-bg/60 rounded-theme mx-2 mt-auto mb-2 flex h-9 items-center gap-3 px-2.5 text-sm"
+      [aria-expanded]="wide"
+      [aria-label]="wide ? 'Collapse sidebar' : 'Expand sidebar'"
+      (click)="wide = !wide"
+      data-collapse
+    >
+      @if (wide) {
+        <icon name="lucide:panel-left-close" class="size-4 flex-none" />
+        <span class="flex-1 text-left">Collapse</span>
+        <kbd class="border-border rounded border px-1 text-[10px]">[</kbd>
+      } @else {
+        <icon name="lucide:panel-left-open" class="size-4 flex-none" />
+      }
+    </button>
+  </aside>
+  <div class="grid min-w-0 flex-1 content-start gap-4 p-6 @max-md:p-4">
+    <h3 class="t-h3 truncate" data-heading>{{ at }}</h3>
+    <div class="grid gap-2">
+      <i class="bg-surface-2 block h-3 w-full rounded-full"></i>
+      <i class="bg-surface-2 block h-3 w-5/6 rounded-full"></i>
+      <i class="bg-surface-2 block h-3 w-2/3 rounded-full"></i>
+    </div>
+    <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
+      <i class="bg-surface-2 rounded-theme block h-24"></i>
+      <i class="bg-surface-2 rounded-theme block h-24 @max-md:hidden"></i>
+      <i class="bg-surface-2 rounded-theme block h-24 @max-md:hidden"></i>
+    </div>
+  </div>
+</div>
