@@ -4800,6 +4800,66 @@ export const catalog: Record<
         label: "Expanding cards",
         note: "Card morphs into detail with a same-document view transition.",
       },
+      {
+        id: "entry-exit",
+        label: "Entry and exit rows",
+        note: "@starting-style gives new rows a start and allow-discrete lets removed ones fade before display: none, the Chrome Developers recipe for list entry and exit; instant without support.",
+      },
+      {
+        id: "container",
+        label: "Container-query card",
+        note: "One booking card that goes stacked, row or wide from its own width with @container, the pattern from web.dev's container-query card demos; stacked without support.",
+      },
+      {
+        id: "has",
+        label: "Form styled by :has()",
+        note: "Plan cards, a yearly price switch, an add-on count and a late email warning, all from :has() and :user-invalid, like Stripe Checkout's radio cards; plain inputs without support.",
+      },
+      {
+        id: "text-wrap",
+        label: "Balanced headlines",
+        note: "Switch wrap, balance and pretty and narrow the column to see the breaks, as in Chrome Developers' text-wrap: balance and pretty posts. Unsupported browsers wrap normally and say so.",
+      },
+      {
+        id: "field-sizing",
+        label: "Auto-growing reply box",
+        note: "field-sizing: content grows the textarea with its text up to eight lines, the Slack and ChatGPT composer without a scrollHeight script (Chrome 123); older browsers get a fixed box with a resize handle.",
+      },
+      {
+        id: "color-mix",
+        label: "Tint ramp from a token",
+        note: "color-mix() into the background builds a ramp that follows the theme, the way Tailwind v4 derives opacity; compare oklab, oklch and srgb blends. Opacity steps without support.",
+      },
+      {
+        id: "details",
+        label: "Smooth disclosures",
+        note: "Native details sharing a name (one open at a time) with interpolate-size animating to auto height; no script, and older browsers simply snap.",
+      },
+      {
+        id: "select",
+        label: "Customizable select",
+        note: "appearance: base-select styles the native select's button, picker and options (dot, hint, checkmark) while keeping its keyboard and form value (Chrome 135, Open UI); plain select elsewhere.",
+      },
+      {
+        id: "marker",
+        label: "Hand-drawn highlights",
+        note: "Circle, underline and marker strokes draw themselves over key phrases, the Mailchimp and Notion editorial look; one toggle draws or clears them.",
+      },
+      {
+        id: "mask",
+        label: "Scroll-aware edge fade",
+        note: "A mask-image gradient fades the row where it continues and a scroll timeline sharpens each edge once reached, as in Bramus Van Damme's scroll-driven animation demos; static fade without timelines.",
+      },
+      {
+        id: "flip",
+        label: "Flip cards",
+        note: "Pricing cards turn over to show what's included, like Apple Card's details; the toggle sits under the card so it never moves, and reduced motion swaps faces without rotating.",
+      },
+      {
+        id: "scroll-state",
+        label: "Stuck-aware headers",
+        note: "Sticky letter headers turn solid with a shadow only while pinned, via @container scroll-state(stuck: top) from Chrome Developers (Chrome 133), like iOS Contacts; plain sticky headers elsewhere.",
+      },
     ],
   },
   dashboard: {

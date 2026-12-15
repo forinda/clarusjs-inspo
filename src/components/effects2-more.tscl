@@ -1,0 +1,1281 @@
+<script lang="ts">
+  import {
+    disclosures,
+    markerParts,
+    flipPlans,
+    invitees,
+    cqCard,
+    cqWidth,
+    hasPlans,
+    hasAddons,
+    wrapModes,
+    wrapHeadline,
+    wrapBody,
+    replyThread,
+    mixBases,
+    mixSpaces,
+    mixSteps,
+    maskClasses,
+    contactGroups,
+    statuses,
+  } from "~/data/effects2.ts";
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+  // Every variant here shows one native CSS feature and falls back through @supports. Reduced motion: the
+  // global `.theme *` rule in style.css drops CSS animations and transitions.
+  const { variant = "entry-exit", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const reduced = () =>
+    browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const num = (e: Event) => Number(val(e));
+  const initials = (n: string) =>
+    n
+      .split(/[\s@.]/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("");
+
+  // entry-exit: removed rows stay in the list with display:none so the exit can run; re-adding revives them
+  let people = state(invitees.map((email) => ({ email, gone: false })));
+  let email = state("");
+  const live = derived(() => people.filter((p) => !p.gone).length);
+  function invite(e: SubmitEvent) {
+    e.preventDefault();
+    const v = email.trim().toLowerCase();
+    if (!v) return;
+    people = people.some((p) => p.email === v)
+      ? people.map((p) => (p.email === v ? { ...p, gone: false } : p))
+      : [...people, { email: v, gone: false }];
+    email = "";
+  }
+  const remove = (v: string) =>
+    (people = people.map((p) => (p.email === v ? { ...p, gone: true } : p)));
+
+  // container
+  let cqW = state(cqWidth.start);
+
+  // has: the only script is the submit summary; every visual state is CSS
+  let saved = state("");
+  function savePlan(e: SubmitEvent) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    saved = `${f.get("fx-plan-" + uid)}, ${f.get("yearly") ? "yearly" : "monthly"}, ${f.getAll("addon").length} add-ons`;
+  }
+
+  // text-wrap
+  let wrapMode = state("balance");
+  let wrapW = state(100);
+
+  // field-sizing
+  let thread = state(replyThread.map((m) => ({ ...m })));
+  let draft = state("");
+  function send(e: SubmitEvent) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    thread = [...thread, { who: "You", text: draft.trim() }];
+    draft = "";
+    const list = (e.currentTarget as HTMLElement)
+      .closest(".card")
+      ?.querySelector<HTMLElement>(".fx-thread");
+    setTimeout(() => list && (list.scrollTop = list.scrollHeight));
+  }
+  const onDraftKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey))
+      (e.currentTarget as HTMLTextAreaElement).form?.requestSubmit();
+  };
+
+  // color-mix
+  let mixBase = state("accent");
+  let mixSpace = state("oklab");
+  const swatch = (n: number) =>
+    `--fx-base: var(--${mixBase}); --fx-n: ${n}%; --fx-o: ${n / 100}`;
+  const blend = (n: number) => `--fx-n: ${n}%`;
+
+  // mask
+  let fade = state(true);
+  function page(dir: number, e: MouseEvent) {
+    const row = (e.currentTarget as HTMLElement)
+      .closest("[data-mask]")
+      ?.querySelector<HTMLElement>(".fx-mask-row");
+    row?.scrollBy({
+      left: dir * row.clientWidth * 0.8,
+      behavior: reduced() ? "auto" : "smooth",
+    });
+  }
+
+  // marker
+  let marked = state(false);
+  const markCls = (m: string) =>
+    m ? "fx-mk fx-mk-" + m + (marked ? " is-on" : "") : "";
+
+  // flip
+  let flipped = state([false, false, false]);
+  // the toggle sits under the card, so it stays put while the card turns
+  const flipCard = (i: number) =>
+    (flipped = flipped.map((f, j) => (j === i ? !f : f)));
+
+  // select
+  let status = state(statuses[0].label);
+  const statusHint = derived(
+    () => statuses.find((s) => s.label === status)?.hint ?? "",
+  );
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "entry-exit") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Team</p>
+          <h2 class="t-h2">Rows that arrive and leave</h2>
+          <p class="muted">
+            @starting-style gives a new row somewhere to come from, and
+            transition-behavior: allow-discrete lets a removed one fade out
+            before display: none lands. No animation library, no timers.
+          </p>
+        </div>
+        <div class="card grid gap-4 p-5">
+          <form
+            class="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
+            (submit)="invite($event)"
+          >
+            <input
+              type="email"
+              required
+              class="input"
+              placeholder="name@studio.com"
+              aria-label="Email to invite"
+              [value]="email"
+              (input)="email = val($event)"
+            />
+            <button type="submit" class="btn btn-primary">
+              <icon name="lucide:user-plus" class="size-4" /> Invite
+            </button>
+          </form>
+          <ul class="grid">
+            @for (p of people; track p.email) {
+              <li
+                [class]="
+                  'fx-ee border-border flex items-center gap-3 border-t py-2.5 ' +
+                  (p.gone ? 'is-gone' : '')
+                "
+              >
+                <span
+                  class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-xs font-semibold"
+                  >{{ initials(p.email) }}</span
+                >
+                <span class="min-w-0 flex-1 truncate">{{ p.email }}</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2"
+                  [aria-label]="'Remove ' + p.email"
+                  (click)="remove(p.email)"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              </li>
+            }
+          </ul>
+          <p class="t-small muted" aria-live="polite">
+            {{ live }} {{ live === 1 ? "person" : "people" }} invited
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "container") {
+      <div class="grid gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Container queries</p>
+          <h2 class="t-h2">A card that reads its own width</h2>
+          <p class="muted">
+            The same card in a sidebar, a feed or a hero: @container picks the
+            layout from the space the card gets, not from the screen. Drag the
+            slider to give it more room.
+          </p>
+        </div>
+        <label class="grid max-w-[420px] gap-1">
+          <span class="t-small muted">Room for the card: {{ cqW }}px</span>
+          <input
+            type="range"
+            class="flex-none accent-[var(--accent)]"
+            [min]="cqWidth.min"
+            [max]="cqWidth.max"
+            step="10"
+            [value]="cqW"
+            (input)="cqW = num($event)"
+          />
+        </label>
+        <div
+          class="fx-cq-frame border-border rounded-theme border border-dashed p-2"
+          [style]="'width: min(100%, ' + cqW + 'px)'"
+        >
+          <article class="fx-cq card overflow-hidden p-0">
+            <img
+              [src]="pic(cqCard.seed, 480, 360)"
+              alt=""
+              class="fx-cq-img bg-surface-2 w-full object-cover"
+            />
+            <div class="fx-cq-body grid content-start gap-1.5 p-4">
+              <span class="fx-cq-tag chip justify-self-start"
+                ><span class="fx-cq-s">Compact</span
+                ><span class="fx-cq-m">Row</span
+                ><span class="fx-cq-l">Wide</span></span
+              >
+              <h3 class="t-h3">{{ cqCard.title }}</h3>
+              <p class="t-small muted">{{ cqCard.meta }}</p>
+              <p class="fx-cq-desc muted">{{ cqCard.body }}</p>
+            </div>
+            <div class="fx-cq-side grid content-start gap-3 p-4 pt-0">
+              <dl class="fx-cq-stats grid grid-cols-3 gap-2">
+                @for (s of cqCard.stats; track s.k) {
+                  <div>
+                    <dt class="t-small muted">{{ s.k }}</dt>
+                    <dd class="font-semibold">{{ s.v }}</dd>
+                  </div>
+                }
+              </dl>
+              <a href="#" class="btn btn-primary">Book</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    } @else if (variant === "has") {
+      <div
+        class="grid grid-cols-[1fr_1.4fr] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">:has()</p>
+          <h2 class="t-h2">A form that styles itself</h2>
+          <p class="muted">
+            The chosen plan lights up, yearly prices swap in, the add-on count
+            updates and the email field warns after you leave it, all from
+            selectors like .card:has(:checked). The only script saves.
+          </p>
+        </div>
+        <form class="fx-has card grid gap-5 p-5" (submit)="savePlan($event)">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <strong>Plan</strong>
+            <label class="fx-switch relative inline-flex items-center gap-2">
+              <input type="checkbox" name="yearly" class="fx-vh" />
+              <span class="fx-track" aria-hidden="true"></span> Bill yearly
+            </label>
+          </div>
+          <div class="grid grid-cols-3 gap-3 @max-xl:grid-cols-1">
+            @for (p of hasPlans; track p.name) {
+              <label class="fx-opt card relative grid cursor-pointer gap-1 p-4">
+                <input
+                  type="radio"
+                  [name]="'fx-plan-' + uid"
+                  [value]="p.name"
+                  class="fx-vh"
+                  [checked]="$index === 1"
+                />
+                <strong>{{ p.name }}</strong>
+                <span class="t-small muted"
+                  ><span class="fx-m">{{ "$" + p.month }} / month</span
+                  ><span class="fx-y">{{ "$" + p.year }} / year</span></span
+                >
+                <icon
+                  name="lucide:circle-check"
+                  class="fx-tick text-accent absolute top-3 right-3 size-4"
+                />
+              </label>
+            }
+          </div>
+          <fieldset class="fx-addons grid gap-2">
+            <legend class="mb-2 font-medium">Add-ons</legend>
+            @for (a of hasAddons; track a) {
+              <label class="fx-addon flex items-center gap-2">
+                <input type="checkbox" name="addon" [value]="a" />{{ a }}
+              </label>
+            }
+            <p class="fx-count t-small muted" aria-hidden="true"></p>
+          </fieldset>
+          <div class="fx-field grid gap-1">
+            <label class="grid gap-1"
+              ><span class="t-small">Receipt email</span
+              ><input
+                type="email"
+                required
+                class="input"
+                placeholder="name@studio.com"
+            /></label>
+            <p class="fx-err text-danger t-small">
+              Enter an address like name@studio.com
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="submit" class="fx-submit btn btn-primary">
+              Continue
+            </button>
+            <span class="t-small muted" aria-live="polite">{{
+              saved ? "Saved: " + saved : ""
+            }}</span>
+          </div>
+        </form>
+      </div>
+    } @else if (variant === "text-wrap") {
+      <div class="mx-auto grid max-w-[760px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">text-wrap</p>
+          <h2 class="t-h2">Line breaks a designer would pick</h2>
+          <p class="muted">
+            balance evens out headline lines; pretty keeps a lone word off the
+            last line of a paragraph. Switch modes and narrow the column to
+            see where each one breaks.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex gap-1" role="group" aria-label="Wrap mode">
+            @for (m of wrapModes; track m) {
+              <button
+                type="button"
+                [class]="'btn ' + (wrapMode === m ? 'btn-primary' : '')"
+                [aria-pressed]="wrapMode === m ? 'true' : 'false'"
+                (click)="wrapMode = m"
+              >
+                {{ m }}
+              </button>
+            }
+          </div>
+          <label class="flex items-center gap-2">
+            <span class="t-small muted">Column {{ wrapW }}%</span>
+            <input
+              type="range"
+              class="w-32 flex-none accent-[var(--accent)]"
+              min="45"
+              max="100"
+              [value]="wrapW"
+              (input)="wrapW = num($event)"
+            />
+          </label>
+        </div>
+        <div
+          class="card grid gap-3 p-6"
+          [style]="'width:' + wrapW + '%; text-wrap:' + wrapMode"
+        >
+          <h3 class="t-h2">{{ wrapHeadline }}</h3>
+          <p class="muted">{{ wrapBody }}</p>
+        </div>
+        <code class="t-small muted">text-wrap: {{ wrapMode }};</code>
+        <p class="fx-tw-note t-small text-warning">
+          This browser ignores text-wrap, so all three modes wrap the same.
+        </p>
+      </div>
+    } @else if (variant === "field-sizing") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">field-sizing</p>
+          <h2 class="t-h2">A reply box that grows as you type</h2>
+          <p class="muted">
+            field-sizing: content sizes the textarea to its text, up to a cap,
+            with no scrollHeight script. Older browsers get a fixed box with a
+            resize handle.
+          </p>
+        </div>
+        <div class="card grid gap-4 p-5">
+          {{-- fixed height: a new message scrolls the thread instead of moving the composer --}}
+          <ul
+            class="fx-thread grid h-[180px] content-start gap-3 overflow-y-auto"
+            aria-live="polite"
+            tabindex="0"
+            aria-label="Thread"
+          >
+            @for (m of thread; track $index) {
+              <li class="grid gap-0.5">
+                <span class="t-small muted">{{ m.who }}</span>
+                <span class="whitespace-pre-line">{{ m.text }}</span>
+              </li>
+            }
+          </ul>
+          <form
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"
+            (submit)="send($event)"
+          >
+            <textarea
+              class="fx-grow input w-full"
+              rows="1"
+              placeholder="Write a reply…"
+              aria-label="Reply"
+              [value]="draft"
+              (input)="draft = val($event)"
+              (keydown)="onDraftKey($event)"
+            ></textarea>
+            <button type="submit" class="btn btn-primary" aria-label="Send">
+              <icon name="lucide:send" class="size-4" />
+            </button>
+          </form>
+          <p class="t-small muted">Ctrl or ⌘ + Enter sends.</p>
+        </div>
+      </div>
+    } @else if (variant === "color-mix") {
+      <div class="grid gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">color-mix()</p>
+          <h2 class="t-h2">Tints from one token</h2>
+          <p class="muted">
+            Every step is the token mixed into the background, so the ramp
+            follows the theme in light and dark. The space matters: sRGB blends
+            go grey in the middle, OKLCH keeps the colour.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-4">
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Base token">
+            @for (b of mixBases; track b) {
+              <button
+                type="button"
+                [class]="'btn ' + (mixBase === b ? 'btn-primary' : '')"
+                [aria-pressed]="mixBase === b ? 'true' : 'false'"
+                (click)="mixBase = b"
+              >
+                {{ b }}
+              </button>
+            }
+          </div>
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Mix space">
+            @for (sp of mixSpaces; track sp) {
+              <button
+                type="button"
+                [class]="'btn ' + (mixSpace === sp ? 'btn-primary' : '')"
+                [aria-pressed]="mixSpace === sp ? 'true' : 'false'"
+                (click)="mixSpace = sp"
+              >
+                {{ sp }}
+              </button>
+            }
+          </div>
+        </div>
+        <div [class]="'card grid gap-5 p-5 fx-mix-' + mixSpace">
+          <div class="grid gap-2">
+            <span class="t-small muted">{{ mixBase }} into background</span>
+            <div class="grid grid-cols-7 gap-1.5">
+              @for (n of mixSteps; track n) {
+                <div class="grid gap-1 text-center">
+                  <span
+                    class="fx-sw rounded-theme border-border block h-12 border"
+                    [style]="swatch(n)"
+                  ></span>
+                  <span class="t-small muted tabular-nums">{{ n }}</span>
+                </div>
+              }
+            </div>
+          </div>
+          <div class="grid gap-2">
+            <span class="t-small muted">accent into {{ mixBase === "accent" ? "success" : mixBase }}</span>
+            <div class="flex h-12 overflow-hidden rounded-theme">
+              @for (n of mixSteps; track n) {
+                <span
+                  [class]="
+                    'fx-blend flex-1 ' +
+                    (mixBase === 'accent' ? 'fx-to-success' : 'fx-to-' + mixBase)
+                  "
+                  [style]="blend(n)"
+                ></span>
+              }
+            </div>
+          </div>
+          <code class="t-small muted break-all"
+            >color-mix(in {{ mixSpace }}, var(--{{ mixBase }}) 35%,
+            var(--bg))</code
+          >
+        </div>
+      </div>
+    } @else if (variant === "mask") {
+      <div class="grid gap-6" data-mask>
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="section-head m-0 text-left">
+            <p class="eyebrow">mask-image</p>
+            <h2 class="t-h2">Edges that hint at more</h2>
+            <p class="muted">
+              A gradient mask fades the row where it continues; a scroll
+              timeline sharpens each edge once you reach it, so the fade only
+              shows where there is something left to see.
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                [checked]="fade"
+                (change)="fade = !fade"
+              />Fade edges
+            </label>
+            <button
+              type="button"
+              class="btn px-2"
+              aria-label="Previous classes"
+              (click)="page(-1, $event)"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="btn px-2"
+              aria-label="Next classes"
+              (click)="page(1, $event)"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          </div>
+        </div>
+        <div
+          [class]="
+            'fx-mask-row flex gap-3 overflow-x-auto pb-2 ' + (fade ? '' : 'is-off')
+          "
+          tabindex="0"
+          aria-label="This week's classes"
+        >
+          @for (c of maskClasses; track c) {
+            <article class="card grid w-44 flex-none gap-2 p-0">
+              <img
+                [src]="pic('fx-mask-' + $index, 360, 240)"
+                alt=""
+                class="bg-surface-2 aspect-[3/2] w-full rounded-t-[inherit] object-cover"
+              />
+              <span class="px-3 pb-3 font-medium">{{ c }}</span>
+            </article>
+          }
+        </div>
+      </div>
+    } @else if (variant === "scroll-state") {
+      <div
+        class="grid grid-cols-[1fr_1.2fr] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">scroll-state()</p>
+          <h2 class="t-h2">Headers that know they're stuck</h2>
+          <p class="muted">
+            A sticky letter header is a scroll-state container; @container
+            scroll-state(stuck: top) gives it a surface and a shadow only while
+            it is pinned, like the iOS contact list. No IntersectionObserver.
+          </p>
+        </div>
+        <div
+          class="fx-ss-scroll card h-[320px] overflow-y-auto p-0"
+          tabindex="0"
+          aria-label="Clients"
+        >
+          @for (g of contactGroups; track g.letter) {
+            <h3 class="fx-ss-head"><span class="fx-ss-inner t-small">{{ g.letter }}</span></h3>
+            <ul>
+              @for (n of g.names; track n) {
+                <li class="border-border flex items-center gap-3 border-b px-4 py-3">
+                  <span
+                    class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-xs font-semibold"
+                    >{{ initials(n) }}</span
+                  >{{ n }}
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    } @else if (variant === "select") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">appearance: base-select</p>
+          <h2 class="t-h2">A real select, styled all the way</h2>
+          <p class="muted">
+            The customizable select keeps the native element, its keyboard and
+            its form value, while options carry a status dot and a hint.
+            Browsers without it show the plain select.
+          </p>
+        </div>
+        <div class="card grid gap-3 p-5">
+          <label class="grid gap-1.5">
+            <span class="t-small muted">Your status</span>
+            <select class="fx-sel input flex-none" (change)="status = val($event)">
+              {{-- base-select renders the chosen option here; older browsers ignore the button --}}
+              <button type="button" [aria-label]="status">
+                <selectedcontent></selectedcontent>
+              </button>
+              @for (s of statuses; track s.label) {
+                <option [value]="s.label" [selected]="s.label === status">
+                  <span [class]="'fx-dot ' + s.dot" aria-hidden="true"></span>
+                  <span class="fx-opt-text"
+                    ><span>{{ s.label }}</span
+                    ><span class="fx-sep"> · </span
+                    ><span class="fx-hint">{{ s.hint }}</span></span
+                  >
+                </option>
+              }
+            </select>
+          </label>
+          <p class="t-small muted" aria-live="polite">
+            Status: {{ status }}. {{ statusHint }}.
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "details") {
+      <div class="mx-auto grid max-w-[640px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Questions</p>
+          <h2 class="t-h2">Disclosures that open smoothly</h2>
+          <p class="muted">
+            Native details elements sharing one name, so only one stays open.
+            The height animates to auto with interpolate-size; older browsers
+            just snap open.
+          </p>
+        </div>
+        <div class="grid gap-2">
+          @for (d of disclosures; track d.q) {
+            <details class="fx-details card p-0" [name]="'fx-faq-' + uid">
+              <summary
+                class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium"
+              >
+                {{ d.q }}
+                <icon
+                  name="lucide:chevron-down"
+                  class="fx-chev size-4 flex-none"
+                />
+              </summary>
+              <p class="muted px-5 pb-5">{{ d.a }}</p>
+            </details>
+          }
+        </div>
+      </div>
+    } @else if (variant === "marker") {
+      <div class="mx-auto grid max-w-[680px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Results</p>
+          <h2 class="t-h2">Marks drawn by hand</h2>
+        </div>
+        <p class="text-step-2 leading-relaxed">
+          @for (p of markerParts; track $index) {
+            @if (p.mark) {
+              <span [class]="markCls(p.mark)">{{ p.t }}@if (p.mark !== "highlight") {
+                  <svg
+                    viewBox="0 0 200 40"
+                    preserveAspectRatio="none"
+                    class="fx-mk-svg"
+                    aria-hidden="true"
+                  >
+                    @if (p.mark === "circle") {
+                      <path pathLength="1" d="M100 4C40 2 6 12 8 22s50 16 100 14 90-8 88-20S150 2 90 6" />
+                    } @else {
+                      <path pathLength="1" d="M4 30C50 24 120 36 196 26" />
+                    }
+                  </svg>
+                }</span>
+            } @else {
+              {{ p.t }}
+            }
+          }
+        </p>
+        <button
+          type="button"
+          class="btn justify-self-start"
+          [aria-pressed]="marked ? 'true' : 'false'"
+          (click)="marked = !marked"
+        >
+          <icon name="lucide:highlighter" class="size-4" />
+          {{ marked ? "Clear highlights" : "Highlight key points" }}
+        </button>
+      </div>
+    } @else if (variant === "flip") {
+      <div class="section-head">
+        <p class="eyebrow">Pricing</p>
+        <h2 class="t-h2">The details are on the back</h2>
+        <p class="muted">
+          The front sells the plan; flip it for what's included. Each card keeps
+          its own place in the row.
+        </p>
+      </div>
+      <div class="grid grid-cols-3 gap-5 @max-3xl:grid-cols-1">
+        @for (p of flipPlans; track p.name) {
+          <div class="grid gap-3">
+            <div class="fx-flip h-[240px]">
+              <div
+                [class]="
+                  'fx-flip-inner relative size-full ' +
+                  (flipped[$index] ? 'is-on' : '')
+                "
+              >
+                <div
+                  class="fx-face card absolute inset-0 grid content-between gap-4 p-6"
+                  data-front
+                  [aria-hidden]="flipped[$index] ? 'true' : 'false'"
+                >
+                  <div class="grid gap-2">
+                    <h3 class="t-h3">{{ p.name }}</h3>
+                    <p class="muted">{{ p.line }}</p>
+                  </div>
+                  <p>
+                    <span class="t-h1 font-bold">{{ "$" + p.price }}</span><span
+                      class="muted"
+                    >
+                      / month</span
+                    >
+                  </p>
+                </div>
+                <div
+                  class="fx-face fx-back card bg-accent-soft absolute inset-0 grid content-between gap-4 p-6"
+                  data-back
+                  [aria-hidden]="flipped[$index] ? 'false' : 'true'"
+                >
+                  <ul class="grid gap-2">
+                    @for (k of p.perks; track k) {
+                      <li class="flex items-center gap-2">
+                        <icon
+                          name="lucide:check"
+                          class="text-accent size-4"
+                        />{{ k }}
+                      </li>
+                    }
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn justify-self-start"
+              [aria-pressed]="flipped[$index] ? 'true' : 'false'"
+              (click)="flipCard($index)"
+            >
+              @if (flipped[$index]) {
+                <icon name="lucide:rotate-ccw" class="size-4" /> Back to price
+              } @else {
+                <icon name="lucide:rotate-cw" class="size-4" /> What's included
+              }
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+
+<style scoped>
+  /* entry-exit: rows come from @starting-style and leave through a discrete display transition */
+  .fx-ee.is-gone {
+    display: none;
+  }
+  @supports (transition-behavior: allow-discrete) {
+    .fx-ee {
+      transition:
+        opacity 0.3s ease,
+        translate 0.3s ease,
+        display 0.3s allow-discrete;
+    }
+    .fx-ee.is-gone {
+      opacity: 0;
+      translate: -16px 0;
+    }
+    @starting-style {
+      .fx-ee {
+        opacity: 0;
+        translate: 0 10px;
+      }
+    }
+  }
+
+  /* container: stacked by default; a row from 360px, row plus a stats column from 560px */
+  .fx-cq-frame {
+    container: fx-cq / inline-size;
+  }
+  .fx-cq {
+    display: grid;
+  }
+  .fx-cq-img {
+    aspect-ratio: 16 / 9;
+  }
+  .fx-cq-desc,
+  .fx-cq-m,
+  .fx-cq-l {
+    display: none;
+  }
+  @supports (container-type: inline-size) {
+    @container fx-cq (min-width: 360px) {
+      .fx-cq {
+        grid-template-columns: 140px minmax(0, 1fr);
+      }
+      .fx-cq-img {
+        aspect-ratio: auto;
+        height: 100%;
+        grid-row: span 2;
+      }
+      .fx-cq-side {
+        padding-top: 0;
+      }
+      .fx-cq-s {
+        display: none;
+      }
+      .fx-cq-m {
+        display: inline;
+      }
+    }
+    @container fx-cq (min-width: 560px) {
+      .fx-cq {
+        grid-template-columns: 200px minmax(0, 1fr) 200px;
+      }
+      .fx-cq-img {
+        grid-row: auto;
+      }
+      .fx-cq-side {
+        padding-top: 1rem;
+        border-left: 1px solid var(--border);
+      }
+      .fx-cq-stats {
+        grid-template-columns: 1fr;
+      }
+      .fx-cq-desc,
+      .fx-cq-l {
+        display: inline;
+      }
+      .fx-cq-m {
+        display: none;
+      }
+    }
+  }
+
+  /* has: inputs stay visible without :has(); with it the cards and switch take over */
+  .fx-y,
+  .fx-err,
+  .fx-track,
+  .fx-tick {
+    display: none;
+  }
+  .fx-addons {
+    counter-reset: fx-addons;
+  }
+  .fx-addon:has(:checked) {
+    counter-increment: fx-addons;
+  }
+  .fx-count::after {
+    content: counter(fx-addons) " of 3 add-ons";
+  }
+  @supports selector(:has(*)) {
+    .fx-vh {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+    .fx-track,
+    .fx-tick {
+      display: block;
+    }
+    .fx-tick {
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .fx-track {
+      width: 2.25rem;
+      height: 1.25rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      position: relative;
+      transition: background 0.2s;
+    }
+    .fx-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: calc(1.25rem - 6px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--fg);
+      transition: translate 0.2s;
+    }
+    .fx-switch:has(:checked) .fx-track {
+      background: var(--accent);
+    }
+    .fx-switch:has(:checked) .fx-track::after {
+      translate: 1rem 0;
+      background: var(--on-accent);
+    }
+    .fx-switch:has(:focus-visible) .fx-track,
+    .fx-opt:has(:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .fx-opt {
+      transition:
+        border-color 0.15s,
+        background 0.15s;
+    }
+    .fx-opt:has(:checked) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .fx-opt:has(:checked) .fx-tick {
+      opacity: 1;
+    }
+    .fx-has:has([name="yearly"]:checked) .fx-m {
+      display: none;
+    }
+    .fx-has:has([name="yearly"]:checked) .fx-y {
+      display: inline;
+    }
+    .fx-field:has(:user-invalid) .fx-err {
+      display: block;
+    }
+    .fx-field:has(:user-invalid) .input {
+      border-color: var(--danger);
+    }
+    .fx-has:has(:user-invalid) .fx-submit {
+      opacity: 0.5;
+    }
+  }
+
+  /* text-wrap */
+  .fx-tw-note {
+    display: none;
+  }
+  @supports not (text-wrap: balance) {
+    .fx-tw-note {
+      display: block;
+    }
+  }
+
+  /* field-sizing: grows from one line to eight, then scrolls */
+  .fx-grow {
+    min-height: 2.5rem;
+    max-height: calc(8lh + 1rem);
+    resize: none;
+  }
+  @supports (field-sizing: content) {
+    .fx-grow {
+      field-sizing: content;
+    }
+  }
+  @supports not (field-sizing: content) {
+    .fx-grow {
+      height: 6rem;
+      resize: vertical;
+    }
+  }
+
+  /* color-mix: without it the swatch is the token at reduced opacity */
+  .fx-sw {
+    background: var(--fx-base);
+    opacity: var(--fx-o);
+  }
+  .fx-blend {
+    background: var(--accent);
+  }
+  @supports (color: color-mix(in oklab, red, blue)) {
+    .fx-sw {
+      opacity: 1;
+    }
+    .fx-mix-oklab .fx-sw {
+      background: color-mix(in oklab, var(--fx-base) var(--fx-n), var(--bg));
+    }
+    .fx-mix-oklch .fx-sw {
+      background: color-mix(in oklch, var(--fx-base) var(--fx-n), var(--bg));
+    }
+    .fx-mix-srgb .fx-sw {
+      background: color-mix(in srgb, var(--fx-base) var(--fx-n), var(--bg));
+    }
+    .fx-to-success {
+      --fx-to: var(--success);
+    }
+    .fx-to-warning {
+      --fx-to: var(--warning);
+    }
+    .fx-to-danger {
+      --fx-to: var(--danger);
+    }
+    .fx-mix-oklab .fx-blend {
+      background: color-mix(in oklab, var(--fx-to) var(--fx-n), var(--accent));
+    }
+    .fx-mix-oklch .fx-blend {
+      background: color-mix(in oklch, var(--fx-to) var(--fx-n), var(--accent));
+    }
+    .fx-mix-srgb .fx-blend {
+      background: color-mix(in srgb, var(--fx-to) var(--fx-n), var(--accent));
+    }
+  }
+
+  /* mask: the fade widths are registered so a scroll timeline can animate them */
+  @property --fx-l {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+  @property --fx-r {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 56px;
+  }
+  .fx-mask-row {
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--fg) var(--fx-l),
+      var(--fg) calc(100% - var(--fx-r)),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--fg) var(--fx-l),
+      var(--fg) calc(100% - var(--fx-r)),
+      transparent
+    );
+  }
+  .fx-mask-row > * {
+    scroll-snap-align: start;
+  }
+  .fx-mask-row.is-off {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .fx-mask-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @supports (animation-timeline: scroll()) {
+    .fx-mask-row {
+      animation: fx-edges linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+  @keyframes fx-edges {
+    0% {
+      --fx-l: 0px;
+      --fx-r: 56px;
+    }
+    10%,
+    90% {
+      --fx-l: 56px;
+      --fx-r: 56px;
+    }
+    100% {
+      --fx-l: 56px;
+      --fx-r: 0px;
+    }
+  }
+
+  /* scroll-state: the header gets a surface and shadow only while stuck */
+  .fx-ss-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    container-type: scroll-state;
+  }
+  .fx-ss-inner {
+    display: block;
+    padding: 0.35rem 1rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-2);
+    transition:
+      background 0.2s,
+      box-shadow 0.2s,
+      color 0.2s;
+  }
+  .fx-ss-scroll:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @supports (container-type: scroll-state) {
+    @container scroll-state(stuck: top) {
+      .fx-ss-inner {
+        color: var(--accent);
+        background: var(--surface);
+        box-shadow: 0 6px 12px -8px color-mix(in oklab, var(--fg) 40%, transparent);
+      }
+    }
+  }
+
+  /* select: the native control opts into base-select; the hint and dot only show there */
+  .fx-dot,
+  .fx-hint {
+    display: none;
+  }
+  @supports (appearance: base-select) {
+    .fx-sel,
+    .fx-sel::picker(select) {
+      appearance: base-select;
+    }
+    .fx-sel selectedcontent {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .fx-sel::picker(select) {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--fg);
+      padding: 0.25rem;
+      margin-block: 0.25rem;
+      box-shadow: 0 12px 28px -12px color-mix(in oklab, var(--fg) 35%, transparent);
+      opacity: 1;
+      translate: 0;
+      transition:
+        opacity 0.15s,
+        translate 0.15s,
+        display 0.15s allow-discrete,
+        overlay 0.15s allow-discrete;
+    }
+    .fx-sel:not(:open)::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+    @starting-style {
+      .fx-sel:open::picker(select) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+    .fx-sel option {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.5rem 0.6rem;
+      border-radius: var(--radius);
+    }
+    .fx-sel option:hover,
+    .fx-sel option:focus-visible {
+      background: var(--surface-2);
+    }
+    .fx-sel option:checked {
+      background: var(--accent-soft);
+    }
+    .fx-sel option::checkmark {
+      order: 1;
+      margin-left: auto;
+      color: var(--accent);
+    }
+    .fx-dot {
+      display: block;
+      flex: none;
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 50%;
+    }
+    .fx-opt-text {
+      display: grid;
+    }
+    .fx-hint {
+      display: block;
+      font-size: 0.8em;
+      color: var(--muted);
+    }
+    .fx-sep,
+    .fx-sel selectedcontent .fx-hint {
+      display: none;
+    }
+  }
+
+  /* details: animate the content box to auto height where supported */
+  .fx-details {
+    interpolate-size: allow-keywords;
+  }
+  .fx-details::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition:
+      block-size 0.3s ease,
+      content-visibility 0.3s allow-discrete;
+  }
+  .fx-details[open]::details-content {
+    block-size: auto;
+  }
+  .fx-details summary::-webkit-details-marker {
+    display: none;
+  }
+  .fx-details summary {
+    list-style: none;
+  }
+  .fx-chev {
+    transition: rotate 0.3s;
+  }
+  .fx-details[open] .fx-chev {
+    rotate: 180deg;
+  }
+
+  /* marker */
+  .fx-mk {
+    position: relative;
+    white-space: nowrap;
+  }
+  .fx-mk-highlight {
+    background: linear-gradient(
+        color-mix(in oklab, var(--accent) 30%, transparent),
+        color-mix(in oklab, var(--accent) 30%, transparent)
+      )
+      no-repeat 0 85% / 0% 45%;
+    transition: background-size 0.6s ease;
+  }
+  .fx-mk-highlight.is-on {
+    background-size: 100% 45%;
+  }
+  .fx-mk-svg {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 3;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .fx-mk-circle .fx-mk-svg {
+    left: -6%;
+    top: -35%;
+    width: 112%;
+    height: 170%;
+  }
+  .fx-mk-underline .fx-mk-svg {
+    left: 0;
+    width: 100%;
+    bottom: -0.35em;
+    height: 0.5em;
+  }
+  .fx-mk-svg path {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 0.8s ease 0.2s;
+  }
+  .fx-mk.is-on .fx-mk-svg path {
+    stroke-dashoffset: 0;
+  }
+  .fx-mk-underline {
+    white-space: normal;
+  }
+
+  /* flip */
+  .fx-flip {
+    perspective: 1200px;
+  }
+  .fx-flip-inner {
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+  .fx-flip-inner.is-on {
+    transform: rotateY(180deg);
+  }
+  .fx-face {
+    backface-visibility: hidden;
+  }
+  .fx-back {
+    transform: rotateY(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* no turn to watch: swap faces instead */
+    .fx-flip-inner.is-on {
+      transform: none;
+    }
+    .fx-back {
+      transform: none;
+      visibility: hidden;
+    }
+    .fx-flip-inner.is-on .fx-back {
+      visibility: visible;
+    }
+    .fx-flip-inner.is-on [data-front] {
+      visibility: hidden;
+    }
+  }
+
+</style>
