@@ -1,0 +1,2024 @@
+<script lang="ts">
+  import {
+    pickSources,
+    pickFiles,
+    pickMax,
+    syncItems,
+    reqFolders,
+    reqToday,
+    reqSubs,
+    renameFiles,
+    searchKinds,
+    searchOwners,
+    searchWhen,
+    searchFiles,
+    tagDefs,
+    taggedFiles,
+    photoDays,
+    accessRoles,
+    accessFolders,
+    accessPeople,
+    accessStart,
+    tree,
+    syncTree,
+    syncStart,
+    diskFree,
+    transferPool,
+    transferCapMb,
+    transferExpiry,
+    transferLink,
+    dupGroups,
+    lockDocs,
+  } from "~/data/files.ts";
+  import type { SyncItem, Node } from "~/data/files.ts";
+  import { pic } from "~/lib/img.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  const { variant = "picker" } = defProps<{ variant?: string }>();
+  // Same fabricated drive ("Stowbox") and studio as files-section.tscl.
+
+  type FType =
+    | "folder"
+    | "image"
+    | "pdf"
+    | "doc"
+    | "sheet"
+    | "slides"
+    | "video"
+    | "audio"
+    | "archive"
+    | "code"
+    | "file";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const typeOf = (name: string): FType => {
+    const ext = name.includes(".")
+      ? (name.split(".").pop() ?? "").toLowerCase()
+      : "";
+    if (/^(png|jpe?g|gif|webp|heic)$/.test(ext)) return "image";
+    if (ext === "pdf") return "pdf";
+    if (/^(docx?|txt|md|indd)$/.test(ext)) return "doc";
+    if (/^(xlsx?|csv)$/.test(ext)) return "sheet";
+    if (/^(mov|mp4)$/.test(ext)) return "video";
+    if (/^(zip|7z)$/.test(ext)) return "archive";
+    return ext ? "file" : "folder";
+  };
+  const panel = "rounded-theme border-border bg-bg border text-sm";
+  const tabCls = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-fg text-bg font-medium" : "text-muted hover:bg-surface-2");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft text-accent font-medium"
+      : "border-border hover:bg-surface-2");
+  const tile =
+    "bg-accent-soft text-accent grid size-9 flex-none place-items-center rounded-theme";
+  const toastCls =
+    "bg-fg text-bg rounded-theme absolute bottom-3 left-1/2 z-10 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 px-3 py-2 text-xs font-medium shadow-lg";
+  let toast = state("");
+  let toastT: ReturnType<typeof setTimeout> | undefined;
+  function say(msg: string) {
+    toast = msg;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (toast = ""), 2600);
+  }
+
+  // ---------- picker: sources, pick up to N, or paste a link ----------
+  let src = state("Recent");
+  let picked = state<string[]>([]);
+  let link = state("");
+  let linkErr = state(false);
+  let inserted = state("");
+  const srcFiles = derived(() => pickFiles[src] ?? []);
+  function togglePick(name: string) {
+    inserted = "";
+    if (picked.includes(name)) picked = picked.filter((n) => n !== name);
+    else if (picked.length < pickMax) picked = [...picked, name];
+  }
+  const pickCls = (name: string) =>
+    "group relative grid w-full gap-1.5 rounded-theme border p-2 text-left transition-colors disabled:opacity-40 " +
+    (picked.includes(name)
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:bg-surface-2");
+  const srcCls = (s: string) =>
+    "flex w-full items-center gap-2 rounded-theme px-3 py-2 text-left whitespace-nowrap transition-colors " +
+    (s === src
+      ? "bg-accent-soft text-accent font-medium"
+      : "hover:bg-surface-2");
+  function insertPicked() {
+    if (src === "Link") {
+      linkErr = !/^https?:\/\/[^\s.]+\.[^\s]+$/.test(link.trim());
+      if (linkErr) return;
+      inserted = "Linked " + link.trim();
+      return;
+    }
+    inserted =
+      "Inserted " +
+      picked.length +
+      " file" +
+      (picked.length > 1 ? "s" : "") +
+      ": " +
+      picked.join(", ");
+    picked = [];
+  }
+
+  // ---------- sync: desktop client status, pause, conflicts, errors ----------
+  let sync = state<SyncItem[]>(syncItems);
+  let paused = state(false);
+  const issues = derived(
+    () =>
+      sync.filter((s) => s.state === "conflict" || s.state === "error").length,
+  );
+  const busy = derived(
+    () =>
+      sync.filter((s) => s.state === "uploading" || s.state === "queued")
+        .length,
+  );
+  function fixSync(id: string, name: string, detail: string) {
+    sync = sync.map((s) =>
+      s.id === id ? { ...s, name, state: "synced", pct: 100, detail } : s,
+    );
+  }
+  const keepBoth = (s: SyncItem) => {
+    fixSync(
+      s.id,
+      s.name,
+      "Kept both. Lena's copy saved as “Harbor brand guide (Lena Fischer).pdf”",
+    );
+  };
+
+  // ---------- request: ask people to upload into a folder ----------
+  let rTitle = state("");
+  let rFolder = state(reqFolders[0]);
+  let rDue = state("2026-12-19");
+  let rLate = state(false);
+  let rErr = state(false);
+  let rMade = state(false);
+  let rCopied = state(false);
+  let reminded = state<string[]>([]);
+  function makeRequest() {
+    rErr = !rTitle.trim();
+    if (!rErr) rMade = true;
+  }
+  async function copyReq() {
+    rCopied = await copyText(
+      "https://stowbox.example/r/fn-" +
+        rTitle
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-"),
+    );
+    setTimeout(() => (rCopied = false), 1600);
+  }
+  const dueText = derived(() =>
+    new Date(rDue + "T12:00:00Z").toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }),
+  );
+
+  // ---------- rename: batch rename with a live preview ----------
+  let rnMode = state("Replace");
+  let rnFind = state("IMG_");
+  let rnWith = state("Kiln shoot ");
+  let rnAdd = state("-selects");
+  let rnBase = state("Kiln shoot");
+  let rnStart = state("1");
+  let rnNames = state<string[]>(renameFiles);
+  const rnModes = ["Replace", "Add text", "Format"];
+  const split = (n: string) => {
+    const i = n.lastIndexOf(".");
+    return i > 0 ? [n.slice(0, i), n.slice(i)] : [n, ""];
+  };
+  const rnNew = derived(() =>
+    rnNames.map((n, i) => {
+      const [stem, ext] = split(n);
+      if (rnMode === "Replace")
+        return rnFind ? stem.split(rnFind).join(rnWith) + ext : n;
+      if (rnMode === "Add text") return stem + rnAdd + ext;
+      const num = String((Number(rnStart) || 1) + i).padStart(2, "0");
+      return rnBase.trim() ? rnBase.trim() + " " + num + ext : "";
+    }),
+  );
+  const rnDupe = (i: number) =>
+    !rnNew[i].trim() || rnNew.indexOf(rnNew[i]) !== i;
+  const rnBad = derived(() => rnNew.some((_, i) => rnDupe(i)));
+  const rnChanged = derived(
+    () => rnNew.filter((n, i) => n !== rnNames[i]).length,
+  );
+  function applyRename() {
+    const msg = "Renamed " + rnChanged + " files. Undo is in the Edit menu.";
+    rnNames = rnNew;
+    say(msg);
+  }
+
+  // ---------- search: query plus filter chips ----------
+  let sq = state("harbor");
+  let sKind = state("Any type");
+  let sOwner = state("Anyone");
+  let sWhen = state("Any time");
+  const sHits = derived(() => {
+    const q = sq.trim().toLowerCase();
+    const maxDays =
+      sWhen === "Past week" ? 7 : sWhen === "Past month" ? 31 : 1e9;
+    return searchFiles.filter(
+      (f) =>
+        (!q || (f.name + " " + f.text).toLowerCase().includes(q)) &&
+        (sKind === "Any type" || f.kind === sKind) &&
+        (sOwner === "Anyone" || f.owner === sOwner) &&
+        f.days <= maxDays,
+    );
+  });
+  // text split around the query, for <mark>
+  const hl = (text: string) => {
+    const q = sq.trim();
+    if (!q) return [{ t: text, m: false }];
+    const re = new RegExp(
+      "(" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")",
+      "ig",
+    );
+    return text
+      .split(re)
+      .filter(Boolean)
+      .map((t) => ({ t, m: t.toLowerCase() === q.toLowerCase() }));
+  };
+  const ago = (d: number) =>
+    d === 0
+      ? "today"
+      : d === 1
+        ? "yesterday"
+        : d < 31
+          ? d + " days ago"
+          : Math.round(d / 30) + " mo ago";
+  const sFiltered = derived(
+    () => sKind !== "Any type" || sOwner !== "Anyone" || sWhen !== "Any time",
+  );
+  function clearFilters() {
+    sKind = "Any type";
+    sOwner = "Anyone";
+    sWhen = "Any time";
+  }
+
+  // ---------- tags: colour tags, filter, tag the selection ----------
+  let tFiles = state(taggedFiles.map((f) => ({ ...f, tags: [...f.tags] })));
+  let tFilter = state("");
+  let tSel = state<string[]>([]);
+  const tShown = derived(() =>
+    tFilter ? tFiles.filter((f) => f.tags.includes(tFilter)) : tFiles,
+  );
+  const tCount = (t: string) => tFiles.filter((f) => f.tags.includes(t)).length;
+  const dotOf = (t: string) =>
+    tagDefs.find((d) => d.name === t)?.dot ?? "bg-border";
+  const tAll = (t: string) =>
+    tSel.length > 0 &&
+    tSel.every((n) => tFiles.find((f) => f.name === n)?.tags.includes(t));
+  function tagSel(t: string) {
+    const on = !tAll(t);
+    tFiles = tFiles.map((f) =>
+      tSel.includes(f.name)
+        ? {
+            ...f,
+            tags: on
+              ? [...new Set([...f.tags, t])]
+              : f.tags.filter((x) => x !== t),
+          }
+        : f,
+    );
+  }
+  const tToggle = (n: string) =>
+    (tSel = tSel.includes(n) ? tSel.filter((x) => x !== n) : [...tSel, n]);
+  const tagRow = (t: string) =>
+    "flex w-full items-center gap-2 rounded-theme px-3 py-1.5 text-left transition-colors " +
+    (t === tFilter ? "bg-accent-soft font-medium" : "hover:bg-surface-2");
+
+  // ---------- photos: by day, select mode, lightbox ----------
+  const allPhotos = photoDays.flatMap((d) => d.seeds);
+  let phSel = state<string[]>([]);
+  let phOpen = state(-1);
+  const phIdx = (seed: string) => allPhotos.indexOf(seed);
+  const dayAll = (seeds: string[]) => seeds.every((s) => phSel.includes(s));
+  function toggleDay(seeds: string[]) {
+    phSel = dayAll(seeds)
+      ? phSel.filter((s) => !seeds.includes(s))
+      : [...new Set([...phSel, ...seeds])];
+  }
+  const phToggle = (s: string) =>
+    (phSel = phSel.includes(s) ? phSel.filter((x) => x !== s) : [...phSel, s]);
+  function phStep(d: number) {
+    phOpen = (phOpen + d + allPhotos.length) % allPhotos.length;
+  }
+  function phKeys(e: KeyboardEvent) {
+    if (e.key === "ArrowRight") phStep(1);
+    else if (e.key === "ArrowLeft") phStep(-1);
+    else if (e.key === "Escape") phOpen = -1;
+    else return;
+    e.preventDefault();
+  }
+  function phShow(e: Event, seed: string) {
+    phOpen = phIdx(seed);
+    const box = (e.currentTarget as HTMLElement).closest("[data-photos]");
+    // ponytail: focus after the batched write lands (clarusjs#1324)
+    setTimeout(() =>
+      box
+        ?.querySelector<HTMLElement>("[data-lightbox]")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+  const phCheck = (on: boolean) =>
+    "absolute top-1.5 left-1.5 grid size-6 place-items-center rounded-full border-2 transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-white/80 bg-black/20 text-transparent");
+
+  // ---------- access: people x folders, inherited or overridden ----------
+  let acc = state<Record<string, string>>({ ...accessStart });
+  const accKey = (p: string, f: string) => p + "|" + f;
+  const accOf = (p: { name: string; base: string }, f: string) =>
+    acc[accKey(p.name, f)] ?? p.base;
+  const accOver = (p: string, f: string) => accKey(p, f) in acc;
+  function accSet(p: { name: string; base: string }, f: string, e: Event) {
+    const v = valOf(e);
+    const next = { ...acc };
+    if (v === p.base) delete next[accKey(p.name, f)];
+    else next[accKey(p.name, f)] = v;
+    acc = next;
+  }
+  const accCount = derived(() => Object.keys(acc).length);
+  const accSelCls = (p: string, f: string) =>
+    "input w-full flex-none py-1 text-xs " +
+    (accOver(p, f) ? "border-accent font-medium" : "text-muted");
+
+  // ---------- columns: Miller column browser ----------
+  let path = state<string[]>(["projects", "harbor"]);
+  let colFile = state("h2");
+  const findIn = (list: Node[], id: string) => list.find((n) => n.id === id);
+  const cols = derived(() => {
+    const out: Node[][] = [tree];
+    let list = tree;
+    for (const id of path) {
+      const n = findIn(list, id);
+      if (!n?.kids) break;
+      out.push(n.kids);
+      list = n.kids;
+    }
+    return out;
+  });
+  const colPreview = derived(() =>
+    colFile ? findIn(cols[cols.length - 1], colFile) : undefined,
+  );
+  function openNode(depth: number, n: Node) {
+    if (n.kids) {
+      path = [...path.slice(0, depth), n.id];
+      colFile = "";
+    } else {
+      path = path.slice(0, depth);
+      colFile = n.id;
+    }
+  }
+  const colOn = (depth: number, n: Node) =>
+    path[depth] === n.id ||
+    (!n.kids && colFile === n.id && depth === path.length);
+  const colCls = (depth: number, n: Node) =>
+    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left transition-colors " +
+    (colOn(depth, n) ? "bg-accent text-on-accent" : "hover:bg-surface-2");
+  const crumbs = derived(() => {
+    const names: string[] = [];
+    let list = tree;
+    for (const id of path) {
+      const n = findIn(list, id);
+      if (!n) break;
+      names.push(n.name);
+      list = n.kids ?? [];
+    }
+    return names;
+  });
+
+  // ---------- selective sync: tri-state folder tree, space needed ----------
+  let ssOn = state<string[]>(syncStart);
+  let ssOpen = state<string[]>(["projects"]);
+  let ssSaved = state<string[]>(syncStart);
+  const allLeaves = syncTree.flatMap((f) => f.kids);
+  const ssState = (kids: { id: string }[]) => {
+    const n = kids.filter((k) => ssOn.includes(k.id)).length;
+    return n === 0 ? "none" : n === kids.length ? "all" : "some";
+  };
+  function ssFolder(kids: { id: string }[]) {
+    const ids = kids.map((k) => k.id);
+    ssOn =
+      ssState(kids) === "all"
+        ? ssOn.filter((x) => !ids.includes(x))
+        : [...new Set([...ssOn, ...ids])];
+  }
+  const ssLeaf = (id: string) =>
+    (ssOn = ssOn.includes(id) ? ssOn.filter((x) => x !== id) : [...ssOn, id]);
+  const gbOf = (ids: string[]) =>
+    allLeaves.filter((l) => ids.includes(l.id)).reduce((a, l) => a + l.gb, 0);
+  const ssGb = derived(() => gbOf(ssOn));
+  const ssDelta = derived(() => ssGb - gbOf(ssSaved));
+  const ssDirty = derived(
+    () =>
+      ssOn.length !== ssSaved.length || ssOn.some((x) => !ssSaved.includes(x)),
+  );
+  const ssFits = derived(() => ssDelta <= diskFree);
+  const sumGb = (kids: { gb: number }[]) =>
+    kids.reduce((a, k) => a + k.gb, 0).toFixed(1);
+  const ssToggleOpen = (id: string) =>
+    (ssOpen = ssOpen.includes(id)
+      ? ssOpen.filter((x) => x !== id)
+      : [...ssOpen, id]);
+  const boxCls = (st: string) =>
+    "grid size-4 flex-none place-items-center rounded border " +
+    (st === "none" ? "border-muted" : "border-accent bg-accent text-on-accent");
+  function ssApply() {
+    const d = ssDelta;
+    ssSaved = [...ssOn];
+    say(
+      d >= 0
+        ? "Downloading " + d.toFixed(1) + " GB."
+        : "Removing local copies, " +
+            (-d).toFixed(1) +
+            " GB freed. Files stay online.",
+    );
+  }
+
+  // ---------- transfer: send large files, progress, link ----------
+  let tx = state([transferPool[0], transferPool[2]]);
+  let txTo = state("");
+  let txMsg = state("");
+  let txExp = state("7 days");
+  let txErr = state("");
+  let txPct = state(-1);
+  let txCopied = state(false);
+  const txMb = derived(() => tx.reduce((a, f) => a + f.mb, 0));
+  const txNext = derived(() =>
+    transferPool.find((p) => !tx.some((f) => f.name === p.name)),
+  );
+  const mbText = (mb: number) =>
+    mb >= 1000 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(1) + " MB";
+  const txOver = derived(() => txMb > transferCapMb);
+  function txAdd() {
+    if (txNext) tx = [...tx, txNext];
+  }
+  const txDrop = (n: string) => (tx = tx.filter((f) => f.name !== n));
+  function txSend() {
+    const emails = txTo.split(/[\s,]+/).filter(Boolean);
+    txErr = !tx.length
+      ? "Add at least one file."
+      : txOver
+        ? "Over the 2 GB limit. Remove a file."
+        : !emails.length ||
+            !emails.every((m) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(m))
+          ? "Enter one or more valid email addresses."
+          : "";
+    if (txErr) return;
+    txPct = 0;
+    // ponytail: simulated upload, a fixed step every 120 ms
+    const id = setInterval(() => {
+      txPct = Math.min(100, txPct + 9);
+      if (txPct >= 100) clearInterval(id);
+    }, 120);
+  }
+  async function txCopy() {
+    txCopied = await copyText(transferLink);
+    setTimeout(() => (txCopied = false), 1600);
+  }
+  function txReset() {
+    txPct = -1;
+    tx = [];
+    txTo = "";
+    txMsg = "";
+  }
+
+  // ---------- duplicates: keep one per group, reclaim space ----------
+  let dups = state(dupGroups);
+  let keep = state<Record<string, number>>(
+    Object.fromEntries(dupGroups.map((g) => [g.id, 0])),
+  );
+  let dupIn = state<string[]>(dupGroups.map((g) => g.id));
+  let dupAsk = state(false);
+  const dupFree = derived(() =>
+    dups
+      .filter((g) => dupIn.includes(g.id))
+      .reduce((a, g) => a + g.mb * (g.copies.length - 1), 0),
+  );
+  const dupCount = derived(() =>
+    dups
+      .filter((g) => dupIn.includes(g.id))
+      .reduce((a, g) => a + g.copies.length - 1, 0),
+  );
+  const dupToggle = (id: string) =>
+    (dupIn = dupIn.includes(id)
+      ? dupIn.filter((x) => x !== id)
+      : [...dupIn, id]);
+  function dupDelete() {
+    const n = dupCount;
+    const mb = dupFree;
+    dups = dups.filter((g) => !dupIn.includes(g.id));
+    dupIn = [];
+    dupAsk = false;
+    say("Moved " + n + " copies to Trash, " + mbText(mb) + " freed.");
+  }
+  const copyCls = (on: boolean) =>
+    "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-theme px-2 py-1.5 cursor-pointer " +
+    (on ? "bg-success-soft" : "hover:bg-surface-2");
+
+  const setKeep = (id: string, i: number) => (keep = { ...keep, [id]: i });
+  const accNone = (): Record<string, string> => ({});
+  const remind = (who: string) => (reminded = [...reminded, who]);
+  const askRelease = (id: string) => (asked = [...asked, id]);
+  const ssCancel = () => (ssOn = [...ssSaved]);
+
+  // ---------- checkout: lock to edit, check in with a note ----------
+  let docs = state(lockDocs.map((d) => ({ ...d })));
+  let ciOpen = state("");
+  let ciNote = state("");
+  let ciErr = state(false);
+  let asked = state<string[]>([]);
+  function checkOut(id: string) {
+    docs = docs.map((d) =>
+      d.id === id ? { ...d, lock: "you", by: "You", at: "Just now" } : d,
+    );
+  }
+  function checkIn(id: string) {
+    ciErr = !ciNote.trim();
+    if (ciErr) return;
+    docs = docs.map((d) =>
+      d.id === id ? { ...d, lock: "", ver: d.ver + 1, at: "Just now" } : d,
+    );
+    say(
+      "Checked in as version " +
+        (docs.find((d) => d.id === id)?.ver ?? 0) +
+        ": “" +
+        ciNote.trim() +
+        "”",
+    );
+    ciOpen = "";
+    ciNote = "";
+  }
+  function discard(id: string) {
+    docs = docs.map((d) => (d.id === id ? { ...d, lock: "" } : d));
+    ciOpen = "";
+    say("Check-out discarded. Your changes were not saved.");
+  }
+</script>
+
+@if (variant === "picker") {
+  <div
+    [class]="
+      panel +
+      ' mx-auto grid max-w-[860px] grid-cols-[12rem_minmax(0,1fr)] overflow-hidden @max-3xl:grid-cols-1'
+    "
+    role="group"
+    aria-label="Choose files"
+  >
+    <nav
+      class="border-border bg-surface grid content-start gap-1 border-r p-2 @max-3xl:flex @max-3xl:overflow-x-auto @max-3xl:border-r-0 @max-3xl:border-b"
+      aria-label="Sources"
+    >
+      @for (s of pickSources; track s) {
+        <button
+          type="button"
+          [class]="srcCls(s)"
+          [aria-current]="s === src ? 'page' : null"
+          (click)="src = s; linkErr = false"
+        >
+          @if (s === "Recent") {
+            <icon name="lucide:clock" class="size-4" />
+          } @else if (s === "My drive") {
+            <icon name="lucide:hard-drive" class="size-4" />
+          } @else if (s === "Shared with me") {
+            <icon name="lucide:users" class="size-4" />
+          } @else {
+            <icon name="lucide:link" class="size-4" />
+          }
+          {{ s }}
+        </button>
+      }
+    </nav>
+    <div class="grid min-w-0 content-start gap-3 p-4">
+      <p class="flex items-baseline justify-between gap-2">
+        <b>{{ src }}</b>
+        @if (src !== "Link") {
+          <span class="text-muted text-xs" aria-live="polite"
+            >{{ picked.length }} of {{ pickMax }} selected</span
+          >
+        }
+      </p>
+      @if (src === "Link") {
+        <label class="grid gap-1">
+          <span class="text-xs font-medium">Paste a link to a file</span>
+          <input
+            class="input"
+            type="url"
+            placeholder="https://"
+            [value]="link"
+            [aria-invalid]="String(linkErr)"
+            (input)="link = valOf($event); linkErr = false"
+          />
+          <span class="text-danger min-h-4 text-xs">{{
+            linkErr ? "That doesn't look like a web address." : ""
+          }}</span>
+        </label>
+      } @else {
+        <ul class="grid grid-cols-3 gap-2 @max-md:grid-cols-2">
+          @for (f of srcFiles; track f.name) {
+            <li>
+              <button
+                type="button"
+                [class]="pickCls(f.name)"
+                [aria-pressed]="String(picked.includes(f.name))"
+                [disabled]="
+                  !picked.includes(f.name) && picked.length >= pickMax
+                "
+                (click)="togglePick(f.name)"
+              >
+                <span
+                  class="bg-surface rounded-theme relative grid aspect-[4/3] place-items-center overflow-hidden"
+                >
+                  @if (f.seed) {
+                    <img
+                      [src]="pic(f.seed, 240, 180)"
+                      alt=""
+                      loading="lazy"
+                      class="absolute inset-0 size-full object-cover"
+                    />
+                  } @else {
+                    <files-icon
+                      [type]="typeOf(f.name)"
+                      cls="size-8 text-muted"
+                    />
+                  }
+                </span>
+                <span class="truncate text-xs font-medium">{{ f.name }}</span>
+                <span class="text-muted text-[11px]">{{ f.size }}</span>
+                @if (picked.includes(f.name)) {
+                  <span
+                    class="bg-accent text-on-accent absolute top-3 right-3 grid size-6 place-items-center rounded-full text-xs font-bold"
+                    >{{ picked.indexOf(f.name) + 1 }}</span
+                  >
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <div
+        class="border-border flex flex-wrap items-center gap-2 border-t pt-3"
+      >
+        <p class="text-success min-w-0 flex-1 truncate text-xs" role="status">
+          {{ inserted }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost text-xs"
+          (click)="picked = []; inserted = ''"
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary text-xs"
+          [disabled]="src !== 'Link' && !picked.length"
+          (click)="insertPicked()"
+        >
+          {{
+            src === "Link"
+              ? "Add link"
+              : "Insert" + (picked.length ? " " + picked.length : "")
+          }}
+        </button>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "sync") {
+  <div [class]="panel + ' mx-auto grid max-w-[520px] overflow-hidden'">
+    <header class="border-border flex items-center gap-3 border-b p-4">
+      <span [class]="tile">
+        @if (paused) {
+          <icon name="lucide:pause" class="size-4" />
+        } @else if (issues) {
+          <icon name="lucide:triangle-alert" class="text-warning size-4" />
+        } @else {
+          <icon name="lucide:refresh-cw" class="size-4" />
+        }
+      </span>
+      <div class="min-w-0 flex-1" aria-live="polite">
+        <b>{{
+          paused
+            ? "Sync paused"
+            : busy
+              ? "Syncing " + busy + " files"
+              : "Up to date"
+        }}</b>
+        <p class="text-muted text-xs">
+          {{
+            issues
+              ? issues + " need your attention"
+              : "Everything else is synced"
+          }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost px-2.5 py-1 text-xs"
+        (click)="paused = !paused"
+      >
+        {{ paused ? "Resume" : "Pause" }}
+      </button>
+    </header>
+    <ul class="divide-border divide-y">
+      @for (s of sync; track s.id) {
+        <li class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 p-3">
+          <span class="text-muted pt-0.5"
+            ><files-icon [type]="typeOf(s.name)" cls="size-5"
+          /></span>
+          <div class="grid min-w-0 gap-1">
+            <p class="flex items-center gap-2">
+              <b class="truncate">{{ s.name }}</b>
+              @if (s.state === "synced") {
+                <icon
+                  name="lucide:circle-check"
+                  class="text-success size-4 flex-none"
+                />
+              } @else if (s.state === "conflict" || s.state === "error") {
+                <icon
+                  name="lucide:circle-alert"
+                  class="text-danger size-4 flex-none"
+                />
+              }
+            </p>
+            <p
+              [class]="
+                'truncate text-xs ' +
+                (s.state === 'conflict' || s.state === 'error'
+                  ? 'text-danger'
+                  : 'text-muted')
+              "
+            >
+              {{
+                s.state === "uploading" && paused
+                  ? "Paused · " + s.detail
+                  : s.detail
+              }}
+            </p>
+            @if (s.state === "uploading") {
+              <span class="bg-surface block h-1.5 overflow-hidden rounded-full"
+                ><span
+                  [class]="
+                    'block h-full rounded-full ' +
+                    (paused ? 'bg-muted' : 'bg-accent')
+                  "
+                  [style]="'width: ' + s.pct + '%'"
+                ></span
+              ></span>
+            } @else if (s.state === "conflict") {
+              <span class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  class="btn btn-primary px-2 py-0.5 text-xs"
+                  (click)="keepBoth(s)"
+                >
+                  Keep both
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-0.5 text-xs"
+                  (click)="fixSync(s.id, s.name, 'Kept your version')"
+                >
+                  Keep mine
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-0.5 text-xs"
+                  (click)="fixSync(s.id, s.name, 'Kept Lena Fischer’s version')"
+                >
+                  Keep theirs
+                </button>
+              </span>
+            } @else if (s.state === "error") {
+              <span class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  class="btn btn-primary px-2 py-0.5 text-xs"
+                  (click)="
+                    fixSync(s.id, 'Q4 report draft.docx', 'Renamed and synced')
+                  "
+                >
+                  Rename to “Q4 report draft.docx”
+                </button>
+              </span>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "request") {
+  <div [class]="panel + ' mx-auto grid max-w-[720px] gap-4 p-5'">
+    <div class="flex items-center gap-3">
+      <span [class]="tile"><icon name="lucide:inbox" class="size-4" /></span>
+      <div>
+        <h2 class="text-lg font-semibold">Request files</h2>
+        <p class="text-muted text-xs">
+          Anyone with the link can upload. They can't see the folder.
+        </p>
+      </div>
+    </div>
+    @if (!rMade) {
+      <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+        <label class="col-span-full grid gap-1 @max-md:col-span-1">
+          <span class="text-xs font-medium">What are you asking for?</span>
+          <input
+            class="input"
+            placeholder="e.g. Signed release forms"
+            [value]="rTitle"
+            [aria-invalid]="String(rErr)"
+            (input)="rTitle = valOf($event); rErr = false"
+          />
+          <span class="text-danger min-h-4 text-xs">{{
+            rErr ? "Give the request a name people will recognise." : ""
+          }}</span>
+        </label>
+        <label class="grid gap-1">
+          <span class="text-xs font-medium">Save uploads to</span>
+          <select class="input" (change)="rFolder = valOf($event)">
+            @for (f of reqFolders; track f) {
+              <option [value]="f" [selected]="f === rFolder">{{ f }}</option>
+            }
+          </select>
+        </label>
+        <label class="grid gap-1">
+          <span class="text-xs font-medium">Deadline</span>
+          <input
+            class="input"
+            type="date"
+            [min]="reqToday"
+            [value]="rDue"
+            (input)="rDue = valOf($event)"
+          />
+        </label>
+        <label
+          class="col-span-full flex items-center gap-2 text-xs @max-md:col-span-1"
+        >
+          <input type="checkbox" [checked]="rLate" (change)="rLate = !rLate" />
+          Accept uploads after the deadline (marked late)
+        </label>
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary w-fit"
+        (click)="makeRequest()"
+      >
+        Create request
+      </button>
+    } @else {
+      <div class="bg-surface rounded-theme grid gap-2 p-4">
+        <p class="flex flex-wrap items-baseline gap-2">
+          <b>{{ rTitle }}</b>
+          <span class="text-muted text-xs"
+            >into {{ rFolder }} · due {{ dueText
+            }}{{ rLate ? " · late uploads allowed" : "" }}</span
+          >
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-primary text-xs"
+            (click)="copyReq()"
+          >
+            @if (rCopied) {
+              <icon name="lucide:check" class="size-4" />
+            } @else {
+              <icon name="lucide:copy" class="size-4" />
+            }
+            {{ rCopied ? "Copied" : "Copy link" }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost text-xs"
+            (click)="rMade = false"
+          >
+            Edit
+          </button>
+        </div>
+      </div>
+      <div class="grid gap-1">
+        <p class="text-xs font-medium">Sent to 4 people</p>
+        <ul class="divide-border divide-y">
+          @for (s of reqSubs; track s.who) {
+            <li
+              class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2"
+            >
+              <span
+                class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full text-xs font-bold"
+                >{{ initials(s.who) }}</span
+              >
+              <span class="grid min-w-0">
+                <b class="truncate">{{ s.who }}</b>
+                <span class="text-muted text-xs">{{
+                  s.done
+                    ? s.files +
+                      " file" +
+                      (s.files > 1 ? "s" : "") +
+                      " · " +
+                      s.at
+                    : "Nothing yet"
+                }}</span>
+              </span>
+              @if (s.done) {
+                <icon name="lucide:circle-check" class="text-success size-5" />
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  [disabled]="reminded.includes(s.who)"
+                  (click)="remind(s.who)"
+                >
+                  {{ reminded.includes(s.who) ? "Reminded" : "Remind" }}
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+} @else if (variant === "rename") {
+  <div [class]="panel + ' relative grid gap-4 overflow-hidden p-5'">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="flex-1 text-lg font-semibold">
+        Rename {{ rnNames.length }} items
+      </h2>
+      <div class="flex gap-1" role="tablist" aria-label="Rename mode">
+        @for (m of rnModes; track m) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="String(m === rnMode)"
+            [class]="tabCls(m === rnMode)"
+            (click)="rnMode = m"
+          >
+            {{ m }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+      @if (rnMode === "Replace") {
+        <label class="grid gap-1"
+          ><span class="text-xs font-medium">Find</span
+          ><input
+            class="input"
+            [value]="rnFind"
+            (input)="rnFind = valOf($event)"
+        /></label>
+        <label class="grid gap-1"
+          ><span class="text-xs font-medium">Replace with</span
+          ><input
+            class="input"
+            [value]="rnWith"
+            (input)="rnWith = valOf($event)"
+        /></label>
+      } @else if (rnMode === "Add text") {
+        <label class="grid gap-1"
+          ><span class="text-xs font-medium">Add after the name</span
+          ><input class="input" [value]="rnAdd" (input)="rnAdd = valOf($event)"
+        /></label>
+        <span></span>
+      } @else {
+        <label class="grid gap-1"
+          ><span class="text-xs font-medium">Name</span
+          ><input
+            class="input"
+            [value]="rnBase"
+            (input)="rnBase = valOf($event)"
+        /></label>
+        <label class="grid gap-1"
+          ><span class="text-xs font-medium">Start numbers at</span
+          ><input
+            class="input"
+            type="number"
+            min="0"
+            [value]="rnStart"
+            (input)="rnStart = valOf($event)"
+        /></label>
+      }
+    </div>
+    <ul
+      class="rounded-theme border-border divide-border divide-y border"
+      aria-label="Preview"
+    >
+      @for (n of rnNames; track $index) {
+        <li
+          class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-2 font-mono text-xs"
+        >
+          <span class="text-muted truncate">{{ n }}</span>
+          <icon name="lucide:arrow-right" class="text-muted size-3.5" />
+          <span
+            [class]="
+              'truncate ' +
+              (rnDupe($index)
+                ? 'text-danger font-medium'
+                : rnNew[$index] !== n
+                  ? 'text-fg font-medium'
+                  : 'text-muted')
+            "
+            >{{ rnNew[$index] || "(empty)" }}</span
+          >
+        </li>
+      }
+    </ul>
+    <div class="flex flex-wrap items-center gap-3">
+      <p
+        [class]="'flex-1 text-xs ' + (rnBad ? 'text-danger' : 'text-muted')"
+        aria-live="polite"
+      >
+        {{
+          rnBad
+            ? "Two items would get the same name, or a name would be empty."
+            : rnChanged + " of " + rnNames.length + " names change"
+        }}
+      </p>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="rnBad || !rnChanged"
+        (click)="applyRename()"
+      >
+        Rename
+      </button>
+    </div>
+    @if (toast) {
+      <p [class]="toastCls" role="status">{{ toast }}</p>
+    }
+  </div>
+} @else if (variant === "search") {
+  <div [class]="panel + ' grid gap-3 p-5'">
+    <label class="relative">
+      <span class="sr-only">Search in Stowbox</span>
+      <icon
+        name="lucide:search"
+        class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+      />
+      <input
+        class="input pl-9"
+        type="search"
+        placeholder="Search in Stowbox"
+        [value]="sq"
+        (input)="sq = valOf($event)"
+      />
+    </label>
+    <div class="grid gap-2">
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Type">
+        @for (k of searchKinds; track k) {
+          <button
+            type="button"
+            [class]="chip(k === sKind)"
+            [aria-pressed]="String(k === sKind)"
+            (click)="sKind = k"
+          >
+            {{ k }}
+          </button>
+        }
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <span class="flex flex-wrap gap-1.5" role="group" aria-label="Owner">
+          @for (o of searchOwners; track o) {
+            <button
+              type="button"
+              [class]="chip(o === sOwner)"
+              [aria-pressed]="String(o === sOwner)"
+              (click)="sOwner = o"
+            >
+              {{
+                o === "Me"
+                  ? "Owned by me"
+                  : o === "Others"
+                    ? "Not owned by me"
+                    : "Any owner"
+              }}
+            </button>
+          }
+        </span>
+        <span class="flex flex-wrap gap-1.5" role="group" aria-label="Modified">
+          @for (w of searchWhen; track w) {
+            <button
+              type="button"
+              [class]="chip(w === sWhen)"
+              [aria-pressed]="String(w === sWhen)"
+              (click)="sWhen = w"
+            >
+              {{ w }}
+            </button>
+          }
+        </span>
+      </div>
+    </div>
+    <p class="text-muted text-xs" aria-live="polite">
+      {{ sHits.length }} result{{ sHits.length === 1 ? "" : "s"
+      }}{{ sq.trim() ? " for “" + sq.trim() + "”" : "" }}
+    </p>
+    <ul class="grid gap-1">
+      @for (f of sHits; track f.name) {
+        <li
+          class="hover:bg-surface-2 rounded-theme grid grid-cols-[auto_minmax(0,1fr)] gap-3 p-2"
+        >
+          <span [class]="tile"
+            ><files-icon [type]="typeOf(f.name)" cls="size-4"
+          /></span>
+          <span class="grid min-w-0 gap-0.5">
+            <b class="truncate">
+              @for (p of hl(f.name); track $index) {
+                @if (p.m) {
+                  <mark class="bg-warning-soft text-fg rounded-sm">{{
+                    p.t
+                  }}</mark>
+                } @else {
+                  {{ p.t }}
+                }
+              }
+            </b>
+            <span class="text-muted line-clamp-2 text-xs">
+              @for (p of hl(f.text); track $index) {
+                @if (p.m) {
+                  <mark class="bg-warning-soft text-fg rounded-sm">{{
+                    p.t
+                  }}</mark>
+                } @else {
+                  {{ p.t }}
+                }
+              }
+            </span>
+            <span class="text-muted text-[11px]"
+              >{{ f.owner === "Me" ? "You" : "Shared with you" }} · edited
+              {{ ago(f.days) }}</span
+            >
+          </span>
+        </li>
+      } @empty {
+        <li class="grid justify-items-center gap-2 py-8 text-center">
+          <p class="text-muted">No files match.</p>
+          @if (sFiltered) {
+            <button
+              type="button"
+              class="btn btn-ghost text-xs"
+              (click)="clearFilters()"
+            >
+              Clear filters
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "tags") {
+  <div
+    [class]="
+      panel +
+      ' grid grid-cols-[13rem_minmax(0,1fr)] overflow-hidden @max-3xl:grid-cols-1'
+    "
+  >
+    <aside
+      class="border-border bg-surface grid content-start gap-1 border-r p-2 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <p class="text-muted px-3 py-1 text-xs font-medium">Tags</p>
+      <button
+        type="button"
+        [class]="tagRow('')"
+        [aria-pressed]="String(!tFilter)"
+        (click)="tFilter = ''"
+      >
+        <icon name="lucide:files" class="size-3.5" /><span class="flex-1"
+          >All files</span
+        ><span class="text-muted num text-xs">{{ tFiles.length }}</span>
+      </button>
+      @for (t of tagDefs; track t.name) {
+        <button
+          type="button"
+          [class]="tagRow(t.name)"
+          [aria-pressed]="String(t.name === tFilter)"
+          (click)="tFilter = t.name"
+        >
+          <span [class]="'size-3 rounded-full ' + t.dot"></span
+          ><span class="flex-1">{{ t.name }}</span
+          ><span class="text-muted num text-xs">{{ tCount(t.name) }}</span>
+        </button>
+      }
+    </aside>
+    <div class="grid min-w-0 content-start">
+      <div
+        class="border-border flex h-12 items-center gap-2 overflow-x-auto border-b px-3 whitespace-nowrap"
+        role="toolbar"
+        aria-label="Tag the selection"
+      >
+        @if (tSel.length) {
+          <b class="text-xs">{{ tSel.length }} selected · tag:</b>
+          @for (t of tagDefs; track t.name) {
+            <button
+              type="button"
+              [class]="chip(tAll(t.name)) + ' inline-flex items-center gap-1.5'"
+              [aria-pressed]="String(tAll(t.name))"
+              (click)="tagSel(t.name)"
+            >
+              <span [class]="'size-2.5 rounded-full ' + t.dot"></span
+              >{{ t.name }}
+            </button>
+          }
+        } @else {
+          <span class="text-muted text-xs">Select files to tag them.</span>
+        }
+      </div>
+      <ul class="divide-border divide-y">
+        @for (f of tShown; track f.name) {
+          <li>
+            <label
+              class="hover:bg-surface-2 grid cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2"
+            >
+              <input
+                type="checkbox"
+                [checked]="tSel.includes(f.name)"
+                (change)="tToggle(f.name)"
+              />
+              <files-icon [type]="typeOf(f.name)" cls="size-4 text-muted" />
+              <span class="truncate">{{ f.name }}</span>
+              <span class="flex gap-1" [aria-label]="f.tags.join(', ')">
+                @for (t of f.tags; track t) {
+                  <span
+                    [class]="'size-2.5 rounded-full ' + dotOf(t)"
+                    [title]="t"
+                  ></span>
+                }
+              </span>
+            </label>
+          </li>
+        } @empty {
+          <li class="text-muted p-8 text-center">
+            Nothing tagged {{ tFilter }}.
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+} @else if (variant === "photos") {
+  <div [class]="panel + ' relative grid gap-5 overflow-hidden p-5'" data-photos>
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="flex-1 text-lg font-semibold">Photos</h2>
+      @if (phSel.length) {
+        <span class="text-xs font-medium">{{ phSel.length }} selected</span>
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          (click)="phSel = []"
+        >
+          Clear
+        </button>
+      } @else {
+        <span class="text-muted text-xs"
+          >Click a photo to open it, or tick to select</span
+        >
+      }
+    </div>
+    @for (d of photoDays; track d.day) {
+      <div class="grid gap-2">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            [class]="
+              'grid size-5 place-items-center rounded-full border ' +
+              (dayAll(d.seeds)
+                ? 'border-accent bg-accent text-on-accent'
+                : 'border-border')
+            "
+            [aria-label]="'Select all from ' + d.day"
+            [aria-pressed]="String(dayAll(d.seeds))"
+            (click)="toggleDay(d.seeds)"
+          >
+            <icon name="lucide:check" class="size-3" />
+          </button>
+          <b>{{ d.day }}</b><span class="text-muted text-xs">{{
+            d.place
+          }}</span>
+        </div>
+        <ul
+          class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5"
+        >
+          @for (s of d.seeds; track s) {
+            <li class="relative">
+              <button
+                type="button"
+                class="block w-full"
+                [aria-label]="'Open photo ' + (phIdx(s) + 1)"
+                (click)="phShow($event, s)"
+              >
+                <img
+                  [src]="pic(s, 300, 300)"
+                  alt=""
+                  loading="lazy"
+                  [class]="
+                    'rounded-theme aspect-square w-full object-cover transition ' +
+                    (phSel.includes(s) ? 'scale-90' : '')
+                  "
+                />
+              </button>
+              <button
+                type="button"
+                [class]="phCheck(phSel.includes(s))"
+                [aria-label]="'Select photo ' + (phIdx(s) + 1)"
+                [aria-pressed]="String(phSel.includes(s))"
+                (click)="phToggle(s)"
+              >
+                <icon name="lucide:check" class="size-3.5" />
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+    @if (phOpen >= 0) {
+      <div
+        class="bg-fg/95 text-bg absolute inset-0 z-10 grid grid-rows-[auto_minmax(0,1fr)] gap-3 p-4 outline-none"
+        role="dialog"
+        aria-label="Photo viewer"
+        tabindex="-1"
+        data-lightbox
+        (keydown)="phKeys($event)"
+      >
+        <div class="flex items-center gap-2">
+          <span class="flex-1 text-xs"
+            >{{ phOpen + 1 }} of {{ allPhotos.length }} · ← → to move, Esc to
+            close</span
+          >
+          <button
+            type="button"
+            class="grid size-8 place-items-center rounded-full hover:bg-white/15"
+            aria-label="Close"
+            (click)="phOpen = -1"
+          >
+            <icon name="lucide:x" class="size-5" />
+          </button>
+        </div>
+        <div
+          class="grid min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2"
+        >
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full hover:bg-white/15"
+            aria-label="Previous photo"
+            (click)="phStep(-1)"
+          >
+            <icon name="lucide:chevron-left" class="size-6" />
+          </button>
+          <img
+            [src]="pic(allPhotos[phOpen], 900, 600)"
+            alt=""
+            class="rounded-theme mx-auto max-h-full w-full object-contain"
+          />
+          <button
+            type="button"
+            class="grid size-10 place-items-center rounded-full hover:bg-white/15"
+            aria-label="Next photo"
+            (click)="phStep(1)"
+          >
+            <icon name="lucide:chevron-right" class="size-6" />
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+} @else if (variant === "access") {
+  <div [class]="panel + ' grid gap-3 p-5'">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold">Folder access</h2>
+        <p class="text-muted text-xs">
+          Grey = inherited from the person's workspace role. Bold = set on this
+          folder.
+        </p>
+      </div>
+      <span class="text-xs" aria-live="polite"
+        >{{ accCount }} folder overrides</span
+      >
+      <button
+        type="button"
+        class="btn btn-ghost px-2.5 py-1 text-xs"
+        [disabled]="!accCount"
+        (click)="acc = accNone()"
+      >
+        Reset all
+      </button>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[640px] text-left">
+        <thead>
+          <tr class="text-muted text-xs">
+            <th class="py-2 pr-3 font-medium">Who</th>
+            @for (f of accessFolders; track f) {
+              <th class="px-1 py-2 font-medium">
+                <span class="inline-flex items-center gap-1"
+                  ><icon name="lucide:folder" class="size-3.5" />{{ f }}</span
+                >
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody class="divide-border divide-y">
+          @for (p of accessPeople; track p.name) {
+            <tr>
+              <th class="py-2 pr-3 font-normal">
+                <span class="flex items-center gap-2">
+                  <span
+                    class="bg-accent-soft text-accent grid size-7 flex-none place-items-center rounded-full text-[11px] font-bold"
+                  >
+                    @if (p.group) {
+                      <icon name="lucide:users" class="size-3.5" />
+                    } @else {
+                      {{ initials(p.name) }}
+                    }
+                  </span>
+                  <span class="grid leading-tight"
+                    ><b class="text-sm">{{ p.name }}</b
+                    ><span class="text-muted text-[11px]"
+                      >{{ p.base }} by default</span
+                    ></span
+                  >
+                </span>
+              </th>
+              @for (f of accessFolders; track f) {
+                <td class="px-1 py-2">
+                  <select
+                    [class]="accSelCls(p.name, f)"
+                    [aria-label]="p.name + ' on ' + f"
+                    (change)="accSet(p, f, $event)"
+                  >
+                    @for (r of accessRoles; track r) {
+                      <option [value]="r" [selected]="r === accOf(p, f)">
+                        {{ r }}
+                      </option>
+                    }
+                  </select>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+} @else if (variant === "columns") {
+  <div [class]="panel + ' grid overflow-hidden'">
+    <nav
+      class="border-border text-muted flex min-w-0 flex-wrap items-center gap-1 border-b px-4 py-2 text-xs"
+      aria-label="Path"
+    >
+      <span>Stowbox</span>
+      @for (c of crumbs; track $index) {
+        <icon name="lucide:chevron-right" class="size-3" /><span
+          class="text-fg"
+          >{{ c }}</span
+        >
+      }
+    </nav>
+    <div class="flex h-80 overflow-x-auto" data-track>
+      @for (col of cols; track $index) {
+        <ul
+          class="border-border grid w-52 flex-none content-start gap-0.5 overflow-y-auto border-r p-1.5"
+          [aria-label]="'Column ' + ($index + 1)"
+        >
+          @for (n of col; track n.id) {
+            <li>
+              <button
+                type="button"
+                [class]="colCls(cols.indexOf(col), n)"
+                [aria-pressed]="String(colOn(cols.indexOf(col), n))"
+                (click)="openNode(cols.indexOf(col), n)"
+              >
+                <files-icon
+                  [type]="n.kids ? 'folder' : typeOf(n.name)"
+                  cls="size-4"
+                />
+                <span class="min-w-0 flex-1 truncate">{{ n.name }}</span>
+                @if (n.kids) {
+                  <icon
+                    name="lucide:chevron-right"
+                    class="size-3.5 opacity-60"
+                  />
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <div class="grid w-64 flex-none content-start gap-2 p-4">
+        @if (colPreview) {
+          <span
+            class="bg-surface rounded-theme relative grid aspect-[4/3] place-items-center overflow-hidden"
+          >
+            @if (colPreview.seed) {
+              <img
+                [src]="pic(colPreview.seed, 320, 240)"
+                alt=""
+                loading="lazy"
+                class="absolute inset-0 size-full object-cover"
+              />
+            } @else {
+              <files-icon
+                [type]="typeOf(colPreview.name)"
+                cls="size-10 text-muted"
+              />
+            }
+          </span>
+          <b class="break-words">{{ colPreview.name }}</b>
+          <p class="text-muted text-xs">
+            {{ colPreview.size }} · modified {{ colPreview.mod }}
+          </p>
+        } @else {
+          <p class="text-muted text-xs">
+            {{ cols[cols.length - 1].length }} items. Pick a file to preview it.
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "selective") {
+  <div
+    [class]="
+      panel + ' relative mx-auto grid max-w-[620px] gap-4 overflow-hidden p-5'
+    "
+  >
+    <div>
+      <h2 class="text-lg font-semibold">
+        Choose folders to keep on this computer
+      </h2>
+      <p class="text-muted text-xs">
+        Unticked folders stay online only and free up space here.
+      </p>
+    </div>
+    <ul
+      class="rounded-theme border-border grid border py-1"
+      role="tree"
+      aria-label="Folders"
+    >
+      @for (f of syncTree; track f.id) {
+        <li role="treeitem" [aria-expanded]="String(ssOpen.includes(f.id))">
+          <div class="flex items-center gap-1.5 px-2 py-1.5">
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-6 place-items-center rounded"
+              [aria-label]="
+                (ssOpen.includes(f.id) ? 'Collapse ' : 'Expand ') + f.name
+              "
+              (click)="ssToggleOpen(f.id)"
+            >
+              <icon
+                name="lucide:chevron-right"
+                [class]="
+                  'size-4 transition-transform ' +
+                  (ssOpen.includes(f.id) ? 'rotate-90' : '')
+                "
+              />
+            </button>
+            <button
+              type="button"
+              role="checkbox"
+              [aria-checked]="
+                ssState(f.kids) === 'some'
+                  ? 'mixed'
+                  : String(ssState(f.kids) === 'all')
+              "
+              class="flex min-w-0 flex-1 items-center gap-2 text-left"
+              (click)="ssFolder(f.kids)"
+            >
+              <span [class]="boxCls(ssState(f.kids))">
+                @if (ssState(f.kids) === "all") {
+                  <icon name="lucide:check" class="size-3" />
+                } @else if (ssState(f.kids) === "some") {
+                  <icon name="lucide:minus" class="size-3" />
+                }
+              </span>
+              <icon name="lucide:folder" class="text-muted size-4" />
+              <b class="flex-1 truncate">{{ f.name }}</b>
+              <span class="text-muted num text-xs">{{ sumGb(f.kids) }} GB</span>
+            </button>
+          </div>
+          @if (ssOpen.includes(f.id)) {
+            <ul role="group">
+              @for (k of f.kids; track k.id) {
+                <li role="treeitem">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    [aria-checked]="String(ssOn.includes(k.id))"
+                    class="hover:bg-surface-2 flex w-full items-center gap-2 py-1.5 pr-2 pl-11 text-left"
+                    (click)="ssLeaf(k.id)"
+                  >
+                    <span
+                      [class]="boxCls(ssOn.includes(k.id) ? 'all' : 'none')"
+                    >
+                      @if (ssOn.includes(k.id)) {
+                        <icon name="lucide:check" class="size-3" />
+                      }
+                    </span>
+                    <icon name="lucide:folder" class="text-muted size-4" />
+                    <span class="flex-1 truncate">{{ k.name }}</span>
+                    <span class="text-muted num text-xs"
+                      >{{ k.gb.toFixed(1) }} GB</span
+                    >
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </li>
+      }
+    </ul>
+    <div
+      class="bg-surface rounded-theme grid gap-1 p-3 text-xs"
+      aria-live="polite"
+    >
+      <p class="flex justify-between gap-2">
+        <span>On this computer</span><b class="num">{{ ssGb.toFixed(1) }} GB</b>
+      </p>
+      <p class="flex justify-between gap-2">
+        <span>Change</span>
+        <b [class]="'num ' + (ssFits ? '' : 'text-danger')"
+          >{{ ssDelta > 0 ? "+" : "" }}{{ ssDelta.toFixed(1) }} GB of
+          {{ diskFree }} GB free</b
+        >
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <p class="text-danger flex-1 text-xs">
+        {{ ssFits ? "" : "Not enough space on this computer." }}
+      </p>
+      <button
+        type="button"
+        class="btn btn-ghost"
+        [disabled]="!ssDirty"
+        (click)="ssCancel()"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!ssDirty || !ssFits"
+        (click)="ssApply()"
+      >
+        Update
+      </button>
+    </div>
+    @if (toast) {
+      <p [class]="toastCls" role="status">{{ toast }}</p>
+    }
+  </div>
+} @else if (variant === "transfer") {
+  <div [class]="panel + ' mx-auto grid max-w-[480px] gap-4 p-5'">
+    @if (txPct < 0) {
+      <div class="flex items-center justify-between gap-2">
+        <div class="grid">
+          <h2 class="text-lg font-semibold">Send files</h2>
+          <span
+            [class]="
+              'num text-xs ' +
+              (txOver ? 'text-danger font-medium' : 'text-muted')
+            "
+            >{{ mbText(txMb) }} of 2 GB</span
+          >
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          [disabled]="!txNext"
+          (click)="txAdd()"
+        >
+          <icon name="lucide:circle-plus" class="size-4" />Add files
+        </button>
+      </div>
+      <ul class="rounded-theme border-border divide-border divide-y border">
+        @for (f of tx; track f.name) {
+          <li
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2"
+          >
+            <files-icon [type]="typeOf(f.name)" cls="size-4 text-muted" />
+            <span class="grid min-w-0"
+              ><span class="truncate">{{ f.name }}</span
+              ><span class="text-muted text-[11px]">{{
+                mbText(f.mb)
+              }}</span></span
+            >
+            <button
+              type="button"
+              class="text-muted hover:text-danger grid size-7 place-items-center rounded"
+              [aria-label]="'Remove ' + f.name"
+              (click)="txDrop(f.name)"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </li>
+        }
+        } @empty {
+        <li class="text-muted px-3 py-4 text-center text-xs">No files yet.</li>
+      </ul>
+      <label class="grid gap-1"
+        ><span class="text-xs font-medium">Email to</span
+        ><input
+          class="input"
+          type="text"
+          placeholder="name@company.com, …"
+          [value]="txTo"
+          (input)="txTo = valOf($event); txErr = ''"
+      /></label>
+      <label class="grid gap-1"
+        ><span class="text-xs font-medium">Message</span
+        ><textarea
+          class="input min-h-16"
+          [value]="txMsg"
+          (input)="txMsg = valOf($event)"
+        ></textarea>
+      </label>
+      <label class="flex items-center gap-2 text-xs">
+        Link expires after
+        <select
+          class="input w-auto flex-none py-1 text-xs"
+          (change)="txExp = valOf($event)"
+        >
+          @for (x of transferExpiry; track x) {
+            <option [value]="x" [selected]="x === txExp">{{ x }}</option>
+          }
+        </select>
+      </label>
+      <p class="text-danger min-h-4 text-xs" role="alert">{{ txErr }}</p>
+      <button type="button" class="btn btn-primary" (click)="txSend()">
+        Transfer
+      </button>
+    } @else if (txPct < 100) {
+      <div
+        class="grid justify-items-center gap-3 py-8 text-center"
+        aria-live="polite"
+      >
+        <span class="num text-step-4 font-semibold">{{ txPct }}%</span>
+        <span class="bg-surface block h-2 w-full overflow-hidden rounded-full"
+          ><span
+            class="bg-accent block h-full"
+            [style]="'width: ' + txPct + '%'"
+          ></span
+        ></span>
+        <p class="text-muted text-xs">
+          Uploading {{ tx.length }} files, {{ mbText(txMb) }}
+        </p>
+      </div>
+    } @else {
+      <div class="grid justify-items-center gap-3 py-4 text-center">
+        <span
+          class="bg-success-soft text-success grid size-12 place-items-center rounded-full"
+          ><icon name="lucide:check" class="size-6"
+        /></span>
+        <h2 class="text-lg font-semibold">Sent</h2>
+        <p class="text-muted text-xs">
+          {{ txTo }} will get an email. The link works for {{ txExp }}.
+        </p>
+        <div
+          class="rounded-theme border-border bg-surface grid w-full grid-cols-[minmax(0,1fr)_auto] items-center border"
+        >
+          <code class="truncate px-3 text-left font-mono text-xs">{{
+            transferLink
+          }}</code>
+          <button
+            type="button"
+            class="border-border hover:bg-surface-2 border-l px-3 py-2 text-xs"
+            (click)="txCopy()"
+          >
+            {{ txCopied ? "Copied" : "Copy" }}
+          </button>
+        </div>
+        <button type="button" class="btn btn-ghost text-xs" (click)="txReset()">
+          Send another
+        </button>
+      </div>
+    }
+  </div>
+} @else if (variant === "duplicates") {
+  <div [class]="panel + ' relative grid gap-4 overflow-hidden p-5'">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <h2 class="text-lg font-semibold">Duplicates</h2>
+        <p class="text-muted text-xs">
+          Identical content, found by checksum. Pick the copy to keep.
+        </p>
+      </div>
+      <p class="text-right text-xs" aria-live="polite">
+        <b class="num text-step-1 block">{{ mbText(dupFree) }}</b><span
+          class="text-muted"
+          >to reclaim</span
+        >
+      </p>
+    </div>
+    <div
+      class="border-border flex min-h-12 flex-wrap items-center gap-2 border-y py-2"
+    >
+      @if (dupAsk) {
+        <span class="text-danger flex-1 text-xs font-medium" role="alert"
+          >Move {{ dupCount }} copies to Trash? You can restore them for 30
+          days.</span
+        >
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          (click)="dupAsk = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="bg-danger rounded-theme text-on-accent px-2.5 py-1 text-xs font-medium"
+          (click)="dupDelete()"
+        >
+          Move to Trash
+        </button>
+      } @else {
+        <span class="text-muted flex-1 text-xs"
+          >{{ dupIn.length }} of {{ dups.length }} groups included</span
+        >
+        <button
+          type="button"
+          class="btn btn-primary px-2.5 py-1 text-xs"
+          [disabled]="!dupCount"
+          (click)="dupAsk = true"
+        >
+          Remove {{ dupCount }} copies
+        </button>
+      }
+    </div>
+    <ul class="grid gap-3">
+      @for (g of dups; track g.id) {
+        <li
+          [class]="
+            'rounded-theme border-border grid gap-1 border p-3 ' +
+            (dupIn.includes(g.id) ? '' : 'opacity-60')
+          "
+        >
+          <label class="flex items-center gap-2">
+            <input
+              type="checkbox"
+              [checked]="dupIn.includes(g.id)"
+              (change)="dupToggle(g.id)"
+            />
+            <files-icon [type]="typeOf(g.name)" cls="size-4 text-muted" />
+            <b class="min-w-0 flex-1 truncate">{{ g.name }}</b>
+            <span class="text-muted num text-xs"
+              >{{ g.copies.length }} × {{ mbText(g.mb) }}</span
+            >
+          </label>
+          <div
+            class="grid gap-0.5 pl-6"
+            role="radiogroup"
+            [aria-label]="'Copy of ' + g.name + ' to keep'"
+          >
+            @for (c of g.copies; track c.path) {
+              <label [class]="copyCls(keep[g.id] === $index)">
+                <input
+                  type="radio"
+                  [name]="'keep-' + g.id"
+                  [checked]="keep[g.id] === $index"
+                  (change)="setKeep(g.id, $index)"
+                />
+                <span class="truncate text-xs">{{ c.path }}</span>
+                <span class="text-muted text-[11px]"
+                  >{{ keep[g.id] === $index ? "Keep · " : "" }}{{ c.mod }}</span
+                >
+              </label>
+            }
+          </div>
+        </li>
+      } @empty {
+        <li class="text-muted py-8 text-center">No duplicates left.</li>
+      }
+    </ul>
+    @if (toast) {
+      <p [class]="toastCls" role="status">{{ toast }}</p>
+    }
+  </div>
+} @else if (variant === "checkout") {
+  <div [class]="panel + ' relative overflow-hidden'">
+    <header class="border-border border-b p-4">
+      <h2 class="text-lg font-semibold">Contracts library</h2>
+      <p class="text-muted text-xs">
+        Check a file out to edit it. Others can read it but not save until you
+        check it in.
+      </p>
+    </header>
+    <ul class="divide-border divide-y">
+      @for (d of docs; track d.id) {
+        <li class="grid gap-2 p-4">
+          <div
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 @max-md:grid-cols-[auto_minmax(0,1fr)]"
+          >
+            <span [class]="tile"
+              ><files-icon [type]="typeOf(d.name)" cls="size-4"
+            /></span>
+            <span class="grid min-w-0">
+              <b class="truncate">{{ d.name }}</b>
+              <span class="text-xs">
+                @if (d.lock === "you") {
+                  <span
+                    class="text-accent inline-flex items-center gap-1 font-medium"
+                    ><icon name="lucide:lock" class="size-3" />Checked out to
+                    you</span
+                  >
+                } @else if (d.lock) {
+                  <span
+                    class="text-warning inline-flex items-center gap-1 font-medium"
+                    ><icon name="lucide:lock" class="size-3" />Checked out by
+                    {{ d.lock }}</span
+                  >
+                } @else {
+                  <span class="text-muted"
+                    >v{{ d.ver }} · {{ d.by }}, {{ d.at }}</span
+                  >
+                }
+              </span>
+            </span>
+            <span class="flex gap-2 @max-md:col-span-2">
+              @if (d.lock === "you") {
+                <button
+                  type="button"
+                  class="btn btn-primary px-2.5 py-1 text-xs"
+                  (click)="ciOpen = d.id; ciErr = false"
+                >
+                  Check in
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="discard(d.id)"
+                >
+                  Discard
+                </button>
+              } @else if (d.lock) {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  [disabled]="asked.includes(d.id)"
+                  (click)="askRelease(d.id)"
+                >
+                  {{
+                    asked.includes(d.id)
+                      ? "Asked " + d.lock.split(" ")[0]
+                      : "Ask to release"
+                  }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="checkOut(d.id)"
+                >
+                  <icon name="lucide:lock" class="size-3.5" />Check out
+                </button>
+              }
+            </span>
+          </div>
+          @if (ciOpen === d.id) {
+            <div class="bg-surface rounded-theme grid gap-2 p-3">
+              <label class="grid gap-1">
+                <span class="text-xs font-medium"
+                  >What changed? (saved as v{{ d.ver + 1 }})</span
+                >
+                <input
+                  class="input"
+                  [value]="ciNote"
+                  [aria-invalid]="String(ciErr)"
+                  (input)="ciNote = valOf($event); ciErr = false"
+                />
+                <span class="text-danger min-h-4 text-xs">{{
+                  ciErr ? "Add a short note so others know what changed." : ""
+                }}</span>
+              </label>
+              <span class="flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-primary px-2.5 py-1 text-xs"
+                  (click)="checkIn(d.id)"
+                >
+                  Check in v{{ d.ver + 1 }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  (click)="ciOpen = ''"
+                >
+                  Cancel
+                </button>
+              </span>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+    @if (toast) {
+      <p [class]="toastCls" role="status">{{ toast }}</p>
+    }
+  </div>
+}
