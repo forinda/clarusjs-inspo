@@ -4815,6 +4815,66 @@ export const catalog: Record<
         label: "Grain gradient CTA",
         note: "SVG noise removes gradient banding. Toggle to compare.",
       },
+      {
+        id: "meteors",
+        label: "Meteor shower",
+        note: "Thin streaks fall at seeded random delays behind a launch headline, as on Vercel and Magic UI launch pages; never in step, and still under reduced motion.",
+      },
+      {
+        id: "mesh",
+        label: "Mesh gradient",
+        note: "Three accent fields over the surface glide to a new layout on Shuffle, in the spirit of Stripe's hero; registered custom properties let the gradient itself transition.",
+      },
+      {
+        id: "typewriter",
+        label: "Typed keyword",
+        note: "One word of the headline types and deletes itself through a list behind a blinking caret, a landing-page staple; the rest stays still, screen readers get the full list, and Pause stops it.",
+      },
+      {
+        id: "ripple",
+        label: "Ink ripple",
+        note: "Material Design's ink ripple: a circle grows from the exact press point on switches and buttons, from the centre for keyboard presses.",
+      },
+      {
+        id: "dock",
+        label: "Magnifying dock",
+        note: "The macOS Dock: icons grow by distance from the pointer and push neighbours aside, and an opened app bounces and gets a dot. Mouse only; touch gets plain icons.",
+      },
+      {
+        id: "orbit",
+        label: "Orbiting integrations",
+        note: "Tool icons circle the product logo on two counter-rotating rings, as on integration pages such as Linear's; chips pick one and say what it does.",
+      },
+      {
+        id: "retro-grid",
+        label: "Retro grid floor",
+        note: "A perspective grid scrolls toward the viewer and fades at the horizon, as on Vercel conference pages; a flat headline sits on top, and the grid can be paused.",
+      },
+      {
+        id: "compare",
+        label: "Before/after slider",
+        note: "Drag or use arrow keys to wipe between the original and the graded photo, a clip-path reveal like Lightroom's and Topaz's before/after demos.",
+      },
+      {
+        id: "odometer",
+        label: "Rolling odometer",
+        note: "Each digit rolls on its own 0–9 strip so only the places that change move, like Robinhood's price ticker; screen readers get the plain amount.",
+      },
+      {
+        id: "scramble",
+        label: "Text scramble",
+        note: "Letters decode left to right from random glyphs on hover or focus, a technical-brand effect seen on Raycast-style sites; the accessible name never changes.",
+      },
+      {
+        id: "wallet",
+        label: "Wallet card stack",
+        note: "Cards peek in a stack; tapping one lifts it to the top and slides the rest into a pile below with its recent spend, as Apple Wallet does.",
+      },
+      {
+        id: "reveal",
+        label: "Circle theme reveal",
+        note: "The inverted palette spreads as a circle from the switch you pressed, the way Telegram's theme switch does; a clip-path transition over an inverted copy, tokens only.",
+      },
     ],
   },
   effects2: {
