@@ -1,0 +1,118 @@
+<script lang="ts">
+  import { clarQ, clarQuestions } from "~/data/aichat.ts";
+  // Clarify first (ChatGPT deep research, Claude research): for a vague, long request the assistant asks two or
+  // three tappable questions before spending minutes on a plan, and "Skip" still gets an answer on defaults.
+  let picks = state<Record<string, string>>({});
+  let done = state(false);
+  const pick = (id: string, o: string) => (picks = { ...picks, [id]: o });
+  const val = (id: string) => picks[id] ?? "";
+  const answered = derived(() => Object.keys(picks).length);
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const plan = derived(() => {
+    const size = val("size") || "10–25";
+    const length = val("length") || "Two days";
+    const vibe = val("vibe") || "Strategy";
+    return { size, length, vibe };
+  });
+  const reset = () => {
+    picks = {};
+    done = false;
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 border p-5"
+>
+  <p class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm">
+    {{ clarQ }}
+  </p>
+  <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+    <span
+      class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+      ><icon name="lucide:sparkles" class="size-3.5"
+    /></span>
+    @if (!done) {
+      <div
+        class="rounded-theme border-border bg-surface grid gap-4 border p-4"
+        role="group"
+        aria-label="A few questions first"
+      >
+        <p class="text-sm">Happy to. Three quick questions so the plan fits:</p>
+        @for (q of clarQuestions; track q.id) {
+          <div class="grid gap-2">
+            <p class="text-sm font-medium">{{ q.q }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (o of q.options; track o) {
+                <button
+                  type="button"
+                  [class]="chip(val(q.id) === o)"
+                  [aria-pressed]="val(q.id) === o"
+                  (click)="pick(q.id, o)"
+                >
+                  {{ o }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <span class="text-muted mr-auto text-xs"
+            >{{ answered }} of {{ clarQuestions.length }} answered</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost px-3 py-1"
+            (click)="done = true"
+          >
+            Skip, use defaults
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1"
+            [disabled]="!answered"
+            (click)="done = true"
+            data-go
+          >
+            Make the plan
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="grid gap-2 text-sm" data-plan>
+        <p>
+          Here's a <b>{{ plan.length.toLowerCase() }}</b> offsite for
+          <b>{{ plan.size }}</b> people, built around
+          <b>{{ plan.vibe.toLowerCase() }}</b>:
+        </p>
+        <ul class="text-muted grid list-disc gap-1 pl-5">
+          <li>
+            Morning: a short kickoff and the one question the offsite should
+            answer.
+          </li>
+          <li>
+            Midday:
+            {{
+              plan.vibe === "Hack days"
+                ? "teams build in pairs"
+                : plan.vibe === "Team bonding"
+                  ? "a cooking class or a long walk"
+                  : "two working sessions on the roadmap"
+            }}.
+          </li>
+          <li>Evening: dinner somewhere you can hear each other.</li>
+        </ul>
+        <button
+          type="button"
+          class="text-accent justify-self-start text-xs underline"
+          (click)="reset()"
+        >
+          Change my answers
+        </button>
+      </div>
+    }
+  </div>
+</div>
