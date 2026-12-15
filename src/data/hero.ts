@@ -115,5 +115,12 @@ export const tiles = [
   { s: "hero-col-3", pos: "bottom-[4%] left-[22%] w-24 rotate-[-3deg]", k: 14 },
   { s: "hero-col-4", pos: "top-[6%] right-[5%] w-32 rotate-[5deg]", k: -26 },
   { s: "hero-col-5", pos: "top-[48%] right-[3%] w-36 rotate-[-4deg]", k: 22 },
-  { s: "hero-col-6", pos: "bottom-[6%] right-[24%] w-24 rotate-[3deg]", k: -12 },
+  {
+    s: "hero-col-6",
+    pos: "bottom-[6%] right-[24%] w-24 rotate-[3deg]",
+    k: -12,
+  },
 ];
+
+// Rotating word is user-driven (chips), never auto-advanced.
+export const words = ["product teams", "founders", "marketers"];
