@@ -16,9 +16,6 @@ export const tree: Record<string, Record<string, string[]>> = {
 
 export const icons = ["users", "folder", "server"];
 
-// Ids for the combobox wiring; the menu only renders in the browser, so a random prefix is safe.
-export const uid = "cs" + Math.random().toString(36).slice(2, 8);
-
 // Breadcrumb trail for a deep store path. Long trails keep the first item and the last two and fold the middle
 // into a "…" menu; narrow screens show only a back link to the parent. The current page is text with
 // aria-current, not a link. The matching schema.org BreadcrumbList is shown for search engines.
