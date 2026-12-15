@@ -2457,6 +2457,71 @@ export const catalog: Record<
         label: "Synced lyrics",
         note: "Current line large, past lines dim; click a line to jump there.",
       },
+      {
+        id: "artist",
+        label: "Artist page",
+        note: "Spotify's artist profile: one big play button, follow with a live count, five popular tracks with See more, discography tabs.",
+      },
+      {
+        id: "waveform",
+        label: "Waveform with timed comments",
+        note: "SoundCloud: click the waveform to seek, listener avatars pinned to moments, and a comment box stamped with the current time.",
+      },
+      {
+        id: "queue",
+        label: "Play queue",
+        note: "Spotify and Apple Music's Up Next: drag or arrow buttons to reorder, remove per row, clear, and autoplay shown after.",
+      },
+      {
+        id: "eq",
+        label: "Equalizer",
+        note: "Spotify and Apple Music's EQ: presets, six vertical band sliders, a live response curve, and Custom once you touch a band.",
+      },
+      {
+        id: "radio",
+        label: "Live radio",
+        note: "TuneIn and BBC Sounds: genre filter, stations with what's on and how many are listening, a LIVE badge and what's next.",
+      },
+      {
+        id: "wrapped",
+        label: "Year in review",
+        note: "Spotify Wrapped: one stat per card, arrow keys and dots to move, and a share card at the end.",
+      },
+      {
+        id: "releases",
+        label: "Release radar",
+        note: "Spotify's Release Radar and Apple Music pre-add: Out now to save, Upcoming with a countdown and Pre-save.",
+      },
+      {
+        id: "charts",
+        label: "Weekly chart",
+        note: "Spotify Charts and Billboard: rank with movement (up, down, new), peak and weeks on chart, switchable by region.",
+      },
+      {
+        id: "metronome",
+        label: "Metronome",
+        note: "Soundbrenner and Pro Metronome: big BPM with tempo name, tap tempo, time signature, and an accented first beat.",
+      },
+      {
+        id: "chords",
+        label: "Chord sheet",
+        note: "Ultimate Guitar: chords above the syllable they land on, transpose by semitone, capo shows shapes, hide chords to sing.",
+      },
+      {
+        id: "devices",
+        label: "Device picker",
+        note: "Spotify Connect and Sonos: where it's playing now on top, volume for that device, then the list to switch.",
+      },
+      {
+        id: "pay",
+        label: "Name your price",
+        note: "Bandcamp: format first, a minimum shown per format, quick amounts, and what the artist gets after fees.",
+      },
+      {
+        id: "blend",
+        label: "Shared taste blend",
+        note: "Spotify Blend: two listeners, a match score, and each track marked with whose taste it came from; filter by person.",
+      },
     ],
   },
   sports: {

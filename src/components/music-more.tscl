@@ -1,0 +1,1611 @@
+<script lang="ts">
+  import {
+    tracks,
+    artistPage,
+    discog,
+    waveDur,
+    wave,
+    listeners,
+    timedComments,
+    upNext,
+    autoplayNext,
+    bands,
+    eqPresets,
+    genres,
+    stations,
+    radioNow,
+    wrapped,
+    releases,
+    regions,
+    charts,
+    meters,
+    tempoNames,
+    sheet,
+    NOTES,
+    devices,
+    formats,
+    ARTIST_SHARE,
+    blendPeople,
+    blendMatch,
+    blendTracks,
+  } from "~/data/music.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // The music variants past the first seven (see music-section). uid: unique per section instance.
+  const { variant = "artist", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => `mu-${uid}-${variant}-${s}`;
+
+  const card =
+    "rounded-theme border-border bg-bg grid overflow-hidden border text-sm";
+  const cover = (seed: string, s = 300) => pic(`mu-${seed}`, s, s);
+  const mmss = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const num = (n: number) => n.toLocaleString("en-US");
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/22 text-accent-3",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const disc = (i: number, size = "size-8 text-xs") =>
+    "grid flex-none place-items-center rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border bg-surface text-muted hover:text-fg");
+  const segCls = (on: boolean) =>
+    "rounded-[calc(var(--radius)/1.5)] px-3 py-1 text-xs transition-colors " +
+    (on ? "bg-bg font-semibold shadow-sm" : "text-muted hover:text-fg");
+  const tabCls = (on: boolean) =>
+    "border-b-2 pb-1.5 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "text-muted border-transparent hover:text-fg");
+
+  // ---------- artist ----------
+  let following = state(false);
+  let more = state(false);
+  let nowTrack = state(-1);
+  let disco = state<"Albums" | "Singles">("Albums");
+  const popular = derived(() => tracks.slice(0, more ? 8 : 5));
+  const playRow = (i: number) => (nowTrack = nowTrack === i ? -1 : i);
+
+  // ---------- waveform: timed comments ----------
+  let wpos = state(64);
+  let wplay = state(false);
+  let wtimer = 0;
+  let wcomments = state(timedComments);
+  let wdraft = state("");
+  let wopen = state(-1);
+  const seek = (e: MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    wpos = Math.round(((e.clientX - r.left) / r.width) * waveDur);
+  };
+  const waveKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") wpos = Math.min(waveDur, wpos + 5);
+    else if (e.key === "ArrowLeft") wpos = Math.max(0, wpos - 5);
+    else return;
+    e.preventDefault();
+  };
+  // ponytail: simulated playback, 4x speed; a real player reads currentTime from <audio>
+  const toggleWave = () => {
+    wplay = !wplay;
+    clearInterval(wtimer);
+    if (wplay)
+      wtimer = window.setInterval(() => {
+        wpos = wpos >= waveDur ? 0 : wpos + 1;
+      }, 250);
+  };
+  const barCls = (i: number) =>
+    "min-w-0 flex-1 rounded-full " +
+    ((i + 0.5) / wave.length <= wpos / waveDur ? "bg-accent" : "bg-fg/25");
+  const barStyle = (h: number) => `height:${h * 100}%`;
+  const atStyle = (t: number) => `left:${(t / waveDur) * 100}%`;
+  const postAt = (e: Event) => {
+    e.preventDefault();
+    const t = wdraft.trim();
+    if (!t) return;
+    wcomments = [...wcomments, { at: wpos, by: 4, text: t }].sort(
+      (a, b) => a.at - b.at,
+    );
+    wopen = wcomments.findIndex((c) => c.text === t && c.by === 4);
+    wdraft = "";
+  };
+  const nearest = derived(() => {
+    if (wopen >= 0) return wopen;
+    let best = -1;
+    wcomments.forEach((c, i) => {
+      if (c.at <= wpos && wpos - c.at < 12) best = i;
+    });
+    return best;
+  });
+
+  // ---------- queue ----------
+  let queue = state(upNext);
+  let autoplay = state(true);
+  let dragId = state("");
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= queue.length) return;
+    const q = [...queue];
+    [q[i], q[j]] = [q[j], q[i]];
+    queue = q;
+  };
+  const removeQ = (qid: string) => (queue = queue.filter((x) => x.id !== qid));
+  const dragStart = (qid: string, e: DragEvent) => {
+    dragId = qid;
+    e.dataTransfer?.setData("text/plain", qid);
+  };
+  const dragOver = (e: DragEvent) => e.preventDefault();
+  const dropOn = (qid: string, e: DragEvent) => {
+    e.preventDefault();
+    if (!dragId || dragId === qid) return;
+    const from = queue.findIndex((x) => x.id === dragId);
+    const to = queue.findIndex((x) => x.id === qid);
+    const q = [...queue];
+    const [it] = q.splice(from, 1);
+    q.splice(to, 0, it);
+    queue = q;
+    dragId = "";
+  };
+  const queueMins = derived(() =>
+    Math.round(queue.reduce((t, x) => t + x.dur, 0) / 60),
+  );
+
+  // ---------- eq ----------
+  let eqOn = state(true);
+  let gains = state(eqPresets["Bass boost"]);
+  let preset = state("Bass boost");
+  const presetNames = Object.keys(eqPresets);
+  const applyPreset = (p: string) => {
+    preset = p;
+    gains = eqPresets[p];
+  };
+  const setGain = (i: number, e: Event) => {
+    gains = gains.map((g, k) => (k === i ? Number(valOf(e)) : g));
+    preset =
+      presetNames.find((p) => eqPresets[p].every((g, k) => g === gains[k])) ??
+      "Custom";
+  };
+  const db = (g: number) => (g > 0 ? "+" + g : String(g)) + " dB";
+  // the response curve: one point per band, 12 dB of headroom each way
+  const curve = derived(() =>
+    gains
+      .map(
+        (g, i) =>
+          `${i === 0 ? "M" : "L"}${(i / (gains.length - 1)) * 300} ${50 - (eqOn ? g : 0) * 3.5}`,
+      )
+      .join(" "),
+  );
+
+  // ---------- radio ----------
+  let genre = state("All");
+  let tuned = state("s2");
+  let onAir = state(true);
+  const shownStations = derived(() =>
+    genre === "All" ? stations : stations.filter((s) => s.g === genre),
+  );
+  const tunedSt = derived(() => stations.find((s) => s.id === tuned)!);
+  const stationCls = (sid: string) =>
+    "flex w-full items-center gap-3 rounded-theme border p-2.5 text-left transition-colors " +
+    (sid === tuned
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+  const tune = (sid: string) => {
+    tuned = sid;
+    onAir = true;
+  };
+
+  // ---------- wrapped ----------
+  let wcard = state(0);
+  const WCARDS = 5;
+  let wcopied = state(false);
+  const wgo = (d: number) =>
+    (wcard = Math.max(0, Math.min(WCARDS - 1, wcard + d)));
+  const wrapKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") wgo(1);
+    else if (e.key === "ArrowLeft") wgo(-1);
+    else return;
+    e.preventDefault();
+  };
+  const wrapBg = [
+    "bg-accent text-on-accent",
+    "bg-accent-soft",
+    "bg-surface-2",
+    "bg-accent-soft",
+    "bg-accent text-on-accent",
+  ];
+  const dotCls = (i: number) =>
+    "h-2 rounded-full transition-all " +
+    (i === wcard ? "bg-fg w-6" : "bg-fg/25 w-2 hover:bg-fg/50");
+  const shareWrapped = async () => {
+    wcopied = await copyText(
+      `My ${wrapped.year}: ${num(wrapped.minutes)} minutes, top artist ${wrapped.topArtists[0]}, top song ${wrapped.topSong.t}.`,
+    );
+    setTimeout(() => (wcopied = false), 1600);
+  };
+
+  // ---------- releases ----------
+  let relTab = state("Out now");
+  let presaved = state<string[]>([]);
+  let saved = state<string[]>([]);
+  const relShown = derived(() =>
+    releases.filter((r) => (relTab === "Out now" ? !r.days : r.days > 0)),
+  );
+  const toggleIn = (list: string[], x: string) =>
+    list.includes(x) ? list.filter((y) => y !== x) : [...list, x];
+  const inDays = (d: number) => (d === 1 ? "tomorrow" : "in " + d + " days");
+
+  // ---------- charts ----------
+  let region = state("Global");
+  const rows = derived(() => charts[region]);
+  const moveOf = (rank: number, last: number) =>
+    last === 0 ? "new" : last > rank ? "up" : last < rank ? "down" : "same";
+  const setRegion = (e: Event) => (region = valOf(e));
+
+  // ---------- metronome ----------
+  let bpm = state(120);
+  let meter = state("4/4");
+  let beat = state(-1);
+  let mtimer = 0;
+  let taps = state<number[]>([]);
+  const beats = derived(() => meters.find((m) => m.id === meter)!.beats);
+  const tempoName = derived(
+    () => [...tempoNames].reverse().find((t) => bpm >= t.min)!.name,
+  );
+  const restart = () => {
+    clearInterval(mtimer);
+    if (beat < 0) return;
+    mtimer = window.setInterval(() => (beat = (beat + 1) % beats), 60000 / bpm);
+  };
+  // ponytail: visual beat only; a click track would schedule WebAudio oscillators ahead of time
+  const toggleMetro = () => {
+    if (beat >= 0) {
+      clearInterval(mtimer);
+      beat = -1;
+    } else {
+      beat = 0;
+      restart();
+    }
+  };
+  const setBpm = (n: number) => {
+    bpm = Math.max(40, Math.min(220, Math.round(n)));
+    restart();
+  };
+  const tap = () => {
+    const now = performance.now();
+    const t = [...taps.filter((x) => now - x < 2500), now].slice(-5);
+    taps = t;
+    if (t.length > 1)
+      setBpm(60000 / ((t[t.length - 1] - t[0]) / (t.length - 1)));
+  };
+  const setMeter = (m: string) => {
+    meter = m;
+    if (beat >= 0) beat = 0;
+    restart();
+  };
+  const beatCls = (i: number) =>
+    "grid aspect-square place-items-center rounded-full border-2 text-xs font-semibold transition-colors " +
+    (i === beat
+      ? i === 0
+        ? "border-accent bg-accent text-on-accent"
+        : "border-fg bg-fg text-bg"
+      : i === 0
+        ? "border-accent text-accent"
+        : "border-border text-muted");
+
+  // ---------- chords ----------
+  let semis = state(0);
+  let capo = state(0);
+  let showChords = state(true);
+  const shift = (ch: string, n: number) =>
+    ch.replace(/^([A-G][#b]?)/, (root) => {
+      const i = NOTES.indexOf(
+        root === "Db"
+          ? "C#"
+          : root === "G#"
+            ? "Ab"
+            : root === "A#"
+              ? "Bb"
+              : root === "D#"
+                ? "Eb"
+                : root === "Gb"
+                  ? "F#"
+                  : root,
+      );
+      return NOTES[(((i + n) % 12) + 12) % 12];
+    });
+  // "[G]Count the [D]boats" -> [{ c: "G", t: "Count the " }, { c: "D", t: "boats" }]
+  const parse = (line: string) =>
+    line
+      .split(/(?=\[)/)
+      .map((p) => {
+        const m = p.match(/^\[([^\]]+)\](.*)$/);
+        return m ? { c: m[1], t: m[2] } : { c: "", t: p };
+      })
+      .filter((s) => s.c || s.t);
+  const lines = sheet.lines.map(parse);
+  // what you finger with the capo on: sounding chord minus the capo
+  const shape = (c: string) => (c ? shift(c, semis - capo) : "");
+  const keyNow = derived(() => shift(sheet.key, semis));
+  const signed = (n: number) => (n > 0 ? "+" + n : String(n));
+
+  // ---------- devices ----------
+  let device = state("web");
+  let vols = state<Record<string, number>>(
+    Object.fromEntries(devices.map((d) => [d.id, d.vol])),
+  );
+  const devObj = derived(() => devices.find((d) => d.id === device)!);
+  const setVol = (e: Event) => (vols = { ...vols, [device]: Number(valOf(e)) });
+  const devCls = (did: string) =>
+    "flex w-full items-center gap-3 rounded-theme p-2.5 text-left transition-colors " +
+    (did === device ? "bg-accent-soft text-accent" : "hover:bg-surface-2");
+
+  // ---------- pay what you want ----------
+  let fmt = state("digital");
+  let price = state("10");
+  let added = state(false);
+  const fmtObj = derived(() => formats.find((f) => f.id === fmt)!);
+  const priceN = derived(() => Number(price));
+  const priceErr = derived(() =>
+    price.trim() === "" || Number.isNaN(priceN)
+      ? "Enter an amount"
+      : priceN < fmtObj.min
+        ? `Enter $${fmtObj.min} or more`
+        : "",
+  );
+  const pickFmt = (f: string) => {
+    fmt = f;
+    const min = formats.find((x) => x.id === f)!.min;
+    if (Number(price) < min) price = String(min);
+    added = false;
+  };
+  const setPrice = (e: Event) => {
+    price = valOf(e);
+    added = false;
+  };
+  const tips = derived(() => [fmtObj.min, fmtObj.min + 3, fmtObj.min + 8]);
+  const fmtCls = (on: boolean) =>
+    "rounded-theme grid w-full gap-0.5 border p-3 text-left transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+
+  // ---------- blend ----------
+  let whose = state("all");
+  const blendShown = derived(() =>
+    whose === "all" ? blendTracks : blendTracks.filter((t) => t.who === whose),
+  );
+  const blendFilters = [
+    { id: "all", label: "All" },
+    { id: "both", label: "Both of you" },
+    { id: "you", label: "From you" },
+    { id: "them", label: "From " + blendPeople[1] },
+  ];
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "artist") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)]">
+      <header class="relative h-56 @max-md:h-44">
+        <img
+          [src]="pic('mu-artist-banner', 1400, 500)"
+          alt=""
+          class="bg-surface-2 size-full object-cover"
+        />
+        <span
+          class="absolute inset-0 bg-gradient-to-t from-black/75 to-transparent"
+          aria-hidden="true"
+        ></span>
+        <div class="absolute inset-x-5 bottom-4 text-white">
+          <p class="flex items-center gap-1.5 text-xs">
+            <icon name="lucide:badge-check" class="size-4" />Verified artist
+          </p>
+          <h2 class="t-h1 leading-none font-bold">{{ artistPage.name }}</h2>
+          <p class="mt-1 text-xs opacity-85">
+            {{ num(artistPage.listeners) }} monthly listeners
+          </p>
+        </div>
+      </header>
+      <div class="flex flex-wrap items-center gap-3 px-5 pt-4 @max-md:px-4">
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-12 place-items-center rounded-full"
+          [aria-label]="nowTrack >= 0 ? 'Pause' : 'Play'"
+          (click)="playRow(nowTrack >= 0 ? nowTrack : 0)"
+        >
+          @if (nowTrack >= 0) {
+            <icon name="lucide:pause" class="size-5 fill-current" />
+          } @else {
+            <icon name="lucide:play" class="size-5 fill-current" />
+          }
+        </button>
+        <button
+          type="button"
+          [class]="'btn ' + (following ? 'btn-ghost' : 'btn-ghost')"
+          [aria-pressed]="following"
+          (click)="following = !following"
+        >
+          {{ following ? "Following" : "Follow" }}
+        </button>
+        <span class="text-muted text-xs"
+          >{{ num(artistPage.followers + (following ? 1 : 0)) }} followers</span
+        >
+      </div>
+      <div
+        class="grid grid-cols-[1.6fr_1fr] gap-6 p-5 @max-3xl:grid-cols-1 @max-md:p-4"
+      >
+        <div class="grid content-start gap-1">
+          <div class="mb-1 flex items-center justify-between gap-3">
+            <h3 class="font-semibold">Popular</h3>
+            <button
+              type="button"
+              class="text-muted hover:text-fg text-xs font-semibold"
+              [aria-expanded]="more"
+              (click)="more = !more"
+            >
+              {{ more ? "Show less" : "See more" }}
+            </button>
+          </div>
+          <ol class="grid">
+            @for (t of popular; track t.title) {
+              <li>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme hover:bg-surface-2 grid w-full grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-2 py-1.5 text-left transition-colors ' +
+                    (nowTrack === $index ? 'text-accent' : '')
+                  "
+                  [aria-pressed]="nowTrack === $index"
+                  [aria-label]="'Play ' + t.title"
+                  (click)="playRow($index)"
+                >
+                  @if (nowTrack === $index) {
+                    <icon name="lucide:audio-lines" class="size-4" />
+                  } @else {
+                    <span class="text-muted num text-center text-xs">{{
+                      $index + 1
+                    }}</span>
+                  }
+                  <img
+                    [src]="cover('pop-' + $index, 80)"
+                    alt=""
+                    class="bg-surface-2 size-10 rounded-[calc(var(--radius)/3)] object-cover"
+                  />
+                  <span class="grid min-w-0">
+                    <b class="truncate font-medium">{{ t.title }}</b>
+                    <span class="text-muted truncate text-xs"
+                      >{{ t.plays }} plays</span
+                    >
+                  </span>
+                  <span class="text-muted num text-xs">{{ mmss(t.dur) }}</span>
+                </button>
+              </li>
+            }
+          </ol>
+        </div>
+        <div class="grid content-start gap-3">
+          <div class="flex gap-4" role="tablist" aria-label="Discography">
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="disco === 'Albums'"
+              [class]="tabCls(disco === 'Albums')"
+              (click)="disco = 'Albums'"
+            >
+              Albums
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="disco === 'Singles'"
+              [class]="tabCls(disco === 'Singles')"
+              (click)="disco = 'Singles'"
+            >
+              Singles
+            </button>
+          </div>
+          <ul class="grid grid-cols-3 gap-3">
+            @for (r of discog[disco]; track r.t) {
+              <li class="grid gap-1">
+                <img
+                  [src]="cover('disc-' + r.t, 240)"
+                  alt=""
+                  class="bg-surface-2 rounded-theme aspect-square w-full object-cover"
+                />
+                <b class="truncate text-xs font-medium">{{ r.t }}</b>
+                <span class="text-muted text-[11px]"
+                  >{{ r.y }} ·
+                  {{ disco === "Albums" ? "Album" : "Single" }}</span
+                >
+              </li>
+            }
+          </ul>
+          <p class="text-muted text-xs">{{ artistPage.bio }}</p>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "waveform") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-12 flex-none place-items-center rounded-full"
+          [aria-label]="wplay ? 'Pause' : 'Play'"
+          (click)="toggleWave()"
+        >
+          @if (wplay) {
+            <icon name="lucide:pause" class="size-5 fill-current" />
+          } @else {
+            <icon name="lucide:play" class="size-5 fill-current" />
+          }
+        </button>
+        <div class="min-w-0 flex-1">
+          <p class="text-muted truncate text-xs">{{ tracks[0].artist }}</p>
+          <h2 class="t-h3 truncate font-semibold">{{ tracks[0].title }}</h2>
+        </div>
+        <span class="num text-muted text-xs"
+          >{{ mmss(wpos) }} / {{ mmss(waveDur) }}</span
+        >
+      </div>
+      <div class="relative pb-8">
+        <div
+          class="focus-visible:ring-accent flex h-24 cursor-pointer items-center gap-[2px] outline-none focus-visible:ring-2"
+          role="slider"
+          tabindex="0"
+          aria-label="Seek"
+          aria-valuemin="0"
+          [aria-valuemax]="waveDur"
+          [aria-valuenow]="wpos"
+          [aria-valuetext]="mmss(wpos)"
+          (click)="seek($event)"
+          (keydown)="waveKey($event)"
+        >
+          @for (h of wave; track $index) {
+            <span [class]="barCls($index)" [style]="barStyle(h)"></span>
+          }
+        </div>
+        @for (c of wcomments; track c.at + c.text) {
+          <button
+            type="button"
+            [class]="
+              disc(
+                c.by,
+                'ring-bg absolute bottom-0 size-6 -translate-x-1/2 text-[9px] ring-2'
+              )
+            "
+            [style]="atStyle(c.at)"
+            [aria-label]="'Comment at ' + mmss(c.at) + ' by ' + listeners[c.by]"
+            (click)="wopen = wopen === $index ? -1 : $index"
+          >
+            {{ initials(listeners[c.by]) }}
+          </button>
+        }
+      </div>
+      <p
+        class="bg-surface-2 rounded-theme min-h-16 p-3 text-sm"
+        aria-live="polite"
+      >
+        @if (nearest >= 0) {
+          <b class="font-medium">{{ listeners[wcomments[nearest].by] }}</b>
+          <span class="text-muted text-xs">
+            at {{ mmss(wcomments[nearest].at) }}</span
+          >
+          · {{ wcomments[nearest].text }}
+        } @else {
+          <span class="text-muted"
+            >Comments pop up here as the track reaches them.</span
+          >
+        }
+      </p>
+      <form class="flex gap-2" (submit)="postAt($event)">
+        <input
+          class="input min-w-0"
+          [value]="wdraft"
+          [placeholder]="'Comment at ' + mmss(wpos)"
+          aria-label="Comment at the current time"
+          (input)="wdraft = valOf($event)"
+        />
+        <button
+          type="submit"
+          class="btn btn-primary flex-none"
+          [disabled]="!wdraft.trim()"
+        >
+          Post
+        </button>
+      </form>
+    </div>
+  } @else if (variant === "queue") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div>
+        <p
+          class="text-muted mb-2 text-xs font-semibold tracking-wide uppercase"
+        >
+          Now playing
+        </p>
+        <div class="flex items-center gap-3">
+          <img
+            [src]="cover('queue-now', 96)"
+            alt=""
+            class="bg-surface-2 size-12 rounded-[calc(var(--radius)/2)] object-cover"
+          />
+          <span class="grid min-w-0 flex-1">
+            <b class="text-accent truncate font-medium">{{
+              tracks[0].title
+            }}</b>
+            <span class="text-muted truncate text-xs">{{
+              tracks[0].artist
+            }}</span>
+          </span>
+          <icon name="lucide:audio-lines" class="text-accent size-5" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <p
+          class="text-muted mr-auto text-xs font-semibold tracking-wide uppercase"
+        >
+          Next in queue · {{ queue.length }} · {{ queueMins }} min
+        </p>
+        @if (queue.length) {
+          <button
+            type="button"
+            class="text-muted hover:text-fg text-xs font-semibold"
+            (click)="queue = []"
+          >
+            Clear queue
+          </button>
+        }
+      </div>
+      <ol class="grid gap-1" aria-live="polite">
+        @for (q of queue; track $index) {
+          <li
+            [class]="
+              'rounded-theme bg-surface flex items-center gap-2 border p-1.5 pl-2 ' +
+              (dragId === q.id ? 'border-accent opacity-60' : 'border-border')
+            "
+            draggable="true"
+            (dragstart)="dragStart(q.id, $event)"
+            (dragover)="dragOver($event)"
+            (drop)="dropOn(q.id, $event)"
+            (dragend)="dragId = ''"
+          >
+            <icon
+              name="lucide:grip-vertical"
+              class="text-muted size-4 flex-none cursor-grab"
+            />
+            <span class="grid min-w-0 flex-1">
+              <b class="truncate font-medium">{{ q.t }}</b>
+              <span class="text-muted truncate text-xs"
+                >{{ q.a }} · {{ mmss(q.dur) }}</span
+              >
+            </span>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-8 place-items-center rounded-full disabled:opacity-30"
+              [disabled]="$index === 0"
+              [aria-label]="'Move ' + q.t + ' up'"
+              (click)="move($index, -1)"
+            >
+              <icon name="lucide:chevron-up" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-8 place-items-center rounded-full disabled:opacity-30"
+              [disabled]="$index === queue.length - 1"
+              [aria-label]="'Move ' + q.t + ' down'"
+              (click)="move($index, 1)"
+            >
+              <icon name="lucide:chevron-down" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+              [aria-label]="'Remove ' + q.t"
+              (click)="removeQ(q.id)"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </li>
+        } @empty {
+          <li
+            class="text-muted rounded-theme border-border border border-dashed p-4 text-center"
+          >
+            Queue is empty. Add songs from anywhere with “Add to queue”.
+          </li>
+        }
+      </ol>
+      <div class="border-border grid gap-2 border-t pt-3">
+        <label class="flex items-center gap-2 text-xs font-semibold">
+          <input
+            type="checkbox"
+            role="switch"
+            class="accent-accent size-4"
+            [checked]="autoplay"
+            (change)="autoplay = !autoplay"
+          />
+          Autoplay similar music when the queue ends
+        </label>
+        @if (autoplay) {
+          <p class="text-muted text-xs">Then: {{ autoplayNext.join(" · ") }}</p>
+        }
+      </div>
+    </div>
+  } @else if (variant === "eq") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="t-h3 mr-auto font-semibold">Equalizer</h2>
+        <label class="flex items-center gap-2 text-xs font-medium">
+          <input
+            type="checkbox"
+            role="switch"
+            class="accent-accent size-4"
+            [checked]="eqOn"
+            (change)="eqOn = !eqOn"
+          />{{ eqOn ? "On" : "Off" }}
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Preset">
+        @for (p of presetNames; track p) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="p === preset"
+            [class]="chipCls(p === preset)"
+            [disabled]="!eqOn"
+            (click)="applyPreset(p)"
+          >
+            {{ p }}
+          </button>
+        }
+        @if (preset === "Custom") {
+          <span
+            class="border-fg rounded-full border border-dashed px-3 py-1 text-xs"
+            >Custom</span
+          >
+        }
+      </div>
+      <svg
+        viewBox="0 0 300 100"
+        preserveAspectRatio="none"
+        class="bg-surface-2 rounded-theme h-24 w-full"
+        aria-hidden="true"
+      >
+        <line
+          x1="0"
+          y1="50"
+          x2="300"
+          y2="50"
+          class="stroke-border"
+          stroke-dasharray="4 4"
+        />
+        <path
+          [d]="curve"
+          fill="none"
+          [class]="eqOn ? 'stroke-accent' : 'stroke-muted'"
+          stroke-width="3"
+          stroke-linejoin="round"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+      <div [class]="'grid grid-cols-6 gap-2 ' + (eqOn ? '' : 'opacity-50')">
+        @for (b of bands; track b) {
+          <label class="grid justify-items-center gap-1 text-[11px]">
+            <span class="num font-medium">{{ db(gains[$index]) }}</span>
+            <input
+              type="range"
+              min="-12"
+              max="12"
+              step="1"
+              class="accent-accent h-28 w-6 [direction:rtl] [writing-mode:vertical-lr]"
+              [value]="gains[$index]"
+              [disabled]="!eqOn"
+              [aria-label]="b + ' Hz'"
+              (input)="setGain($index, $event)"
+            />
+            <span class="text-muted">{{ b }}</span>
+          </label>
+        }
+      </div>
+    </div>
+  } @else if (variant === "radio") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @max-3xl:grid-cols-[minmax(0,1fr)]"
+    >
+      <div class="grid content-start gap-3 p-5 @max-md:p-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="t-h3 mr-auto font-semibold">Live radio</h2>
+          <span class="text-muted num text-xs">{{ radioNow }}</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Genre">
+          @for (g of genres; track g) {
+            <button
+              type="button"
+              [class]="chipCls(g === genre)"
+              [aria-pressed]="g === genre"
+              (click)="genre = g"
+            >
+              {{ g }}
+            </button>
+          }
+        </div>
+        <ul class="grid gap-1.5">
+          @for (s of shownStations; track s.id) {
+            <li>
+              <button
+                type="button"
+                [class]="stationCls(s.id)"
+                [aria-pressed]="s.id === tuned"
+                (click)="tune(s.id)"
+              >
+                <img
+                  [src]="cover('st-' + s.id, 80)"
+                  alt=""
+                  class="bg-surface-2 size-10 rounded-[calc(var(--radius)/2)] object-cover"
+                />
+                <span class="grid min-w-0 flex-1">
+                  <b class="truncate font-medium">{{ s.name }}</b>
+                  <span class="text-muted truncate text-xs">{{ s.show }}</span>
+                </span>
+                <span
+                  class="text-muted num inline-flex items-center gap-1 text-[11px]"
+                  ><icon name="lucide:headphones" class="size-3" />{{
+                    num(s.listening)
+                  }}</span
+                >
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+      <aside
+        class="bg-surface border-border grid content-center justify-items-center gap-3 border-l p-6 text-center @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <img
+          [src]="cover('st-' + tunedSt.id, 320)"
+          alt=""
+          class="bg-surface-2 rounded-theme size-40 object-cover @max-md:size-32"
+        />
+        @if (onAir) {
+          <span
+            class="bg-danger-soft text-danger inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide"
+            ><span class="bg-danger size-1.5 animate-pulse rounded-full"></span
+            >LIVE</span
+          >
+        } @else {
+          <span
+            class="bg-surface-2 text-muted rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide"
+            >STOPPED</span
+          >
+        }
+        <div>
+          <h3 class="t-h3 font-semibold">{{ tunedSt.name }}</h3>
+          <p class="text-muted">{{ tunedSt.show }} with {{ tunedSt.host }}</p>
+        </div>
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-12 place-items-center rounded-full"
+          [aria-label]="onAir ? 'Stop' : 'Listen live'"
+          (click)="onAir = !onAir"
+        >
+          @if (onAir) {
+            <icon name="lucide:square" class="size-4 fill-current" />
+          } @else {
+            <icon name="lucide:play" class="size-5 fill-current" />
+          }
+        </button>
+        <p class="text-muted text-xs">Up next: {{ tunedSt.next }}</p>
+      </aside>
+    </div>
+  } @else if (variant === "wrapped") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[minmax(0,1fr)] justify-items-center gap-4 p-5 @max-md:p-4"
+      (keydown)="wrapKey($event)"
+    >
+      <div
+        [class]="
+          'rounded-theme focus-visible:ring-accent grid aspect-[4/5] w-80 max-w-full content-between gap-4 p-6 outline-none focus-visible:ring-2 ' +
+          wrapBg[wcard]
+        "
+        tabindex="0"
+        role="group"
+        aria-roledescription="slide"
+        [aria-label]="wcard + 1 + ' of ' + WCARDS"
+      >
+        <p class="text-xs font-semibold tracking-wide uppercase opacity-80">
+          Your {{ wrapped.year }} in music
+        </p>
+        @if (wcard === 0) {
+          <div class="grid gap-2">
+            <p>You listened for</p>
+            <p class="t-display num leading-none font-bold">
+              {{ num(wrapped.minutes) }}
+            </p>
+            <p>
+              minutes. That's more than {{ 100 - wrapped.percentile }}% of
+              listeners.
+            </p>
+          </div>
+        } @else if (wcard === 1) {
+          <div class="grid gap-2">
+            <p>Your top genre</p>
+            <p class="t-h1 leading-tight font-bold">{{ wrapped.topGenre }}</p>
+            <p class="text-muted">
+              Slow, bright and salty, mostly on Sunday mornings.
+            </p>
+          </div>
+        } @else if (wcard === 2) {
+          <div class="grid gap-2">
+            <p class="font-semibold">Top artists</p>
+            <ol class="grid gap-2">
+              @for (a of wrapped.topArtists; track a) {
+                <li class="flex items-center gap-3">
+                  <b class="num t-h3 w-6">{{ $index + 1 }}</b><span
+                    [class]="disc($index, 'size-8 text-xs')"
+                    >{{ initials(a) }}</span
+                  ><span class="truncate">{{ a }}</span>
+                </li>
+              }
+            </ol>
+          </div>
+        } @else if (wcard === 3) {
+          <div class="grid gap-3">
+            <p class="font-semibold">Top song</p>
+            <img
+              [src]="cover('wrapped-song', 300)"
+              alt=""
+              class="bg-surface-2 rounded-theme aspect-square w-32 object-cover"
+            />
+            <p class="t-h2 leading-tight font-bold">{{ wrapped.topSong.t }}</p>
+            <p class="text-muted">
+              {{ wrapped.topSong.a }} · played {{ wrapped.topSong.plays }} times
+            </p>
+          </div>
+        } @else {
+          <div class="grid gap-2">
+            <p class="t-h2 leading-tight font-bold">That's a wrap.</p>
+            <p>
+              {{ num(wrapped.minutes) }} minutes · {{ wrapped.topArtists[0] }} ·
+              {{ wrapped.topSong.t }}
+            </p>
+            <button
+              type="button"
+              class="btn btn-on-accent justify-self-start"
+              (click)="shareWrapped()"
+            >
+              <icon name="lucide:share" class="size-4" />{{
+                wcopied ? "Copied" : "Copy summary"
+              }}
+            </button>
+          </div>
+        }
+        <p class="text-xs opacity-70">{{ wcard + 1 }} / {{ WCARDS }}</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [disabled]="wcard === 0"
+          aria-label="Previous card"
+          (click)="wgo(-1)"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <div class="flex items-center gap-1.5">
+          @for (k of [0, 1, 2, 3, 4]; track k) {
+            <button
+              type="button"
+              [class]="dotCls(k)"
+              [aria-label]="'Card ' + (k + 1)"
+              [aria-current]="k === wcard"
+              (click)="wcard = k"
+            ></button>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [disabled]="wcard === WCARDS - 1"
+          aria-label="Next card"
+          (click)="wgo(1)"
+        >
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </div>
+    </div>
+  } @else if (variant === "releases") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="mr-auto">
+          <h2 class="t-h3 font-semibold">Release radar</h2>
+          <p class="text-muted text-xs">
+            From artists you follow · {{ presaved.length }} pre-saved
+          </p>
+        </div>
+        <div class="flex gap-4" role="tablist">
+          @for (t of ["Out now", "Upcoming"]; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="t === relTab"
+              [class]="tabCls(t === relTab)"
+              (click)="relTab = t"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+      </div>
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-4">
+        @for (r of relShown; track r.id) {
+          <li class="grid grid-cols-[minmax(0,1fr)] content-start gap-1.5">
+            <div class="relative">
+              <img
+                [src]="cover('rel-' + r.id, 300)"
+                alt=""
+                [class]="
+                  'bg-surface-2 rounded-theme aspect-square w-full object-cover ' +
+                  (r.days ? 'opacity-70 grayscale' : '')
+                "
+              />
+              @if (r.days) {
+                <span
+                  class="bg-bg/90 absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                  >{{ inDays(r.days) }}</span
+                >
+              }
+            </div>
+            <b class="truncate font-medium">{{ r.t }}</b>
+            <span class="text-muted truncate text-xs"
+              >{{ r.kind }} · {{ r.a }} · {{ r.when }}</span
+            >
+            @if (r.days) {
+              <button
+                type="button"
+                [class]="
+                  'btn mt-1 ' +
+                  (presaved.includes(r.id) ? 'btn-primary' : 'btn-ghost')
+                "
+                [aria-pressed]="presaved.includes(r.id)"
+                [aria-label]="'Pre-save ' + r.t"
+                (click)="presaved = toggleIn(presaved, r.id)"
+              >
+                @if (presaved.includes(r.id)) {
+                  <icon name="lucide:check" class="size-4" />Pre-saved
+                } @else {
+                  <icon name="lucide:bell-plus" class="size-4" />Pre-save
+                }
+              </button>
+            } @else {
+              <button
+                type="button"
+                [class]="
+                  'btn mt-1 ' +
+                  (saved.includes(r.id) ? 'btn-primary' : 'btn-ghost')
+                "
+                [aria-pressed]="saved.includes(r.id)"
+                [aria-label]="'Save ' + r.t"
+                (click)="saved = toggleIn(saved, r.id)"
+              >
+                @if (saved.includes(r.id)) {
+                  <icon name="lucide:check" class="size-4" />In library
+                } @else {
+                  <icon name="lucide:plus" class="size-4" />Save
+                }
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "charts") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-3 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="mr-auto">
+          <h2 class="t-h3 font-semibold">Top 10 this week</h2>
+          <p class="text-muted text-xs">
+            Week of 11 Dec · updated every Friday
+          </p>
+        </div>
+        <label class="flex items-center gap-2 text-xs">
+          <span class="text-muted">Chart</span>
+          <select
+            class="input flex-none py-1.5"
+            [value]="region"
+            (change)="setRegion($event)"
+          >
+            @for (r of regions; track r) {
+              <option [value]="r" [selected]="r === region">{{ r }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <ol class="grid">
+        @for (r of rows; track $index) {
+          <li
+            class="border-border grid grid-cols-[1.75rem_2rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-2 last:border-b-0"
+          >
+            <b class="num text-center">{{ $index + 1 }}</b>
+            @if (moveOf($index + 1, r.last) === "new") {
+              <span
+                class="bg-accent-soft text-accent rounded-full px-1 text-center text-[9px] font-bold"
+                >NEW</span
+              >
+            } @else if (moveOf($index + 1, r.last) === "up") {
+              <span
+                class="text-success inline-flex items-center text-[11px]"
+                [title]="'Up from ' + r.last"
+                ><icon name="lucide:chevron-up" class="size-4" />{{
+                  r.last - $index - 1
+                }}</span
+              >
+            } @else if (moveOf($index + 1, r.last) === "down") {
+              <span
+                class="text-danger inline-flex items-center text-[11px]"
+                [title]="'Down from ' + r.last"
+                ><icon name="lucide:chevron-down" class="size-4" />{{
+                  $index + 1 - r.last
+                }}</span
+              >
+            } @else {
+              <span class="text-muted text-center">–</span>
+            }
+            <img
+              [src]="cover('ch-' + r.t, 80)"
+              alt=""
+              class="bg-surface-2 size-10 rounded-[calc(var(--radius)/3)] object-cover"
+            />
+            <span class="grid min-w-0">
+              <b class="truncate font-medium">{{ r.t }}</b>
+              <span class="text-muted truncate text-xs">{{ r.a }}</span>
+            </span>
+            <span class="text-muted num text-right text-[11px] leading-tight"
+              >Peak {{ r.peak }}<br />{{ r.weeks }} wk</span
+            >
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (variant === "metronome") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[minmax(0,1fr)] justify-items-center gap-5 p-6 text-center @max-md:p-4"
+    >
+      <div class="grid gap-1">
+        <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+          {{ tempoName }}
+        </p>
+        <div class="flex items-center gap-4">
+          <button
+            type="button"
+            class="btn btn-ghost size-11 rounded-full p-0"
+            aria-label="Slower"
+            (click)="setBpm(bpm - 1)"
+          >
+            <icon name="lucide:minus" class="size-4" />
+          </button>
+          <p
+            class="t-display num w-36 leading-none font-bold"
+            aria-live="polite"
+          >
+            {{ bpm }}
+          </p>
+          <button
+            type="button"
+            class="btn btn-ghost size-11 rounded-full p-0"
+            aria-label="Faster"
+            (click)="setBpm(bpm + 1)"
+          >
+            <icon name="lucide:plus" class="size-4" />
+          </button>
+        </div>
+        <p class="text-muted text-xs">beats per minute</p>
+      </div>
+      <input
+        type="range"
+        min="40"
+        max="220"
+        class="accent-accent w-full max-w-md"
+        aria-label="Tempo"
+        [value]="bpm"
+        (input)="setBpm(Number(valOf($event)))"
+      />
+      <div
+        [class]="
+          'grid w-full max-w-md gap-2 ' +
+          (beats === 6
+            ? 'grid-cols-6'
+            : beats === 3
+              ? 'grid-cols-3'
+              : beats === 2
+                ? 'grid-cols-2'
+                : 'grid-cols-4')
+        "
+        aria-hidden="true"
+      >
+        @for (k of [0, 1, 2, 3, 4, 5].slice(0, beats); track k) {
+          <span [class]="beatCls(k) + ' mx-auto w-full max-w-14'" data-beat>{{
+            k + 1
+          }}</span>
+        }
+      </div>
+      <div
+        class="flex flex-wrap justify-center gap-1.5"
+        role="radiogroup"
+        aria-label="Time signature"
+      >
+        @for (m of meters; track m.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="m.id === meter"
+            [class]="chipCls(m.id === meter)"
+            (click)="setMeter(m.id)"
+          >
+            {{ m.id }}
+          </button>
+        }
+      </div>
+      <div class="flex flex-wrap justify-center gap-2">
+        <button
+          type="button"
+          class="btn btn-primary min-w-28"
+          [aria-pressed]="beat >= 0"
+          (click)="toggleMetro()"
+        >
+          @if (beat >= 0) {
+            <icon name="lucide:square" class="size-4 fill-current" />Stop
+          } @else {
+            <icon name="lucide:play" class="size-4 fill-current" />Start
+          }
+        </button>
+        <button type="button" class="btn btn-ghost min-w-28" (click)="tap()">
+          <icon name="lucide:hand" class="size-4" />Tap tempo
+        </button>
+      </div>
+    </div>
+  } @else if (variant === "chords") {
+    <div
+      class="{{ card }} grid-cols-[minmax(0,1fr)_15rem] @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-4 p-5 @max-md:p-4">
+        <div>
+          <h2 class="t-h3 font-semibold">{{ sheet.title }}</h2>
+          <p class="text-muted text-xs">{{ sheet.artist }} · chords</p>
+        </div>
+        <div class="grid gap-1 overflow-x-auto font-mono text-sm leading-tight">
+          @for (ln of lines; track $index) {
+            @if (ln.length) {
+              <p class="flex flex-wrap">
+                @for (seg of ln; track $index) {
+                  <span class="inline-grid whitespace-pre">
+                    @if (showChords) {
+                      <b class="text-accent min-h-5 pr-2 font-bold">{{
+                        shape(seg.c)
+                      }}</b>
+                    }
+                    <span>{{ seg.t }}</span>
+                  </span>
+                }
+              </p>
+            } @else {
+              <span class="h-3"></span>
+            }
+          }
+        </div>
+      </div>
+      <aside
+        class="bg-surface border-border grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+      >
+        <div class="grid gap-1.5">
+          <span class="text-xs font-medium">Transpose</span>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost size-9 p-0"
+              aria-label="Transpose down"
+              (click)="semis = semis - 1"
+            >
+              <icon name="lucide:minus" class="size-4" />
+            </button>
+            <span class="num w-10 text-center font-semibold">{{
+              signed(semis)
+            }}</span>
+            <button
+              type="button"
+              class="btn btn-ghost size-9 p-0"
+              aria-label="Transpose up"
+              (click)="semis = semis + 1"
+            >
+              <icon name="lucide:plus" class="size-4" />
+            </button>
+            <span class="text-muted ml-auto text-xs"
+              >Key: <b class="text-fg">{{ keyNow }}</b></span
+            >
+          </div>
+        </div>
+        <label class="grid gap-1.5">
+          <span class="text-xs font-medium">Capo</span>
+          <select
+            class="input"
+            [value]="String(capo)"
+            (change)="capo = Number(valOf($event))"
+          >
+            @for (c of [0, 1, 2, 3, 4, 5]; track c) {
+              <option [value]="String(c)" [selected]="c === capo">
+                {{ c === 0 ? "No capo" : "Fret " + c }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (capo) {
+          <p class="text-muted text-xs">
+            Chords shown as shapes; it sounds in {{ keyNow }}.
+          </p>
+        }
+        <label class="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            class="accent-accent"
+            [checked]="showChords"
+            (change)="showChords = !showChords"
+          />Show chords
+        </label>
+      </aside>
+    </div>
+  } @else if (variant === "devices") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[minmax(0,1fr)] max-w-md justify-self-center gap-3 p-4"
+    >
+      <div class="bg-accent-soft rounded-theme flex items-center gap-3 p-3">
+        <icon name="lucide:volume-2" class="text-accent size-5 flex-none" />
+        <div class="min-w-0 flex-1">
+          <p class="text-muted text-xs">Current device</p>
+          <b class="text-accent block truncate">Playing on {{ devObj.name }}</b>
+        </div>
+      </div>
+      <label class="flex items-center gap-3 px-1 text-xs">
+        <icon name="lucide:volume-1" class="text-muted size-4" />
+        <input
+          type="range"
+          min="0"
+          max="100"
+          class="accent-accent flex-1"
+          [aria-label]="devObj.name + ' volume'"
+          [value]="vols[device]"
+          (input)="setVol($event)"
+        />
+        <span class="num w-8 text-right">{{ vols[device] }}</span>
+      </label>
+      <p class="text-muted px-1 text-xs font-semibold tracking-wide uppercase">
+        Select a device
+      </p>
+      <ul class="grid gap-0.5" role="radiogroup" aria-label="Device">
+        @for (d of devices; track d.id) {
+          <li>
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="d.id === device"
+              [class]="devCls(d.id)"
+              (click)="device = d.id"
+            >
+              @if (d.kind === "laptop") {
+                <icon name="lucide:laptop" class="size-5 flex-none" />
+              } @else if (d.kind === "tv") {
+                <icon name="lucide:tv" class="size-5 flex-none" />
+              } @else {
+                <icon name="lucide:speaker" class="size-5 flex-none" />
+              }
+              <span class="min-w-0 flex-1 truncate font-medium">{{
+                d.name
+              }}</span>
+              @if (d.id === device) {
+                <icon name="lucide:audio-lines" class="size-4" />
+              }
+            </button>
+          </li>
+        }
+      </ul>
+      <p class="text-muted px-1 text-[11px]">
+        Don't see yours? Same Wi-Fi, app open on the device.
+      </p>
+    </div>
+  } @else if (variant === "pay") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] @max-3xl:grid-cols-[minmax(0,1fr)]"
+    >
+      <div class="grid content-start gap-3 p-5 @max-md:p-4">
+        <img
+          [src]="cover('pay-album', 600)"
+          alt=""
+          class="bg-surface-2 rounded-theme aspect-square w-full max-w-72 object-cover @max-md:max-w-40"
+        />
+        <h2 class="t-h3 font-semibold">Low Tide Radio</h2>
+        <p class="text-muted text-xs">
+          by Halcyon Drift · 10 tracks · released 4 Dec 2026
+        </p>
+      </div>
+      <form
+        class="border-border grid content-start gap-3 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+        (submit)="$event.preventDefault()"
+      >
+        <div class="grid gap-2" role="radiogroup" aria-label="Format">
+          @for (f of formats; track f.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="f.id === fmt"
+              [class]="fmtCls(f.id === fmt)"
+              (click)="pickFmt(f.id)"
+            >
+              <span class="flex items-center justify-between gap-2"
+                ><b class="font-medium">{{ f.label }}</b
+                ><span class="text-muted text-xs"
+                  >${{ f.min }} or more</span
+                ></span
+              >
+              <span class="text-muted text-xs">{{ f.note }}</span>
+            </button>
+          }
+        </div>
+        <label class="grid gap-1.5" [for]="id('price')">
+          <span class="text-xs font-medium">Name your price (USD)</span>
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            class="border-border bg-surface rounded-theme focus-within:border-accent flex min-w-36 flex-1 items-center border pl-3"
+          >
+            <span class="text-muted">$</span>
+            <input
+              [id]="id('price')"
+              class="min-w-0 flex-1 bg-transparent px-2 py-2 outline-none"
+              inputmode="decimal"
+              [value]="price"
+              [aria-invalid]="!!priceErr"
+              [aria-describedby]="id('price-note')"
+              (input)="setPrice($event)"
+            />
+          </span>
+          @for (t of tips; track t) {
+            <button
+              type="button"
+              [class]="chipCls(priceN === t)"
+              (click)="price = String(t); added = false"
+            >
+              ${{ t }}
+            </button>
+          }
+        </div>
+        <p
+          [id]="id('price-note')"
+          [class]="'text-xs ' + (priceErr ? 'text-danger' : 'text-muted')"
+          aria-live="polite"
+        >
+          @if (priceErr) {
+            {{ priceErr }}
+          } @else {
+            The artist gets about ${{ (priceN * ARTIST_SHARE).toFixed(2) }} ({{
+              ARTIST_SHARE * 100
+            }}%) after fees.
+          }
+        </p>
+        @if (added) {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="size-4" />Added to cart:
+            {{ fmtObj.label }}, ${{ priceN.toFixed(2) }}
+          </p>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!!priceErr"
+            (click)="added = true"
+          >
+            Buy now · ${{ priceErr ? fmtObj.min : priceN.toFixed(2) }}
+          </button>
+        }
+      </form>
+    </div>
+  } @else if (variant === "blend") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex -space-x-3">
+          @for (p of blendPeople; track p) {
+            <span [class]="disc($index, 'ring-bg size-14 text-base ring-4')">{{
+              initials(p)
+            }}</span>
+          }
+        </div>
+        <div class="mr-auto">
+          <h2 class="t-h3 font-semibold">
+            {{ blendPeople[1] }} + {{ blendPeople[0] }}
+          </h2>
+          <p class="text-muted text-xs">A Blend · updates daily</p>
+        </div>
+        <div class="text-right">
+          <p class="t-h2 num text-accent leading-none font-bold">
+            {{ blendMatch }}%
+          </p>
+          <p class="text-muted text-xs">taste match</p>
+        </div>
+      </div>
+      <div
+        class="bg-surface-2 rounded-theme flex flex-wrap gap-0.5 self-start justify-self-start p-0.5"
+        role="radiogroup"
+        aria-label="Whose picks"
+      >
+        @for (f of blendFilters; track f.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="f.id === whose"
+            [class]="segCls(f.id === whose)"
+            (click)="whose = f.id"
+          >
+            {{ f.label }}
+          </button>
+        }
+      </div>
+      <ol class="grid">
+        @for (t of blendShown; track t.t) {
+          <li
+            class="border-border grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 border-b py-2 last:border-b-0"
+            data-row
+          >
+            <img
+              [src]="cover('bl-' + t.t, 80)"
+              alt=""
+              class="bg-surface-2 size-10 rounded-[calc(var(--radius)/3)] object-cover"
+            />
+            <span class="grid min-w-0">
+              <b class="truncate font-medium">{{ t.t }}</b>
+              <span class="text-muted truncate text-xs">{{ t.a }}</span>
+            </span>
+            <span
+              class="flex -space-x-1.5"
+              [title]="
+                t.who === 'both'
+                  ? 'You both play this'
+                  : t.who === 'you'
+                    ? 'From you'
+                    : 'From ' + blendPeople[1]
+              "
+            >
+              @if (t.who !== "them") {
+                <span [class]="disc(0, 'ring-bg size-6 text-[9px] ring-2')">{{
+                  initials(blendPeople[0])
+                }}</span>
+              }
+              @if (t.who !== "you") {
+                <span [class]="disc(1, 'ring-bg size-6 text-[9px] ring-2')">{{
+                  initials(blendPeople[1])
+                }}</span>
+              }
+            </span>
+          </li>
+        }
+      </ol>
+    </div>
+  }
+</section>

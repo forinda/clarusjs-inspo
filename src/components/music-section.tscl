@@ -19,7 +19,26 @@
   import { browser } from "clarusjs/runtime";
 
   import { pic } from "~/lib/img.ts";
-  const { variant = "player" } = defProps<{ variant?: string }>();
+  const { variant = "player", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string | number;
+  }>();
+  // the variants that live in music-more.tscl
+  const more = [
+    "artist",
+    "waveform",
+    "queue",
+    "eq",
+    "radio",
+    "wrapped",
+    "releases",
+    "charts",
+    "metronome",
+    "chords",
+    "devices",
+    "pay",
+    "blend",
+  ];
   // Music and arts for fabricated artists, labels and venues. One simulated clock (`pos`, ticking while
   // `playing`) drives the player, album, podcast and lyrics variants; each gallery preview is its own instance.
 
@@ -213,76 +232,189 @@
       : "text-muted border-transparent hover:text-fg");
 </script>
 
-<section class="bg-surface-2 p-[var(--space)]">
-  @if (variant === "player") {
-    <div
-      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm outline-none @max-3xl:grid-cols-1"
-      tabindex="0"
-      aria-label="Music player. Space toggles play."
-      (keydown)="onKey($event)"
-    >
+@if (more.includes(variant)) {
+  <music-more [variant]="variant" [uid]="String(uid)" />
+} @else {
+  <section class="bg-surface-2 p-[var(--space)]">
+    @if (variant === "player") {
       <div
-        class="grid content-center justify-items-center gap-5 p-8 @max-md:p-5"
+        class="rounded-theme border-border bg-bg grid grid-cols-[1fr_20rem] overflow-hidden border text-sm outline-none @max-3xl:grid-cols-1"
+        tabindex="0"
+        aria-label="Music player. Space toggles play."
+        (keydown)="onKey($event)"
       >
         <div
-          class="bg-surface-2 aspect-square w-full max-w-80 overflow-hidden rounded-[calc(var(--radius)*1.5)] shadow-xl"
+          class="grid content-center justify-items-center gap-5 p-8 @max-md:p-5"
+        >
+          <div
+            class="bg-surface-2 aspect-square w-full max-w-80 overflow-hidden rounded-[calc(var(--radius)*1.5)] shadow-xl"
+          >
+            <img
+              [src]="cover('t' + track)"
+              [alt]="tracks[track].title + ' cover art'"
+              class="size-full object-cover"
+              width="600"
+              height="600"
+            />
+          </div>
+          <div class="flex w-full max-w-md items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xl font-semibold tracking-tight">
+                {{ tracks[track].title }}
+              </p>
+              <p class="text-muted truncate">{{ tracks[track].artist }}</p>
+            </div>
+            <like-button
+              [(liked)]="liked"
+              [count]="18402"
+              label="Save to library"
+            />
+          </div>
+          <div class="grid w-full max-w-md gap-1">
+            <ui-slider
+              size="sm"
+              label="Seek"
+              [min]="0"
+              [max]="dur"
+              [value]="pos"
+              (slide)="seek($event)"
+            />
+            <div class="text-muted num flex justify-between text-xs">
+              <span>{{ mmss(pos) }}</span><span>-{{ mmss(dur - pos) }}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              [class]="iconBtn(shuffle)"
+              [aria-pressed]="shuffle"
+              aria-label="Shuffle"
+              (click)="shuffle = !shuffle"
+            >
+              <icon name="lucide:shuffle" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-11 place-items-center rounded-full"
+              aria-label="Previous"
+              (click)="prev()"
+            >
+              <icon name="lucide:skip-back" class="size-5 fill-current" />
+            </button>
+            <button
+              type="button"
+              class="bg-fg text-bg grid size-14 place-items-center rounded-full transition-transform active:scale-95"
+              [aria-label]="playing ? 'Pause' : 'Play'"
+              (click)="toggle()"
+            >
+              @if (playing) {
+                <icon name="lucide:pause" class="size-6 fill-current" />
+              } @else {
+                <icon name="lucide:play" class="ml-0.5 size-6 fill-current" />
+              }
+            </button>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-11 place-items-center rounded-full"
+              aria-label="Next"
+              (click)="next()"
+            >
+              <icon name="lucide:skip-forward" class="size-5 fill-current" />
+            </button>
+            <button
+              type="button"
+              [class]="iconBtn(repeat !== 'off')"
+              [aria-label]="'Repeat: ' + repeat"
+              (click)="cycleRepeat()"
+            >
+              @if (repeat === "one") {
+                <icon name="lucide:repeat-1" class="size-4" />
+              } @else {
+                <icon name="lucide:repeat" class="size-4" />
+              }
+            </button>
+          </div>
+          <div class="text-muted flex w-full max-w-56 items-center gap-2">
+            <icon name="lucide:volume-1" class="size-4 shrink-0" />
+            <ui-slider size="sm" label="Volume" [(value)]="vol" />
+            <icon name="lucide:volume-2" class="size-4 shrink-0" />
+          </div>
+        </div>
+        <aside
+          class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <div class="flex items-center justify-between">
+            <h2 class="font-semibold">Up next</h2>
+            <span class="text-muted text-xs">From {{ album.title }}</span>
+          </div>
+          <ol class="grid gap-0.5">
+            @for (q of queue; track q.i) {
+              <li>
+                <button
+                  type="button"
+                  class="rounded-theme hover:bg-surface-2 flex w-full items-center gap-3 p-2 text-left"
+                  (click)="playTrack(q.i)"
+                >
+                  <img
+                    [src]="cover('t' + q.i, 96)"
+                    alt=""
+                    class="bg-surface-2 size-10 shrink-0 rounded-[calc(var(--radius)/2)] object-cover"
+                    width="96"
+                    height="96"
+                    loading="lazy"
+                  />
+                  <span class="min-w-0 flex-1"
+                    ><span class="block truncate font-medium">{{
+                      q.title
+                    }}</span
+                    ><span class="text-muted block truncate text-xs">{{
+                      q.artist
+                    }}</span></span
+                  >
+                  <span class="text-muted num text-xs">{{ mmss(q.dur) }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="text-muted p-4 text-center text-xs">
+                End of the album. Repeat is {{ repeat }}.
+              </li>
+            }
+          </ol>
+          <p class="text-muted mt-auto text-xs">
+            Space plays and pauses · arrow keys scrub when the slider has focus.
+          </p>
+        </aside>
+      </div>
+    } @else if (variant === "album") {
+      <div
+        class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+      >
+        <header
+          class="from-accent-soft to-bg flex items-end gap-6 bg-gradient-to-b p-6 @max-md:flex-col @max-md:items-start"
         >
           <img
-            [src]="cover('t' + track)"
-            [alt]="tracks[track].title + ' cover art'"
-            class="size-full object-cover"
+            [src]="cover('album')"
+            [alt]="album.title + ' cover art'"
+            class="bg-surface-2 rounded-theme size-48 shrink-0 object-cover shadow-xl @max-md:size-36"
             width="600"
             height="600"
           />
-        </div>
-        <div class="flex w-full max-w-md items-center gap-3">
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-xl font-semibold tracking-tight">
-              {{ tracks[track].title }}
+          <div class="grid gap-2">
+            <p class="text-xs font-medium tracking-wide uppercase">Album</p>
+            <h2 class="text-step-4 leading-none font-bold tracking-tight">
+              {{ album.title }}
+            </h2>
+            <p class="text-muted">
+              <b class="text-fg font-semibold">{{ album.artist }}</b> ·
+              {{ album.year }} · {{ tracks.length }} songs, {{ albumMins }} min
             </p>
-            <p class="text-muted truncate">{{ tracks[track].artist }}</p>
           </div>
-          <like-button
-            [(liked)]="liked"
-            [count]="18402"
-            label="Save to library"
-          />
-        </div>
-        <div class="grid w-full max-w-md gap-1">
-          <ui-slider
-            size="sm"
-            label="Seek"
-            [min]="0"
-            [max]="dur"
-            [value]="pos"
-            (slide)="seek($event)"
-          />
-          <div class="text-muted num flex justify-between text-xs">
-            <span>{{ mmss(pos) }}</span><span>-{{ mmss(dur - pos) }}</span>
-          </div>
-        </div>
-        <div class="flex items-center gap-3">
+        </header>
+        <div class="flex items-center gap-3 px-6 py-4">
           <button
             type="button"
-            [class]="iconBtn(shuffle)"
-            [aria-pressed]="shuffle"
-            aria-label="Shuffle"
-            (click)="shuffle = !shuffle"
-          >
-            <icon name="lucide:shuffle" class="size-4" />
-          </button>
-          <button
-            type="button"
-            class="hover:bg-surface-2 grid size-11 place-items-center rounded-full"
-            aria-label="Previous"
-            (click)="prev()"
-          >
-            <icon name="lucide:skip-back" class="size-5 fill-current" />
-          </button>
-          <button
-            type="button"
-            class="bg-fg text-bg grid size-14 place-items-center rounded-full transition-transform active:scale-95"
-            [aria-label]="playing ? 'Pause' : 'Play'"
+            class="bg-accent text-on-accent grid size-14 place-items-center rounded-full shadow transition-transform active:scale-95"
+            [aria-label]="playing ? 'Pause' : 'Play album'"
             (click)="toggle()"
           >
             @if (playing) {
@@ -293,826 +425,732 @@
           </button>
           <button
             type="button"
-            class="hover:bg-surface-2 grid size-11 place-items-center rounded-full"
-            aria-label="Next"
-            (click)="next()"
+            [class]="iconBtn(shuffle)"
+            [aria-pressed]="shuffle"
+            aria-label="Shuffle"
+            (click)="shuffle = !shuffle"
           >
-            <icon name="lucide:skip-forward" class="size-5 fill-current" />
+            <icon name="lucide:shuffle" class="size-5" />
           </button>
+          <like-button [(liked)]="liked" [count]="96310" label="Save album" />
           <button
             type="button"
-            [class]="iconBtn(repeat !== 'off')"
-            [aria-label]="'Repeat: ' + repeat"
-            (click)="cycleRepeat()"
+            class="text-muted hover:bg-surface-2 grid size-9 place-items-center rounded-full"
+            aria-label="More"
           >
-            @if (repeat === "one") {
-              <icon name="lucide:repeat-1" class="size-4" />
-            } @else {
-              <icon name="lucide:repeat" class="size-4" />
-            }
+            <icon name="lucide:ellipsis" class="size-5" />
           </button>
         </div>
-        <div class="text-muted flex w-full max-w-56 items-center gap-2">
-          <icon name="lucide:volume-1" class="size-4 shrink-0" />
-          <ui-slider size="sm" label="Volume" [(value)]="vol" />
-          <icon name="lucide:volume-2" class="size-4 shrink-0" />
+        <div class="px-3 pb-4">
+          <div
+            class="text-muted border-border grid grid-cols-[2rem_1fr_auto_3rem] gap-3 border-b px-3 pb-2 text-xs @max-md:grid-cols-[2rem_1fr_3rem]"
+          >
+            <span class="text-center">#</span><span>Title</span
+            ><span class="text-right @max-md:hidden">Plays</span
+            ><span class="text-right"
+              ><icon name="lucide:clock" class="ml-auto size-3.5"
+            /></span>
+          </div>
+          <ol class="mt-1 grid gap-0.5" aria-label="Tracklist">
+            @for (t of tracks; track t.title) {
+              <li>
+                <button
+                  type="button"
+                  [class]="rowCls($index)"
+                  [aria-current]="$index === track ? 'true' : 'false'"
+                  (click)="playTrack($index)"
+                >
+                  <span class="num text-muted grid place-items-center">
+                    @if ($index === track && playing) {
+                      <span
+                        class="flex h-3.5 items-end gap-0.5"
+                        aria-label="Playing"
+                      >
+                        <i
+                          class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.7s_ease-in-out_infinite_alternate]"
+                        ></i>
+                        <i
+                          class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.5s_ease-in-out_infinite_alternate]"
+                        ></i>
+                        <i
+                          class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.9s_ease-in-out_infinite_alternate]"
+                        ></i>
+                      </span>
+                    } @else {
+                      <span class="group-hover:hidden">{{ $index + 1 }}</span>
+                      <icon
+                        name="lucide:play"
+                        class="hidden size-3.5 fill-current group-hover:block"
+                      />
+                    }
+                  </span>
+                  <span class="min-w-0">
+                    <span
+                      [class]="
+                        'block truncate font-medium ' +
+                        ($index === track ? 'text-accent' : '')
+                      "
+                      >{{ t.title }}</span
+                    >
+                    <span class="text-muted block truncate text-xs">{{
+                      t.artist
+                    }}</span>
+                  </span>
+                  <span
+                    class="text-muted num text-right text-xs @max-md:hidden"
+                    >{{ t.plays }}</span
+                  >
+                  <span class="text-muted num text-right text-xs">{{
+                    $index === track ? mmss(pos) : mmss(t.dur)
+                  }}</span>
+                </button>
+              </li>
+            }
+          </ol>
+          <p class="text-muted mt-4 px-3 text-xs">
+            © {{ album.year }} {{ album.label }}. Released 16 January
+            {{ album.year }}.
+          </p>
         </div>
       </div>
-      <aside
-        class="border-border bg-surface flex flex-col gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+    } @else if (variant === "playlists") {
+      <div
+        class="rounded-theme border-border bg-bg grid gap-4 overflow-hidden border p-5 text-sm"
       >
-        <div class="flex items-center justify-between">
-          <h2 class="font-semibold">Up next</h2>
-          <span class="text-muted text-xs">From {{ album.title }}</span>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Playlists for right now</h2>
+            <p class="text-muted text-xs">
+              {{ shownLists.length }} playlists · updated every Monday
+            </p>
+          </div>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:plus" class="size-4" />New playlist
+          </button>
         </div>
-        <ol class="grid gap-0.5">
-          @for (q of queue; track q.i) {
-            <li>
-              <button
-                type="button"
-                class="rounded-theme hover:bg-surface-2 flex w-full items-center gap-3 p-2 text-left"
-                (click)="playTrack(q.i)"
+        <div
+          class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1"
+          role="group"
+          aria-label="Mood"
+        >
+          @for (m of moods; track m) {
+            <button
+              type="button"
+              [class]="chip(m === mood)"
+              [aria-pressed]="m === mood"
+              (click)="mood = m"
+            >
+              {{ m }}
+            </button>
+          }
+        </div>
+        <ul
+          class="grid grid-cols-5 gap-4 @max-5xl:grid-cols-4 @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+        >
+          @for (l of shownLists; track l.name) {
+            <li
+              class="group rounded-theme hover:bg-surface-2 grid gap-2 p-2 transition-colors"
+            >
+              <div
+                class="bg-surface-2 rounded-theme relative aspect-square overflow-hidden shadow"
               >
                 <img
-                  [src]="cover('t' + q.i, 96)"
-                  alt=""
-                  class="bg-surface-2 size-10 shrink-0 rounded-[calc(var(--radius)/2)] object-cover"
-                  width="96"
-                  height="96"
+                  [src]="cover('pl-' + l.name)"
+                  [alt]="l.name + ' cover'"
+                  class="size-full object-cover"
+                  width="600"
+                  height="600"
                   loading="lazy"
                 />
-                <span class="min-w-0 flex-1"
-                  ><span class="block truncate font-medium">{{ q.title }}</span
-                  ><span class="text-muted block truncate text-xs">{{
-                    q.artist
-                  }}</span></span
+                <span
+                  class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2 text-xs font-semibold text-white"
+                  >{{ l.mood }}</span
                 >
-                <span class="text-muted num text-xs">{{ mmss(q.dur) }}</span>
-              </button>
-            </li>
-          } @empty {
-            <li class="text-muted p-4 text-center text-xs">
-              End of the album. Repeat is {{ repeat }}.
-            </li>
-          }
-        </ol>
-        <p class="text-muted mt-auto text-xs">
-          Space plays and pauses · arrow keys scrub when the slider has focus.
-        </p>
-      </aside>
-    </div>
-  } @else if (variant === "album") {
-    <div
-      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
-    >
-      <header
-        class="from-accent-soft to-bg flex items-end gap-6 bg-gradient-to-b p-6 @max-md:flex-col @max-md:items-start"
-      >
-        <img
-          [src]="cover('album')"
-          [alt]="album.title + ' cover art'"
-          class="bg-surface-2 rounded-theme size-48 shrink-0 object-cover shadow-xl @max-md:size-36"
-          width="600"
-          height="600"
-        />
-        <div class="grid gap-2">
-          <p class="text-xs font-medium tracking-wide uppercase">Album</p>
-          <h2 class="text-step-4 leading-none font-bold tracking-tight">
-            {{ album.title }}
-          </h2>
-          <p class="text-muted">
-            <b class="text-fg font-semibold">{{ album.artist }}</b> ·
-            {{ album.year }} · {{ tracks.length }} songs, {{ albumMins }} min
-          </p>
-        </div>
-      </header>
-      <div class="flex items-center gap-3 px-6 py-4">
-        <button
-          type="button"
-          class="bg-accent text-on-accent grid size-14 place-items-center rounded-full shadow transition-transform active:scale-95"
-          [aria-label]="playing ? 'Pause' : 'Play album'"
-          (click)="toggle()"
-        >
-          @if (playing) {
-            <icon name="lucide:pause" class="size-6 fill-current" />
-          } @else {
-            <icon name="lucide:play" class="ml-0.5 size-6 fill-current" />
-          }
-        </button>
-        <button
-          type="button"
-          [class]="iconBtn(shuffle)"
-          [aria-pressed]="shuffle"
-          aria-label="Shuffle"
-          (click)="shuffle = !shuffle"
-        >
-          <icon name="lucide:shuffle" class="size-5" />
-        </button>
-        <like-button [(liked)]="liked" [count]="96310" label="Save album" />
-        <button
-          type="button"
-          class="text-muted hover:bg-surface-2 grid size-9 place-items-center rounded-full"
-          aria-label="More"
-        >
-          <icon name="lucide:ellipsis" class="size-5" />
-        </button>
-      </div>
-      <div class="px-3 pb-4">
-        <div
-          class="text-muted border-border grid grid-cols-[2rem_1fr_auto_3rem] gap-3 border-b px-3 pb-2 text-xs @max-md:grid-cols-[2rem_1fr_3rem]"
-        >
-          <span class="text-center">#</span><span>Title</span
-          ><span class="text-right @max-md:hidden">Plays</span
-          ><span class="text-right"
-            ><icon name="lucide:clock" class="ml-auto size-3.5"
-          /></span>
-        </div>
-        <ol class="mt-1 grid gap-0.5" aria-label="Tracklist">
-          @for (t of tracks; track t.title) {
-            <li>
-              <button
-                type="button"
-                [class]="rowCls($index)"
-                [aria-current]="$index === track ? 'true' : 'false'"
-                (click)="playTrack($index)"
-              >
-                <span class="num text-muted grid place-items-center">
-                  @if ($index === track && playing) {
-                    <span
-                      class="flex h-3.5 items-end gap-0.5"
-                      aria-label="Playing"
-                    >
-                      <i
-                        class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.7s_ease-in-out_infinite_alternate]"
-                      ></i>
-                      <i
-                        class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.5s_ease-in-out_infinite_alternate]"
-                      ></i>
-                      <i
-                        class="bg-accent block h-full w-[3px] origin-bottom animate-[grow_.9s_ease-in-out_infinite_alternate]"
-                      ></i>
-                    </span>
+                <button
+                  type="button"
+                  [class]="
+                    'bg-accent text-on-accent absolute right-2 bottom-2 grid size-11 place-items-center rounded-full shadow-lg transition-all group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 ' +
+                    (nowList === l.name
+                      ? 'translate-y-0 opacity-100'
+                      : 'translate-y-2 opacity-0 @max-md:translate-y-0 @max-md:opacity-100')
+                  "
+                  [aria-label]="
+                    (nowList === l.name ? 'Pause ' : 'Play ') + l.name
+                  "
+                  (click)="playList(l.name)"
+                >
+                  @if (nowList === l.name) {
+                    <icon name="lucide:pause" class="size-5 fill-current" />
                   } @else {
-                    <span class="group-hover:hidden">{{ $index + 1 }}</span>
                     <icon
                       name="lucide:play"
-                      class="hidden size-3.5 fill-current group-hover:block"
+                      class="ml-0.5 size-5 fill-current"
                     />
                   }
-                </span>
-                <span class="min-w-0">
-                  <span
-                    [class]="
-                      'block truncate font-medium ' +
-                      ($index === track ? 'text-accent' : '')
-                    "
-                    >{{ t.title }}</span
-                  >
-                  <span class="text-muted block truncate text-xs">{{
-                    t.artist
-                  }}</span>
-                </span>
-                <span
-                  class="text-muted num text-right text-xs @max-md:hidden"
-                  >{{ t.plays }}</span
-                >
-                <span class="text-muted num text-right text-xs">{{
-                  $index === track ? mmss(pos) : mmss(t.dur)
-                }}</span>
-              </button>
+                </button>
+              </div>
+              <p
+                [class]="
+                  'truncate font-medium ' +
+                  (nowList === l.name ? 'text-accent' : '')
+                "
+              >
+                {{ l.name }}
+              </p>
+              <p class="text-muted -mt-1.5 truncate text-xs">
+                {{ l.n }} songs · {{ l.by }}
+              </p>
             </li>
           }
-        </ol>
-        <p class="text-muted mt-4 px-3 text-xs">
-          © {{ album.year }} {{ album.label }}. Released 16 January
-          {{ album.year }}.
-        </p>
+        </ul>
+        @if (nowList) {
+          <div
+            class="rounded-theme bg-fg text-bg flex items-center gap-3 px-3 py-2"
+            role="status"
+          >
+            <img
+              [src]="cover('pl-' + nowList, 96)"
+              alt=""
+              class="size-9 rounded-[calc(var(--radius)/2)] object-cover"
+              width="96"
+              height="96"
+            />
+            <span class="min-w-0 flex-1 truncate"
+              ><b class="font-semibold">{{ nowList }}</b
+              ><span class="opacity-60"> · shuffling</span></span
+            >
+            <button
+              type="button"
+              class="grid size-9 place-items-center rounded-full hover:bg-white/10"
+              aria-label="Pause"
+              (click)="nowList = ''"
+            >
+              <icon name="lucide:pause" class="size-4 fill-current" />
+            </button>
+          </div>
+        }
       </div>
-    </div>
-  } @else if (variant === "playlists") {
-    <div
-      class="rounded-theme border-border bg-bg grid gap-4 overflow-hidden border p-5 text-sm"
-    >
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Playlists for right now</h2>
-          <p class="text-muted text-xs">
-            {{ shownLists.length }} playlists · updated every Monday
-          </p>
-        </div>
-        <button type="button" class="btn btn-ghost">
-          <icon name="lucide:plus" class="size-4" />New playlist
-        </button>
-      </div>
+    } @else if (variant === "podcast") {
       <div
-        class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1"
-        role="group"
-        aria-label="Mood"
+        class="rounded-theme border-border bg-bg grid grid-cols-[18rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
       >
-        @for (m of moods; track m) {
-          <button
-            type="button"
-            [class]="chip(m === mood)"
-            [aria-pressed]="m === mood"
-            (click)="mood = m"
-          >
-            {{ m }}
-          </button>
-        }
-      </div>
-      <ul
-        class="grid grid-cols-5 gap-4 @max-5xl:grid-cols-4 @max-3xl:grid-cols-3 @max-md:grid-cols-2"
-      >
-        @for (l of shownLists; track l.name) {
-          <li
-            class="group rounded-theme hover:bg-surface-2 grid gap-2 p-2 transition-colors"
-          >
-            <div
-              class="bg-surface-2 rounded-theme relative aspect-square overflow-hidden shadow"
-            >
-              <img
-                [src]="cover('pl-' + l.name)"
-                [alt]="l.name + ' cover'"
-                class="size-full object-cover"
-                width="600"
-                height="600"
-                loading="lazy"
-              />
-              <span
-                class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2 text-xs font-semibold text-white"
-                >{{ l.mood }}</span
-              >
-              <button
-                type="button"
-                [class]="
-                  'bg-accent text-on-accent absolute right-2 bottom-2 grid size-11 place-items-center rounded-full shadow-lg transition-all group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 ' +
-                  (nowList === l.name
-                    ? 'translate-y-0 opacity-100'
-                    : 'translate-y-2 opacity-0 @max-md:translate-y-0 @max-md:opacity-100')
-                "
-                [aria-label]="
-                  (nowList === l.name ? 'Pause ' : 'Play ') + l.name
-                "
-                (click)="playList(l.name)"
-              >
-                @if (nowList === l.name) {
-                  <icon name="lucide:pause" class="size-5 fill-current" />
-                } @else {
-                  <icon name="lucide:play" class="ml-0.5 size-5 fill-current" />
-                }
-              </button>
-            </div>
-            <p
-              [class]="
-                'truncate font-medium ' +
-                (nowList === l.name ? 'text-accent' : '')
-              "
-            >
-              {{ l.name }}
-            </p>
-            <p class="text-muted -mt-1.5 truncate text-xs">
-              {{ l.n }} songs · {{ l.by }}
-            </p>
-          </li>
-        }
-      </ul>
-      @if (nowList) {
-        <div
-          class="rounded-theme bg-fg text-bg flex items-center gap-3 px-3 py-2"
-          role="status"
+        <aside
+          class="border-border bg-surface grid content-start gap-4 border-r p-5 @max-3xl:grid-cols-[8rem_1fr] @max-3xl:border-r-0 @max-3xl:border-b @max-md:grid-cols-1"
         >
           <img
-            [src]="cover('pl-' + nowList, 96)"
+            [src]="cover('pod')"
+            alt="Room Tone cover art"
+            class="bg-surface-2 rounded-theme aspect-square w-full object-cover shadow"
+            width="600"
+            height="600"
+          />
+          <div class="grid gap-3">
+            <div>
+              <h2 class="text-xl font-bold tracking-tight">Room Tone</h2>
+              <p class="text-muted text-xs">
+                {{ hosts[0] }} and {{ hosts[1] }} · Weekly
+              </p>
+            </div>
+            <p class="text-muted">
+              Stories from inside studios, rehearsal rooms and the people who
+              make sound for a living.
+            </p>
+            <div class="flex items-center gap-2">
+              <follow-button [(following)]="followingShow" name="Room Tone" />
+              <span class="text-muted inline-flex items-center gap-1 text-xs"
+                ><icon name="lucide:star" class="size-3.5" />4.8 · 12k
+                ratings</span
+              >
+            </div>
+          </div>
+        </aside>
+        <div class="flex min-w-0 flex-col">
+          <div
+            class="border-border flex items-center justify-between border-b px-5 py-3"
+          >
+            <h3 class="font-semibold">Episodes</h3>
+            <span class="text-muted text-xs"
+              >{{ epPlayed.filter((x) => !x).length }} unplayed</span
+            >
+          </div>
+          <ol class="divide-border grid divide-y">
+            @for (e of eps; track e.title) {
+              <li class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-5 py-4">
+                <div class="min-w-0">
+                  <p class="text-muted text-xs">
+                    {{ e.date }} · {{ mins(e.dur) }} min
+                  </p>
+                  <p
+                    [class]="
+                      'font-semibold ' + (epPlayed[$index] ? 'text-muted' : '')
+                    "
+                  >
+                    {{ e.title }}
+                  </p>
+                  <p class="text-muted mt-0.5 line-clamp-2 text-xs">
+                    {{ e.blurb }}
+                  </p>
+                </div>
+                <div class="flex items-start gap-1">
+                  <button
+                    type="button"
+                    [class]="iconBtn(epPlayed[$index])"
+                    [aria-pressed]="epPlayed[$index]"
+                    [aria-label]="
+                      epPlayed[$index] ? 'Mark unplayed' : 'Mark played'
+                    "
+                    (click)="togglePlayed($index)"
+                  >
+                    <icon name="lucide:circle-check" class="size-4" />
+                  </button>
+                </div>
+                <div class="col-span-2 flex items-center gap-3">
+                  <button
+                    type="button"
+                    [class]="
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ' +
+                      ($index === ep && playing
+                        ? 'bg-fg text-bg border-fg'
+                        : 'border-border hover:bg-surface-2')
+                    "
+                    (click)="playEp($index)"
+                  >
+                    @if ($index === ep && playing) {
+                      <icon
+                        name="lucide:pause"
+                        class="size-3 fill-current"
+                      />Pause
+                    } @else {
+                      <icon name="lucide:play" class="size-3 fill-current" />{{
+                        epPos[$index] > 0 && !epPlayed[$index]
+                          ? "Resume"
+                          : "Play"
+                      }}
+                    }
+                  </button>
+                  @if (epPlayed[$index]) {
+                    <span
+                      class="text-muted inline-flex items-center gap-1 text-xs"
+                      ><icon name="lucide:check" class="size-3.5" />Played</span
+                    >
+                  } @else if (epPos[$index] > 0) {
+                    <span
+                      class="bg-border h-1 w-24 overflow-hidden rounded-full"
+                      ><i
+                        class="bg-accent block h-full"
+                        [style.width]="(epPos[$index] / e.dur) * 100 + '%'"
+                      ></i
+                    ></span>
+                    <span class="text-muted num text-xs">{{
+                      left($index)
+                    }}</span>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+          <div
+            class="border-border bg-surface mt-auto grid grid-cols-[auto_1fr_auto] items-center gap-3 border-t px-4 py-3 @max-md:grid-cols-[auto_1fr]"
+          >
+            <button
+              type="button"
+              class="bg-fg text-bg grid size-10 place-items-center rounded-full"
+              [aria-label]="playing ? 'Pause' : 'Play'"
+              (click)="toggle()"
+            >
+              @if (playing) {
+                <icon name="lucide:pause" class="size-4 fill-current" />
+              } @else {
+                <icon name="lucide:play" class="ml-0.5 size-4 fill-current" />
+              }
+            </button>
+            <div class="min-w-0">
+              <p class="truncate text-xs font-medium">{{ eps[ep].title }}</p>
+              <div class="flex items-center gap-2">
+                <span
+                  class="text-muted num text-step-xs w-[5ch] tabular-nums"
+                  >{{ mmss(now) }}</span
+                >
+                <span class="min-w-0 flex-1"
+                  ><ui-slider
+                    size="sm"
+                    label="Seek episode"
+                    [min]="0"
+                    [max]="dur"
+                    [value]="now"
+                    (slide)="seek($event)"
+                /></span>
+                <span class="text-muted num text-step-xs"
+                  >-{{ mmss(dur - now) }}</span
+                >
+              </div>
+            </div>
+            <button
+              type="button"
+              class="rounded-theme border-border num border px-2.5 py-1 text-xs font-semibold @max-md:col-span-2 @max-md:justify-self-start"
+              [aria-label]="'Playback speed ' + speed + 'x'"
+              (click)="cycleSpeed()"
+            >
+              {{ speed }}×
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "gigs") {
+      <div
+        class="rounded-theme border-border bg-bg grid grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+      >
+        <div class="grid content-start gap-4 p-5">
+          <div class="bg-surface-2 rounded-theme relative h-48 overflow-hidden">
+            <img
+              [src]="pic('mu-gig-hero', 1200, 500)"
+              alt="Halcyon Drift on stage"
+              class="size-full object-cover"
+              width="1200"
+              height="500"
+            />
+            <div
+              class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"
+            ></div>
+            <div class="absolute bottom-4 left-4 text-white">
+              <p class="text-xs opacity-80">Low Tide Radio Tour 2027</p>
+              <h2 class="text-2xl font-bold tracking-tight">Halcyon Drift</h2>
+              <p class="text-xs opacity-80">with support from Ines Morrow</p>
+            </div>
+          </div>
+          <h3 class="font-semibold">Choose a date</h3>
+          <div class="grid gap-2" role="radiogroup" aria-label="Dates">
+            @for (g of gigDates; track g.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="g.id === gigDate"
+                [disabled]="g.left === 'Sold out'"
+                [class]="dateCls(g.id, g.left === 'Sold out')"
+                (click)="gigDate = g.id"
+              >
+                <span
+                  class="rounded-theme bg-surface grid place-items-center py-1 text-center leading-tight"
+                >
+                  <span class="text-muted text-step-xs uppercase">{{
+                    g.day
+                  }}</span>
+                  <span class="num font-bold">{{ g.date.split(" ")[1] }}</span>
+                  <span class="text-muted text-step-xs uppercase">{{
+                    g.date.split(" ")[0]
+                  }}</span>
+                </span>
+                <span class="min-w-0"
+                  ><span class="block font-medium">{{ g.city }}</span
+                  ><span class="text-muted block truncate text-xs"
+                    >{{ g.venue }} · doors 19:00</span
+                  ></span
+                >
+                @if (g.left === "Sold out") {
+                  <span class="text-danger text-xs font-semibold"
+                    >Sold out</span
+                  >
+                } @else if (g.left) {
+                  <span
+                    class="bg-warning-soft rounded-full px-2 py-0.5 text-xs font-medium"
+                    >{{ g.left }}</span
+                  >
+                }
+              </button>
+            }
+          </div>
+        </div>
+        <aside
+          class="border-border bg-surface flex flex-col gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <div>
+            <p class="font-semibold">
+              {{ gig.day }} {{ gig.date }} · {{ gig.venue }}
+            </p>
+            <p class="text-muted text-xs">
+              {{ gig.city }} · max {{ MAXQ }} tickets per order
+            </p>
+          </div>
+          <ul class="grid gap-3">
+            @for (t of tiers; track t.id) {
+              <li
+                class="rounded-theme border-border bg-bg flex items-center gap-3 border p-3"
+              >
+                <span class="min-w-0 flex-1"
+                  ><span class="block font-medium">{{ t.name }}</span
+                  ><span class="text-muted block text-xs"
+                    >{{ t.note }} · {{ money(t.price) }}</span
+                  ></span
+                >
+                <span
+                  class="flex items-center gap-1"
+                  role="group"
+                  [aria-label]="t.name + ' quantity'"
+                >
+                  <button
+                    type="button"
+                    class="border-border grid size-8 place-items-center rounded-full border disabled:opacity-40"
+                    [disabled]="qty[t.id] === 0"
+                    [aria-label]="'Remove one ' + t.name"
+                    (click)="step(t.id, -1)"
+                  >
+                    <icon name="lucide:minus" class="size-3.5" />
+                  </button>
+                  <span
+                    class="num w-6 text-center font-semibold"
+                    aria-live="polite"
+                    >{{ qty[t.id] }}</span
+                  >
+                  <button
+                    type="button"
+                    class="border-border grid size-8 place-items-center rounded-full border disabled:opacity-40"
+                    [disabled]="totalQty >= MAXQ"
+                    [aria-label]="'Add one ' + t.name"
+                    (click)="step(t.id, 1)"
+                  >
+                    <icon name="lucide:plus" class="size-3.5" />
+                  </button>
+                </span>
+              </li>
+            }
+          </ul>
+          <dl class="border-border mt-auto grid gap-1.5 border-t pt-4">
+            <div class="flex justify-between">
+              <dt class="text-muted">{{ totalQty }} tickets</dt>
+              <dd class="num">{{ money(subtotal) }}</dd>
+            </div>
+            <div class="flex justify-between">
+              <dt class="text-muted">Service fees (12%)</dt>
+              <dd class="num">{{ money(fees) }}</dd>
+            </div>
+            <div class="flex justify-between text-base font-semibold">
+              <dt>Total</dt>
+              <dd class="num">{{ money(subtotal + fees) }}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            class="btn btn-primary w-full"
+            [disabled]="totalQty === 0"
+            [class.opacity-50]="totalQty === 0"
+          >
+            {{
+              totalQty === 0
+                ? "Add a ticket"
+                : "Checkout · " + money(subtotal + fees)
+            }}
+          </button>
+          <p class="text-muted text-xs">
+            Fees are included in the total you see. Mobile tickets, released 48
+            h before doors.
+          </p>
+        </aside>
+      </div>
+    } @else if (variant === "exhibition") {
+      <div
+        class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
+      >
+        <div class="grid grid-cols-[1.2fr_1fr] @max-3xl:grid-cols-1">
+          <div class="bg-surface-2 min-h-80">
+            <img
+              [src]="pic('mu-ex-hero', 1000, 800)"
+              [alt]="artist + ', Low water, morning (detail)'"
+              class="size-full object-cover"
+              width="1000"
+              height="800"
+            />
+          </div>
+          <div class="grid content-center gap-4 p-8 @max-md:p-5">
+            <p class="text-muted text-xs tracking-widest uppercase">
+              Exhibition · East Galleries
+            </p>
+            <h2
+              class="font-heading text-step-5 leading-[0.95] font-bold tracking-tight"
+            >
+              {{ artist }}: The Tide Line
+            </h2>
+            <p class="text-muted">
+              Sixty years of painting one stretch of coast. Forty-two works,
+              many shown for the first time.
+            </p>
+            <dl class="grid grid-cols-2 gap-3">
+              <div>
+                <dt class="text-muted text-xs">Dates</dt>
+                <dd class="font-medium">12 Mar – 30 Aug 2027</dd>
+              </div>
+              <div>
+                <dt class="text-muted text-xs">Open</dt>
+                <dd class="font-medium">Tue–Sun, 10:00–18:00</dd>
+              </div>
+              <div>
+                <dt class="text-muted text-xs">Where</dt>
+                <dd class="font-medium">Marlow Gallery, Level 2</dd>
+              </div>
+              <div>
+                <dt class="text-muted text-xs">Tickets</dt>
+                <dd class="font-medium">$18 · members free</dd>
+              </div>
+            </dl>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-primary">
+                <icon name="lucide:ticket" class="size-4" />Book a time slot
+              </button>
+              <button
+                type="button"
+                [class]="'btn ' + (guide ? 'btn-primary' : 'btn-ghost')"
+                [aria-pressed]="guide"
+                (click)="guide = !guide"
+              >
+                <icon name="lucide:headphones" class="size-4" />{{
+                  guide ? "Audio guide on" : "Audio guide"
+                }}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div
+          class="border-border flex gap-5 overflow-x-auto border-y px-6"
+          role="tablist"
+          aria-label="Rooms"
+        >
+          @for (r of rooms; track r) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="r === room"
+              [class]="roomTab(r)"
+              (click)="room = r"
+            >
+              {{ r }}
+            </button>
+          }
+        </div>
+        <ul class="columns-3 gap-5 p-6 @max-3xl:columns-2 @max-md:columns-1">
+          @for (w of shownWorks; track w.seed) {
+            <li class="mb-5 break-inside-avoid">
+              <figure class="grid gap-2">
+                <div class="bg-surface-2 overflow-hidden">
+                  <img
+                    [src]="pic('mu-' + w.seed, 600, w.tall ? 760 : 480)"
+                    [alt]="w.title + ' by ' + artist"
+                    class="w-full object-cover"
+                    width="600"
+                    [height]="w.tall ? 760 : 480"
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption class="flex items-start gap-2">
+                  <span class="flex-1"
+                    ><i class="font-medium">{{ w.title }}</i
+                    >, {{ w.year
+                    }}<span class="text-muted block text-xs"
+                      >{{ w.medium }} · {{ w.room.split(" · ")[0] }}</span
+                    ></span
+                  >
+                  @if (guide) {
+                    <span
+                      class="text-accent inline-flex items-center gap-1 text-xs"
+                      aria-label="Audio stop"
+                      ><icon name="lucide:headphones" class="size-3.5" />{{
+                        100 + $index
+                      }}</span
+                    >
+                  }
+                </figcaption>
+              </figure>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "lyrics") {
+      <div
+        class="rounded-theme bg-fg text-bg relative grid min-h-[540px] grid-rows-[auto_1fr_auto] overflow-hidden text-sm"
+        tabindex="0"
+        aria-label="Lyrics. Space toggles play."
+        (keydown)="onKey($event)"
+      >
+        <img
+          [src]="cover('album', 400)"
+          alt=""
+          class="absolute inset-0 size-full scale-110 object-cover opacity-25 blur-2xl"
+          width="400"
+          height="400"
+          aria-hidden="true"
+        />
+        <header class="relative flex items-center gap-3 p-5">
+          <img
+            [src]="cover('album', 96)"
             alt=""
-            class="size-9 rounded-[calc(var(--radius)/2)] object-cover"
+            class="size-11 rounded-[calc(var(--radius)/2)] object-cover"
             width="96"
             height="96"
           />
-          <span class="min-w-0 flex-1 truncate"
-            ><b class="font-semibold">{{ nowList }}</b
-            ><span class="opacity-60"> · shuffling</span></span
-          >
-          <button
-            type="button"
-            class="grid size-9 place-items-center rounded-full hover:bg-white/10"
-            aria-label="Pause"
-            (click)="nowList = ''"
-          >
-            <icon name="lucide:pause" class="size-4 fill-current" />
-          </button>
-        </div>
-      }
-    </div>
-  } @else if (variant === "podcast") {
-    <div
-      class="rounded-theme border-border bg-bg grid grid-cols-[18rem_1fr] overflow-hidden border text-sm @max-3xl:grid-cols-1"
-    >
-      <aside
-        class="border-border bg-surface grid content-start gap-4 border-r p-5 @max-3xl:grid-cols-[8rem_1fr] @max-3xl:border-r-0 @max-3xl:border-b @max-md:grid-cols-1"
-      >
-        <img
-          [src]="cover('pod')"
-          alt="Room Tone cover art"
-          class="bg-surface-2 rounded-theme aspect-square w-full object-cover shadow"
-          width="600"
-          height="600"
-        />
-        <div class="grid gap-3">
-          <div>
-            <h2 class="text-xl font-bold tracking-tight">Room Tone</h2>
-            <p class="text-muted text-xs">
-              {{ hosts[0] }} and {{ hosts[1] }} · Weekly
-            </p>
+          <div class="flex-1">
+            <p class="font-semibold">Low Tide Radio</p>
+            <p class="text-xs opacity-60">Halcyon Drift</p>
           </div>
-          <p class="text-muted">
-            Stories from inside studios, rehearsal rooms and the people who make
-            sound for a living.
-          </p>
-          <div class="flex items-center gap-2">
-            <follow-button [(following)]="followingShow" name="Room Tone" />
-            <span class="text-muted inline-flex items-center gap-1 text-xs"
-              ><icon name="lucide:star" class="size-3.5" />4.8 · 12k
-              ratings</span
-            >
-          </div>
-        </div>
-      </aside>
-      <div class="flex min-w-0 flex-col">
-        <div
-          class="border-border flex items-center justify-between border-b px-5 py-3"
+          <span class="rounded-full bg-white/10 px-2.5 py-1 text-xs"
+            >Synced lyrics</span
+          >
+        </header>
+        <ol
+          class="relative grid content-center gap-1 overflow-hidden px-8 @max-md:px-5"
+          aria-label="Lyrics"
         >
-          <h3 class="font-semibold">Episodes</h3>
-          <span class="text-muted text-xs"
-            >{{ epPlayed.filter((x) => !x).length }} unplayed</span
-          >
-        </div>
-        <ol class="divide-border grid divide-y">
-          @for (e of eps; track e.title) {
-            <li class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 px-5 py-4">
-              <div class="min-w-0">
-                <p class="text-muted text-xs">
-                  {{ e.date }} · {{ mins(e.dur) }} min
-                </p>
-                <p
-                  [class]="
-                    'font-semibold ' + (epPlayed[$index] ? 'text-muted' : '')
-                  "
-                >
-                  {{ e.title }}
-                </p>
-                <p class="text-muted mt-0.5 line-clamp-2 text-xs">
-                  {{ e.blurb }}
-                </p>
-              </div>
-              <div class="flex items-start gap-1">
-                <button
-                  type="button"
-                  [class]="iconBtn(epPlayed[$index])"
-                  [aria-pressed]="epPlayed[$index]"
-                  [aria-label]="
-                    epPlayed[$index] ? 'Mark unplayed' : 'Mark played'
-                  "
-                  (click)="togglePlayed($index)"
-                >
-                  <icon name="lucide:circle-check" class="size-4" />
-                </button>
-              </div>
-              <div class="col-span-2 flex items-center gap-3">
+          @for (l of lyrics; track l.t) {
+            @if ($index >= lyricAt - 3 && $index <= lyricAt + 4) {
+              <li>
                 <button
                   type="button"
                   [class]="
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ' +
-                    ($index === ep && playing
-                      ? 'bg-fg text-bg border-fg'
-                      : 'border-border hover:bg-surface-2')
+                    'text-left font-bold tracking-tight transition-all duration-300 ' +
+                    ($index === lyricAt
+                      ? 'text-step-4 opacity-100'
+                      : $index < lyricAt
+                        ? 'text-step-2 opacity-35 hover:opacity-70'
+                        : 'text-step-2 opacity-60 hover:opacity-90')
                   "
-                  (click)="playEp($index)"
+                  [aria-current]="$index === lyricAt ? 'true' : 'false'"
+                  (click)="jump(l.t)"
                 >
-                  @if ($index === ep && playing) {
-                    <icon
-                      name="lucide:pause"
-                      class="size-3 fill-current"
-                    />Pause
-                  } @else {
-                    <icon name="lucide:play" class="size-3 fill-current" />{{
-                      epPos[$index] > 0 && !epPlayed[$index] ? "Resume" : "Play"
-                    }}
-                  }
+                  {{ l.line }}
                 </button>
-                @if (epPlayed[$index]) {
-                  <span
-                    class="text-muted inline-flex items-center gap-1 text-xs"
-                    ><icon name="lucide:check" class="size-3.5" />Played</span
-                  >
-                } @else if (epPos[$index] > 0) {
-                  <span class="bg-border h-1 w-24 overflow-hidden rounded-full"
-                    ><i
-                      class="bg-accent block h-full"
-                      [style.width]="(epPos[$index] / e.dur) * 100 + '%'"
-                    ></i
-                  ></span>
-                  <span class="text-muted num text-xs">{{ left($index) }}</span>
-                }
-              </div>
-            </li>
+              </li>
+            }
           }
         </ol>
-        <div
-          class="border-border bg-surface mt-auto grid grid-cols-[auto_1fr_auto] items-center gap-3 border-t px-4 py-3 @max-md:grid-cols-[auto_1fr]"
+        <footer
+          class="relative grid grid-cols-[auto_1fr] items-center gap-4 p-5"
         >
           <button
             type="button"
-            class="bg-fg text-bg grid size-10 place-items-center rounded-full"
+            class="bg-bg text-fg grid size-12 place-items-center rounded-full"
             [aria-label]="playing ? 'Pause' : 'Play'"
             (click)="toggle()"
           >
             @if (playing) {
-              <icon name="lucide:pause" class="size-4 fill-current" />
+              <icon name="lucide:pause" class="size-5 fill-current" />
             } @else {
-              <icon name="lucide:play" class="ml-0.5 size-4 fill-current" />
+              <icon name="lucide:play" class="ml-0.5 size-5 fill-current" />
             }
           </button>
-          <div class="min-w-0">
-            <p class="truncate text-xs font-medium">{{ eps[ep].title }}</p>
-            <div class="flex items-center gap-2">
-              <span class="text-muted num text-step-xs w-[5ch] tabular-nums">{{
-                mmss(now)
-              }}</span>
-              <span class="min-w-0 flex-1"
-                ><ui-slider
-                  size="sm"
-                  label="Seek episode"
-                  [min]="0"
-                  [max]="dur"
-                  [value]="now"
-                  (slide)="seek($event)"
-              /></span>
-              <span class="text-muted num text-step-xs"
-                >-{{ mmss(dur - now) }}</span
+          <div class="grid gap-1">
+            <ui-slider
+              size="sm"
+              label="Seek"
+              [min]="0"
+              [max]="dur"
+              [value]="pos"
+              (slide)="seek($event)"
+            />
+            <div class="num flex justify-between text-xs opacity-60">
+              <span>{{ mmss(pos) }}</span><span
+                >Tap a line to jump · -{{ mmss(dur - pos) }}</span
               >
             </div>
           </div>
-          <button
-            type="button"
-            class="rounded-theme border-border num border px-2.5 py-1 text-xs font-semibold @max-md:col-span-2 @max-md:justify-self-start"
-            [aria-label]="'Playback speed ' + speed + 'x'"
-            (click)="cycleSpeed()"
-          >
-            {{ speed }}×
-          </button>
-        </div>
+        </footer>
       </div>
-    </div>
-  } @else if (variant === "gigs") {
-    <div
-      class="rounded-theme border-border bg-bg grid grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
-    >
-      <div class="grid content-start gap-4 p-5">
-        <div class="bg-surface-2 rounded-theme relative h-48 overflow-hidden">
-          <img
-            [src]="pic('mu-gig-hero', 1200, 500)"
-            alt="Halcyon Drift on stage"
-            class="size-full object-cover"
-            width="1200"
-            height="500"
-          />
-          <div
-            class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"
-          ></div>
-          <div class="absolute bottom-4 left-4 text-white">
-            <p class="text-xs opacity-80">Low Tide Radio Tour 2027</p>
-            <h2 class="text-2xl font-bold tracking-tight">Halcyon Drift</h2>
-            <p class="text-xs opacity-80">with support from Ines Morrow</p>
-          </div>
-        </div>
-        <h3 class="font-semibold">Choose a date</h3>
-        <div class="grid gap-2" role="radiogroup" aria-label="Dates">
-          @for (g of gigDates; track g.id) {
-            <button
-              type="button"
-              role="radio"
-              [aria-checked]="g.id === gigDate"
-              [disabled]="g.left === 'Sold out'"
-              [class]="dateCls(g.id, g.left === 'Sold out')"
-              (click)="gigDate = g.id"
-            >
-              <span
-                class="rounded-theme bg-surface grid place-items-center py-1 text-center leading-tight"
-              >
-                <span class="text-muted text-step-xs uppercase">{{
-                  g.day
-                }}</span>
-                <span class="num font-bold">{{ g.date.split(" ")[1] }}</span>
-                <span class="text-muted text-step-xs uppercase">{{
-                  g.date.split(" ")[0]
-                }}</span>
-              </span>
-              <span class="min-w-0"
-                ><span class="block font-medium">{{ g.city }}</span
-                ><span class="text-muted block truncate text-xs"
-                  >{{ g.venue }} · doors 19:00</span
-                ></span
-              >
-              @if (g.left === "Sold out") {
-                <span class="text-danger text-xs font-semibold">Sold out</span>
-              } @else if (g.left) {
-                <span
-                  class="bg-warning-soft rounded-full px-2 py-0.5 text-xs font-medium"
-                  >{{ g.left }}</span
-                >
-              }
-            </button>
-          }
-        </div>
-      </div>
-      <aside
-        class="border-border bg-surface flex flex-col gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0"
-      >
-        <div>
-          <p class="font-semibold">
-            {{ gig.day }} {{ gig.date }} · {{ gig.venue }}
-          </p>
-          <p class="text-muted text-xs">
-            {{ gig.city }} · max {{ MAXQ }} tickets per order
-          </p>
-        </div>
-        <ul class="grid gap-3">
-          @for (t of tiers; track t.id) {
-            <li
-              class="rounded-theme border-border bg-bg flex items-center gap-3 border p-3"
-            >
-              <span class="min-w-0 flex-1"
-                ><span class="block font-medium">{{ t.name }}</span
-                ><span class="text-muted block text-xs"
-                  >{{ t.note }} · {{ money(t.price) }}</span
-                ></span
-              >
-              <span
-                class="flex items-center gap-1"
-                role="group"
-                [aria-label]="t.name + ' quantity'"
-              >
-                <button
-                  type="button"
-                  class="border-border grid size-8 place-items-center rounded-full border disabled:opacity-40"
-                  [disabled]="qty[t.id] === 0"
-                  [aria-label]="'Remove one ' + t.name"
-                  (click)="step(t.id, -1)"
-                >
-                  <icon name="lucide:minus" class="size-3.5" />
-                </button>
-                <span
-                  class="num w-6 text-center font-semibold"
-                  aria-live="polite"
-                  >{{ qty[t.id] }}</span
-                >
-                <button
-                  type="button"
-                  class="border-border grid size-8 place-items-center rounded-full border disabled:opacity-40"
-                  [disabled]="totalQty >= MAXQ"
-                  [aria-label]="'Add one ' + t.name"
-                  (click)="step(t.id, 1)"
-                >
-                  <icon name="lucide:plus" class="size-3.5" />
-                </button>
-              </span>
-            </li>
-          }
-        </ul>
-        <dl class="border-border mt-auto grid gap-1.5 border-t pt-4">
-          <div class="flex justify-between">
-            <dt class="text-muted">{{ totalQty }} tickets</dt>
-            <dd class="num">{{ money(subtotal) }}</dd>
-          </div>
-          <div class="flex justify-between">
-            <dt class="text-muted">Service fees (12%)</dt>
-            <dd class="num">{{ money(fees) }}</dd>
-          </div>
-          <div class="flex justify-between text-base font-semibold">
-            <dt>Total</dt>
-            <dd class="num">{{ money(subtotal + fees) }}</dd>
-          </div>
-        </dl>
-        <button
-          type="button"
-          class="btn btn-primary w-full"
-          [disabled]="totalQty === 0"
-          [class.opacity-50]="totalQty === 0"
-        >
-          {{
-            totalQty === 0
-              ? "Add a ticket"
-              : "Checkout · " + money(subtotal + fees)
-          }}
-        </button>
-        <p class="text-muted text-xs">
-          Fees are included in the total you see. Mobile tickets, released 48 h
-          before doors.
-        </p>
-      </aside>
-    </div>
-  } @else if (variant === "exhibition") {
-    <div
-      class="rounded-theme border-border bg-bg overflow-hidden border text-sm"
-    >
-      <div class="grid grid-cols-[1.2fr_1fr] @max-3xl:grid-cols-1">
-        <div class="bg-surface-2 min-h-80">
-          <img
-            [src]="pic('mu-ex-hero', 1000, 800)"
-            [alt]="artist + ', Low water, morning (detail)'"
-            class="size-full object-cover"
-            width="1000"
-            height="800"
-          />
-        </div>
-        <div class="grid content-center gap-4 p-8 @max-md:p-5">
-          <p class="text-muted text-xs tracking-widest uppercase">
-            Exhibition · East Galleries
-          </p>
-          <h2
-            class="font-heading text-step-5 leading-[0.95] font-bold tracking-tight"
-          >
-            {{ artist }}: The Tide Line
-          </h2>
-          <p class="text-muted">
-            Sixty years of painting one stretch of coast. Forty-two works, many
-            shown for the first time.
-          </p>
-          <dl class="grid grid-cols-2 gap-3">
-            <div>
-              <dt class="text-muted text-xs">Dates</dt>
-              <dd class="font-medium">12 Mar – 30 Aug 2027</dd>
-            </div>
-            <div>
-              <dt class="text-muted text-xs">Open</dt>
-              <dd class="font-medium">Tue–Sun, 10:00–18:00</dd>
-            </div>
-            <div>
-              <dt class="text-muted text-xs">Where</dt>
-              <dd class="font-medium">Marlow Gallery, Level 2</dd>
-            </div>
-            <div>
-              <dt class="text-muted text-xs">Tickets</dt>
-              <dd class="font-medium">$18 · members free</dd>
-            </div>
-          </dl>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" class="btn btn-primary">
-              <icon name="lucide:ticket" class="size-4" />Book a time slot
-            </button>
-            <button
-              type="button"
-              [class]="'btn ' + (guide ? 'btn-primary' : 'btn-ghost')"
-              [aria-pressed]="guide"
-              (click)="guide = !guide"
-            >
-              <icon name="lucide:headphones" class="size-4" />{{
-                guide ? "Audio guide on" : "Audio guide"
-              }}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div
-        class="border-border flex gap-5 overflow-x-auto border-y px-6"
-        role="tablist"
-        aria-label="Rooms"
-      >
-        @for (r of rooms; track r) {
-          <button
-            type="button"
-            role="tab"
-            [aria-selected]="r === room"
-            [class]="roomTab(r)"
-            (click)="room = r"
-          >
-            {{ r }}
-          </button>
-        }
-      </div>
-      <ul class="columns-3 gap-5 p-6 @max-3xl:columns-2 @max-md:columns-1">
-        @for (w of shownWorks; track w.seed) {
-          <li class="mb-5 break-inside-avoid">
-            <figure class="grid gap-2">
-              <div class="bg-surface-2 overflow-hidden">
-                <img
-                  [src]="pic('mu-' + w.seed, 600, w.tall ? 760 : 480)"
-                  [alt]="w.title + ' by ' + artist"
-                  class="w-full object-cover"
-                  width="600"
-                  [height]="w.tall ? 760 : 480"
-                  loading="lazy"
-                />
-              </div>
-              <figcaption class="flex items-start gap-2">
-                <span class="flex-1"
-                  ><i class="font-medium">{{ w.title }}</i
-                  >, {{ w.year
-                  }}<span class="text-muted block text-xs"
-                    >{{ w.medium }} · {{ w.room.split(" · ")[0] }}</span
-                  ></span
-                >
-                @if (guide) {
-                  <span
-                    class="text-accent inline-flex items-center gap-1 text-xs"
-                    aria-label="Audio stop"
-                    ><icon name="lucide:headphones" class="size-3.5" />{{
-                      100 + $index
-                    }}</span
-                  >
-                }
-              </figcaption>
-            </figure>
-          </li>
-        }
-      </ul>
-    </div>
-  } @else if (variant === "lyrics") {
-    <div
-      class="rounded-theme bg-fg text-bg relative grid min-h-[540px] grid-rows-[auto_1fr_auto] overflow-hidden text-sm"
-      tabindex="0"
-      aria-label="Lyrics. Space toggles play."
-      (keydown)="onKey($event)"
-    >
-      <img
-        [src]="cover('album', 400)"
-        alt=""
-        class="absolute inset-0 size-full scale-110 object-cover opacity-25 blur-2xl"
-        width="400"
-        height="400"
-        aria-hidden="true"
-      />
-      <header class="relative flex items-center gap-3 p-5">
-        <img
-          [src]="cover('album', 96)"
-          alt=""
-          class="size-11 rounded-[calc(var(--radius)/2)] object-cover"
-          width="96"
-          height="96"
-        />
-        <div class="flex-1">
-          <p class="font-semibold">Low Tide Radio</p>
-          <p class="text-xs opacity-60">Halcyon Drift</p>
-        </div>
-        <span class="rounded-full bg-white/10 px-2.5 py-1 text-xs"
-          >Synced lyrics</span
-        >
-      </header>
-      <ol
-        class="relative grid content-center gap-1 overflow-hidden px-8 @max-md:px-5"
-        aria-label="Lyrics"
-      >
-        @for (l of lyrics; track l.t) {
-          @if ($index >= lyricAt - 3 && $index <= lyricAt + 4) {
-            <li>
-              <button
-                type="button"
-                [class]="
-                  'text-left font-bold tracking-tight transition-all duration-300 ' +
-                  ($index === lyricAt
-                    ? 'text-step-4 opacity-100'
-                    : $index < lyricAt
-                      ? 'text-step-2 opacity-35 hover:opacity-70'
-                      : 'text-step-2 opacity-60 hover:opacity-90')
-                "
-                [aria-current]="$index === lyricAt ? 'true' : 'false'"
-                (click)="jump(l.t)"
-              >
-                {{ l.line }}
-              </button>
-            </li>
-          }
-        }
-      </ol>
-      <footer class="relative grid grid-cols-[auto_1fr] items-center gap-4 p-5">
-        <button
-          type="button"
-          class="bg-bg text-fg grid size-12 place-items-center rounded-full"
-          [aria-label]="playing ? 'Pause' : 'Play'"
-          (click)="toggle()"
-        >
-          @if (playing) {
-            <icon name="lucide:pause" class="size-5 fill-current" />
-          } @else {
-            <icon name="lucide:play" class="ml-0.5 size-5 fill-current" />
-          }
-        </button>
-        <div class="grid gap-1">
-          <ui-slider
-            size="sm"
-            label="Seek"
-            [min]="0"
-            [max]="dur"
-            [value]="pos"
-            (slide)="seek($event)"
-          />
-          <div class="num flex justify-between text-xs opacity-60">
-            <span>{{ mmss(pos) }}</span><span
-              >Tap a line to jump · -{{ mmss(dur - pos) }}</span
-            >
-          </div>
-        </div>
-      </footer>
-    </div>
-  }
-</section>
+    }
+  </section>
+}
