@@ -50,3 +50,94 @@ export const people = [
     bio: "Answers the tricky questions and writes the help articles that follow.",
   },
 ];
+
+// ---- the variants in team-more.tscl ----
+
+// each person's department, region and why they joined, by name
+export const dept: Record<string, string> = {
+  "Maya Chen": "Leadership",
+  "Tomás Rivera": "Leadership",
+  "Aisha Bello": "Customers",
+  "Jonas Weber": "Engineering",
+  "Priya Nair": "Product",
+  "Sam Okafor": "Marketing",
+  "Lena Novak": "Operations",
+  "Diego Alvarez": "Customers",
+};
+export const depts = [
+  "All",
+  "Leadership",
+  "Engineering",
+  "Product",
+  "Customers",
+  "Marketing",
+  "Operations",
+];
+export const region: Record<string, string> = {
+  Berlin: "Europe",
+  Lisbon: "Europe",
+  Munich: "Europe",
+  London: "Europe",
+  Prague: "Europe",
+  Lagos: "Africa",
+  Bengaluru: "Asia",
+  "Mexico City": "Americas",
+};
+export const whyJoined: Record<string, string> = {
+  "Maya Chen":
+    "I'd spent years rebuilding the same report every Monday. I wanted that hour back for everyone.",
+  "Jonas Weber":
+    "A small team where the boring, reliable choice is the celebrated one.",
+  "Priya Nair":
+    "I get to talk to customers every week and see their ideas ship a month later.",
+  "Aisha Bello": "Support here is a team people want to join, not a queue.",
+};
+
+// advisors
+export const advisors = [
+  { name: "Ada Okafor", role: "ex-CTO, Globex", focus: "Infrastructure" },
+  { name: "Ben Hart", role: "Founder, Hooli", focus: "Go-to-market" },
+  { name: "Cleo Ruiz", role: "VP Product, Stark", focus: "Product" },
+];
+
+// open roles for the hiring card
+export const openRoles = [
+  "Senior Frontend Engineer",
+  "Product Designer",
+  "Customer Success Manager",
+];
+
+// rituals: the team's week
+export const rituals = [
+  {
+    day: "Mon",
+    title: "Planning",
+    text: "Thirty minutes, one written doc, no slides.",
+  },
+  {
+    day: "Wed",
+    title: "Customer hour",
+    text: "Everyone joins one customer call a week.",
+  },
+  {
+    day: "Thu",
+    title: "Demo",
+    text: "Ship it, show it. Half-done is welcome.",
+  },
+  {
+    day: "Fri",
+    title: "No-meeting day",
+    text: "Deep work, and an early finish.",
+  },
+];
+
+// contact: the person a visitor will talk to
+export const rep = {
+  name: "Aisha Bello",
+  role: "Head of Customer Success",
+  replies: "within the hour",
+  days: ["Mon", "Tue", "Wed", "Thu", "Fri"],
+  hours: "09:00–18:00 WAT",
+};
+
+export const teamSize = 42;
