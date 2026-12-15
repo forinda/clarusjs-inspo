@@ -817,6 +817,71 @@ export const catalog: Record<
         label: "Modal offer",
         note: "Modal over a dimmed page. Keep modals for justified interruptions.",
       },
+      {
+        id: "frequency",
+        label: "Pick a frequency",
+        note: "Daily, weekly or monthly, each saying what you'll get; the button names your choice. Fewer unsubscribes from people who wanted less.",
+      },
+      {
+        id: "archive",
+        label: "Past issues",
+        note: "Recent issues listed beside the form with the reader count. Lets people judge the writing before they hand over an email.",
+      },
+      {
+        id: "preview",
+        label: "Email preview",
+        note: "A mock of the actual email beside the signup. Shows exactly what will land in the inbox.",
+      },
+      {
+        id: "confirm",
+        label: "Confirm your inbox",
+        note: "After signing up: check your inbox, a resend button with a cooldown, and a way to fix a typo. Double opt-in done kindly.",
+      },
+      {
+        id: "validate",
+        label: "With validation",
+        note: "One field whose error appears on submit and clears as you type, linked to the input. Catches typos before they bounce.",
+      },
+      {
+        id: "author",
+        label: "From the author",
+        note: "A photo, a first-person note and a signature above the form. People subscribe to a person more readily than to a brand.",
+      },
+      {
+        id: "referral",
+        label: "Referral rewards",
+        note: "A progress bar toward three rewards that unlock as friends subscribe. Turns readers into the growth channel.",
+      },
+      {
+        id: "sample",
+        label: "Sample issue",
+        note: "A real issue readable in place, then the signup. Proof of quality beats a promise of it.",
+      },
+      {
+        id: "format",
+        label: "Email or RSS",
+        note: "A switch between an email form and a copyable feed link. Respects readers who don't want more email.",
+      },
+      {
+        id: "dark",
+        label: "Dark band",
+        note: "A bold inverted band with a large headline and the reader count. Stands out at the end of a long light page.",
+      },
+      {
+        id: "underline",
+        label: "Underline input",
+        note: "The email field sits inside a sentence as an underlined blank. Feels like a request, not a form.",
+      },
+      {
+        id: "bar",
+        label: "Slim bar",
+        note: "A one-line bar with an inline form and a dismiss button, for the end of an article.",
+      },
+      {
+        id: "weekday",
+        label: "Delivery day",
+        note: "Seven day buttons choose when the digest lands; the button repeats the day. A small choice that raises open rates.",
+      },
     ],
   },
   banner: {

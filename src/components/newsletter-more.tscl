@@ -1,0 +1,627 @@
+<script lang="ts">
+  import {
+    preview,
+    cadences,
+    issues,
+    subscribers,
+    rewards,
+    sample,
+    weekdays,
+    author,
+  } from "~/data/newsletter.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "frequency" } = defProps<{ variant?: string }>();
+  // Forms never post anywhere: submit flips to a confirmation.
+  const field = "input w-full text-step-0";
+  const seg = (on: boolean) =>
+    "rounded-full px-4 py-1.5 text-sm font-semibold transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+
+  let sent = state(false);
+  const done = (e: Event) => {
+    e.preventDefault();
+    sent = true;
+  };
+
+  // frequency
+  let cadence = state("weekly");
+  const chosen = derived(() => cadences.find((c) => c.id === cadence)!);
+
+  // confirm: double opt-in with a resend cooldown
+  let cEmail = state("");
+  let waiting = state(false);
+  let cooldown = state(0);
+  function confirm(e: Event) {
+    e.preventDefault();
+    if (!cEmail.trim()) return;
+    waiting = true;
+    startCooldown();
+  }
+  function startCooldown() {
+    cooldown = 30;
+    const id = setInterval(() => {
+      cooldown = cooldown - 1;
+      if (cooldown <= 0) clearInterval(id);
+    }, 1000);
+  }
+
+  // validate
+  let vEmail = state("");
+  let tried = state(false);
+  const err = derived(() =>
+    !vEmail.trim()
+      ? "Enter your email to subscribe."
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vEmail.trim())
+        ? ""
+        : "Check the address: it needs an @ and a domain.",
+  );
+  function validate(e: Event) {
+    e.preventDefault();
+    tried = true;
+    if (!err) sent = true;
+  }
+
+  // referral: try sharing to see progress
+  let shared = state(0);
+  const pct = derived(() =>
+    Math.min(100, (shared / rewards[rewards.length - 1].at) * 100),
+  );
+  const unlocked = (at: number) => shared >= at;
+
+  // sample
+  let reading = state(false);
+
+  // format
+  let format = state<"email" | "rss">("email");
+  let copiedFeed = state(false);
+  function copyFeed() {
+    navigator.clipboard
+      ?.writeText("https://acme.example/newsletter.rss")
+      .catch(() => {});
+    copiedFeed = true;
+    setTimeout(() => (copiedFeed = false), 1600);
+  }
+
+  // bar: dismissible
+  let barShown = state(true);
+
+  // weekday
+  let day = state("Sun");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "frequency") {
+      <div
+        class="card mx-auto grid max-w-[600px] gap-5 p-8 text-center @max-md:p-5"
+      >
+        <h2 class="t-h2">Get it as often as you like</h2>
+        <div class="flex justify-center">
+          <div
+            class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+            role="radiogroup"
+            aria-label="How often"
+          >
+            @for (c of cadences; track c.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(cadence === c.id)"
+                [class]="seg(cadence === c.id)"
+                (click)="cadence = c.id"
+              >
+                {{ c.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <p class="muted min-h-12" aria-live="polite">{{ chosen.what }}</p>
+        @if (sent) {
+          <p role="status">
+            <b>You're in.</b> The {{ chosen.label.toLowerCase() }} edition
+            starts next time.
+          </p>
+        } @else {
+          <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              Subscribe {{ chosen.label.toLowerCase() }}
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "archive") {
+      <div class="grid grid-cols-[1fr_1.4fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-3">
+          <p class="eyebrow">The Weekly · {{ subscribers }} readers</p>
+          <h2 class="t-h2">Read a few before you sign up</h2>
+          <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              {{ sent ? "Subscribed" : "Subscribe" }}
+            </button>
+          </form>
+        </div>
+        <ol class="divide-border border-border divide-y border-y">
+          @for (i of issues; track i.no) {
+            <li>
+              <a
+                href="#"
+                class="group grid grid-cols-[3rem_1fr_auto] items-baseline gap-3 py-3"
+              >
+                <span class="t-small muted num">#{{ i.no }}</span>
+                <span class="group-hover:text-accent font-medium">{{
+                  i.title
+                }}</span>
+                <span class="t-small muted whitespace-nowrap">{{
+                  i.date
+                }}</span>
+              </a>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "preview") {
+      <div
+        class="grid grid-cols-[1fr_1fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-4">
+          <h2 class="t-h2">This lands every Sunday</h2>
+          <p class="muted">
+            Three ideas, one story, one template. Five minutes to read.
+          </p>
+          @if (sent) {
+            <p role="status"><b>Done.</b> Your first issue arrives Sunday.</p>
+          } @else {
+            <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+              <input
+                [class]="field"
+                type="email"
+                placeholder="you@company.com"
+                aria-label="Email address"
+                required
+              />
+              <button type="submit" class="btn btn-primary">Subscribe</button>
+            </form>
+          }
+        </div>
+        <div
+          class="card grid gap-0 overflow-hidden p-0 shadow-lg"
+          aria-label="Sample email"
+          role="img"
+        >
+          <div
+            class="border-border bg-surface-2 grid gap-0.5 border-b px-4 py-3 text-sm"
+          >
+            <span
+              ><b>The Weekly</b>
+              <span class="muted">&lt;weekly@acme.example&gt;</span></span
+            >
+            <span class="muted">{{ sample.subject }}</span>
+          </div>
+          <div class="grid gap-3 p-5">
+            @for (p of preview; track p.title) {
+              <div class="grid gap-0.5">
+                <b class="text-sm">{{ p.title }}</b><span
+                  class="t-small muted"
+                  >{{ p.text }}</span
+                >
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "confirm") {
+      <div
+        class="card mx-auto grid max-w-[520px] gap-4 p-8 text-center @max-md:p-5"
+      >
+        @if (waiting) {
+          <icon name="lucide:mail-check" class="text-accent mx-auto size-10" />
+          <h2 class="t-h3">Check your inbox</h2>
+          <p class="muted">
+            We sent a link to <b class="text-fg">{{ cEmail.trim() }}</b>. Click
+            it to confirm; nothing arrives until you do.
+          </p>
+          <div class="flex flex-wrap justify-center gap-2" aria-live="polite">
+            <button
+              type="button"
+              class="btn btn-outline"
+              [disabled]="cooldown > 0"
+              (click)="startCooldown()"
+            >
+              {{
+                cooldown > 0
+                  ? "Resend in " + cooldown + " s"
+                  : "Resend the link"
+              }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="waiting = false"
+            >
+              Use another email
+            </button>
+          </div>
+        } @else {
+          <h2 class="t-h3">Join the weekly</h2>
+          <form class="flex gap-2 @max-md:flex-col" (submit)="confirm($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              [value]="cEmail"
+              (input)="cEmail = val($event)"
+              required
+            />
+            <button type="submit" class="btn btn-primary">Subscribe</button>
+          </form>
+          <p class="t-small muted">
+            We'll ask you to confirm, so no one can sign you up but you.
+          </p>
+        }
+      </div>
+    } @else if (variant === "validate") {
+      <div class="mx-auto grid max-w-[520px] gap-3">
+        <h2 class="t-h3">Tips in your inbox, every Sunday</h2>
+        @if (sent) {
+          <p role="status" class="text-success inline-flex items-center gap-2">
+            <icon name="lucide:check" class="size-4" /> Subscribed as
+            {{ vEmail.trim() }}.
+          </p>
+        } @else {
+          <form class="grid gap-1.5" novalidate (submit)="validate($event)">
+            <div class="flex gap-2 @max-md:flex-col">
+              <input
+                [class]="field + (tried && err ? ' border-danger' : '')"
+                type="email"
+                placeholder="you@company.com"
+                aria-label="Email address"
+                aria-describedby="nl-err"
+                [aria-invalid]="tried && err ? 'true' : null"
+                [value]="vEmail"
+                (input)="vEmail = val($event)"
+              />
+              <button type="submit" class="btn btn-primary">Subscribe</button>
+            </div>
+            <span id="nl-err" class="text-danger min-h-5 text-xs">{{
+              tried ? err : ""
+            }}</span>
+          </form>
+        }
+      </div>
+    } @else if (variant === "author") {
+      <div
+        class="card mx-auto grid max-w-[680px] grid-cols-[auto_1fr] gap-6 p-8 @max-md:grid-cols-1 @max-md:p-5"
+      >
+        <img
+          [src]="pic(author.seed, 200, 200)"
+          alt=""
+          class="size-20 rounded-full object-cover"
+        />
+        <div class="grid gap-3">
+          <p>
+            Hi, I'm {{ author.name.split(" ")[0] }}. Every Sunday I write one
+            email about what's working for small service businesses: what I
+            tried, what the numbers said, and a template you can steal.
+          </p>
+          <p class="font-serif text-lg italic">— {{ author.name }}</p>
+          <p class="t-small muted">{{ author.role }}</p>
+          @if (sent) {
+            <p role="status"><b>Thank you.</b> See you Sunday.</p>
+          } @else {
+            <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+              <input
+                [class]="field"
+                type="email"
+                placeholder="you@company.com"
+                aria-label="Email address"
+                required
+              />
+              <button type="submit" class="btn btn-primary">
+                Get the letter
+              </button>
+            </form>
+          }
+        </div>
+      </div>
+    } @else if (variant === "referral") {
+      <div class="card mx-auto grid max-w-[640px] gap-5 p-8 @max-md:p-5">
+        <h2 class="t-h3">Share it, get rewards</h2>
+        <p class="muted">
+          Each friend who subscribes with your link counts. Try it:
+        </p>
+        <div class="grid gap-2">
+          <div class="bg-surface-2 relative h-2 overflow-hidden rounded-full">
+            <div
+              class="bg-accent h-full rounded-full transition-[width] duration-500"
+              [style]="'width:' + pct + '%'"
+            ></div>
+          </div>
+          <p class="t-small muted" aria-live="polite">
+            {{ shared }} {{ shared === 1 ? "friend" : "friends" }} subscribed
+          </p>
+        </div>
+        <ul class="grid gap-2">
+          @for (r of rewards; track r.at) {
+            <li
+              [class]="
+                'rounded-theme flex items-center gap-3 border p-3 text-sm ' +
+                (unlocked(r.at)
+                  ? 'border-accent bg-accent-soft'
+                  : 'border-border')
+              "
+            >
+              @if (unlocked(r.at)) {
+                <icon name="lucide:gift" class="text-accent size-5" />
+              } @else {
+                <icon name="lucide:lock" class="text-muted size-5" />
+              }
+              <span class="flex-1">{{ r.prize }}</span>
+              <span class="t-small muted"
+                >{{ r.at }} {{ r.at === 1 ? "friend" : "friends" }}</span
+              >
+            </li>
+          }
+        </ul>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="shared >= 10"
+            (click)="shared = shared + 1"
+          >
+            Simulate a signup
+          </button>
+          <button type="button" class="btn btn-ghost" (click)="shared = 0">
+            Reset
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "sample") {
+      <div class="mx-auto grid max-w-[640px] gap-4">
+        <h2 class="t-h2">Not sure? Read one first</h2>
+        <article class="card grid gap-3 p-6">
+          <b>{{ sample.subject }}</b>
+          <p>{{ sample.body[0] }}</p>
+          <button
+            type="button"
+            class="link t-small w-fit"
+            [aria-expanded]="String(reading)"
+            (click)="reading = !reading"
+          >
+            {{ reading ? "Show less" : "Keep reading" }}
+          </button>
+          @if (reading) {
+            @for (p of sample.body.slice(1); track p) {
+              <p>{{ p }}</p>
+            }
+          }
+        </article>
+        @if (sent) {
+          <p role="status"><b>Subscribed.</b> Issue #49 is yours on Sunday.</p>
+        } @else {
+          <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              Send me the next one
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "format") {
+      <div
+        class="card mx-auto grid max-w-[560px] gap-5 p-8 text-center @max-md:p-5"
+      >
+        <h2 class="t-h3">Read it your way</h2>
+        <div class="flex justify-center">
+          <div
+            class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+            role="radiogroup"
+            aria-label="Format"
+          >
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(format === 'email')"
+              [class]="seg(format === 'email')"
+              (click)="format = 'email'"
+            >
+              Email
+            </button>
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(format === 'rss')"
+              [class]="seg(format === 'rss')"
+              (click)="format = 'rss'"
+            >
+              RSS
+            </button>
+          </div>
+        </div>
+        @if (format === "email") {
+          <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              {{ sent ? "Subscribed" : "Subscribe" }}
+            </button>
+          </form>
+        } @else {
+          <div
+            class="bg-surface-2 rounded-theme flex items-center gap-2 py-1.5 pr-1.5 pl-3 text-left font-mono text-sm"
+          >
+            <icon name="lucide:rss" class="text-accent size-4 flex-none" />
+            <code class="min-w-0 flex-1 truncate"
+              >acme.example/newsletter.rss</code
+            >
+            <button
+              type="button"
+              class="btn btn-outline h-8 px-2"
+              [aria-label]="copiedFeed ? 'Copied feed link' : 'Copy feed link'"
+              (click)="copyFeed()"
+            >
+              {{ copiedFeed ? "Copied" : "Copy" }}
+            </button>
+          </div>
+        }
+      </div>
+    } @else if (variant === "dark") {
+      <div
+        class="bg-fg text-bg grid justify-items-center gap-5 rounded-[calc(var(--radius)+8px)] px-8 py-14 text-center"
+      >
+        <p class="text-xs font-semibold tracking-[0.08em] uppercase opacity-70">
+          {{ subscribers }} readers
+        </p>
+        <h2 class="t-h1 max-w-[640px]">The five-minute Sunday read</h2>
+        @if (sent) {
+          <p role="status">You're in. See you Sunday.</p>
+        } @else {
+          <form
+            class="flex w-full max-w-[460px] gap-2 @max-md:flex-col"
+            (submit)="done($event)"
+          >
+            <input
+              class="input text-fg w-full"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn bg-bg text-fg hover:bg-bg/90">
+              Subscribe
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "underline") {
+      <form class="mx-auto grid max-w-[760px] gap-4" (submit)="done($event)">
+        <label class="text-step-3 leading-snug">
+          Send the Sunday letter to
+          <input
+            class="border-border focus:border-accent text-accent w-[14ch] border-0 border-b-2 bg-transparent px-1 outline-none @max-md:w-full"
+            type="email"
+            placeholder="your email"
+            aria-label="Email address"
+            required
+          />
+        </label>
+        <button type="submit" class="btn btn-primary w-fit">
+          {{ sent ? "Done, see you Sunday" : "Yes please" }}
+        </button>
+      </form>
+    } @else if (variant === "bar") {
+      @if (barShown) {
+        <div
+          class="bg-surface-2 border-border rounded-theme flex flex-wrap items-center gap-3 border p-3 pl-4"
+        >
+          <icon name="lucide:mail" class="text-accent size-5 flex-none" />
+          <p class="min-w-0 flex-1 text-sm">
+            Liked this? Get the next one on Sunday.
+          </p>
+          @if (sent) {
+            <span class="t-small text-success" role="status">Subscribed</span>
+          } @else {
+            <form class="flex gap-2 @max-md:w-full" (submit)="done($event)">
+              <input
+                class="input h-9"
+                type="email"
+                placeholder="you@company.com"
+                aria-label="Email address"
+                required
+              />
+              <button type="submit" class="btn btn-primary h-9">
+                Subscribe
+              </button>
+            </form>
+          }
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-9 place-items-center"
+            aria-label="Dismiss"
+            (click)="barShown = false"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+      } @else {
+        <p class="t-small muted text-center">
+          Hidden.
+          <button type="button" class="link" (click)="barShown = true">
+            Show it again
+          </button>
+        </p>
+      }
+    } @else {
+      <div class="card mx-auto grid max-w-[600px] gap-5 p-8 @max-md:p-5">
+        <h2 class="t-h3">Pick the day it lands</h2>
+        <div
+          class="grid grid-cols-7 gap-1.5"
+          role="radiogroup"
+          aria-label="Delivery day"
+        >
+          @for (d of weekdays; track d) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(day === d)"
+              [class]="
+                'rounded-theme border py-2 text-sm font-medium transition-colors ' +
+                (day === d
+                  ? 'border-accent bg-accent text-on-accent'
+                  : 'border-border hover:bg-surface-2')
+              "
+              (click)="day = d"
+            >
+              {{ d }}
+            </button>
+          }
+        </div>
+        @if (sent) {
+          <p role="status">
+            <b>Set.</b> Your digest arrives every {{ day }} at 7:00.
+          </p>
+        } @else {
+          <form class="flex gap-2 @max-md:flex-col" (submit)="done($event)">
+            <input
+              [class]="field"
+              type="email"
+              placeholder="you@company.com"
+              aria-label="Email address"
+              required
+            />
+            <button type="submit" class="btn btn-primary">
+              Every {{ day }}
+            </button>
+          </form>
+        }
+      </div>
+    }
+  </div>
+</section>
