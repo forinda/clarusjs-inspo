@@ -1,37 +1,33 @@
 <script lang="ts">
+  import { initials } from "~/lib/fake.ts";
+  import {
+    chores,
+    conv,
+    days,
+    dirCats,
+    directory,
+    errorRate,
+    formats,
+    groupsOf,
+    heads,
+    index,
+    log,
+    metrics,
+    planNames,
+    planSignups,
+    preview,
+    roles,
+    shortcuts,
+    spots,
+    stepNames,
+    tags,
+    windows,
+    features,
+    steps,
+    checklist,
+    ownHead,
+  } from "~/data/features.ts";
   const { variant = "bento" } = defProps<{ variant?: string }>();
-  const features = [
-    {
-      icon: "layout-dashboard" as const,
-      title: "Live dashboards",
-      body: "Every chart updates as events land. No refresh, no stale numbers.",
-    },
-    {
-      icon: "filter" as const,
-      title: "Funnels",
-      body: "See exactly where users drop off, step by step.",
-    },
-    {
-      icon: "repeat" as const,
-      title: "Retention",
-      body: "Cohort curves that show whether users come back.",
-    },
-    {
-      icon: "bell" as const,
-      title: "Alerts",
-      body: "Get pinged when a metric moves outside its normal range.",
-    },
-    {
-      icon: "split" as const,
-      title: "Segments",
-      body: "Slice any chart by plan, country or custom property.",
-    },
-    {
-      icon: "share" as const,
-      title: "Exports",
-      body: "Send any view to Slack, CSV or your warehouse.",
-    },
-  ];
   // Harmony accents go to small marks (icons), never chrome.
   const iconTone = [
     "bg-accent-soft text-accent",
@@ -48,54 +44,145 @@
 
   // tabs: one feature at a time, user-driven.
   let tab = state(0);
-  const steps = [
-    {
-      title: "Add the snippet",
-      body: "One script tag or SDK call. Events start flowing in under a minute.",
-    },
-    {
-      title: "Name your events",
-      body: "Pick the actions that matter: signed up, invited, upgraded.",
-    },
-    {
-      title: "Build a dashboard",
-      body: "Start from a template or drag charts onto a blank board.",
-    },
-    {
-      title: "Share and get alerts",
-      body: "Send views to Slack and get pinged when a metric moves.",
-    },
+  // Headline per variant; variants with their own heading are listed in ownHead.
+  const head = heads[variant] ?? [
+    "Features",
+    "Everything you need to see what's working",
   ];
-  const checklist = [
-    "Unlimited dashboards",
-    "Funnels with any number of steps",
-    "Cohort retention curves",
-    "Anomaly alerts",
-    "Custom properties",
-    "Saved segments",
-    "Slack and email digests",
-    "CSV and warehouse export",
-    "SSO and SCIM",
-    "Role-based access",
-    "EU or US data residency",
-    "99.9% uptime SLA",
-  ];
+  // accordion: the visual beside it follows the item opened last. Several may stay open,
+  // so closing one never shifts the item you just clicked.
+  let accOpen = state<number[]>([0]);
+  let accVisual = state(0);
+  const isAcc = (i: number) => accOpen.includes(i);
+  const toggleAcc = (i: number) => {
+    const opening = !isAcc(i);
+    accOpen = opening ? [...accOpen, i] : accOpen.filter((x) => x !== i);
+    if (opening) accVisual = i;
+  };
+
+  // index: long list of feature names, the one you point at fills the preview.
+  let idxActive = state(0);
+
+  // oldnew: one control flips the whole list between the old way and the new.
+  let oldNew = state("old");
+
+  // roles: pick who you are, the pitch and visual follow.
+  let role = state("eng");
+  const roleNow = derived(() => [roles.find((r) => r.id === role) ?? roles[0]]);
+
+  // metrics: each feature leads with its outcome.
+
+  // widgets: each bento tile is the feature, working.
+  let threshold = state(2.5);
+  const setThreshold = (e: Event) =>
+    (threshold = (e.target as HTMLInputElement).valueAsNumber);
+  const fired = derived(() => errorRate.filter((v) => v > threshold).length);
+  const barH = (v: number) => (v / 5) * 100 + "%";
+  const barTone = (v: number) =>
+    v > threshold ? "bg-danger" : "bg-accent opacity-60";
+  let plans = state<string[]>(["Free", "Pro", "Team"]);
+  const togglePlan = (p: string) =>
+    (plans = plans.includes(p) ? plans.filter((x) => x !== p) : [...plans, p]);
+  const daySum = derived(() =>
+    days.map((_, d) => plans.reduce((n, p) => n + planSignups[p][d], 0)),
+  );
+  const planOn = (p: string) => plans.includes(p);
+  const fmt1 = (n: number) => n.toFixed(1);
+  const extOf = (f: string) => f.toLowerCase();
+  const sumTotal = derived(() => daySum.reduce((a, b) => a + b, 0));
+  const sumH = (v: number) => v + "%"; // max day is 93, so % of 100 fits
+  let format = state("CSV");
+  let win = state("7 days");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)*0.7)] px-2.5 py-1 text-step-xs font-medium transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+
+  // shortcuts: keys (or clicks) drive the demo panel.
+  let kbKey = state("k");
+  const onShortcut = (e: KeyboardEvent) => {
+    const k = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (shortcuts.some((s) => s.key === k)) {
+      e.preventDefault();
+      kbKey = k;
+    }
+  };
+  const kbd =
+    "border-border bg-surface rounded border border-b-2 px-1.5 font-mono text-step-xs leading-5 uppercase";
+
+  // changelog: dated entries, filtered by tag.
+  let logTag = state("All");
+  const logShown = derived(() =>
+    logTag === "All" ? log : log.filter((e) => e.tag === logTag),
+  );
+  const tagCount = (t: string) =>
+    t === "All" ? log.length : log.filter((e) => e.tag === t).length;
+  const tagTone: Record<string, string> = {
+    New: "bg-accent-soft text-accent",
+    Improved: "bg-success-soft text-success",
+    Fixed: "bg-warning-soft text-warning",
+  };
+
+  // hotspots: numbered dots on a screenshot, one note open at a time.
+  let spot = state(0);
+  const spotNow = derived(() => [spots[spot]]);
+  const stepSpot = (d: number) =>
+    (spot = (spot + d + spots.length) % spots.length);
+
+  // carousel: arrows scroll the snap track in this section.
+  function scrollFeat(e: Event, dir: number) {
+    const track = (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector<HTMLElement>("[data-track]");
+    track?.scrollBy({
+      left: dir * track.clientWidth * 0.8,
+      behavior: "smooth",
+    });
+  }
+  const arrow =
+    "grid size-10 place-items-center rounded-full border border-border bg-surface text-fg transition-colors hover:bg-surface-2";
+
+  // categories: a few per group, the rest one click away.
+  let catOpen = state<string[]>([]);
+  const toggleCat = (n: string) =>
+    (catOpen = catOpen.includes(n)
+      ? catOpen.filter((x) => x !== n)
+      : [...catOpen, n]);
+  const catIsOpen = (n: string) => catOpen.includes(n);
+  const catItems = (g: { name: string; items: string[] }) =>
+    catOpen.includes(g.name) ? g.items : g.items.slice(0, 4);
+
+  // search: a filterable directory that answers "can it do X?".
+  let q = state("");
+  let dirCat = state("All");
+  const setQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  const dirShown = derived(() => {
+    const t = q.trim().toLowerCase();
+    return directory.filter(
+      (d) =>
+        (dirCat === "All" || d.cat === dirCat) &&
+        (!t || (d.name + " " + d.kw).toLowerCase().includes(t)),
+    );
+  });
+  const planTone = (p: string) =>
+    p === "All plans"
+      ? "bg-success-soft text-success"
+      : p === "Pro"
+        ? "bg-accent-soft text-accent"
+        : "bg-warning-soft text-warning";
+  const chipBtn = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-step-s font-medium transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border text-muted hover:text-fg");
 </script>
 
 <section class="section">
   <div class="wrap">
-    @if (variant !== "sticky" && variant !== "checklist") {
+    @if (!ownHead.includes(variant)) {
       <div class="section-head">
-        <p class="eyebrow">
-          {{ variant === "steps" ? "How it works" : "Features" }}
-        </p>
-        <h2 class="t-h2">
-          {{
-            variant === "steps"
-              ? "From first event to first insight in an afternoon"
-              : "Everything you need to see what's working"
-          }}
-        </h2>
+        <p class="eyebrow">{{ head[0] }}</p>
+        <h2 class="t-h2">{{ head[1] }}</h2>
       </div>
     }
 
@@ -297,6 +384,779 @@
             <h3 class="t-h3">{{ f.title }}</h3>
             <p class="muted">{{ f.body }}</p>
           </article>
+        }
+      </div>
+    } @else if (variant === "accordion") {
+      <div
+        class="grid grid-cols-[1fr_1.2fr] items-start gap-12 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-4">
+          <p class="eyebrow">Features</p>
+          <h2 class="t-h2">One workspace, four jobs</h2>
+          <div class="border-border grid border-t">
+            @for (f of features.slice(0, 4); track f.title) {
+              <div class="border-border border-b">
+                <h3>
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-3 py-4 text-left font-semibold"
+                    [aria-expanded]="isAcc($index) ? 'true' : 'false'"
+                    [aria-controls]="'feat-acc-' + $index"
+                    (click)="toggleAcc($index)"
+                  >
+                    <span
+                      [class]="
+                        'rounded-theme grid size-8 flex-none place-items-center transition-colors ' +
+                        (isAcc($index)
+                          ? 'bg-accent text-on-accent'
+                          : 'bg-surface-2 text-muted')
+                      "
+                      ><lucide-icon [name]="f.icon"
+                    /></span>
+                    <span class="flex-1">{{ f.title }}</span>
+                    <span
+                      [class]="
+                        'text-muted inline-flex transition-transform ' +
+                        (isAcc($index) ? 'rotate-180' : '')
+                      "
+                      ><icon name="lucide:chevron-down" class="size-4"
+                    /></span>
+                  </button>
+                </h3>
+                <div
+                  [id]="'feat-acc-' + $index"
+                  [class]="
+                    'grid transition-[grid-template-rows] duration-300 ' +
+                    (isAcc($index) ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')
+                  "
+                >
+                  <div class="overflow-hidden">
+                    <div class="grid gap-3 pb-5 pl-11">
+                      <p class="muted">{{ f.body }}</p>
+                      <a href="#" class="text-accent font-medium"
+                        >Learn more
+                        <icon
+                          name="lucide:arrow-right"
+                          class="inline align-[-0.15em]"
+                      /></a>
+                      <div class="hidden @max-3xl:block">
+                        <feature-visual [kind]="$index" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+        <div class="sticky top-8 @max-3xl:hidden">
+          @for (k of [accVisual]; track k) {
+            <div class="animate-fade-up"><feature-visual [kind]="k" /></div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "index") {
+      <div class="grid gap-8">
+        <div class="grid gap-3">
+          <p class="eyebrow">Features</p>
+          <h2 class="t-h2">The whole toolkit, one list</h2>
+        </div>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+        >
+          <ul class="border-border border-t @max-3xl:order-2">
+            @for (it of index; track it[0]) {
+              <li class="border-border border-b">
+                <button
+                  type="button"
+                  [aria-pressed]="idxActive === $index ? 'true' : 'false'"
+                  [class]="
+                    'text-step-1 flex w-full items-center gap-3 py-2 text-left font-semibold transition-colors ' +
+                    (idxActive === $index
+                      ? 'text-fg'
+                      : 'text-muted hover:text-fg')
+                  "
+                  (mouseenter)="idxActive = $index"
+                  (focus)="idxActive = $index"
+                  (click)="idxActive = $index"
+                >
+                  <span
+                    [class]="
+                      'size-2 flex-none rounded-full transition-colors ' +
+                      (idxActive === $index ? 'bg-accent' : 'bg-transparent')
+                    "
+                  ></span
+                  >{{ it[0] }}
+                </button>
+              </li>
+            }
+          </ul>
+          <div class="sticky top-8 @max-3xl:static @max-3xl:order-1">
+            @for (k of [idxActive]; track k) {
+              <div class="animate-fade-up grid gap-3">
+                <feature-visual [kind]="k % 6" />
+                <p class="muted">
+                  <b class="text-fg">{{ index[k][0] }}.</b> {{ index[k][1] }}
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "oldnew") {
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <div
+          role="tablist"
+          aria-label="Compare"
+          class="bg-surface-2 rounded-theme mx-auto inline-flex gap-1 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="oldNew === 'old' ? 'true' : 'false'"
+            [class]="seg(oldNew === 'old')"
+            (click)="oldNew = 'old'"
+          >
+            The old way
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="oldNew === 'new' ? 'true' : 'false'"
+            [class]="seg(oldNew === 'new')"
+            (click)="oldNew = 'new'"
+          >
+            The new way
+          </button>
+        </div>
+        <div
+          role="tabpanel"
+          [class]="
+            'rounded-theme border p-6 transition-colors duration-300 @max-xl:p-4 ' +
+            (oldNew === 'old'
+              ? 'border-border bg-surface-2'
+              : 'border-accent bg-accent-soft')
+          "
+        >
+          <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <b class="t-h3">{{
+              oldNew === "old" ? "Every Monday, by hand" : "Every Monday, done"
+            }}</b>
+            <span class="num text-step-2 font-semibold">{{
+              oldNew === "old" ? "~6 h" : "~10 min"
+            }}</span>
+          </div>
+          <ul class="grid gap-3">
+            @for (c of chores; track $index) {
+              <li class="flex items-start gap-3">
+                @if (oldNew === "old") {
+                  <span
+                    class="bg-danger-soft text-danger grid size-6 flex-none place-items-center rounded-full"
+                    ><icon name="lucide:x" class="size-3.5"
+                  /></span>
+                  <span class="text-muted">{{ c.old }}</span>
+                } @else {
+                  <span
+                    class="bg-success-soft text-success grid size-6 flex-none place-items-center rounded-full"
+                    ><icon name="lucide:check" class="size-3.5"
+                  /></span>
+                  <span>{{ c.neu }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "roles") {
+      <div class="grid gap-8">
+        <div
+          role="tablist"
+          aria-label="Teams"
+          class="flex flex-wrap justify-center gap-2"
+        >
+          @for (r of roles; track r.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="role === r.id ? 'true' : 'false'"
+              [class]="chipBtn(role === r.id)"
+              (click)="role = r.id"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </div>
+        @for (r of roleNow; track r.id) {
+          <div
+            role="tabpanel"
+            [aria-label]="r.label"
+            class="animate-fade-up grid grid-cols-[1fr_1.2fr] items-center gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+          >
+            <div class="grid gap-4">
+              <p class="eyebrow">For {{ r.label }}</p>
+              <h3 class="t-h2">{{ r.title }}</h3>
+              <ul class="grid gap-2.5">
+                @for (p of r.points; track p) {
+                  <li class="flex items-start gap-2.5">
+                    <icon
+                      name="lucide:check"
+                      class="text-accent mt-0.5 size-5 shrink-0"
+                    />{{ p }}
+                  </li>
+                }
+              </ul>
+              <a href="#" class="text-accent font-medium"
+                >How {{ r.label }} teams use it
+                <icon name="lucide:arrow-right" class="inline align-[-0.15em]"
+              /></a>
+            </div>
+            <feature-visual [kind]="r.visual" />
+          </div>
+        }
+      </div>
+    } @else if (variant === "metrics") {
+      <div class="grid gap-8">
+        <div class="grid grid-cols-3 gap-8 @max-3xl:grid-cols-1">
+          @for (m of metrics; track m.title) {
+            <article
+              class="border-accent grid content-start gap-2 border-t-2 pt-5"
+            >
+              <p class="num text-step-5 font-heading font-semibold">
+                {{ m.value }}
+              </p>
+              <p class="muted t-small">{{ m.label }}</p>
+              <h3 class="t-h3 mt-4">{{ m.title }}</h3>
+              <p class="muted">{{ m.body }}</p>
+            </article>
+          }
+        </div>
+        <p class="muted t-small">
+          Medians across 1,240 workspaces, January to November 2026.
+        </p>
+      </div>
+    } @else if (variant === "widgets") {
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        <article class="card col-span-2 grid gap-4 @max-3xl:col-span-1">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="t-h3">Alerts</h3>
+              <p class="muted t-small">
+                Drag the threshold: last week it would have fired
+              </p>
+            </div>
+            <b class="num text-step-3">{{ fired }}×</b>
+          </div>
+          <div class="relative flex h-28 items-end gap-2">
+            @for (v of errorRate; track $index) {
+              <i
+                [class]="
+                  'flex-1 rounded-t-[3px] transition-colors ' + barTone(v)
+                "
+                [style.height]="barH(v)"
+              ></i>
+            }
+            <span
+              class="border-danger pointer-events-none absolute inset-x-0 border-t-2 border-dashed transition-[bottom]"
+              [style.bottom]="barH(threshold)"
+              aria-hidden="true"
+            ></span>
+          </div>
+          <div
+            class="text-muted text-step-xs grid grid-cols-7 gap-2 text-center"
+          >
+            @for (d of days; track $index) {
+              <span>{{ d }}</span>
+            }
+          </div>
+          <label class="text-step-s grid gap-1">
+            <span class="flex justify-between"
+              ><span>Error rate above</span
+              ><b class="num">{{ fmt1(threshold) }}%</b></span
+            >
+            <input
+              type="range"
+              min="0.5"
+              max="4.5"
+              step="0.1"
+              [value]="threshold"
+              (input)="setThreshold($event)"
+              class="accent-accent w-full"
+              data-threshold
+            />
+          </label>
+        </article>
+        <article class="card grid content-start gap-4">
+          <div>
+            <h3 class="t-h3">Segments</h3>
+            <p class="muted t-small">Signups this week, by plan</p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            @for (p of planNames; track p) {
+              <button
+                type="button"
+                [aria-pressed]="planOn(p) ? 'true' : 'false'"
+                [class]="chipBtn(planOn(p))"
+                (click)="togglePlan(p)"
+              >
+                {{ p }}
+              </button>
+            }
+          </div>
+          <div class="flex h-24 items-end gap-1.5">
+            @for (v of daySum; track $index) {
+              <i
+                class="bg-accent-2 flex-1 rounded-t-[3px] transition-[height] duration-300"
+                [style.height]="sumH(v)"
+              ></i>
+            }
+          </div>
+          <p class="t-small">
+            <b class="num">{{ sumTotal }}</b>
+            <span class="muted">signups</span>
+          </p>
+        </article>
+        <article class="card grid content-start gap-4">
+          <div>
+            <h3 class="t-h3">Exports</h3>
+            <p class="muted t-small">Same data, the format you need</p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Format"
+            class="bg-surface-2 rounded-theme inline-flex w-fit gap-1 p-1"
+          >
+            @for (f of formats; track f) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="format === f ? 'true' : 'false'"
+                [class]="seg(format === f)"
+                (click)="format = f"
+              >
+                {{ f }}
+              </button>
+            }
+          </div>
+          <p class="text-step-xs font-mono break-all">
+            signups-2026-12-14.{{ extOf(format) }}
+          </p>
+          <pre
+            class="bg-surface-2 rounded-theme text-step-xs p-3 font-mono break-all whitespace-pre-wrap"
+            >{{ preview[format] }}</pre>
+        </article>
+        <article class="card col-span-2 grid gap-4 @max-3xl:col-span-1">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="t-h3">Funnels</h3>
+              <p class="muted t-small">How long people get to convert</p>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="Conversion window"
+              class="bg-surface-2 rounded-theme inline-flex gap-1 p-1"
+            >
+              @for (w of windows; track w) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="win === w ? 'true' : 'false'"
+                  [class]="seg(win === w)"
+                  (click)="win = w"
+                >
+                  {{ w }}
+                </button>
+              }
+            </div>
+          </div>
+          <ol class="grid grid-cols-4 gap-2">
+            @for (n of stepNames; track n) {
+              <li class="grid gap-1.5">
+                <div
+                  class="bg-surface-2 rounded-theme flex h-24 items-end overflow-hidden"
+                >
+                  <i
+                    class="bg-accent w-full transition-[height] duration-300"
+                    [style.height]="conv[win][$index] + '%'"
+                  ></i>
+                </div>
+                <small class="text-step-xs truncate">{{ n }}</small>
+                <b class="num">{{ conv[win][$index] }}%</b>
+              </li>
+            }
+          </ol>
+        </article>
+      </div>
+    } @else if (variant === "shortcuts") {
+      <div
+        class="grid grid-cols-[1fr_1.2fr] items-start gap-10 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <ul class="grid gap-1">
+          @for (s of shortcuts; track s.key) {
+            <li>
+              <button
+                type="button"
+                [aria-pressed]="kbKey === s.key ? 'true' : 'false'"
+                [class]="
+                  'rounded-theme flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors ' +
+                  (kbKey === s.key
+                    ? 'bg-accent-soft text-fg'
+                    : 'text-muted hover:bg-surface-2 hover:text-fg')
+                "
+                (click)="kbKey = s.key"
+              >
+                {{ s.label }}<kbd [class]="kbd">{{ s.key }}</kbd>
+              </button>
+            </li>
+          }
+        </ul>
+        <div
+          tabindex="0"
+          role="group"
+          aria-label="Shortcut demo. Focus here and press K, D, A, F or S."
+          class="card focus-visible:ring-accent grid gap-3 p-4 outline-none focus-visible:ring-2"
+          (keydown)="onShortcut($event)"
+          data-kbd-demo
+        >
+          <p class="muted t-small flex flex-wrap items-center gap-1.5">
+            <icon name="lucide:keyboard" class="size-4" />Click here, then press
+            @for (s of shortcuts; track s.key) {
+              <kbd [class]="kbd">{{ s.key }}</kbd>
+            }
+          </p>
+          <div class="bg-surface-2 rounded-theme min-h-[210px] p-4">
+            @if (kbKey === "k") {
+              <div class="card animate-fade-up grid gap-1 p-2 shadow-lg">
+                <p
+                  class="border-border text-muted flex items-center gap-2 border-b px-2 pb-2"
+                >
+                  <icon name="lucide:search" class="size-4" />Search boards,
+                  events, people…
+                </p>
+                <p class="bg-surface-2 rounded-theme flex gap-2 px-2 py-1.5">
+                  <icon name="lucide:layout-dashboard" class="mt-0.5 size-4" />
+                  Signup funnel
+                </p>
+                <p class="flex gap-2 px-2 py-1.5">
+                  <icon name="lucide:zap" class="mt-0.5 size-4" />
+                  checkout_completed
+                </p>
+                <p class="flex gap-2 px-2 py-1.5">
+                  <icon name="lucide:repeat" class="mt-0.5 size-4" />
+                  Weekly retention
+                </p>
+              </div>
+            } @else if (kbKey === "d") {
+              <ul class="animate-fade-up grid gap-2">
+                @for (
+                  b of ["Growth overview", "Activation", "Revenue"];
+                  track b
+                ) {
+                  <li class="card flex items-center gap-2 p-3">
+                    <icon
+                      name="lucide:layout-dashboard"
+                      class="text-accent size-4"
+                    />{{ b }}
+                  </li>
+                }
+              </ul>
+            } @else if (kbKey === "a") {
+              <div class="card animate-fade-up grid gap-3 p-4">
+                <b>New alert</b>
+                <p class="flex flex-wrap items-center gap-1.5">
+                  When <span class="chip">Error rate</span> is above
+                  <span class="chip">2%</span> for
+                  <span class="chip">10 min</span>
+                </p>
+                <p class="muted t-small">Notify the on-call channel</p>
+              </div>
+            } @else if (kbKey === "f") {
+              <div class="animate-fade-up flex flex-wrap gap-2">
+                <span class="chip">Plan is Pro</span>
+                <span class="chip">Country is DE</span>
+                <span class="chip text-accent">+ Add filter</span>
+              </div>
+            } @else {
+              <div class="card animate-fade-up grid gap-2 p-4">
+                <b>Share this view</b>
+                <p
+                  class="bg-surface-2 rounded-theme text-step-s flex items-center gap-2 px-3 py-2 font-mono break-all"
+                >
+                  <icon
+                    name="lucide:link"
+                    class="size-4 flex-none"
+                  />example.com/v/8f2k
+                </p>
+                <p class="text-success t-small flex items-center gap-1.5">
+                  <icon name="lucide:check" class="size-4" />Link ready to paste
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "changelog") {
+      <div
+        class="grid grid-cols-[11rem_minmax(0,1fr)] gap-10 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <div
+          role="group"
+          aria-label="Filter by type"
+          class="sticky top-8 flex flex-col gap-1 self-start @max-3xl:static @max-3xl:flex-row @max-3xl:flex-wrap"
+        >
+          @for (t of tags; track t) {
+            <button
+              type="button"
+              [aria-pressed]="logTag === t ? 'true' : 'false'"
+              [class]="
+                'rounded-theme text-step-s flex items-center justify-between gap-3 px-3 py-1.5 transition-colors ' +
+                (logTag === t
+                  ? 'bg-surface-2 text-fg font-semibold'
+                  : 'text-muted hover:text-fg')
+              "
+              (click)="logTag = t"
+            >
+              {{ t }}<span class="num text-muted">{{ tagCount(t) }}</span>
+            </button>
+          }
+        </div>
+        <ol class="border-border grid border-l">
+          @for (e of logShown; track e.title) {
+            <li class="relative grid gap-1.5 pb-8 pl-6 last:pb-0">
+              <span
+                class="bg-accent ring-bg absolute top-1.5 -left-[5px] size-2.5 rounded-full ring-4"
+                aria-hidden="true"
+              ></span>
+              <div class="text-step-s flex flex-wrap items-center gap-2">
+                <span class="muted">{{ e.date }}</span>
+                <span
+                  [class]="
+                    'text-step-xs rounded-full px-2 py-0.5 font-medium ' +
+                    tagTone[e.tag]
+                  "
+                  >{{ e.tag }}</span
+                >
+              </div>
+              <h3 class="t-h3">{{ e.title }}</h3>
+              <p class="muted">{{ e.body }}</p>
+              <p class="t-small flex items-center gap-2">
+                <span
+                  class="bg-accent-soft text-accent text-step-xs grid size-6 place-items-center rounded-full font-semibold"
+                  >{{ initials(e.author) }}</span><span class="muted">{{
+                  e.author
+                }}</span>
+              </p>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "hotspots") {
+      <div class="mx-auto grid w-full max-w-[760px] gap-5">
+        <div class="relative">
+          <product-shot [compact]="true" />
+          @for (s of spots; track s.title) {
+            <button
+              type="button"
+              [aria-label]="'Note ' + ($index + 1) + ': ' + s.title"
+              [aria-pressed]="spot === $index ? 'true' : 'false'"
+              class="absolute -translate-x-1/2 -translate-y-1/2"
+              [style.left]="s.x + '%'"
+              [style.top]="s.y + '%'"
+              (click)="spot = $index"
+              data-spot
+            >
+              @if (spot === $index) {
+                <span
+                  class="bg-accent/40 absolute inset-0 animate-ping rounded-full"
+                  aria-hidden="true"
+                ></span>
+              }
+              <span
+                [class]="
+                  'text-step-xs relative grid size-7 place-items-center rounded-full font-bold ring-4 transition-transform ' +
+                  (spot === $index
+                    ? 'bg-accent text-on-accent ring-accent/30 scale-110'
+                    : 'bg-surface text-fg ring-accent/25 hover:scale-110')
+                "
+                >{{ $index + 1 }}</span
+              >
+            </button>
+          }
+        </div>
+        @for (s of spotNow; track s.title) {
+          <div class="card grid gap-3 p-5" aria-live="polite">
+            <div class="flex items-center gap-3">
+              <span
+                class="bg-accent text-on-accent num grid size-8 flex-none place-items-center rounded-full font-semibold"
+                >{{ spot + 1 }}</span
+              >
+              <span class="muted t-small num flex-1"
+                >of {{ spots.length }}</span
+              >
+              <button
+                type="button"
+                [class]="arrow"
+                aria-label="Previous note"
+                (click)="stepSpot(-1)"
+              >
+                <icon name="lucide:chevron-left" class="size-4" />
+              </button>
+              <button
+                type="button"
+                [class]="arrow"
+                aria-label="Next note"
+                (click)="stepSpot(1)"
+                data-spot-next
+              >
+                <icon name="lucide:chevron-right" class="size-4" />
+              </button>
+            </div>
+            <div class="animate-fade-up grid gap-1">
+              <h3 class="t-h3">{{ s.title }}</h3>
+              <p class="muted">{{ s.body }}</p>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "carousel") {
+      <div class="grid gap-5">
+        <div
+          data-track
+          class="-mx-1 flex snap-x snap-mandatory [scrollbar-width:none] gap-4 overflow-x-auto px-1 pb-2"
+        >
+          @for (f of features; track f.title) {
+            <article
+              class="card grid w-[min(340px,85%)] flex-none snap-start content-start gap-4 p-4"
+            >
+              <feature-visual [kind]="$index" />
+              <div class="grid gap-1 px-1">
+                <h3 class="t-h3">{{ f.title }}</h3>
+                <p class="muted">{{ f.body }}</p>
+              </div>
+            </article>
+          }
+        </div>
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            [class]="arrow"
+            aria-label="Previous features"
+            (click)="scrollFeat($event, -1)"
+          >
+            <icon name="lucide:arrow-left" class="size-4" />
+          </button>
+          <button
+            type="button"
+            [class]="arrow"
+            aria-label="Next features"
+            (click)="scrollFeat($event, 1)"
+            data-next
+          >
+            <icon name="lucide:arrow-right" class="size-4" />
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "categories") {
+      <div class="grid grid-cols-3 items-start gap-5 @max-3xl:grid-cols-1">
+        @for (g of groupsOf; track g.name) {
+          <article class="card grid gap-4 p-6">
+            <div class="flex items-center gap-3">
+              <span
+                [class]="
+                  'rounded-theme grid size-10 place-items-center text-xl ' +
+                  iconTone[$index]
+                "
+                ><lucide-icon [name]="g.icon"
+              /></span>
+              <h3 class="t-h3 flex-1">{{ g.name }}</h3>
+              <button
+                type="button"
+                class="text-accent t-small flex-none font-medium whitespace-nowrap"
+                [aria-expanded]="catIsOpen(g.name) ? 'true' : 'false'"
+                (click)="toggleCat(g.name)"
+                data-cat-toggle
+              >
+                {{ catIsOpen(g.name) ? "Show less" : "All " + g.items.length }}
+              </button>
+            </div>
+            <ul class="grid gap-2">
+              @for (it of catItems(g); track it) {
+                <li class="flex items-start gap-2.5">
+                  <icon
+                    name="lucide:check"
+                    class="text-accent mt-0.5 size-4 shrink-0"
+                  />{{ it }}
+                </li>
+              }
+            </ul>
+          </article>
+        }
+      </div>
+    } @else if (variant === "search") {
+      <div class="mx-auto grid w-full max-w-[820px] gap-4">
+        <label class="relative flex items-center">
+          <span
+            class="text-muted pointer-events-none absolute left-3 inline-flex"
+            ><icon name="lucide:search" class="size-4"
+          /></span>
+          <input
+            type="search"
+            class="input pl-9"
+            placeholder="Try “export”, “alerts” or “saml”"
+            aria-label="Search features"
+            [value]="q"
+            (input)="setQ($event)"
+            data-q
+          />
+        </label>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Category">
+          @for (c of dirCats; track c) {
+            <button
+              type="button"
+              [aria-pressed]="dirCat === c ? 'true' : 'false'"
+              [class]="chipBtn(dirCat === c)"
+              (click)="dirCat = c"
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+        <p class="muted t-small" aria-live="polite">
+          {{ dirShown.length }} of {{ directory.length }} features
+        </p>
+        @if (dirShown.length) {
+          <ul
+            class="border-border divide-border rounded-theme grid divide-y border"
+          >
+            @for (d of dirShown; track d.name) {
+              <li
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
+              >
+                <span class="grid min-w-0"
+                  ><b class="truncate">{{ d.name }}</b
+                  ><small class="muted text-step-xs">{{ d.cat }}</small></span
+                >
+                <span
+                  [class]="
+                    'text-step-xs rounded-full px-2.5 py-0.5 font-medium whitespace-nowrap ' +
+                    planTone(d.plan)
+                  "
+                  >{{ d.plan }}</span
+                >
+              </li>
+            }
+          </ul>
+        } @else {
+          <div
+            class="rounded-theme border-border grid justify-items-center gap-2 border border-dashed p-8 text-center"
+            data-empty
+          >
+            <icon name="lucide:lightbulb" class="text-muted size-6" />
+            <p class="font-semibold">Not yet.</p>
+            <p class="muted t-small">
+              Tell us what you need it for and we'll reply within a day.
+            </p>
+            <a href="#" class="btn btn-ghost">Request this feature</a>
+          </div>
         }
       </div>
     } @else {

@@ -1,0 +1,138 @@
+<script lang="ts">
+  // Small stand-in screenshots for one feature each (0 dashboard … 5 exports), so feature variants can swap visuals.
+  import {
+    alerts,
+    cohorts,
+    dashBars,
+    dashKpis,
+    exportsTo,
+    funnel,
+    segments,
+    visualTitles,
+  } from "~/data/features.ts";
+  const { kind = 0 } = defProps<{ kind?: number }>();
+  const cellStyle = (v: number) =>
+    v < 0
+      ? "transparent"
+      : `color-mix(in oklch, var(--accent) ${v}%, transparent)`;
+  const cellText = (v: number) => (v > 55 ? "text-on-accent" : "");
+</script>
+
+<div
+  class="border-border bg-surface overflow-hidden rounded-[calc(var(--radius)+4px)] border text-left shadow-[0_1px_2px_oklch(0_0_0/0.06),0_12px_32px_-8px_oklch(0_0_0/0.16)]"
+>
+  <div
+    class="border-border text-muted text-step-xs flex items-center gap-1.5 border-b px-3 py-2"
+  >
+    <i class="bg-border size-2.5 rounded-full"></i
+    ><i class="bg-border size-2.5 rounded-full"></i
+    ><i class="bg-border size-2.5 rounded-full"></i>
+    <span class="ml-2 truncate">{{ visualTitles[kind] }}</span>
+  </div>
+  <div class="min-h-[190px] p-4">
+    @if (kind === 1) {
+      <ul class="grid gap-2.5">
+        @for (s of funnel; track s.label) {
+          <li class="grid gap-1">
+            <span class="text-step-xs flex justify-between"
+              ><span>{{ s.label }}</span
+              ><b class="num">{{ s.pct }}%</b></span
+            >
+            <span class="bg-surface-2 h-3 overflow-hidden rounded-full"
+              ><i
+                class="bg-accent block h-full rounded-full"
+                [style.width]="s.pct + '%'"
+              ></i
+            ></span>
+          </li>
+        }
+      </ul>
+    } @else if (kind === 2) {
+      <div class="grid gap-1">
+        @for (row of cohorts; track $index) {
+          <div class="grid grid-cols-6 gap-1">
+            @for (v of row; track $index) {
+              <span
+                [class]="
+                  'text-step-xs num grid h-6 place-items-center rounded-sm ' +
+                  cellText(v)
+                "
+                [style.background]="cellStyle(v)"
+                >{{ v < 0 ? "" : v }}</span
+              >
+            }
+          </div>
+        }
+      </div>
+    } @else if (kind === 3) {
+      <ul class="divide-border grid divide-y">
+        @for (a of alerts; track a.name) {
+          <li class="flex items-center justify-between gap-3 py-2.5">
+            <span class="grid min-w-0"
+              ><b class="text-step-s">{{ a.name }}</b
+              ><small class="text-muted text-step-xs">{{ a.rule }}</small></span
+            >
+            <span
+              [class]="
+                'text-step-xs rounded-full px-2 py-0.5 font-medium ' +
+                (a.firing
+                  ? 'bg-danger-soft text-danger'
+                  : 'bg-success-soft text-success')
+              "
+              >{{ a.firing ? "Firing" : "OK" }}</span
+            >
+          </li>
+        }
+      </ul>
+    } @else if (kind === 4) {
+      <ul class="grid gap-2">
+        @for (s of segments; track s.name) {
+          <li
+            class="text-step-s grid grid-cols-[5.5rem_minmax(0,1fr)_2rem] items-center gap-2"
+          >
+            <span class="truncate">{{ s.name }}</span>
+            <span class="bg-surface-2 h-5 overflow-hidden rounded"
+              ><i class="bg-accent-2 block h-full" [style.width]="s.n + '%'"></i
+            ></span>
+            <b class="num text-right">{{ s.n }}%</b>
+          </li>
+        }
+      </ul>
+    } @else if (kind === 5) {
+      <ul class="grid gap-2">
+        @for (x of exportsTo; track x.name) {
+          <li
+            class="border-border rounded-theme flex items-center gap-3 border px-3 py-2"
+          >
+            <icon name="lucide:circle-check" class="text-success size-4" />
+            <span class="grid min-w-0"
+              ><b class="text-step-s">{{ x.name }}</b
+              ><small class="text-muted text-step-xs">{{ x.when }}</small></span
+            >
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="grid gap-3">
+        <div class="grid grid-cols-2 gap-2">
+          @for (k of dashKpis; track k.label) {
+            <div class="rounded-theme border-border grid border p-2.5">
+              <small class="text-muted text-step-xs">{{ k.label }}</small>
+              <b class="num text-step-0">{{ k.value }}</b>
+            </div>
+          }
+        </div>
+        <div
+          class="rounded-theme border-border flex h-[88px] items-end gap-1.5 border p-3"
+        >
+          @for (h of dashBars; track $index) {
+            <i
+              class="bg-accent flex-1 rounded-t-[3px] opacity-90"
+              [style.height]="h + '%'"
+            ></i>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</div>
