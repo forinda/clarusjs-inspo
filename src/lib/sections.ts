@@ -295,6 +295,46 @@ export const catalog: Record<
         label: "Scrolling ticker",
         note: "Stats scroll past in a band. Decorative; nobody reads a moving number closely.",
       },
+      {
+        id: "period",
+        label: "Period switch",
+        note: "7 days, 30 days or 12 months rewrites every number and its change. One block that answers “compared to when?”.",
+      },
+      {
+        id: "sparkline",
+        label: "With sparklines",
+        note: "Each number with a 12-week line beside it. The trend says more than the figure alone.",
+      },
+      {
+        id: "breakdown",
+        label: "Stacked breakdown",
+        note: "One bar split by share with a legend; pointing at a source dims the rest. Parts of a whole without a pie chart.",
+      },
+      {
+        id: "milestones",
+        label: "Milestones",
+        note: "The company's growth as four dated numbers on a rule. Momentum told as a short timeline.",
+      },
+      {
+        id: "hero",
+        label: "One big number",
+        note: "A single giant figure with what it counts and how. Strongest when one number carries the whole claim.",
+      },
+      {
+        id: "live",
+        label: "Live counter",
+        note: "A count that ticks up while you watch, with the rate beside it. Shows scale is happening now.",
+      },
+      {
+        id: "table",
+        label: "Sortable table",
+        note: "Rows of figures you can sort by either column, with changes coloured by direction. For readers who compare.",
+      },
+      {
+        id: "icons",
+        label: "Icon stats",
+        note: "Four short figures under round icons. Fast to scan; keep each label to two words.",
+      },
     ],
   },
   pricing: {
