@@ -3042,6 +3042,71 @@ export const catalog: Record<
         label: "Collections",
         note: "Stacked covers with counts; sort and new collection. Curators and agencies.",
       },
+      {
+        id: "upload",
+        label: "Upload and describe",
+        note: "Shopify and Flickr's uploader: each file shows Ready or Needs alt, tags as chips, and Publish waits until every photo has alt text.",
+      },
+      {
+        id: "focal",
+        label: "Focal point",
+        note: "Sanity's hotspot and Shopify's focal point: set one spot, and every crop (square, 4:5, banner, story) keeps it in frame.",
+      },
+      {
+        id: "crop",
+        label: "Crop and straighten",
+        note: "Lightroom and Instagram's crop: ratio presets, a straighten slider that scales to hide corners, a thirds grid and the output size.",
+      },
+      {
+        id: "cull",
+        label: "Culling contact sheet",
+        note: "Lightroom's Library and Photo Mechanic: rate 1 to 5 and pick or reject from the keyboard, then filter to the keepers.",
+      },
+      {
+        id: "map",
+        label: "Places map",
+        note: "Apple Photos' Places and Flickr's map: pins sized by photo count; pick one for its photos beside the map.",
+      },
+      {
+        id: "timeline",
+        label: "Library by month",
+        note: "Google Photos: sticky month headings, a month scrubber that scrolls the grid, and a Select mode for batch actions.",
+      },
+      {
+        id: "challenge",
+        label: "Photo challenge",
+        note: "500px Quests and GuruShots: a weekly theme, a fixed vote budget shown up front, and a live leaderboard.",
+      },
+      {
+        id: "album",
+        label: "Shared album",
+        note: "Apple Shared Albums and Google Photos: contributor badges on each photo, likes, and an activity thread beside the grid.",
+      },
+      {
+        id: "stats",
+        label: "Photographer insights",
+        note: "Unsplash stats: views or downloads for 7, 30 or 90 days, change against the period before, and top photos re-ranked.",
+      },
+      {
+        id: "delivery",
+        label: "Client delivery",
+        note: "Pixieset and Pic-Time: choose sets and a size, see the file count and weight, then a zip with progress.",
+      },
+      {
+        id: "duplicates",
+        label: "Duplicate cleanup",
+        note: "Apple Photos' Duplicates and Google Photos: bursts grouped, the sharpest pre-kept, one tap to keep another, space freed shown.",
+      },
+      {
+        id: "search",
+        label: "Search by what's in it",
+        note: "Google Photos search: plain words match detected subjects, places and years, with suggestion chips and an honest empty state.",
+      },
+      {
+        id: "memories",
+        label: "Memories story",
+        note: "Apple Memories and Instagram stories: segmented progress, tap right for next and left for back, arrow keys and autoplay.",
+      },
     ],
   },
   music: {
