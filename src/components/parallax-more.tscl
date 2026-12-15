@@ -3,7 +3,7 @@
   import {
     bands,
     readCopy,
-    stackCards,
+    tintChapters,
     marqueeRows,
     columnPics,
     counts,
@@ -19,21 +19,12 @@
   } from "~/data/parallax.ts";
   const { variant = "fixedbg" } = defProps<{ variant?: string }>();
   // Scroll effects are CSS view()/scroll timelines wrapped in @supports + prefers-reduced-motion: no-preference,
-  // so the static layout is the default. JS only where a control needs state (story, ambient, posters, snap).
+  // so the static layout is the default. JS only where a control needs state (tint, story, ambient, posters, snap).
 
   const reduced = () =>
     browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const bg = (url: string) => "background-image:url(" + url + ")";
   const words = readCopy.split(" ");
-  const stackStyle = (i: number) =>
-    // 72px clears the floating site header in the app; harmless in an export
-    "--i:" +
-    i +
-    ";--n:" +
-    (stackCards.length - 1) +
-    ";top:" +
-    (72 + i * 22) +
-    "px";
   // px, not %: a percentage of an auto-height grid cell resolves to nothing
   const barH = (n: number) => "height:" + n * 3 + "px";
 
@@ -52,6 +43,36 @@
     io.observe(el);
     return () => io.disconnect();
   };
+  // tint: the chapter crossing the middle of the view recolours the band; focus or click sets it too
+  let tint = state(0);
+  const watchTint = (el: HTMLElement) => {
+    if (!browser) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const x of es)
+          if (x.isIntersecting)
+            tint = Number((x.target as HTMLElement).dataset.i);
+      },
+      { rootMargin: "-45% 0px -45% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  };
+  const tones = [
+    "bg-surface text-fg",
+    "bg-accent-soft text-fg",
+    "bg-fg text-bg",
+    "bg-accent text-on-accent",
+  ];
+  const tintCls = derived(
+    () =>
+      "rounded-theme relative mx-auto max-w-[1180px] px-10 pb-[20vh] transition-colors duration-700 motion-reduce:transition-none @max-md:px-5 " +
+      tones[tint],
+  );
+  const chapterCls = (i: number) =>
+    "rounded-theme grid max-w-[60ch] gap-3 p-6 outline-offset-4 transition-opacity duration-500 motion-reduce:transition-none @max-md:p-4 " +
+    (tint === i ? "opacity-100" : "opacity-45");
+
   const stepCls = (i: number) =>
     "rounded-theme border p-5 text-left transition-colors " +
     (step === i
@@ -164,26 +185,57 @@
         }
       </p>
     </div>
-  } @else if (variant === "stack") {
-    <div class="wrap max-w-[860px]">
-      <div class="section-head">
-        <p class="eyebrow">How it works</p>
-        <h2 class="t-h2">Four steps, one stack</h2>
+  } @else if (variant === "tint") {
+    <div [class]="tintCls" [data-tone]="tint">
+      <div
+        class="sticky top-16 z-10 -mx-10 flex items-center justify-between gap-4 bg-[inherit] px-10 py-5 text-sm font-semibold @max-md:-mx-5 @max-md:px-5"
+      >
+        <span>Halden</span>
+        <span class="num opacity-80" aria-live="polite"
+          >{{ tint + 1 }} / {{ tintChapters.length }} ·
+          {{ tintChapters[tint].k }}</span
+        >
       </div>
-      <ul class="px-stack grid gap-[140px] pb-10">
-        @for (c of stackCards; track c.k) {
+      <h2 class="t-h1 max-w-[16ch] pt-[8vh] pb-[24vh]">One app, four moods</h2>
+      <ol class="grid gap-[28vh]">
+        @for (c of tintChapters; track c.k) {
           <li
-            class="px-sc card bg-surface sticky grid min-h-[220px] grid-cols-[auto_1fr] items-start gap-6 p-8 shadow-xl @max-md:grid-cols-1 @max-md:p-6"
-            [style]="stackStyle($index)"
+            class="flex items-center justify-between gap-8"
+            [use]="watchTint"
+            [data-i]="$index"
           >
-            <span class="text-accent t-display leading-none">{{ c.k }}</span>
-            <div class="grid gap-2">
-              <h3 class="t-h3">{{ c.t }}</h3>
-              <p class="muted text-lg">{{ c.d }}</p>
-            </div>
+            <article
+              tabindex="0"
+              [class]="chapterCls($index)"
+              [aria-current]="tint === $index ? 'step' : 'false'"
+              (focus)="tint = $index"
+              (click)="tint = $index"
+            >
+              <p
+                class="text-step-xs font-semibold tracking-[0.16em] uppercase opacity-80"
+              >
+                {{ c.k }}
+              </p>
+              <h3 class="t-h2">{{ c.t }}</h3>
+              <p class="text-lg opacity-85">{{ c.d }}</p>
+            </article>
+            <span
+              class="flex-none opacity-80 @max-md:hidden"
+              aria-hidden="true"
+            >
+              @if (c.icon === "pen-line") {
+                <icon name="lucide:pen-line" class="size-28" />
+              } @else if (c.icon === "link") {
+                <icon name="lucide:link" class="size-28" />
+              } @else if (c.icon === "moon") {
+                <icon name="lucide:moon" class="size-28" />
+              } @else {
+                <icon name="lucide:globe" class="size-28" />
+              }
+            </span>
           </li>
         }
-      </ul>
+      </ol>
     </div>
   } @else if (variant === "marquee") {
     <div class="px-mq grid gap-2 overflow-x-clip py-6">
@@ -730,15 +782,6 @@
         animation-timeline: view();
         animation-range: cover 30% cover 50%;
       }
-      .px-stack {
-        view-timeline: --px-stack block;
-      }
-      .px-sc {
-        transform-origin: 50% 0;
-        animation: px-shrink linear both;
-        animation-timeline: --px-stack;
-        animation-range: contain 0% contain 100%;
-      }
       .px-mq {
         view-timeline: --px-mq block;
       }
@@ -815,11 +858,6 @@
   @keyframes px-lit {
     from {
       opacity: 0.18;
-    }
-  }
-  @keyframes px-shrink {
-    to {
-      scale: calc(1 - (var(--n) - var(--i)) * 0.04);
     }
   }
   @keyframes px-left {

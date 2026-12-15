@@ -264,6 +264,78 @@ export const feed = fakeList(4102, 8, (f, i) => ({
   when: ["4m", "11m", "26m", "48m", "1h", "2h", "3h", "5h"][i],
 }));
 
+// tv: boards a wall display rotates through (Grafana playlists, TV mode)
+export const tvSecs = 12;
+// ponytail: fixed figures and clock; a real wall polls each board's queries on its own refresh
+export const tvClock = "09:41";
+export const tvBoards = [
+  {
+    name: "Revenue",
+    chart: "MRR, last 12 weeks",
+    bars: [52, 55, 54, 60, 63, 61, 66, 70, 72, 75, 79, 84],
+    tiles: [
+      {
+        label: "MRR",
+        value: "$412k",
+        note: "+3.2% this month",
+        tone: "success",
+      },
+      {
+        label: "Trials today",
+        value: "184",
+        note: "+21 vs last Tue",
+        tone: "success",
+      },
+      {
+        label: "Churned today",
+        value: "6",
+        note: "2 above usual",
+        tone: "warning",
+      },
+    ],
+  },
+  {
+    name: "Support",
+    chart: "Tickets opened per hour",
+    bars: [30, 42, 65, 80, 72, 58, 61, 77, 90, 68, 50, 38],
+    tiles: [
+      {
+        label: "Open tickets",
+        value: "23",
+        note: "4 waiting > 1h",
+        tone: "warning",
+      },
+      {
+        label: "First reply",
+        value: "14m",
+        note: "Target 30m",
+        tone: "success",
+      },
+      { label: "CSAT", value: "94%", note: "Last 7 days", tone: "success" },
+    ],
+  },
+  {
+    name: "Platform",
+    chart: "Requests per minute (k)",
+    bars: [61, 64, 70, 68, 73, 81, 88, 86, 92, 95, 91, 97],
+    tiles: [
+      { label: "Uptime", value: "99.98%", note: "30 days", tone: "success" },
+      {
+        label: "p95 latency",
+        value: "812ms",
+        note: "Over 800ms budget",
+        tone: "danger",
+      },
+      {
+        label: "Deploys today",
+        value: "9",
+        note: "0 rolled back",
+        tone: "success",
+      },
+    ],
+  },
+];
+
 // alerts: ops home where open incidents outrank charts (Datadog, PagerDuty)
 export const alerts = [
   {

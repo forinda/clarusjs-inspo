@@ -1166,9 +1166,9 @@ export const catalog: Record<
         note: "Each step card sticks and the next slides over it as you scroll, as on Kalstore. Pure CSS sticky; the heading stays beside it.",
       },
       {
-        id: "checklist",
-        label: "Setup checklist",
-        note: "Tick steps off and the progress bar fills, like the setup lists in Stripe and Linear. The process as something the visitor starts.",
+        id: "dates",
+        label: "Plan from a date",
+        note: "Asana's templates schedule every task from one start or due date; here, pick either and each step gets real weekdays, with a warning when a deadline is too close.",
       },
       {
         id: "duration",
@@ -2021,9 +2021,9 @@ export const catalog: Record<
         note: "A point of view first, then a scroll-snap row of projects with arrows, as Wild does. Many projects in one band.",
       },
       {
-        id: "stack",
-        label: "Stacking cards",
-        note: "Project cards stick and stack as you scroll, each a little lower. Feels like flipping a deck without any script.",
+        id: "canvas",
+        label: "Pannable work canvas",
+        note: "Projects scattered on a board you drag around, the infinite-canvas portfolio from Framer templates and Codrops demos; arrow keys pan, Tab finds each tile, Re-centre brings you home.",
       },
       {
         id: "case-study",
@@ -5126,9 +5126,9 @@ export const catalog: Record<
         note: "Few destinations (Deel, Plausible); breaks past 5–6 tabs.",
       },
       {
-        id: "collapsible",
-        label: "Collapsible sidebar",
-        note: "Linear and Notion fold the sidebar to an icon rail on demand; the toggle keeps its place and says which way it goes.",
+        id: "tv",
+        label: "TV mode playlist",
+        note: "Grafana playlists and TV mode: chrome hidden, big numbers, boards rotate on a timer with a visible countdown; pause, step or press arrow keys. Starts paused under reduced motion.",
       },
       {
         id: "command",
@@ -5781,9 +5781,9 @@ export const catalog: Record<
         note: "Apple's product-page copy: each word brightens as it reaches the middle of the view, pacing the reader. Plain text without support.",
       },
       {
-        id: "stack",
-        label: "Stacking cards",
-        note: "Steps pin one after another and the ones underneath shrink back, as on Linear's and Stripe's how-it-works decks. Sticky alone still stacks.",
+        id: "tint",
+        label: "Backdrop shifts per chapter",
+        note: "Apple's product pages going dark for the camera chapter: the whole band takes each chapter's colour as it reaches the middle of the view; focus or click a chapter to set it too.",
       },
       {
         id: "marquee",

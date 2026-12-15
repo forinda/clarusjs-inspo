@@ -77,27 +77,31 @@ export const bands = [
 export const readCopy =
   "Halden keeps your notes, files and plans in one calm place. It syncs while you sleep, works offline on the train, and never asks you to sort anything first. Write it down; find it later. That is the whole idea.";
 
-// stack: cards that pile up as you scroll
-export const stackCards = [
+// tint: chapters that each recolour the whole band (tone picks the token pair in the component)
+export const tintChapters = [
   {
-    k: "01",
-    t: "Capture",
-    d: "Drop in links, files and voice notes from anywhere. Nothing to file yet.",
+    k: "Write",
+    icon: "pen-line",
+    t: "Plain pages, no setup",
+    d: "Open Halden and start typing. Headings, lists and links come from the keys you already use.",
   },
   {
-    k: "02",
-    t: "Connect",
-    d: "Halden links related notes on its own, so yesterday's idea finds today's.",
+    k: "Link",
+    icon: "link",
+    t: "Notes that find each other",
+    d: "Mention a note and it links back. Related pages gather at the foot of each one, quietly.",
   },
   {
-    k: "03",
-    t: "Plan",
-    d: "Turn any note into a task with a date. The plan stays next to the thinking.",
+    k: "Focus",
+    icon: "moon",
+    t: "Night mode for deep work",
+    d: "Hide the sidebar, dim the rest and keep one page in front of you until it's done.",
   },
   {
-    k: "04",
-    t: "Share",
-    d: "Publish a page or invite a teammate; edits arrive live, history is kept.",
+    k: "Share",
+    icon: "globe",
+    t: "Publish with one switch",
+    d: "Turn a note into a public page. Edits arrive live and the history stays with it.",
   },
 ];
 
