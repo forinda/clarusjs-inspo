@@ -2247,6 +2247,66 @@ export const catalog: Record<
         label: "SDK quickstart",
         note: "Three steps sharing one language tab (Node, Python, Go, curl), copy per block, and the expected response to check against.",
       },
+      {
+        id: "envvars",
+        label: "Environment variables",
+        note: "Masked values with reveal, environment chips per row and a filter; add validates the key and catches duplicates. Sensitive values never reveal again, as on Vercel and Netlify.",
+      },
+      {
+        id: "codesearch",
+        label: "Code search",
+        note: "Results grouped by file with line numbers and highlighted matches; language chips carry counts and filter in place, like GitHub code search and Sourcegraph.",
+      },
+      {
+        id: "regex",
+        label: "Regex tester",
+        note: "Pattern, flag toggles and test text side by side with matches highlighted live and a groups table; an invalid pattern shows the engine's error, as regex101 does.",
+      },
+      {
+        id: "schema",
+        label: "Database table browser",
+        note: "Tables in a sidebar, then structure (types, defaults, PK and FK badges) or data tabs; a foreign key jumps to its table (Supabase, TablePlus).",
+      },
+      {
+        id: "versions",
+        label: "API version upgrade",
+        note: "Pinned dated version, newer ones to pick, and every breaking change in between; try it with a header, upgrade, and roll back inside 72 hours, as Stripe does.",
+      },
+      {
+        id: "commits",
+        label: "Commit history with graph",
+        note: "Branch lanes drawn beside the commit list, merge on top; pick a commit for its files with +/− bars and copy the SHA (GitHub, GitKraken).",
+      },
+      {
+        id: "profiler",
+        label: "Flame graph",
+        note: "Call stacks as stacked frames sized by time; click to zoom, breadcrumbs to zoom out, search highlights frames and sums their self time (Speedscope, Chrome DevTools).",
+      },
+      {
+        id: "network",
+        label: "Network requests panel",
+        note: "Requests with status, size, time and a waterfall; type filters with counts and a headers/response pane for the selected row, as in browser DevTools.",
+      },
+      {
+        id: "device",
+        label: "CLI device login",
+        note: "The terminal shows a code, the browser asks for it, then lists what the CLI may do before Authorize: the OAuth device flow as GitHub CLI runs it.",
+      },
+      {
+        id: "oauth",
+        label: "OAuth app settings",
+        note: "Client ID to copy, secret shown once, redirect URIs that must be https (http only for localhost), and scopes with a live preview of the consent screen.",
+      },
+      {
+        id: "cron",
+        label: "Cron expression builder",
+        note: "Presets, the expression split into its five fields, a plain-English reading and the next five runs; a bad field is named and tinted, as crontab.guru does.",
+      },
+      {
+        id: "packages",
+        label: "Dependency updates",
+        note: "Outdated packages with current to latest, patch/minor/major and advisory severity; select security fixes in one click and update, like Dependabot and Renovate.",
+      },
     ],
   },
   automation: {
