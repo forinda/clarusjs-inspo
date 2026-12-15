@@ -2687,6 +2687,86 @@ export const catalog: Record<
         label: "Shadows and SVG filters",
         note: "drop-shadow follows a shape's alpha where box-shadow traces its box; duotone through an SVG colour table and a gooey merge from blur plus alpha contrast, via filter: url().",
       },
+      {
+        id: "reveal",
+        label: "Spoilers and sensitive media",
+        note: "Spoiler text and a graphic photo stay blurred until asked for, each a button that blurs back on a second press; the blur keeps the shape of what is hidden so the reader can choose (Discord, Reddit, X).",
+      },
+      {
+        id: "display",
+        label: "Display modes",
+        note: "Smart invert, night shift, grayscale and dim applied to a whole screen as one filter, with the photo inverted back under smart invert so it still looks right (iOS display accommodations, Dark Reader).",
+      },
+      {
+        id: "colorblind",
+        label: "Colour-vision simulation",
+        note: "A red and green uptime strip seen through protanopia, deuteranopia, tritanopia and achromatopsia matrices in an SVG feColorMatrix, then fixed by adding a shape (Chrome DevTools rendering emulation, Atlassian status pages).",
+      },
+      {
+        id: "focus",
+        label: "Focus mode",
+        note: "The paragraph you are on stays sharp while the rest fades and softens with opacity and a small blur; arrow keys move it and a switch turns it off (iA Writer, Ulysses typewriter mode).",
+      },
+      {
+        id: "ambient",
+        label: "Ambient glow",
+        note: "A blurred, oversaturated copy of the cover sits behind the player so the room takes its colour, with a slider for how much; the glow is decoration, hidden from screen readers (YouTube ambient mode, Apple Music).",
+      },
+      {
+        id: "colorway",
+        label: "Colourway preview",
+        note: "One product render turned into every colourway with hue-rotate, swatches drawn through the same filter so they match exactly; a stand-in until the real photos load (Nike By You, Allbirds).",
+      },
+      {
+        id: "states",
+        label: "Button states by filter",
+        note: "brightness() for hover and press and grayscale plus opacity for disabled: three rules that fit every colour a theme adds later, next to the CSS (GitHub Primer fallback states, Bootstrap).",
+      },
+      {
+        id: "maptiles",
+        label: "Map tile styles",
+        note: "One light raster map turned dark, muted or vintage by filtering only the tile layer, so pins and their labels keep their real colours (Leaflet dark-mode recipes, Strava, Komoot).",
+      },
+      {
+        id: "sticker",
+        label: "Sticker outlines",
+        note: "Four hard drop-shadows trace any cut-out's alpha into a die-cut white border, a soft fifth lifts it off the board; add stickers from a sheet, press one to peel it off (iMessage, Telegram, Notion).",
+      },
+      {
+        id: "unavailable",
+        label: "Sold out, still shown",
+        note: "Sold-out items stay in the grid drained by grayscale and opacity, with a label in words and a Notify me, low stock flagged, and a switch to hide them (Zalando, Nike, Everlane).",
+      },
+      {
+        id: "blend",
+        label: "Blend modes",
+        note: "An accent block and a headline over a photo through eight mix-blend-modes, from multiply tints to color hue swaps: a design tool's layer panel in CSS, with the value to copy (Figma, Spotify campaign art).",
+      },
+      {
+        id: "strength",
+        label: "Look and strength",
+        note: "Pick a look, then scale it from none to full with one slider instead of nine, and hold a button (pointer or Space) to see the original (Instagram, VSCO, Lightroom).",
+      },
+      {
+        id: "legend",
+        label: "Chart series focus",
+        note: "Hover or focus a legend entry to light its line while the others drain to grey, press to keep it; context stays visible where hiding series would lose it (Stripe Dashboard, Datawrapper).",
+      },
+      {
+        id: "lens",
+        label: "Lens reveal",
+        note: "A sharp, true-colour circle follows the pointer over a blurred grey photo, clip-path on a second copy; arrow keys move it, a slider sizes it and an X-ray mode inverts inside (product teardown and before/after pages).",
+      },
+      {
+        id: "svglab",
+        label: "SVG filter recipes",
+        note: "Posterize, emboss, wave, film grain and threshold, each a few SVG filter primitives applied through filter: url(), with an amount slider where it has one (Codrops, SVG filter collections).",
+      },
+      {
+        id: "stale",
+        label: "Stale data while refreshing",
+        note: "Refresh keeps the old numbers on screen, dimmed and softened with aria-busy, until the new ones land: nothing blanks or jumps and a stale figure isn't easy to copy (Vercel, Linear, Stripe).",
+      },
     ],
   },
   celebrate: {

@@ -1,0 +1,612 @@
+<script lang="ts">
+  // CSS filters, part two: what products use filter for beyond photo effects. Spoilers, display modes, colour
+  // vision, focus mode, ambient glow, colourways, button states and map tiles. Data in ~/data/filters.ts.
+  import {
+    revealPosts,
+    displayModes,
+    displayInbox,
+    visionModes,
+    uptimeDays,
+    uptimeRows,
+    draft,
+    tracks,
+    colorways,
+    productBase,
+    stateButtons,
+    stateCss,
+    mapStyles,
+    mapPins,
+  } from "~/data/filters.ts";
+  import { pic } from "~/lib/img.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  const { variant = "reveal", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const box = "rounded-theme border-border bg-bg border p-5";
+  const seg = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const onNum = (e: Event) => +(e.target as HTMLInputElement).value;
+
+  // reveal: each spoiler or photo stays blurred until it is asked for
+  let shown = state<number[]>([]);
+  const isShown = (i: number) => shown.includes(i);
+  const toggleShown = (i: number) =>
+    (shown = isShown(i) ? shown.filter((x) => x !== i) : [...shown, i]);
+  const spoilerCls = (i: number) =>
+    "rounded px-1 transition-[filter,background-color] " +
+    (isShown(i) ? "bg-surface-2" : "bg-surface-2 blur-[5px] select-none");
+
+  // display
+  let mode = state("normal");
+  const cur = derived(
+    () => displayModes.find((m) => m.id === mode) ?? displayModes[0],
+  );
+  const undoImg = derived(() =>
+    mode === "invert" ? "filter: invert(1) hue-rotate(180deg)" : "",
+  );
+
+  // colorblind
+  let vision = state("none");
+  let cue = state(false);
+  const visionId = (id: string) => "cvd-" + uid + "-" + id;
+  const visionCss = derived(() =>
+    vision === "none" ? "" : "filter: url(#" + visionId(vision) + ")",
+  );
+  const days = Array.from({ length: uptimeDays }, (_, i) => i);
+  const incidents = (n: number) =>
+    n + (n === 1 ? " incident" : " incidents") + " in " + uptimeDays + " days";
+  const isBad = (r: { bad: number[] }, d: number) => r.bad.includes(d);
+  const dayCls = (bad: boolean) =>
+    "grid h-8 min-w-0 flex-1 place-items-center rounded-sm text-white " +
+    (bad ? "bg-danger" : "bg-success");
+
+  // focus: one paragraph sharp, the rest dim and soft
+  let focusOn = state(true);
+  let line = state(1);
+  const lineCls = (i: number) =>
+    "rounded-theme cursor-text p-2 text-step-1 leading-relaxed transition-[filter,opacity] duration-300 focus-visible:outline-2 focus-visible:outline-accent " +
+    (focusOn && i !== line ? "opacity-30 blur-[1.5px]" : "");
+  function lineKey(e: KeyboardEvent) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    line = Math.max(
+      0,
+      Math.min(draft.length - 1, line + (e.key === "ArrowDown" ? 1 : -1)),
+    );
+    const ps = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+      "[data-line]",
+    );
+    ps[line]?.focus();
+  }
+
+  // ambient: a blurred copy of the cover glows behind the player
+  let track = state(0);
+  let glow = state(70);
+  const cover = (seed: string, w: number) => pic(seed, w, w);
+  const glowCss = derived(
+    () =>
+      "filter: blur(" +
+      Math.round(glow * 0.6) +
+      "px) saturate(1.8); opacity:" +
+      glow / 100,
+  );
+  const trackCls = (i: number) =>
+    "flex w-full items-center gap-3 rounded-theme p-2 text-left text-sm transition-colors " +
+    (track === i ? "bg-surface-2 font-semibold" : "hover:bg-surface-2");
+
+  // colorway
+  let way = state(0);
+  const hue = (deg: number) =>
+    "filter: hue-rotate(" + deg + "deg); background:" + productBase;
+  const wayCss = derived(
+    () => "filter: hue-rotate(" + colorways[way].deg + "deg)",
+  );
+  const swatchCls = (i: number) =>
+    "size-9 rounded-full border-2 transition-transform " +
+    (way === i ? "border-fg scale-110" : "border-transparent hover:scale-105");
+
+  // states
+  let off = state(false);
+  let presses = state(0);
+  let lastBtn = state("");
+  const press = (label: string) => {
+    presses = presses + 1;
+    lastBtn = label;
+  };
+  const stateCls = (cls: string) =>
+    "rounded-theme px-4 py-2 text-sm font-semibold transition-[filter] hover:brightness-110 active:brightness-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:grayscale " +
+    cls;
+
+  // maptiles
+  let mapStyle = state("light");
+  let pin = state(-1);
+  const mapCss = derived(
+    () => "filter:" + (mapStyles.find((m) => m.id === mapStyle)?.css ?? "none"),
+  );
+  const pinCss = (p: { x: number; y: number }) =>
+    "left:" + p.x + "%; top:" + p.y + "%";
+</script>
+
+@if (variant === "reveal") {
+  <div [class]="box + ' mx-auto grid max-w-xl gap-3'">
+    @for (p of revealPosts; track p.who) {
+      <article class="border-border grid gap-2 border-b pb-3 last:border-0">
+        <div class="flex items-center gap-2 text-sm">
+          <span
+            class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full text-xs font-bold"
+            >{{ initials(p.who) }}</span
+          >
+          <span class="font-semibold">{{ p.who }}</span>
+        </div>
+        <p class="text-sm">
+          {{ p.text }}
+          @if (p.spoiler) {
+            <button
+              type="button"
+              [class]="spoilerCls($index)"
+              [aria-pressed]="isShown($index)"
+              [aria-label]="
+                isShown($index) ? p.spoiler : 'Spoiler, press to reveal'
+              "
+              (click)="toggleShown($index)"
+              data-spoiler
+            >
+              {{ p.spoiler }}
+            </button>
+          }
+        </p>
+        @if (p.photo) {
+          <div
+            class="rounded-theme bg-surface-2 relative aspect-[16/9] overflow-hidden"
+          >
+            <img
+              [src]="pic(p.photo, 640, 360)"
+              alt="Lab bench with specimens"
+              [class]="
+                'size-full object-cover transition-[filter] duration-300 ' +
+                (isShown($index) ? '' : 'blur-2xl brightness-75')
+              "
+            />
+            @if (isShown($index)) {
+              <button
+                type="button"
+                class="btn btn-ghost absolute top-2 right-2 bg-black/50 px-2 py-1 text-xs text-white"
+                (click)="toggleShown($index)"
+              >
+                Hide
+              </button>
+            } @else {
+              <div
+                class="absolute inset-0 grid place-content-center justify-items-center gap-2 text-center text-white"
+              >
+                <icon name="lucide:eye-off" class="size-6" />
+                <p class="text-sm font-semibold">Sensitive content</p>
+                <p class="max-w-60 text-xs opacity-80">
+                  The author marked this photo as graphic.
+                </p>
+                <button
+                  type="button"
+                  class="rounded-full bg-white/90 px-3 py-1 text-sm font-semibold text-black"
+                  (click)="toggleShown($index)"
+                  data-show
+                >
+                  Show
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </article>
+    }
+  </div>
+} @else if (variant === "display") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[13rem_minmax(0,1fr)] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="grid content-start gap-2"
+      role="radiogroup"
+      aria-label="Display mode"
+    >
+      @for (m of displayModes; track m.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="mode === m.id"
+          [class]="
+            'rounded-theme border p-2.5 text-left text-sm transition-colors ' +
+            (mode === m.id
+              ? 'border-accent bg-accent-soft'
+              : 'border-border hover:bg-surface-2')
+          "
+          (click)="mode = m.id"
+        >
+          <span class="font-semibold">{{ m.label }}</span>
+        </button>
+      }
+    </div>
+    <div class="grid content-start gap-3">
+      <div
+        class="rounded-theme border-border bg-surface overflow-hidden border transition-[filter] duration-500"
+        [style]="'filter:' + cur.css"
+        data-screen
+      >
+        <div class="border-border flex items-center gap-2 border-b px-4 py-2.5">
+          <icon name="lucide:inbox" class="text-accent size-4" />
+          <span class="text-sm font-semibold">Inbox</span>
+          <span
+            class="bg-accent text-on-accent ml-auto rounded-full px-2 text-xs"
+            >3</span
+          >
+        </div>
+        <img
+          [src]="pic('filters-display', 800, 260)"
+          alt="Mountain lake at dawn"
+          class="bg-surface-2 h-32 w-full object-cover"
+          [style]="undoImg"
+        />
+        <ul class="divide-border divide-y">
+          @for (m of displayInbox; track m.subject) {
+            <li
+              class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-2 text-sm"
+            >
+              <span class="truncate font-semibold">{{ m.from }}</span>
+              <span class="text-muted text-xs">{{ m.time }}</span>
+              <span class="text-muted truncate">{{ m.subject }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+      <p class="text-muted text-sm" aria-live="polite">
+        <code class="text-fg">filter: {{ cur.css }}</code> {{ cur.note }}
+      </p>
+    </div>
+  </div>
+} @else if (variant === "colorblind") {
+  <div [class]="box + ' grid gap-4'">
+    <svg class="absolute size-0" aria-hidden="true">
+      @for (m of visionModes; track m.id) {
+        @if (m.matrix) {
+          <filter [id]="visionId(m.id)">
+            <feColorMatrix type="matrix" [values]="m.matrix" />
+          </filter>
+        }
+      }
+    </svg>
+    <div class="flex flex-wrap items-center gap-2">
+      @for (m of visionModes; track m.id) {
+        <button
+          type="button"
+          [class]="seg(vision === m.id)"
+          [aria-pressed]="vision === m.id"
+          (click)="vision = m.id"
+        >
+          {{ m.label }}
+        </button>
+      }
+      <label class="ml-auto flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-accent size-4"
+          [checked]="cue"
+          (change)="cue = !cue"
+          data-cue
+        />
+        Mark incidents with a shape
+      </label>
+    </div>
+    <div class="grid gap-3" [style]="visionCss" data-status>
+      @for (r of uptimeRows; track r.name) {
+        <div class="grid gap-1">
+          <div class="flex justify-between text-sm">
+            <span class="font-semibold">{{ r.name }}</span>
+            <span class="text-muted">{{ incidents(r.bad.length) }}</span>
+          </div>
+          <div class="flex gap-0.5">
+            @for (d of days; track d) {
+              <span
+                [class]="dayCls(isBad(r, d))"
+                [title]="isBad(r, d) ? 'Incident' : 'Operational'"
+              >
+                @if (cue && isBad(r, d)) {
+                  <icon name="lucide:x" class="size-3.5" />
+                }
+              </span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+    <p class="text-muted text-sm">
+      Red and green meet in the middle for most colour-blind readers. Simulate
+      it the way browser dev tools do (an SVG colour matrix through
+      <code>filter: url()</code>), then give the meaning a second channel.
+    </p>
+  </div>
+} @else if (variant === "focus") {
+  <div [class]="box + ' mx-auto grid max-w-2xl gap-3'">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-muted text-sm">Draft · Ferry notes</span>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-accent size-4"
+          [checked]="focusOn"
+          (change)="focusOn = !focusOn"
+          data-focus-toggle
+        />
+        Focus mode
+      </label>
+    </div>
+    <div class="grid gap-1" (keydown)="lineKey($event)" data-draft>
+      @for (p of draft; track p) {
+        <p
+          tabindex="0"
+          [class]="lineCls($index)"
+          [aria-current]="line === $index"
+          (click)="line = $index"
+          (focus)="line = $index"
+          data-line
+        >
+          {{ p }}
+        </p>
+      }
+    </div>
+    <p class="text-muted text-xs">
+      Up and down arrows move the focus; the rest fades and softens.
+    </p>
+  </div>
+} @else if (variant === "ambient") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[minmax(0,1fr)_15rem] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="rounded-theme bg-surface-2 relative grid min-h-80 place-items-center overflow-hidden p-6"
+    >
+      <img
+        [src]="cover(tracks[track].seed, 200)"
+        alt=""
+        aria-hidden="true"
+        class="absolute inset-[15%] size-[70%] object-cover transition-[filter,opacity] duration-500"
+        [style]="glowCss"
+        data-glow
+      />
+      <div class="relative grid justify-items-center gap-3 text-center">
+        <img
+          [src]="cover(tracks[track].seed, 400)"
+          [alt]="tracks[track].title + ' cover'"
+          class="rounded-theme bg-surface size-44 object-cover shadow-xl"
+        />
+        <div>
+          <p class="font-semibold" data-now>{{ tracks[track].title }}</p>
+          <p class="text-muted text-sm">{{ tracks[track].artist }}</p>
+        </div>
+      </div>
+    </div>
+    <div class="grid content-start gap-2">
+      @for (t of tracks; track t.seed) {
+        <button
+          type="button"
+          [class]="trackCls($index)"
+          [aria-pressed]="track === $index"
+          (click)="track = $index"
+        >
+          <img
+            [src]="cover(t.seed, 80)"
+            alt=""
+            class="bg-surface-2 size-10 flex-none rounded object-cover"
+          />
+          <span class="grid">
+            <span>{{ t.title }}</span>
+            <span class="text-muted text-xs font-normal">{{ t.artist }}</span>
+          </span>
+        </button>
+      }
+      <label class="mt-2 grid gap-1 text-sm">
+        <span class="flex justify-between"
+          >Glow <span class="num text-muted">{{ glow }}%</span></span
+        >
+        <input
+          type="range"
+          min="0"
+          max="100"
+          [value]="glow"
+          (input)="glow = onNum($event)"
+          data-glow-range
+        />
+      </label>
+    </div>
+  </div>
+} @else if (variant === "colorway") {
+  <div
+    [class]="
+      box +
+      ' grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-6 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="rounded-theme bg-surface-2 grid aspect-[4/3] place-items-center p-8"
+    >
+      <svg
+        viewBox="0 0 200 200"
+        class="w-full max-w-72 transition-[filter] duration-300"
+        [style]="wayCss"
+        role="img"
+        [aria-label]="'Tote bag in ' + colorways[way].name"
+        data-product
+      >
+        <path
+          d="M70 70 C70 30 130 30 130 70"
+          fill="none"
+          [stroke]="productBase"
+          stroke-width="9"
+          stroke-linecap="round"
+        />
+        <path d="M40 66 H160 L150 180 H50 Z" [fill]="productBase" />
+        <path d="M40 66 H160 L158 84 H42 Z" fill="#000" opacity="0.15" />
+        <path d="M100 66 L150 180 H128 L100 66Z" fill="#fff" opacity="0.08" />
+        <circle cx="100" cy="122" r="16" fill="#fff" opacity="0.85" />
+      </svg>
+    </div>
+    <div class="grid content-start gap-4">
+      <div>
+        <p class="text-muted text-sm">Canvas tote</p>
+        <p class="text-step-2 font-semibold">$38</p>
+      </div>
+      <div class="grid gap-2">
+        <p class="text-sm">
+          Colour:
+          <span class="font-semibold" data-way>{{ colorways[way].name }}</span>
+        </p>
+        <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Colour">
+          @for (c of colorways; track c.name) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="way === $index"
+              [aria-label]="c.name"
+              [class]="swatchCls($index)"
+              [style]="hue(c.deg)"
+              (click)="way = $index"
+            ></button>
+          }
+        </div>
+      </div>
+      <code class="bg-surface-2 rounded-theme p-2 text-xs"
+        >filter: hue-rotate({{ colorways[way].deg }}deg)</code
+      >
+      <p class="text-muted text-sm">
+        One render, every colourway: good for a preview while the real photos
+        load, not a replacement for them.
+      </p>
+    </div>
+  </div>
+} @else if (variant === "states") {
+  <div
+    [class]="
+      box +
+      ' grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 @max-3xl:grid-cols-1'
+    "
+  >
+    <div class="grid content-start gap-4">
+      <div class="flex flex-wrap gap-2">
+        @for (b of stateButtons; track b.label) {
+          <button
+            type="button"
+            [class]="stateCls(b.cls)"
+            [disabled]="off"
+            (click)="press(b.label)"
+          >
+            {{ b.label }}
+          </button>
+        }
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-accent size-4"
+          [checked]="off"
+          (change)="off = !off"
+          data-off
+        />
+        Disabled
+      </label>
+      <p class="text-muted text-sm" aria-live="polite" data-said>
+        @if (presses) {
+          {{ lastBtn }} pressed · {{ presses }} total
+        } @else {
+          Hover and press any button.
+        }
+      </p>
+    </div>
+    <div class="grid content-start gap-2">
+      <pre
+        class="bg-surface-2 rounded-theme overflow-x-auto p-3 text-xs"
+      ><code>{{ stateCss }}</code></pre>
+      <p class="text-muted text-sm">
+        Three lines cover every colour in the system, including ones a theme
+        adds later. Hand-picked hover shades read better on brand buttons; this
+        is the fallback for the rest.
+      </p>
+    </div>
+  </div>
+} @else {
+  <div [class]="box + ' grid gap-3'">
+    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Map style">
+      @for (m of mapStyles; track m.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="mapStyle === m.id"
+          [class]="seg(mapStyle === m.id)"
+          (click)="mapStyle = m.id"
+        >
+          {{ m.label }}
+        </button>
+      }
+    </div>
+    <div class="rounded-theme relative aspect-[16/9] overflow-hidden">
+      <svg
+        viewBox="0 0 400 225"
+        preserveAspectRatio="none"
+        class="absolute inset-0 size-full transition-[filter] duration-500"
+        [style]="mapCss"
+        aria-hidden="true"
+        data-map
+      >
+        <rect width="400" height="225" fill="#f2efe9" />
+        <path
+          d="M0 160 C80 140 120 200 220 180 S360 150 400 170 V225 H0Z"
+          fill="#aad3df"
+        />
+        <rect x="150" y="40" width="70" height="50" rx="6" fill="#c8e6c0" />
+        <rect x="300" y="20" width="60" height="70" rx="6" fill="#c8e6c0" />
+        <g stroke="#fff" stroke-linecap="round" fill="none">
+          <path d="M0 110 H400" stroke-width="10" />
+          <path d="M110 0 V225" stroke-width="10" />
+          <path d="M260 0 L240 225" stroke-width="8" />
+          <path d="M0 50 H400 M0 150 H400" stroke-width="5" />
+          <path d="M40 0 V225 M190 0 V225 M340 0 V225" stroke-width="4" />
+        </g>
+        <path d="M0 110 H400 M110 0 V225" stroke="#f7c873" stroke-width="5" />
+      </svg>
+      @for (p of mapPins; track p.name) {
+        <button
+          type="button"
+          class="absolute -translate-x-1/2 -translate-y-full"
+          [style]="pinCss(p)"
+          [aria-label]="p.name"
+          [aria-expanded]="pin === $index"
+          (click)="pin = pin === $index ? -1 : $index"
+          data-pin
+        >
+          <icon name="lucide:map-pin" class="text-accent size-8 drop-shadow" />
+        </button>
+        @if (pin === $index) {
+          <div
+            class="bg-surface border-border rounded-theme absolute -translate-x-1/2 translate-y-1 border px-2 py-1 text-xs font-semibold shadow"
+            [style]="pinCss(p)"
+            data-pin-card
+          >
+            {{ p.name }}
+          </div>
+        }
+      }
+    </div>
+    <p class="text-muted text-sm">
+      One set of light tiles, restyled in the browser: the filter goes on the
+      tile layer only, so pins and labels keep their real colours.
+      <code>filter: {{ mapCss.slice(7) }}</code>
+    </p>
+  </div>
+}
