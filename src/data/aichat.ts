@@ -145,3 +145,167 @@ export const branches = [
   // the files that answer was written with (the knowledge files switched on at the time)
   files: 3,
 }));
+
+// ---- variants added for 20 (aichat-<id>.tscl) ----
+
+// actions: one reply, regenerated into versions, with copy and feedback
+export const actQ = "Give me a one-line pitch for a bike-share app";
+export const actVersions = [
+  "Pedal is the city's spare bike: unlock one in ten seconds, ride across town, leave it at any dock.",
+  "Skip the bus, skip the parking: grab a Pedal bike on the corner and pay only for the minutes you ride.",
+  "Every street has a Pedal bike waiting; tap your phone, ride, and drop it wherever you're going.",
+];
+export const actReasons = [
+  "Not accurate",
+  "Too long",
+  "Wrong tone",
+  "Didn't follow instructions",
+  "Something else",
+];
+
+// thinking: a question, the visible reasoning steps, then the answer
+export const thinkQ =
+  "Is it cheaper to rent or buy a bike if I ride 3 times a week?";
+export const thinkSteps = [
+  "Three rides a week is about 150 rides a year.",
+  "Bike-share runs about $3.50 a ride, so roughly $525 a year.",
+  "A decent commuter bike costs $600, plus about $120 a year for a lock, tune-ups and tyres.",
+  "Buying breaks even a little after the first year and wins every year after.",
+  "Theft and storage are the real risk; mention them.",
+];
+export const thinkAnswer =
+  "Buy, if you'll keep riding past a year. At three rides a week, bike-share costs about $525 a year; a $600 bike plus about $120 a year in upkeep pays for itself early in year two. Rent if you have nowhere safe to keep a bike or you're not sure the habit will stick.";
+
+// clarify: questions asked before a long answer
+export const clarQ = "Plan a team offsite for us";
+export const clarQuestions = [
+  { id: "size", q: "How many people?", options: ["Under 10", "10–25", "25+"] },
+  {
+    id: "length",
+    q: "How long?",
+    options: ["One day", "Two days", "Three days"],
+  },
+  {
+    id: "vibe",
+    q: "What's the focus?",
+    options: ["Strategy", "Team bonding", "Hack days"],
+  },
+];
+
+// memory: what the assistant remembers between chats
+export const memories = [
+  "Works as a product designer at a 40-person startup",
+  "Prefers short answers with bullet points",
+  "Writes in British English",
+  "Is training for a half marathon in April",
+  "Has a dog called Biscuit",
+];
+
+// inline: a paragraph in a doc and what each quick action turns it into
+export const inlineDoc =
+  "We are really excited to let you know that starting from next month we will basically be moving all of our team meetings over to Thursdays, which we think will be a lot better for pretty much everyone involved.";
+export const inlineActions = [
+  {
+    id: "shorter",
+    label: "Make shorter",
+    out: "From next month, team meetings move to Thursdays.",
+  },
+  {
+    id: "friendly",
+    label: "Friendlier",
+    out: "Good news: from next month our team meetings move to Thursdays, which should suit almost everyone better.",
+  },
+  {
+    id: "formal",
+    label: "More formal",
+    out: "Please note that, effective next month, all team meetings will take place on Thursdays.",
+  },
+  {
+    id: "bullets",
+    label: "As bullets",
+    out: "• What: team meetings\n• Change: moving to Thursdays\n• When: from next month",
+  },
+];
+
+// palette: commands in a ⌘K bar, with "ask" as the fallback row
+export const paletteCmds = [
+  { label: "Create invoice", hint: "Billing" },
+  { label: "Invite teammate", hint: "Workspace" },
+  { label: "Open settings", hint: "Navigation" },
+  { label: "Export invoices as CSV", hint: "Billing" },
+  { label: "Switch theme", hint: "Preferences" },
+  { label: "New project", hint: "Projects" },
+];
+export const paletteAnswer = (q: string) =>
+  `Here's what I found for “${q}”: invoices live under Billing › Invoices. You can create one from any client page, and overdue ones are flagged in red on the dashboard.`;
+
+// files: a sample CSV for the attach-and-analyse demo
+export const sampleCsv = `month,signups,churned
+Jan,412,38
+Feb,455,41
+Mar,530,36
+Apr,498,52
+May,610,44
+Jun,702,47`;
+
+// slash: saved prompts behind "/"
+export const slashPrompts = [
+  {
+    cmd: "summarise",
+    label: "Summarise",
+    text: "Summarise this in 3 bullet points for a busy reader: ",
+  },
+  {
+    cmd: "reply",
+    label: "Draft a reply",
+    text: "Draft a polite, short reply to this message: ",
+  },
+  {
+    cmd: "explain",
+    label: "Explain simply",
+    text: "Explain this like I'm new to the topic: ",
+  },
+  {
+    cmd: "translate",
+    label: "Translate",
+    text: "Translate this into Spanish, keeping the tone: ",
+  },
+  {
+    cmd: "critique",
+    label: "Critique",
+    text: "List the three weakest points in this, most important first: ",
+  },
+];
+
+// genui: an answer rendered as cards you can sort and compare
+export const genQ = "Find a quiet hotel in Lisbon under €180 a night";
+export const hotels = [
+  {
+    name: "Casa Alfama",
+    area: "Alfama",
+    price: 164,
+    rating: 4.7,
+    note: "Courtyard rooms, no street noise",
+  },
+  {
+    name: "Hotel Estrela Verde",
+    area: "Estrela",
+    price: 138,
+    rating: 4.5,
+    note: "Residential street by the park",
+  },
+  {
+    name: "Lapa Garden House",
+    area: "Lapa",
+    price: 176,
+    rating: 4.8,
+    note: "Garden suites, embassy quarter",
+  },
+  {
+    name: "Rua Nova Rooms",
+    area: "Príncipe Real",
+    price: 121,
+    rating: 4.3,
+    note: "Top-floor rooms face the back",
+  },
+];

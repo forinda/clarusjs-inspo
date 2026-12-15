@@ -1,0 +1,107 @@
+<script lang="ts">
+  import { inlineDoc, inlineActions } from "~/data/aichat.ts";
+  // Inline edit (Notion AI, Superhuman Docs, Google Docs "Help me write"): the assistant works on the paragraph
+  // in place; its suggestion shows beside the original and nothing changes until you Keep it.
+  let doc = state(inlineDoc);
+  let action = state("");
+  let kept = state(0);
+  const out = derived(
+    () => inlineActions.find((a) => a.id === action)?.out ?? "",
+  );
+  const keep = () => {
+    doc = out;
+    action = "";
+    kept = kept + 1;
+  };
+  const reset = () => {
+    doc = inlineDoc;
+    action = "";
+    kept = 0;
+  };
+  const chip = (on: boolean) =>
+    "flex items-center gap-1 rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:bg-surface-2");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 border p-6"
+>
+  <div class="text-muted flex items-center gap-2 text-xs">
+    <icon name="lucide:file-text" class="size-4" />Team update · draft
+    @if (kept) {
+      <button
+        type="button"
+        class="text-accent ml-auto underline"
+        (click)="reset()"
+      >
+        Restore original
+      </button>
+    }
+  </div>
+  <div
+    class="grid gap-2"
+    aria-label="Ask Atlas to edit the paragraph"
+    role="toolbar"
+  >
+    <span class="flex items-center gap-1.5 text-sm font-medium"
+      ><icon name="lucide:sparkles" class="text-accent size-4" />Ask Atlas to
+      edit</span
+    >
+    <div class="flex flex-wrap gap-1.5">
+      @for (a of inlineActions; track a.id) {
+        <button
+          type="button"
+          [class]="chip(action === a.id)"
+          [aria-pressed]="action === a.id"
+          (click)="action = a.id"
+        >
+          {{ a.label }}
+        </button>
+      }
+    </div>
+  </div>
+  @if (action) {
+    <div class="grid gap-3" aria-live="polite">
+      <p
+        class="text-muted bg-danger-soft rounded-theme px-3 py-2 text-sm line-through decoration-1"
+      >
+        {{ doc }}
+      </p>
+      <p
+        class="bg-success-soft rounded-theme px-3 py-2 whitespace-pre-line"
+        data-suggestion
+      >
+        {{ out }}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-primary px-3 py-1"
+          (click)="keep()"
+          data-keep
+        >
+          <icon name="lucide:check" class="size-4" />Keep
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost px-3 py-1"
+          (click)="action = ''"
+        >
+          Discard
+        </button>
+      </div>
+    </div>
+  } @else {
+    <p
+      class="border-accent rounded-theme border-l-2 py-1 pl-3 whitespace-pre-line"
+      data-doc
+    >
+      {{ doc }}
+    </p>
+  }
+  <p class="text-muted text-sm">
+    Agenda and notes for Thursday will go out the day before.
+  </p>
+</div>

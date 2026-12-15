@@ -4613,6 +4613,51 @@ export const catalog: Record<
         label: "Side-by-side compare",
         note: "One prompt, two models streaming at once, then a vote; comparing answers blind is how teams pick a model on their own tasks rather than on benchmarks.",
       },
+      {
+        id: "actions",
+        label: "Reply actions and feedback",
+        note: 'Copy, thumbs and regenerate under each reply; regenerating keeps every version behind a "‹ 2 / 3 ›" pager instead of overwriting, and a thumbs-down asks why with one-tap reasons (ChatGPT, Claude, Slack AI).',
+      },
+      {
+        id: "thinking",
+        label: "Visible reasoning",
+        note: 'Reasoning streams in a quiet box while the model works, with Stop always in reach, then folds to "Thought for 6s" so the answer leads and the working stays one click away (Claude extended thinking, Dovetail).',
+      },
+      {
+        id: "clarify",
+        label: "Clarify first",
+        note: "For a vague, long request the assistant asks two or three tappable questions before spending minutes on it, and Skip still answers on defaults (ChatGPT deep research, Claude research).",
+      },
+      {
+        id: "memory",
+        label: "Memory",
+        note: '"Remember…" saves a fact with a visible "Memory updated" note, and a panel lists everything kept, each deletable, with a switch to stop using memory at all; people trust what they can see and erase (ChatGPT, Claude).',
+      },
+      {
+        id: "inline",
+        label: "Inline edit in a doc",
+        note: "The assistant rewrites a paragraph in place from one-tap actions; the suggestion shows against the struck-through original and nothing changes until you Keep it (Notion AI, Superhuman Docs, Google Docs).",
+      },
+      {
+        id: "palette",
+        label: "Ask from the command bar",
+        note: 'Typing in ⌘K filters commands as usual and the last row is always "Ask Atlas"; Tab answers in the same box, so a quick question never needs a new screen (Raycast AI, Linear, Notion).',
+      },
+      {
+        id: "files",
+        label: "Files in, table out",
+        note: "Attach a CSV (yours, read in the browser, or the sample) and the reply reads it back as a table and chart before any prose, so you can check it understood the file (ChatGPT data analysis, Julius).",
+      },
+      {
+        id: "slash",
+        label: "Slash commands",
+        note: '"/" at the start of the composer opens saved prompts, filtered as you type and picked with the arrow keys; the prompt lands in the box for you to finish (GitHub Copilot, Raycast AI commands, Slack).',
+      },
+      {
+        id: "genui",
+        label: "Answer as cards",
+        note: "When the answer is a set of options, one sentence plus sortable cards and a compare table beats a paragraph listing them (Perplexity shopping, Google AI Mode, Gemini).",
+      },
     ],
   },
 };

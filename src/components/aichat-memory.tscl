@@ -1,0 +1,105 @@
+<script lang="ts">
+  import { memories } from "~/data/aichat.ts";
+  // Memory (ChatGPT memory, Claude's memory): "Remember…" saves a fact with a visible "Memory updated" chip, and
+  // the side panel lists everything kept, each one deletable, with a switch to stop using them at all.
+  let mem = state(memories);
+  let useMem = state(true);
+  let draft = state("");
+  let msgs = state<{ me: string; saved: string }[]>([]);
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    const m = /^remember( that)?\s+(.+)$/i.exec(t);
+    const fact = m ? m[2].charAt(0).toUpperCase() + m[2].slice(1) : "";
+    if (fact) mem = [...mem, fact];
+    msgs = [...msgs, { me: t, saved: fact }];
+    draft = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") send();
+  };
+  const forget = (m: string) => (mem = mem.filter((x) => x !== m));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_18rem] border @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <div class="flex h-[26rem] flex-col">
+    <div class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4">
+      <p class="text-muted text-sm">Try “Remember that I'm vegetarian”.</p>
+      @for (m of msgs; track $index) {
+        <p
+          class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm"
+        >
+          {{ m.me }}
+        </p>
+        @if (m.saved) {
+          <p class="text-muted flex items-center gap-1.5 text-xs" data-updated>
+            <icon
+              name="lucide:bookmark-check"
+              class="text-accent size-4"
+            />Memory updated
+          </p>
+          <p class="text-sm">Got it, I'll keep that in mind in future chats.</p>
+        } @else {
+          <p class="text-sm">
+            {{
+              useMem
+                ? "Noted for this chat. Start with “Remember” to keep it for next time."
+                : "Memory is off, so this chat starts fresh."
+            }}
+          </p>
+        }
+      }
+    </div>
+    <div class="border-border flex gap-2 border-t p-3">
+      <input
+        class="input min-w-0"
+        [value]="draft"
+        (input)="onDraft($event)"
+        (keydown)="onKey($event)"
+        placeholder="Message Atlas"
+        aria-label="Message"
+        data-msg
+      />
+      <button
+        type="button"
+        class="btn btn-primary flex-none px-3"
+        aria-label="Send"
+        (click)="send()"
+      >
+        <icon name="lucide:arrow-up" class="size-4" />
+      </button>
+    </div>
+  </div>
+  <aside
+    class="border-border bg-surface grid content-start gap-3 border-l p-4 @max-2xl:border-t @max-2xl:border-l-0"
+    aria-label="Saved memories"
+  >
+    <label class="flex items-center justify-between gap-2 text-sm font-medium">
+      Reference saved memories
+      <input type="checkbox" [checked]="useMem" (change)="useMem = !useMem" />
+    </label>
+    <p class="text-muted text-xs" data-count>
+      {{ mem.length }} saved{{ useMem ? "" : " · not used while off" }}
+    </p>
+    <ul [class]="'grid gap-1 ' + (useMem ? '' : 'opacity-50')">
+      @for (m of mem; track m) {
+        <li
+          class="group hover:bg-surface-2 flex items-start gap-2 rounded px-2 py-1.5 text-sm"
+        >
+          <span class="min-w-0 flex-1">{{ m }}</span>
+          <button
+            type="button"
+            class="text-muted hover:text-danger flex-none"
+            [aria-label]="'Forget: ' + m"
+            (click)="forget(m)"
+          >
+            <icon name="lucide:trash-2" class="size-3.5" />
+          </button>
+        </li>
+      }
+    </ul>
+  </aside>
+</div>
