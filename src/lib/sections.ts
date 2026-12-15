@@ -2522,6 +2522,66 @@ export const catalog: Record<
         label: "Quarterly roadmap",
         note: "Initiatives by quarter with health and progress. Planning, not scheduling.",
       },
+      {
+        id: "inbox",
+        label: "Notification inbox",
+        note: "Linear's Inbox: unread dot plus weight, opening marks read, archive clears it. Triage your attention, not the issues.",
+      },
+      {
+        id: "workload",
+        label: "Team workload",
+        note: "Asana Workload: points against each person's capacity line; pick a task, move it to someone with room, bars rebalance.",
+      },
+      {
+        id: "backlog",
+        label: "Cycle planning",
+        note: "Jira backlog: pull issues up into the cycle against the team's velocity; over it, Start is blocked and says by how much.",
+      },
+      {
+        id: "triage",
+        label: "Triage queue",
+        note: "Linear Triage: outside requests one at a time, accept, duplicate or decline, with undo. Nothing reaches the backlog unread.",
+      },
+      {
+        id: "create",
+        label: "Quick create with tokens",
+        note: "Linear and Todoist quick add: #label, @person, p1, fri become property chips as you type; click a chip to drop it.",
+      },
+      {
+        id: "mywork",
+        label: "My work",
+        note: "Asana My Tasks: one person's work in Today, This week, Later; tick to finish, push back a bucket instead of re-dating.",
+      },
+      {
+        id: "updates",
+        label: "Project updates",
+        note: "Linear project updates: post health plus a short note; the project's pill changes with the post, so status has a reason.",
+      },
+      {
+        id: "swimlanes",
+        label: "Board with swimlanes",
+        note: "Jira swimlanes: status columns crossed with rows by person or priority; fold a lane to focus. Scrolls sideways on phones.",
+      },
+      {
+        id: "goals",
+        label: "Goals and key results",
+        note: "Lattice and Asana Goals: objectives roll up from measurable key results; check in with − / + and health follows progress.",
+      },
+      {
+        id: "hill",
+        label: "Hill chart",
+        note: "Basecamp's Shape Up hill: uphill is unknowns, downhill is execution. Slide a scope over the top; progress, not percent done.",
+      },
+      {
+        id: "retro",
+        label: "Retro board",
+        note: "Parabol and EasyRetro: three columns, add cards, 3 votes each to rank what to fix first; sort by votes to close.",
+      },
+      {
+        id: "poker",
+        label: "Planning poker",
+        note: "Jira and Parabol estimation: votes stay face down until reveal, then average, agreement and accept the most common card.",
+      },
     ],
   },
   work: {
