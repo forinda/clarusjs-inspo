@@ -2332,6 +2332,71 @@ export const catalog: Record<
         label: "Recent and starred",
         note: "Pick-up-where-you-left-off cards with thumbnails, then recents grouped by day with Recent, Starred and Shared tabs and a star toggle.",
       },
+      {
+        id: "picker",
+        label: "File picker",
+        note: "Google Picker-style chooser for another app: sources down the side, up to three picks numbered in order, a link tab that validates, and Insert with the count.",
+      },
+      {
+        id: "sync",
+        label: "Sync status",
+        note: "The Dropbox desktop menu: one status line (syncing, paused, up to date), per-file progress, and conflicts and bad names resolved in the row (keep both, mine, theirs, rename).",
+      },
+      {
+        id: "request",
+        label: "File request",
+        note: "Dropbox File requests: name, destination folder, deadline and late uploads; the result is a link to copy and who has sent what, with a reminder for the rest.",
+      },
+      {
+        id: "rename",
+        label: "Batch rename",
+        note: "macOS Finder's Rename items: replace, add text or name plus number, with an old-to-new preview that flags clashes and empty names before you commit.",
+      },
+      {
+        id: "search",
+        label: "Search with filter chips",
+        note: "Google Drive search: type, owner and date chips narrow the results, matches highlighted in names and content snippets, and a no-results state that offers to clear filters.",
+      },
+      {
+        id: "tags",
+        label: "Colour tags",
+        note: "Finder-style tags: a sidebar of coloured tags with counts filters the list, and ticking files opens a tag bar that adds or removes a tag across the selection.",
+      },
+      {
+        id: "photos",
+        label: "Photo library",
+        note: "Google Photos layout: photos grouped by day and place, a tick per photo or per day for selection, and a lightbox with arrow keys and Esc.",
+      },
+      {
+        id: "access",
+        label: "Folder access matrix",
+        note: "Box-style permissions as a grid of people by folders: each cell shows the inherited role in grey or the folder's own in bold, with a count of overrides and reset.",
+      },
+      {
+        id: "columns",
+        label: "Column view",
+        note: "macOS Finder columns: each folder opens in the next column, the path shows above, and a file ends the row with a preview; the columns scroll sideways on phones.",
+      },
+      {
+        id: "selective",
+        label: "Selective sync",
+        note: "Dropbox selective sync: a folder tree with tri-state checkboxes and sizes, how much will download or free up against disk space, and Update only when something changed.",
+      },
+      {
+        id: "transfer",
+        label: "Send large files",
+        note: "WeTransfer's single card: files against a 2 GB cap, recipients and message validated on send, an upload progress view, then a copyable link that expires.",
+      },
+      {
+        id: "duplicates",
+        label: "Duplicate finder",
+        note: "Gemini-style clean-up: identical files grouped with every location, pick the copy to keep (newest by default), include or skip groups, and a confirm before Trash.",
+      },
+      {
+        id: "checkout",
+        label: "Check out and check in",
+        note: "SharePoint-style locking: check a file out to edit, others see who has it and can ask to release it, and checking in needs a note that becomes the next version.",
+      },
     ],
   },
   martech: {
