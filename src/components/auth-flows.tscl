@@ -1,0 +1,628 @@
+<script lang="ts">
+  // Sign-in variants around the edges of the form: an invite, a phone number, a QR code, wrong passwords and
+  // lockout, sign in / sign up tabs, and an OAuth consent screen.
+  import { browser } from "clarusjs/runtime";
+  import {
+    consentApp,
+    countries,
+    DEMO_PASSWORD,
+    invite,
+    LOCK_S,
+    MAX_TRIES,
+    QR_SIZE,
+    QR_TTL,
+    qrSteps,
+    RESEND_S,
+    scopes,
+  } from "~/data/auth.ts";
+
+  const { variant = "invite", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const ns = (s: string) => s + "-" + (uid || "a");
+  const field = "grid gap-1.5 text-sm";
+  const card =
+    "card mx-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)] gap-6 p-8 shadow-sm @max-md:p-6";
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const focusSoon = (sel: string) =>
+    setTimeout(
+      () =>
+        document
+          .querySelector<HTMLElement>(sel)
+          ?.focus({ preventScroll: true }),
+      0,
+    );
+
+  // one ticking clock for the countdowns below (phone resend, QR refresh, lockout)
+  let tick = state(0);
+  effect(() => {
+    if (!browser || !["phone", "qr", "errors"].includes(variant)) return;
+    const id = setInterval(() => (tick = tick + 1), 1000);
+    return () => clearInterval(id);
+  });
+
+  // invite: email fixed by the invite, join once named and a password set
+  let invName = state("");
+  let invPw = state("");
+  let joined = state<"" | "joined" | "declined">("");
+  const canJoin = derived(() => invName.trim().length > 0 && invPw.length >= 8);
+
+  // phone: country sets the dial code and length; then a code with a resend timer
+  let cc = state("US");
+  let phone = state("");
+  let phErr = state("");
+  let sentAt = state(-1);
+  let phCode = state("");
+  let phDone = state(false);
+  const country = derived(
+    () => countries.find((c) => c.id === cc) ?? countries[0],
+  );
+  const digits = derived(() => phone.replace(/\D/g, ""));
+  const sendCode = () => {
+    if (digits.length !== country.digits) {
+      phErr = `${country.id} numbers have ${country.digits} digits`;
+      return;
+    }
+    phErr = "";
+    sentAt = tick;
+    focusSoon("#" + ns("ph-code"));
+  };
+  const resendIn = derived(() =>
+    sentAt < 0 ? 0 : Math.max(0, RESEND_S - (tick - sentAt)),
+  );
+  const onCode = (e: Event) => {
+    phCode = val(e).replace(/\D/g, "").slice(0, 6);
+    if (phCode.length === 6) phDone = true;
+  };
+  const changeNumber = () => {
+    sentAt = -1;
+    phCode = "";
+    phDone = false;
+  };
+
+  // qr: a seeded pattern that refreshes when its time runs out
+  // ponytail: decorative modules, not a scannable QR; a real one would encode a short-lived session token
+  let qrSeed = state(1);
+  let qrFrom = state(0);
+  const qrLeft = derived(() => Math.max(0, QR_TTL - (tick - qrFrom)));
+  const qrExpired = derived(() => qrLeft === 0);
+  const finder = (x: number, y: number) => {
+    const n = QR_SIZE - 7;
+    const inBox = (ox: number, oy: number) =>
+      x >= ox && x < ox + 7 && y >= oy && y < oy + 7;
+    return inBox(0, 0) || inBox(n, 0) || inBox(0, n);
+  };
+  const finderOn = (x: number, y: number) => {
+    const n = QR_SIZE - 7;
+    const lx = x >= n ? x - n : x;
+    const ly = y >= n ? y - n : y;
+    const ring = lx === 0 || lx === 6 || ly === 0 || ly === 6;
+    const core = lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4;
+    return ring || core;
+  };
+  const modules = derived(() => {
+    const out: { x: number; y: number }[] = [];
+    let h = qrSeed * 2654435761;
+    for (let y = 0; y < QR_SIZE; y++)
+      for (let x = 0; x < QR_SIZE; x++) {
+        h = (h * 1103515245 + 12345) & 0x7fffffff;
+        const on = finder(x, y) ? finderOn(x, y) : h % 7 < 3;
+        if (on) out.push({ x, y });
+      }
+    return out;
+  });
+  const refreshQr = () => {
+    qrSeed = qrSeed + 1;
+    qrFrom = tick;
+  };
+  const qrView = "0 0 " + QR_SIZE + " " + QR_SIZE;
+
+  // errors: wrong passwords count down to a lockout; Caps Lock is flagged
+  let tries = state(0);
+  let lockAt = state(-1);
+  let errPw = state("");
+  let caps = state(false);
+  let errOk = state(false);
+  const lockLeft = derived(() =>
+    lockAt < 0 ? 0 : Math.max(0, LOCK_S - (tick - lockAt)),
+  );
+  const locked = derived(() => lockLeft > 0);
+  const attempt = () => {
+    if (locked) return;
+    if (errPw === DEMO_PASSWORD) {
+      errOk = true;
+      return;
+    }
+    tries = tries + 1;
+    if (tries >= MAX_TRIES) {
+      lockAt = tick;
+      tries = 0;
+    }
+  };
+  const left = derived(() => MAX_TRIES - tries);
+  const onCaps = (e: KeyboardEvent) =>
+    (caps = e.getModifierState?.("CapsLock") ?? false);
+
+  // tabs: one card, sign in or create account
+  let mode = state<"in" | "up">("in");
+  let tabDone = state("");
+  const tabCls = (on: boolean) =>
+    "flex-1 border-b-2 pb-2.5 text-sm font-medium transition-colors " +
+    (on
+      ? "border-accent text-fg"
+      : "border-transparent text-muted hover:text-fg");
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    mode = mode === "in" ? "up" : "in";
+    focusSoon("#" + ns("tab-" + mode));
+  }
+
+  // consent: required scopes stay on, optional ones toggle
+  let granted = state(scopes.map((s) => s.id));
+  let answer = state<"" | "allowed" | "denied">("");
+  const toggleScope = (id: string) =>
+    (granted = granted.includes(id)
+      ? granted.filter((x) => x !== id)
+      : [...granted, id]);
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    @if (variant === "invite") {
+      <div [class]="card">
+        <div class="grid justify-items-center gap-3 text-center">
+          <span
+            class="bg-accent text-on-accent rounded-theme grid size-12 place-items-center text-lg font-bold"
+            >{{ invite.workspace[0] }}</span
+          >
+          <h2 class="text-xl font-semibold">Join {{ invite.workspace }}</h2>
+          <p class="text-muted text-sm">
+            <b class="text-fg">{{ invite.from }}</b> invited you to work with
+            {{ invite.members }} others on Acme.
+          </p>
+        </div>
+        @if (joined === "joined") {
+          <p
+            class="bg-success-soft text-success rounded-theme p-3 text-center text-sm font-medium"
+            role="status"
+          >
+            Welcome to {{ invite.workspace }}, {{ invName.trim() }}.
+          </p>
+        } @else if (joined === "declined") {
+          <p class="text-muted text-center text-sm" role="status">
+            Invite declined. {{ invite.from }} won't be notified.
+          </p>
+        } @else {
+          <form class="grid gap-4" (submit.prevent)="joined = 'joined'">
+            <label [class]="field"
+              ><span class="font-medium">Email</span>
+              <span class="relative flex">
+                <input
+                  class="input bg-surface-2 text-muted pr-9"
+                  [value]="invite.email"
+                  readonly
+                />
+                <icon
+                  name="lucide:lock"
+                  class="text-muted absolute top-1/2 right-3 size-4 -translate-y-1/2"
+                />
+              </span>
+            </label>
+            <label [class]="field"
+              ><span class="font-medium">Your name</span
+              ><input
+                class="input"
+                autocomplete="name"
+                [value]="invName"
+                (input)="invName = val($event)"
+            /></label>
+            <label [class]="field"
+              ><span class="font-medium">Password</span
+              ><input
+                class="input"
+                type="password"
+                autocomplete="new-password"
+                placeholder="8 or more characters"
+                [value]="invPw"
+                (input)="invPw = val($event)"
+            /></label>
+            <button class="btn btn-primary w-full" [disabled]="!canJoin">
+              Join {{ invite.workspace }}
+            </button>
+          </form>
+          <button
+            type="button"
+            class="text-muted hover:text-fg text-sm"
+            (click)="joined = 'declined'"
+          >
+            Decline invite
+          </button>
+        }
+      </div>
+    } @else if (variant === "phone") {
+      <div [class]="card">
+        <div class="grid gap-1">
+          <h2 class="text-xl font-semibold">Sign in with your phone</h2>
+          <p class="text-muted text-sm">
+            @if (sentAt < 0) {
+              We'll text you a code. Carrier rates may apply.
+            } @else {
+              Enter the code sent to {{ country.dial }} {{ phone }}.
+            }
+          </p>
+        </div>
+        @if (phDone) {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 text-sm font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="size-4" /> Phone verified
+          </p>
+        } @else if (sentAt < 0) {
+          <form class="grid gap-4" (submit.prevent)="sendCode()" novalidate>
+            <div [class]="field">
+              <span class="font-medium" [id]="ns('ph-l')">Phone number</span>
+              <div class="flex gap-2">
+                <select
+                  class="input w-auto flex-none"
+                  aria-label="Country"
+                  (change)="cc = val($event)"
+                >
+                  @for (c of countries; track c.id) {
+                    <option [value]="c.id" [selected]="c.id === cc">
+                      {{ c.id }} {{ c.dial }}
+                    </option>
+                  }
+                </select>
+                <input
+                  class="input w-0"
+                  type="tel"
+                  autocomplete="tel-national"
+                  [placeholder]="country.sample"
+                  [aria-labelledby]="ns('ph-l')"
+                  [aria-invalid]="String(!!phErr)"
+                  [value]="phone"
+                  (input)="phone = val($event)"
+                />
+              </div>
+              {{-- reserved line: an error appearing must not push the button --}}
+              <span class="text-danger min-h-4 text-xs" aria-live="polite">{{
+                phErr
+              }}</span>
+            </div>
+            <button class="btn btn-primary w-full">Send code</button>
+          </form>
+        } @else {
+          <div class="grid gap-4">
+            <label [class]="field"
+              ><span class="font-medium">6-digit code</span
+              ><input
+                [id]="ns('ph-code')"
+                class="input num text-center text-lg tracking-[0.5em]"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                [value]="phCode"
+                (input)="onCode($event)"
+            /></label>
+            <div class="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                class="text-muted hover:text-fg"
+                (click)="changeNumber()"
+              >
+                Change number
+              </button>
+              <button
+                type="button"
+                class="text-accent num disabled:text-muted font-medium"
+                [disabled]="resendIn > 0"
+                (click)="sendCode()"
+              >
+                {{
+                  resendIn > 0 ? "Resend in " + resendIn + "s" : "Resend code"
+                }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "qr") {
+      <div
+        class="card mx-auto grid max-w-3xl grid-cols-[1fr_auto] items-center gap-10 p-8 shadow-sm @max-2xl:grid-cols-1 @max-2xl:gap-6 @max-md:p-6"
+      >
+        <div class="grid gap-5">
+          <h2 class="text-xl font-semibold">Sign in with your phone</h2>
+          <ol class="grid gap-3 text-sm">
+            @for (s of qrSteps; track s) {
+              <li class="flex items-center gap-3">
+                <span
+                  class="bg-accent-soft text-accent grid size-6 flex-none place-items-center rounded-full text-xs font-bold"
+                  >{{ $index + 1 }}</span>{{ s }}
+              </li>
+            }
+          </ol>
+          <a href="#" class="text-accent text-sm font-medium"
+            >Sign in with email instead</a
+          >
+        </div>
+        <div class="grid justify-items-center gap-3">
+          <div class="rounded-theme border-border relative border bg-white p-3">
+            <svg
+              [viewBox]="qrView"
+              class="size-44"
+              role="img"
+              aria-label="Sign-in code"
+              shape-rendering="crispEdges"
+              [data-seed]="qrSeed"
+            >
+              @for (m of modules; track m.x + "-" + m.y) {
+                <rect [x]="m.x" [y]="m.y" width="1" height="1" fill="#111" />
+              }
+            </svg>
+            @if (qrExpired) {
+              <div
+                class="bg-surface/90 absolute inset-0 grid place-items-center"
+              >
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="refreshQr()"
+                >
+                  <icon name="lucide:refresh-cw" class="size-4" /> Get a new
+                  code
+                </button>
+              </div>
+            }
+          </div>
+          <p class="text-muted num flex items-center gap-2 text-xs">
+            @if (qrExpired) {
+              Code expired
+            } @else {
+              Refreshes in {{ qrLeft }}s
+              <button
+                type="button"
+                class="text-accent font-medium"
+                aria-label="Refresh code"
+                (click)="refreshQr()"
+              >
+                Refresh
+              </button>
+            }
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "errors") {
+      <div [class]="card">
+        <div class="grid gap-1">
+          <h2 class="text-xl font-semibold">Sign in</h2>
+          <p class="text-muted text-sm">
+            Demo password: <code class="text-fg">{{ DEMO_PASSWORD }}</code>
+          </p>
+        </div>
+        @if (errOk) {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 text-sm font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="size-4" /> Signed in
+          </p>
+        } @else {
+          <form class="grid gap-4" (submit.prevent)="attempt()">
+            <label [class]="field"
+              ><span class="font-medium">Email</span
+              ><input
+                class="input"
+                type="email"
+                value="sam@northwind.com"
+                autocomplete="email"
+            /></label>
+            <label [class]="field"
+              ><span class="font-medium">Password</span
+              ><input
+                class="input"
+                type="password"
+                autocomplete="current-password"
+                [value]="errPw"
+                [disabled]="locked"
+                [aria-invalid]="String(tries > 0)"
+                (input)="errPw = val($event)"
+                (keydown)="onCaps($event)"
+                (keyup)="onCaps($event)"
+              />
+              @if (caps) {
+                <span class="text-warning flex items-center gap-1 text-xs"
+                  ><icon name="lucide:arrow-big-up" class="size-3.5" /> Caps
+                  Lock is on</span
+                >
+              }
+            </label>
+            <button class="btn btn-primary w-full" [disabled]="locked">
+              Sign in
+            </button>
+          </form>
+          @if (locked) {
+            <div
+              class="bg-danger-soft text-danger rounded-theme grid gap-1 p-3 text-sm"
+              role="alert"
+            >
+              <b class="flex items-center gap-2"
+                ><icon name="lucide:lock" class="size-4" /> Too many attempts</b
+              >
+              <span class="num"
+                >Try again in {{ lockLeft }}s, or
+                <a href="#" class="underline">reset your password</a>.</span
+              >
+            </div>
+          } @else if (tries > 0) {
+            <p
+              class="bg-warning-soft text-warning rounded-theme p-3 text-sm"
+              role="alert"
+            >
+              That password isn't right. {{ left }}
+              {{ left === 1 ? "attempt" : "attempts" }} left before a short
+              lockout.
+            </p>
+          }
+        }
+      </div>
+    } @else if (variant === "tabs") {
+      <div [class]="card">
+        <div
+          class="border-border -mt-2 flex border-b"
+          role="tablist"
+          aria-label="Account"
+          (keydown)="tabKeys($event)"
+        >
+          <button
+            type="button"
+            role="tab"
+            [id]="ns('tab-in')"
+            [aria-selected]="String(mode === 'in')"
+            [aria-controls]="ns('tp')"
+            [tabindex]="mode === 'in' ? 0 : -1"
+            [class]="tabCls(mode === 'in')"
+            (click)="mode = 'in'"
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [id]="ns('tab-up')"
+            [aria-selected]="String(mode === 'up')"
+            [aria-controls]="ns('tp')"
+            [tabindex]="mode === 'up' ? 0 : -1"
+            [class]="tabCls(mode === 'up')"
+            (click)="mode = 'up'"
+          >
+            Create account
+          </button>
+        </div>
+        <form
+          [id]="ns('tp')"
+          role="tabpanel"
+          [aria-labelledby]="ns('tab-' + mode)"
+          class="grid gap-4"
+          (submit.prevent)="tabDone = mode"
+        >
+          @if (mode === "up") {
+            <label [class]="field"
+              ><span class="font-medium">Full name</span
+              ><input class="input" autocomplete="name"
+            /></label>
+          }
+          <label [class]="field"
+            ><span class="font-medium">Email</span
+            ><input class="input" type="email" autocomplete="email"
+          /></label>
+          <label [class]="field"
+            ><span class="font-medium">Password</span
+            ><input
+              class="input"
+              type="password"
+              [autocomplete]="
+                mode === 'up' ? 'new-password' : 'current-password'
+              "
+          /></label>
+          @if (mode === "up") {
+            <label class="text-muted flex items-start gap-2 text-xs">
+              <input type="checkbox" class="mt-0.5" />
+              Send me product updates, about once a month.
+            </label>
+          }
+          <button class="btn btn-primary w-full">
+            {{ mode === "in" ? "Sign in" : "Create account" }}
+          </button>
+          @if (tabDone) {
+            <p class="text-success text-center text-sm" role="status">
+              {{ tabDone === "in" ? "Signed in" : "Account created" }}
+            </p>
+          }
+        </form>
+      </div>
+    } @else {
+      {{-- consent --}}
+      <div [class]="card + ' max-w-md'">
+        <div class="flex items-center justify-center gap-3">
+          <span
+            class="bg-accent-2/22 text-accent-2 rounded-theme grid size-12 place-items-center text-lg font-bold"
+            >{{ consentApp.name[0] }}</span
+          >
+          <icon name="lucide:arrow-left-right" class="text-muted size-5" />
+          <i class="bg-fg size-12 rounded-[var(--radius)]"></i>
+        </div>
+        <div class="grid gap-1 text-center">
+          <h2 class="text-xl font-semibold">
+            {{ consentApp.name }} wants to access your Acme account
+          </h2>
+          <p class="text-muted text-sm">
+            Signed in as <b class="text-fg">sam@northwind.com</b>
+          </p>
+        </div>
+        @if (answer) {
+          <p
+            [class]="
+              'rounded-theme p-3 text-center text-sm font-medium ' +
+              (answer === 'allowed'
+                ? 'bg-success-soft text-success'
+                : 'bg-surface-2 text-muted')
+            "
+            role="status"
+          >
+            @if (answer === "allowed") {
+              Returning to {{ consentApp.name }} with
+              {{ granted.length }} permissions…
+            } @else {
+              Cancelled. {{ consentApp.name }} gets nothing.
+            }
+          </p>
+        } @else {
+          <fieldset class="grid gap-2">
+            <legend class="mb-2 text-sm font-medium">
+              This will let {{ consentApp.name }}:
+            </legend>
+            @for (s of scopes; track s.id) {
+              <label
+                class="border-border rounded-theme flex items-center gap-3 border p-3 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="granted.includes(s.id)"
+                  [disabled]="s.required"
+                  (change)="toggleScope(s.id)"
+                />
+                <span class="flex-1">{{ s.label }}</span>
+                @if (s.required) {
+                  <span class="text-muted text-xs">Required</span>
+                }
+              </label>
+            }
+          </fieldset>
+          <p class="text-muted text-xs">
+            {{ consentApp.by }} ({{ consentApp.site }}) will use this under its
+            own terms. You can revoke access in Settings at any time.
+          </p>
+          <div class="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="answer = 'denied'"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="answer = 'allowed'"
+            >
+              Allow
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>

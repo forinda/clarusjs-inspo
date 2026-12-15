@@ -2097,6 +2097,71 @@ export const catalog: Record<
         label: "Compact card",
         note: "Small card with remember me and forgot link, for low-emphasis sign-ins.",
       },
+      {
+        id: "passkey",
+        label: "Passkey first",
+        note: "One button asks the device for a passkey, with a password as the quiet fallback. Nothing to type or phish (Linear, Nike, Indeed).",
+      },
+      {
+        id: "identifier",
+        label: "Identifier first",
+        note: "Email first, then the form routes: a company domain goes to its SSO provider, anyone else gets a password. One field until the system knows who you are (Google, Plain, Slack).",
+      },
+      {
+        id: "lastused",
+        label: "Last used",
+        note: "The provider you used last leads as the primary button with a Last used tag; the others follow in a fixed order. Ends the which-did-I-use guess (Linear, Plain).",
+      },
+      {
+        id: "methods",
+        label: "Second-factor methods",
+        note: "Authenticator, text or backup code switch one field's rules and hint, with Trust this device. A way out when the phone isn't at hand (GitHub, Google).",
+      },
+      {
+        id: "reset",
+        label: "Password reset",
+        note: "Email, check your inbox, then a new password with rules that tick as you type and a show toggle. The whole recovery path in one card (Atlassian, Air).",
+      },
+      {
+        id: "modal",
+        label: "Sign-in dialog",
+        note: "A gated article opens a native dialog to sign in and continue in place. Keeps the reader on the page they came for (Medium, Substack).",
+      },
+      {
+        id: "accounts",
+        label: "Account chooser",
+        note: "Saved accounts as one-tap rows, with remove mode and Use another account. Faster than typing an email for people with several (Google, Microsoft).",
+      },
+      {
+        id: "invite",
+        label: "Accept invite",
+        note: "Who invited you and to what, the email locked to the invite, then name and password to join or a quiet decline. Context before the form (Notion, Figma).",
+      },
+      {
+        id: "phone",
+        label: "Phone number",
+        note: "Country picker sets the dial code and number length, then a 6-digit code with a resend timer. For apps where the phone is the account (WhatsApp, Uber).",
+      },
+      {
+        id: "qr",
+        label: "QR sign-in",
+        note: "Scan with the app you're already signed into; the code counts down and offers a fresh one when it expires. No typing on a shared screen (WhatsApp Web, Discord).",
+      },
+      {
+        id: "errors",
+        label: "Wrong password, lockout",
+        note: "Wrong passwords count down to a short lockout with a timer and reset link, and Caps Lock is flagged. Errors that tell you what to do next (GitHub, banks).",
+      },
+      {
+        id: "tabs",
+        label: "Sign in / sign up tabs",
+        note: "One card, two tabs: switching adds the name field and changes the button. Both paths in one place for shops and marketplaces (Etsy, Booking).",
+      },
+      {
+        id: "consent",
+        label: "OAuth consent",
+        note: "An app asks for access: who it is, which account, required scopes locked and optional ones untickable, then Allow or Cancel. Permission you can read (GitHub, Google).",
+      },
     ],
   },
   settings: {
