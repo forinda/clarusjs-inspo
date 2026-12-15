@@ -632,6 +632,71 @@ export const catalog: Record<
         label: "Latest links",
         note: "Three title links and View all: shows the blog is active.",
       },
+      {
+        id: "search",
+        label: "Search",
+        note: "A search field over every post with a live result count and a hint when nothing matches. For blogs past a few dozen posts.",
+      },
+      {
+        id: "loadmore",
+        label: "Load more",
+        note: "Three posts at a time with a Load more button and a running count. Keeps the page short without hiding the archive.",
+      },
+      {
+        id: "bookmarks",
+        label: "Reading list",
+        note: "A bookmark on each post and a Saved filter with its count. Lets readers come back to what they meant to read.",
+      },
+      {
+        id: "archive",
+        label: "Monthly archive",
+        note: "Posts grouped by month, each month folding open. A calm way to browse years of writing.",
+      },
+      {
+        id: "sidebar",
+        label: "With sidebar",
+        note: "Latest posts beside a Most read list and topic tags. The classic blog layout; the sidebar is for second choices.",
+      },
+      {
+        id: "overlay",
+        label: "Overlay hero",
+        note: "One large post with its title over the photo, four small ones beside it. Gives the lead story the room it needs.",
+      },
+      {
+        id: "authors",
+        label: "By author",
+        note: "Author chips with initials filter the posts. Suits blogs where people follow particular writers.",
+      },
+      {
+        id: "sort",
+        label: "Sort",
+        note: "A compact list you can sort newest first or quickest read first. Respects the reader's time.",
+      },
+      {
+        id: "series",
+        label: "Series",
+        note: "A multi-part series with progress, ticks on parts read and a Continue button. Brings readers back for the next part.",
+      },
+      {
+        id: "horizontal",
+        label: "Horizontal cards",
+        note: "Thumbnail left, title and meta right, two columns. Denser than image-on-top cards with the photo still doing work.",
+      },
+      {
+        id: "index",
+        label: "Typographic index",
+        note: "Titles set large with category and read time at the edge, no images. Editorial; let the headlines sell.",
+      },
+      {
+        id: "inline",
+        label: "Inline subscribe card",
+        note: "A subscribe card sits in the post grid as one of the cards. Asks at the moment the reader is browsing.",
+      },
+      {
+        id: "tags",
+        label: "Tag filter",
+        note: "Multi-select tags show posts with any of them, with a Clear link. Finer than categories for cross-cutting topics.",
+      },
     ],
   },
   contact: {
