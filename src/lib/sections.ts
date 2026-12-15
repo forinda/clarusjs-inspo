@@ -3142,6 +3142,71 @@ export const catalog: Record<
         label: "Activity timeline",
         note: "Day-grouped actions with icons, filters by type and relative times.",
       },
+      {
+        id: "contrib",
+        label: "Developer profile with heatmap",
+        note: "GitHub-style: identity column, a year of contributions as a heatmap (switch year, click a day) and pinned work.",
+      },
+      {
+        id: "stats",
+        label: "Gamified stats profile",
+        note: "Duolingo-style: streak, XP and league tiles, a week of XP against a friend, follow-back list.",
+      },
+      {
+        id: "sidebar",
+        label: "Sidebar identity, tabbed content",
+        note: "Skillshare and Codecademy: who they are stays in the left column; courses and certificates switch on the right.",
+      },
+      {
+        id: "fields",
+        label: "Editable property list",
+        note: "Notion and Fibery records: every value edits in place; Enter saves, Escape cancels, no separate form.",
+      },
+      {
+        id: "settings",
+        label: "Row-by-row account settings",
+        note: "One Update per row with its own validation, plus signed-in devices you can sign out. Small, safe edits.",
+      },
+      {
+        id: "employee",
+        label: "Employee profile",
+        note: "HR 'Me' page (Rippling, Aboard): role, local time, department and manager, time-off balances and a request.",
+      },
+      {
+        id: "vcard",
+        label: "Contact card",
+        note: "Digital business card: copy any detail in one tap and add to contacts as a .vcf download.",
+      },
+      {
+        id: "badges",
+        label: "Achievements",
+        note: "Reddit trophies and Duolingo badges: locked badges show the goal and progress, so they pull people forward.",
+      },
+      {
+        id: "complete",
+        label: "Profile strength meter",
+        note: "LinkedIn's completeness meter: each step adds points and the level label updates as you tick them off.",
+      },
+      {
+        id: "links",
+        label: "Link in bio",
+        note: "Linktree-style stacked links for a mobile audience; the owner toggles click insights and copies the page link.",
+      },
+      {
+        id: "reviews",
+        label: "Host profile with reviews",
+        note: "Airbnb host page: trust stats and verifications beside guest reviews you can filter by rating.",
+      },
+      {
+        id: "switcher",
+        label: "Account switcher",
+        note: "Google and Instagram: the active account on top, others one tap away with unread counts, add or sign out.",
+      },
+      {
+        id: "privacy",
+        label: "Visibility and view as",
+        note: "Facebook's 'View as': set who sees each field, then preview the profile as a connection or the public.",
+      },
     ],
   },
   social: {
