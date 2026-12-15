@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from "clarusjs/runtime";
+  import { browser, tick } from "clarusjs/runtime";
   // Explore, as on shot galleries: a kinds sidebar (a sheet on phones), a grid of live "shots" (each kind's first variant, scaled down),
   // and a kind opened as one full-width stream of its variants. The theme lives behind a pill in the one-row bar.
   import { catalog, groups, kinds, type SectionKind } from "~/lib/sections.ts";
@@ -52,8 +52,23 @@
   });
   const onSort = (e: Event) =>
     (sort = (e.target as HTMLSelectElement).value as typeof sort);
-  // Grid density, as on stock-image sites: big shots or more of them.
-  let dense = state(false);
+  // Layout, in the bar for Discover and a kind alike: list (big shots; a kind's variants full width) or grid
+  // (more, smaller shots; a kind's variants as scaled cards).
+  let view = state<"list" | "grid">("list");
+  // A grid card zooms its 1280px-wide preview to its own width.
+  const fit = (el: HTMLElement) => {
+    const ro = new ResizeObserver(() =>
+      el.style.setProperty("--z", String(el.clientWidth / 1280)),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  };
+  // A grid card opens its variant full width, in the list.
+  async function expand(id: string) {
+    view = "list";
+    await tick();
+    document.getElementById("v-" + id)?.scrollIntoView({ block: "start" });
+  }
 
   // In a kind, a search narrows it to its matching variants (all of them if only the kind matched).
   const visibleVariants = derived(() => {
@@ -157,7 +172,8 @@
     const onScroll = () => {
       const y = scrollY;
       if (Math.abs(y - lastY) < 8) return;
-      barHidden = innerWidth < 768 && y > lastY && y > 120;
+      // a transform on the bar would re-anchor its fixed theme sheet to it
+      barHidden = !themeOpen && innerWidth < 768 && y > lastY && y > 120;
       lastY = y;
     };
     addEventListener("keydown", onKey);
@@ -249,7 +265,7 @@
   <div class="min-w-0">
     <div
       [class]="
-        'sticky top-13 z-30 flex items-center gap-2 border-b border-neutral-200 bg-white/95 px-6 py-2.5 backdrop-blur transition-transform max-md:px-3 ' +
+        'sticky top-13 z-30 flex items-center gap-2 border-b border-neutral-200 bg-white px-6 py-2.5 transition-transform max-md:px-3 md:bg-white/95 md:backdrop-blur ' +
         (barHidden ? '-translate-y-full' : '')
       "
     >
@@ -271,7 +287,9 @@
         (click)="kindsOpen = true"
       >
         <icon name="lucide:list" class="size-3.5" />
-        {{ kind ? entry.label : tab || "Kinds" }}
+        <span class="max-w-24 truncate">{{
+          kind ? entry.label : tab || "Kinds"
+        }}</span>
       </button>
       <label class="relative max-w-md min-w-0 flex-1">
         <icon
@@ -291,10 +309,36 @@
           (input)="onQuery($event)"
         />
       </label>
-      <div class="relative ml-auto flex-none">
+      <div
+        class="flex flex-none rounded-md border border-neutral-200"
+        role="group"
+        aria-label="Layout"
+      >
         <button
           type="button"
-          class="flex h-8 items-center gap-2 rounded-full border border-neutral-200 bg-white pr-3 pl-1 text-[13px] font-medium hover:border-neutral-400"
+          class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
+          aria-label="List"
+          title="List"
+          [aria-pressed]="view === 'list' ? 'true' : 'false'"
+          (click)="view = 'list'"
+        >
+          <icon name="lucide:rows-3" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
+          aria-label="Grid"
+          title="Grid"
+          [aria-pressed]="view === 'grid' ? 'true' : 'false'"
+          (click)="view = 'grid'"
+        >
+          <icon name="lucide:layout-grid" class="size-4" />
+        </button>
+      </div>
+      <div class="relative flex-none">
+        <button
+          type="button"
+          class="flex h-8 items-center gap-2 rounded-full border border-neutral-200 bg-white pr-3 pl-1 text-[13px] font-medium hover:border-neutral-400 max-sm:pr-1"
           [aria-expanded]="themeOpen ? 'true' : 'false'"
           aria-controls="gallery-theme"
           title="Theme (Ctrl/⌘+\)"
@@ -306,7 +350,7 @@
               'background: oklch(0.6 ' + theme.chroma + ' ' + theme.hue + ')'
             "
           ></span>
-          Theme
+          <span class="max-sm:sr-only">Theme</span>
         </button>
         @if (themeOpen) {
           <button
@@ -329,9 +373,16 @@
 
     @if (kind) {
       <div
-        class="grid w-full gap-10 px-6 pt-6 pb-16 max-md:px-3"
+        [class]="
+          'grid w-full px-6 pt-6 pb-16 max-md:px-3 ' +
+          (view === 'grid'
+            ? 'grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-6 gap-y-8 max-md:grid-cols-1'
+            : 'gap-10')
+        "
       >
-        <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <header
+          class="col-span-full flex flex-wrap items-baseline gap-x-3 gap-y-1"
+        >
           <button
             type="button"
             class="inline-flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900"
@@ -352,7 +403,10 @@
           }}</span>
         </header>
         @for (v of visibleVariants; track kind + v.id) {
-          <article class="grid gap-2.5">
+          <article
+            [id]="'v-' + v.id"
+            class="grid scroll-mt-32 content-start gap-2.5"
+          >
             <header class="flex flex-wrap items-baseline gap-x-3">
               <h2 class="text-sm font-semibold">{{ v.label }}</h2>
               <code class="text-xs text-neutral-500"
@@ -366,22 +420,55 @@
               >
                 @if (copied === v.id) {<icon name="lucide:check" class="size-3.5" /> Copied} @else {<icon name="lucide:bot" class="size-3.5" /> Copy for agent}
               </button>
-              <p class="w-full text-[13px] text-neutral-500">{{ v.note }}</p>
+              <p
+                [class]="
+                  'w-full text-[13px] text-neutral-500 ' +
+                  (view === 'grid' ? 'line-clamp-2' : '')
+                "
+              >
+                {{ v.note }}
+              </p>
             </header>
-            <page-preview
-              [sections]="[{ id: 1, kind, variant: v.id }]"
-              [tokens]="themeStyle(theme)"
-            />
+            <!-- Same DOM in both layouts (only classes change), so switching never remounts a preview. -->
+            <div
+              [class]="
+                view === 'grid'
+                  ? 'relative max-h-72 overflow-hidden rounded-xl border border-neutral-200'
+                  : ''
+              "
+              [use]="fit"
+            >
+              <div
+                [class]="
+                  view === 'grid'
+                    ? 'pointer-events-none w-[1280px] [zoom:var(--z,0.25)]'
+                    : ''
+                "
+                [inert]="view === 'grid'"
+              >
+                <page-preview
+                  [sections]="[{ id: 1, kind, variant: v.id }]"
+                  [tokens]="themeStyle(theme)"
+                />
+              </div>
+              <button
+                type="button"
+                [class]="
+                  view === 'grid'
+                    ? 'absolute inset-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-neutral-900'
+                    : 'hidden'
+                "
+                [aria-label]="'Open ' + v.label + ' full width'"
+                (click)="expand(v.id)"
+              ></button>
+            </div>
           </article>
         }
       </div>
     }
     <!-- Discover stays mounted while a kind is open: tearing it down with @else broke the runtime's morph of the
        script-less previews inside it (clarusjs issue linked in the commit). -->
-    <div
-      class="w-full px-6 pt-6 pb-16 max-md:px-3"
-      [hidden]="!!kind"
-    >
+    <div class="w-full px-6 pt-6 pb-16 max-md:px-3" [hidden]="!!kind">
       <header class="mb-6 flex flex-wrap items-end gap-x-4 gap-y-2">
         <div class="grid gap-1">
           <h1 class="text-2xl font-semibold tracking-tight">
@@ -411,36 +498,12 @@
               <option value="most">Most variants</option>
             </select></label
           >
-          <div
-            class="flex rounded-md border border-neutral-200"
-            role="group"
-            aria-label="Grid size"
-          >
-            <button
-              type="button"
-              class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
-              aria-label="Large shots"
-              [aria-pressed]="dense ? 'false' : 'true'"
-              (click)="dense = false"
-            >
-              <icon name="lucide:layout-grid" class="size-4" />
-            </button>
-            <button
-              type="button"
-              class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
-              aria-label="Small shots"
-              [aria-pressed]="dense ? 'true' : 'false'"
-              (click)="dense = true"
-            >
-              <icon name="lucide:grid-3x3" class="size-4" />
-            </button>
-          </div>
         </div>
       </header>
       <ul
         [class]="
           'grid gap-x-6 gap-y-8 ' +
-          (dense
+          (view === 'grid'
             ? 'grid-cols-[repeat(auto-fill,minmax(200px,1fr))] max-md:grid-cols-2 max-md:gap-x-3'
             : 'grid-cols-[repeat(auto-fill,minmax(280px,1fr))]')
         "
