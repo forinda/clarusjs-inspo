@@ -14,8 +14,8 @@ export const copyRows = [
   {
     id: "key",
     label: "API key",
-    value: "sk_live_51Hx…9fQ2",
-    full: "sk_live_51Hx7Qa2Lm3Np8Rt9fQ2",
+    value: "sk_demo_51Hx…9fQ2",
+    full: "sk_demo_51Hx7Qa2Lm3Np8Rt9fQ2",
   },
   {
     id: "link",
