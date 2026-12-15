@@ -2348,6 +2348,46 @@ export const catalog: Record<
         label: "Compact single row",
         note: "Logo, a few links, socials and copyright on one line. Docs and app shells.",
       },
+      {
+        id: "locale",
+        label: "Language and currency",
+        note: "Language and currency pickers in the bottom bar, the selection echoed beside them. Where international visitors look for them.",
+      },
+      {
+        id: "accordion",
+        label: "Folding columns",
+        note: "Link columns fold into an accordion, one open at a time. Keeps a long footer short on phones and in narrow layouts.",
+      },
+      {
+        id: "sitemap",
+        label: "Dense sitemap",
+        note: "Six tight columns covering every section of a large site. A second navigation for visitors who scrolled past the menu.",
+      },
+      {
+        id: "backtotop",
+        label: "Back to top",
+        note: "One-line footer with a Back to top button. For long pages; scrolls instantly when reduced motion is on.",
+      },
+      {
+        id: "legal",
+        label: "Legal and cookies",
+        note: "Legal links, company registration details and a Cookie settings panel with per-category switches. Required in many regions; keep it findable.",
+      },
+      {
+        id: "contact",
+        label: "Contact and offices",
+        note: "Email and phone in large type, then each office with its address and hours. For businesses people visit or call.",
+      },
+      {
+        id: "trust",
+        label: "Trust badges",
+        note: "Security certifications as linked cards above the links. Enterprise buyers look for these before they ask.",
+      },
+      {
+        id: "changelog",
+        label: "Latest release",
+        note: "A strip with the newest release and a subscribe switch above the links. Shows the product is alive and moving.",
+      },
     ],
   },
   aichat: {
