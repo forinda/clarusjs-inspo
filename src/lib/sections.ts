@@ -787,6 +787,76 @@ export const catalog: Record<
         label: "Event card",
         note: "Photo plus date, time, speakers and register button for one event.",
       },
+      {
+        id: "cookie",
+        label: "Cookie consent",
+        note: "Accept all, necessary only and customise, with equal weight and a way to change it later. Refusing is as easy as accepting.",
+      },
+      {
+        id: "status",
+        label: "Service status",
+        note: "One bar whose colour and words follow the state: operational, degraded or outage, with a link to details. Say what's affected and that data is safe.",
+      },
+      {
+        id: "maintenance",
+        label: "Scheduled maintenance",
+        note: "When, how long and what's affected, with an add-to-calendar button. Warn ahead so nobody's surprised.",
+      },
+      {
+        id: "locale",
+        label: "Region switch",
+        note: "Offers the site in the visitor's language and currency, with a clear way to stay. Ask once; remember the answer.",
+      },
+      {
+        id: "app",
+        label: "App smart banner",
+        note: "A compact bar with the app icon, rating and an Open button, dismissible. For products that work better in the app.",
+      },
+      {
+        id: "trial",
+        label: "Trial days left",
+        note: "Days remaining with a progress bar and upgrade buttons, saying the data stays. Urgency without a threat.",
+      },
+      {
+        id: "update",
+        label: "Update available",
+        note: "A floating notice that a new version is ready, with a Refresh button. For web apps that ship often.",
+      },
+      {
+        id: "beta",
+        label: "Beta opt-in",
+        note: "A switch to try a new feature in place, with a feedback link once on. Easy in, easy out.",
+      },
+      {
+        id: "rotating",
+        label: "Rotating announcements",
+        note: "Several announcements in one bar, stepped with arrows and a count. Keeps one slot for many messages, under the visitor's control.",
+      },
+      {
+        id: "shipping",
+        label: "Free-shipping progress",
+        note: "How far from free shipping, a bar that fills, and a one-tap add-on to get there. Raises order value honestly.",
+      },
+      {
+        id: "survey",
+        label: "One-question survey",
+        note: "A 0–10 scale inline, then a thank-you that fits the score. One tap to answer, so people do.",
+      },
+      {
+        id: "live",
+        label: "Live now",
+        note: "A pulsing Live label, what's on and how many are watching, with Join. For events happening right now.",
+      },
+      {
+        id: "offline",
+        label: "Offline notice",
+        note: "Follows the browser's connection: offline says changes are kept and will sync. Includes a button to try it.",
+      },
+      {
+        id: "stacked",
+        label: "Stacked notices",
+        note: "Several account notices, each with its action and its own dismiss, and a count. Better than one banner shouting over another.",
+      },
     ],
   },
   portfolio: {

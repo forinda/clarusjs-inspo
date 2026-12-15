@@ -1,0 +1,592 @@
+<script lang="ts">
+  import {
+    statuses,
+    announcements,
+    freeShipAt,
+    cartStart,
+    addOn,
+    trial,
+    maintenance,
+    notices,
+  } from "~/data/banner.ts";
+  import { browser } from "clarusjs/runtime";
+  const { variant = "cookie" } = defProps<{ variant?: string }>();
+
+  const bar =
+    "rounded-theme flex flex-wrap items-center gap-x-4 gap-y-3 border p-3 pl-4";
+  const x =
+    "grid size-9 flex-none place-items-center rounded-theme text-muted hover:text-fg";
+  // every banner can come back once dismissed, so the demo stays usable
+  let hidden = state(false);
+
+  // cookie
+  let cookie = state<"" | "all" | "needed" | "custom">("");
+  let customOpen = state(false);
+  let analytics = state(false);
+
+  // status
+  let status = state("degraded");
+  const cur = derived(() => statuses.find((s) => s.id === status)!);
+  const tone = (t: string) =>
+    t === "success"
+      ? "border-success/40 bg-success/10"
+      : t === "warning"
+        ? "border-warning/40 bg-warning/10"
+        : "border-danger/40 bg-danger/10";
+
+  // locale
+  let locale = state<"" | "de" | "stay">("");
+
+  // update
+  let updating = state(false);
+  function refresh() {
+    updating = true;
+    setTimeout(() => (updating = false), 1200);
+  }
+
+  // beta
+  let beta = state(false);
+
+  // rotating
+  let slide = state(0);
+  const go = (d: number) =>
+    (slide = (slide + d + announcements.length) % announcements.length);
+
+  // shipping
+  let cart = state(cartStart);
+  const short = derived(() => Math.max(0, freeShipAt - cart));
+  const shipPct = derived(() => Math.min(100, (cart / freeShipAt) * 100));
+
+  // survey
+  let score = state(-1);
+  const scoreCls = (n: number) =>
+    "grid size-8 place-items-center rounded-theme border text-sm font-medium tabular-nums transition-colors " +
+    (score === n
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // offline: follows the browser's connection, with a button to try it
+  let online = state(true);
+  let simulated = state(false);
+  effect(() => {
+    if (variant !== "offline" || !browser) return;
+    online = navigator.onLine;
+    const on = () => (online = true);
+    const off = () => (online = false);
+    addEventListener("online", on);
+    addEventListener("offline", off);
+    return () => {
+      removeEventListener("online", on);
+      removeEventListener("offline", off);
+    };
+  });
+  const offline = derived(() => !online || simulated);
+
+  // stacked
+  let open = state(notices.map((n) => n.id));
+  const close = (id: number) => (open = open.filter((v) => v !== id));
+  const shownNotices = derived(() =>
+    notices.filter((n) => open.includes(n.id)),
+  );
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "cookie") {
+      @if (cookie) {
+        <p class="t-small muted text-center" role="status">
+          Saved:
+          {{
+            cookie === "all"
+              ? "all cookies"
+              : cookie === "needed"
+                ? "necessary cookies only"
+                : analytics
+                  ? "necessary and analytics"
+                  : "necessary only"
+          }}.
+          <button type="button" class="link" (click)="cookie = ''">
+            Change
+          </button>
+        </p>
+      } @else {
+        <div
+          class="card mx-auto grid max-w-[720px] gap-4 p-5"
+          role="region"
+          aria-label="Cookie consent"
+        >
+          <p class="text-sm">
+            We use cookies to keep you signed in and, if you allow it, to count
+            visits without your name. <a href="#" class="link">Cookie policy</a>
+          </p>
+          @if (customOpen) {
+            <label class="flex items-center justify-between gap-3 text-sm">
+              <span
+                ><b>Analytics</b><br /><span class="muted"
+                  >Counts pages and clicks, without names.</span
+                ></span
+              >
+              <input
+                type="checkbox"
+                class="accent-accent size-5"
+                [checked]="analytics"
+                (change)="analytics = !analytics"
+              />
+            </label>
+          }
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-primary h-9"
+              (click)="cookie = 'all'"
+            >
+              Accept all
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline h-9"
+              (click)="cookie = 'needed'"
+            >
+              Necessary only
+            </button>
+            @if (customOpen) {
+              <button
+                type="button"
+                class="btn btn-ghost h-9"
+                (click)="cookie = 'custom'"
+              >
+                Save choices
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-ghost h-9"
+                (click)="customOpen = true"
+              >
+                Customise
+              </button>
+            }
+          </div>
+        </div>
+      }
+    } @else if (variant === "status") {
+      <div class="grid gap-3">
+        <div [class]="bar + ' ' + tone(cur.tone)" role="status">
+          <span
+            [class]="
+              'size-2.5 flex-none rounded-full ' +
+              (cur.tone === 'success'
+                ? 'bg-success'
+                : cur.tone === 'warning'
+                  ? 'bg-warning'
+                  : 'bg-danger')
+            "
+            aria-hidden="true"
+          ></span>
+          <p class="min-w-0 flex-1 text-sm">
+            <b>{{ cur.label }}.</b> {{ cur.text }}
+          </p>
+          <a href="#" class="link t-small">Status page →</a>
+        </div>
+        <div
+          class="t-small muted flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Show state"
+        >
+          Show:
+          @for (s of statuses; track s.id) {
+            <button
+              type="button"
+              [class]="
+                'rounded-full border px-2.5 py-1 ' +
+                (status === s.id ? 'border-accent text-fg' : 'border-border')
+              "
+              [aria-pressed]="String(status === s.id)"
+              (click)="status = s.id"
+            >
+              {{ s.label }}
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "maintenance") {
+      @if (hidden) {
+        <p class="t-small muted text-center">
+          Dismissed.
+          <button type="button" class="link" (click)="hidden = false">
+            Show it again
+          </button>
+        </p>
+      } @else {
+        <div
+          [class]="bar + ' border-border bg-surface-2'"
+          role="region"
+          aria-label="Scheduled maintenance"
+        >
+          <icon name="lucide:wrench" class="text-accent size-5 flex-none" />
+          <p class="min-w-0 flex-1 text-sm">
+            <b>Scheduled maintenance:</b> {{ maintenance.when }}.
+            {{ maintenance.what }}
+          </p>
+          <a href="#" class="btn btn-outline h-9"
+            ><icon name="lucide:calendar-plus" class="size-4" /> Add to
+            calendar</a
+          >
+          <button
+            type="button"
+            [class]="x"
+            aria-label="Dismiss"
+            (click)="hidden = true"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+      }
+    } @else if (variant === "locale") {
+      @if (locale === "") {
+        <div
+          [class]="bar + ' border-border bg-surface'"
+          role="region"
+          aria-label="Region"
+        >
+          <icon name="lucide:globe" class="text-accent size-5 flex-none" />
+          <p class="min-w-0 flex-1 text-sm">
+            Looks like you're in Germany. See prices in euros and the site in
+            German?
+          </p>
+          <button
+            type="button"
+            class="btn btn-primary h-9"
+            (click)="locale = 'de'"
+          >
+            Zu Deutsch wechseln
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost h-9"
+            (click)="locale = 'stay'"
+          >
+            Stay on English
+          </button>
+        </div>
+      } @else {
+        <p class="t-small muted text-center" role="status">
+          {{
+            locale === "de"
+              ? "Switched to German, prices in €."
+              : "Staying on English. We won't ask again."
+          }}
+          <button type="button" class="link" (click)="locale = ''">Undo</button>
+        </p>
+      }
+    } @else if (variant === "app") {
+      @if (hidden) {
+        <p class="t-small muted text-center">
+          Dismissed.
+          <button type="button" class="link" (click)="hidden = false">
+            Show it again
+          </button>
+        </p>
+      } @else {
+        <div
+          class="border-border bg-surface rounded-theme mx-auto flex max-w-[480px] items-center gap-3 border p-3"
+          role="region"
+          aria-label="Get the app"
+        >
+          <button
+            type="button"
+            [class]="x + ' size-7'"
+            aria-label="Dismiss"
+            (click)="hidden = true"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+          <span
+            class="bg-accent text-on-accent grid size-11 flex-none place-items-center rounded-xl font-bold"
+            >A</span
+          >
+          <span class="grid min-w-0 flex-1 leading-tight">
+            <b class="text-sm">Acme</b>
+            <span class="t-small muted">Faster on the app · 4.8 ★</span>
+          </span>
+          <a href="#" class="btn btn-primary h-8 rounded-full px-4">Open</a>
+        </div>
+      }
+    } @else if (variant === "trial") {
+      <div
+        [class]="bar + ' border-accent/40 bg-accent-soft'"
+        role="region"
+        aria-label="Trial"
+      >
+        <div class="grid min-w-[200px] flex-1 gap-1.5">
+          <p class="text-sm">
+            <b>{{ trial.daysLeft }} days left</b> in your Pro trial. Your data
+            stays either way.
+          </p>
+          <div class="bg-surface h-1.5 overflow-hidden rounded-full">
+            <div
+              class="bg-accent h-full rounded-full"
+              [style]="
+                'width:' +
+                ((trial.days - trial.daysLeft) / trial.days) * 100 +
+                '%'
+              "
+            ></div>
+          </div>
+        </div>
+        <a href="#" class="btn btn-primary h-9">Upgrade</a>
+        <a href="#" class="btn btn-ghost h-9">Compare plans</a>
+      </div>
+    } @else if (variant === "update") {
+      <div
+        class="border-border bg-surface rounded-theme mx-auto flex max-w-[520px] items-center gap-3 border p-3 pl-4 shadow-lg"
+        role="status"
+      >
+        <icon
+          name="lucide:refresh-cw"
+          [class]="
+            'text-accent size-5 flex-none' + (updating ? ' animate-spin' : '')
+          "
+        />
+        <p class="min-w-0 flex-1 text-sm">
+          {{ updating ? "Updating…" : "A new version is ready." }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary h-9"
+          [disabled]="updating"
+          (click)="refresh()"
+        >
+          Refresh
+        </button>
+      </div>
+    } @else if (variant === "beta") {
+      <div [class]="bar + ' border-border bg-surface-2'">
+        <span
+          class="bg-accent text-on-accent rounded-full px-2 py-0.5 text-xs font-bold"
+          >Beta</span
+        >
+        <p class="min-w-0 flex-1 text-sm">
+          {{
+            beta
+              ? "You're using the new editor. Tell us what breaks."
+              : "Try the new editor: faster, with live comments."
+          }}
+        </p>
+        <span class="inline-flex items-center gap-2 text-sm font-medium">
+          New editor
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="String(beta)"
+            aria-label="Use the new editor"
+            [class]="
+              'relative inline-flex h-6 w-10 rounded-full transition-colors ' +
+              (beta ? 'bg-accent' : 'bg-border')
+            "
+            (click)="beta = !beta"
+          >
+            <span
+              [class]="
+                'absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] ' +
+                (beta ? 'left-[18px]' : 'left-0.5')
+              "
+            ></span>
+          </button>
+        </span>
+        @if (beta) {
+          <a href="#" class="link t-small">Send feedback</a>
+        }
+      </div>
+    } @else if (variant === "rotating") {
+      <div
+        class="bg-fg text-bg rounded-theme flex items-center gap-2 p-2"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Announcements"
+      >
+        <button
+          type="button"
+          class="hover:bg-bg/15 rounded-theme grid size-8 flex-none place-items-center"
+          aria-label="Previous announcement"
+          (click)="go(-1)"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <p class="min-w-0 flex-1 text-center text-sm" aria-live="polite">
+          {{ announcements[slide].text }}
+          <a href="#" class="font-semibold underline">{{
+            announcements[slide].link
+          }}</a>
+        </p>
+        <span class="t-small tabular-nums opacity-70"
+          >{{ slide + 1 }}/{{ announcements.length }}</span
+        >
+        <button
+          type="button"
+          class="hover:bg-bg/15 rounded-theme grid size-8 flex-none place-items-center"
+          aria-label="Next announcement"
+          (click)="go(1)"
+        >
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </div>
+    } @else if (variant === "shipping") {
+      <div class="card mx-auto grid max-w-[560px] gap-3 p-4">
+        <p class="text-sm" aria-live="polite">
+          @if (short > 0) {
+            <icon name="lucide:truck" class="mr-1 inline size-4 align-[-3px]" />
+            You're <b>${{ short }}</b> away from free shipping.
+          } @else {
+            <icon
+              name="lucide:party-popper"
+              class="text-accent mr-1 inline size-4 align-[-3px]"
+            />
+            <b>Free shipping unlocked.</b>
+          }
+        </p>
+        <div class="bg-surface-2 h-2 overflow-hidden rounded-full">
+          <div
+            class="bg-accent h-full rounded-full transition-[width] duration-500"
+            [style]="'width:' + shipPct + '%'"
+          ></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="t-small muted">Cart: ${{ cart }}</span>
+          @if (short > 0) {
+            <button
+              type="button"
+              class="btn btn-outline h-8"
+              (click)="cart = cart + addOn.price"
+            >
+              Add a {{ addOn.name.toLowerCase() }} (+${{ addOn.price }})
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="link t-small"
+              (click)="cart = cartStart"
+            >
+              Reset
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "survey") {
+      <div
+        [class]="bar + ' border-border bg-surface'"
+        role="region"
+        aria-label="Quick survey"
+      >
+        @if (score >= 0) {
+          <p class="flex-1 text-sm" role="status">
+            <b>Thanks!</b>
+            {{
+              score >= 9
+                ? "Glad you like it."
+                : score >= 7
+                  ? "We'll keep improving."
+                  : "We'll read every note on what to fix."
+            }}
+          </p>
+          <button type="button" class="link t-small" (click)="score = -1">
+            Change answer
+          </button>
+        } @else {
+          <p class="text-sm">How likely are you to recommend Acme?</p>
+          <div
+            class="flex flex-wrap gap-1"
+            role="radiogroup"
+            aria-label="0 is not likely, 10 is very likely"
+          >
+            @for (n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; track n) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(score === n)"
+                [class]="scoreCls(n)"
+                (click)="score = n"
+              >
+                {{ n }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "live") {
+      <div
+        class="bg-danger/10 border-danger/30 rounded-theme flex flex-wrap items-center gap-x-4 gap-y-2 border p-3 pl-4"
+        role="region"
+        aria-label="Live event"
+      >
+        <span
+          class="text-danger inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.08em] uppercase"
+          ><span class="bg-danger size-2 animate-pulse rounded-full"></span
+          >Live</span
+        >
+        <p class="min-w-0 flex-1 text-sm">
+          <b>Acme Live</b> is on now: the 2027 roadmap, with Q&A. 1,284
+          watching.
+        </p>
+        <a href="#" class="btn btn-primary h-9">Join now</a>
+      </div>
+    } @else if (variant === "offline") {
+      <div class="grid gap-3">
+        <button
+          type="button"
+          class="link t-small w-fit"
+          [aria-pressed]="String(simulated)"
+          (click)="simulated = !simulated"
+        >
+          {{ simulated ? "Stop simulating" : "Simulate going offline" }}
+        </button>
+        @if (offline) {
+          <div [class]="bar + ' border-warning/40 bg-warning/10'" role="alert">
+            <icon name="lucide:wifi-off" class="size-5 flex-none" />
+            <p class="min-w-0 flex-1 text-sm">
+              <b>You're offline.</b> Changes are saved on this device and sync
+              when you're back.
+            </p>
+          </div>
+        } @else {
+          <div [class]="bar + ' border-success/40 bg-success/10'" role="status">
+            <icon name="lucide:wifi" class="size-5 flex-none" />
+            <p class="min-w-0 flex-1 text-sm">Online. Everything is synced.</p>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="mx-auto grid max-w-[640px] gap-2">
+        <p class="t-small muted" aria-live="polite">
+          {{ shownNotices.length }}
+          {{ shownNotices.length === 1 ? "notice" : "notices" }}
+        </p>
+        @for (n of shownNotices; track n.id) {
+          <div [class]="bar + ' border-border bg-surface'">
+            <p class="min-w-0 flex-1 text-sm">{{ n.text }}</p>
+            <a href="#" class="link t-small">{{ n.action }}</a>
+            <button
+              type="button"
+              [class]="x"
+              [aria-label]="'Dismiss: ' + n.text"
+              (click)="close(n.id)"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </div>
+        } @empty {
+          <p class="muted text-center">
+            All caught up.
+            <button
+              type="button"
+              class="link"
+              (click)="open = notices.map((n) => n.id)"
+            >
+              Bring them back
+            </button>
+          </p>
+        }
+      </div>
+    }
+  </div>
+</section>
