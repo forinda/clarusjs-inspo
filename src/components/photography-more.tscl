@@ -1,0 +1,1535 @@
+<script lang="ts">
+  import {
+    uploads,
+    ALT_MAX,
+    audiences,
+    tagIdeas,
+    focalPhoto,
+    crops,
+    ratios,
+    cropPhoto,
+    roll,
+    places,
+    coast,
+    lake,
+    months,
+    challenge,
+    entries,
+    albumInfo,
+    members,
+    albumPhotos,
+    albumComments,
+    ranges,
+    daily,
+    topPhotos,
+    sets,
+    dlSizes,
+    dupGroups,
+    library,
+    searchChips,
+    memory,
+  } from "~/data/photography.ts";
+  import { initials } from "~/lib/fake.ts";
+  // The photography variants past the first seven (see photography-section). uid: unique per section instance.
+  const { variant = "upload", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => `ph-${uid}-${variant}-${s}`;
+
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/22 text-accent-3",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const disc = (i: number, size = "size-8 text-xs") =>
+    "grid flex-none place-items-center rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border bg-surface text-muted hover:text-fg");
+  const card =
+    "rounded-theme border-border bg-bg grid overflow-hidden border text-sm";
+  const num = (n: number) => n.toLocaleString("en-US");
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+
+  // ---------- upload: describe before you publish ----------
+  let ups = state(
+    uploads.map((u) => ({ title: u.title, alt: "", tags: ["harbour"] })),
+  );
+  let upAt = state(0);
+  let tagDraft = state("");
+  let aud = state("Public");
+  let published = state(false);
+  const upCur = derived(() => ups[upAt]);
+  const ready = (i: number) => ups[i].alt.trim().length > 0;
+  const readyN = derived(() => ups.filter((u) => u.alt.trim()).length);
+  const patchUp = (k: "title" | "alt", e: Event) =>
+    (ups = ups.map((u, i) => (i === upAt ? { ...u, [k]: valOf(e) } : u)));
+  const addTag = (t: string) => {
+    const v = t.trim().toLowerCase();
+    if (v && !upCur.tags.includes(v))
+      ups = ups.map((u, i) =>
+        i === upAt ? { ...u, tags: [...u.tags, v] } : u,
+      );
+    tagDraft = "";
+  };
+  const tagKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addTag(tagDraft);
+    }
+  };
+  const dropTag = (t: string) =>
+    (ups = ups.map((u, i) =>
+      i === upAt ? { ...u, tags: u.tags.filter((x) => x !== t) } : u,
+    ));
+  const upRow = (i: number) =>
+    "flex w-full items-center gap-3 rounded-theme border p-2 text-left transition-colors " +
+    (i === upAt
+      ? "border-accent bg-accent-soft"
+      : "border-transparent hover:bg-surface-2");
+
+  // ---------- focal: one point, every crop ----------
+  let fx = state(30);
+  let fy = state(62);
+  const setFocal = (e: MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    fx = Math.round(((e.clientX - r.left) / r.width) * 100);
+    fy = Math.round(((e.clientY - r.top) / r.height) * 100);
+  };
+  const clamp = (n: number) => Math.max(0, Math.min(100, n));
+  const focalKey = (e: KeyboardEvent) => {
+    const d: Record<string, [number, number]> = {
+      ArrowLeft: [-5, 0],
+      ArrowRight: [5, 0],
+      ArrowUp: [0, -5],
+      ArrowDown: [0, 5],
+    };
+    if (!d[e.key]) return;
+    e.preventDefault();
+    fx = clamp(fx + d[e.key][0]);
+    fy = clamp(fy + d[e.key][1]);
+  };
+  const dotStyle = derived(() => `left:${fx}%;top:${fy}%`);
+  const objPos = derived(() => `object-position:${fx}% ${fy}%`);
+  const cropBox = (ratio: string) => `aspect-ratio:${ratio}`;
+
+  // ---------- crop: ratio + straighten ----------
+  let ratio = state("orig");
+  let tilt = state(0);
+  let grid = state(true);
+  const ratioObj = derived(() => ratios.find((r) => r.id === ratio)!);
+  // scale up as the photo rotates so its corners never show inside the frame
+  const cropImg = derived(() => {
+    const a = (Math.abs(tilt) * Math.PI) / 180;
+    return `transform:rotate(${tilt}deg) scale(${(Math.cos(a) + Math.sin(a) * 1.5).toFixed(3)})`;
+  });
+  const frameStyle = derived(() => `aspect-ratio:${ratioObj.r}`);
+  const setTilt = (e: Event) => (tilt = Number(valOf(e)));
+
+  // ---------- cull: rate, flag, filter ----------
+  let rolls = state(roll.map((r) => ({ stars: r.stars, flag: r.flag })));
+  let sel = state(0);
+  let cullFilter = state("All");
+  const cullShown = derived(() =>
+    roll.filter((r) =>
+      cullFilter === "Picks"
+        ? rolls[r.i].flag === "pick"
+        : cullFilter === "4★ and up"
+          ? rolls[r.i].stars >= 4
+          : cullFilter === "Unrated"
+            ? rolls[r.i].stars === 0 && rolls[r.i].flag !== "reject"
+            : true,
+    ),
+  );
+  const rate = (n: number) =>
+    (rolls = rolls.map((r, i) =>
+      i === sel ? { ...r, stars: r.stars === n ? 0 : n } : r,
+    ));
+  const flag = (f: "" | "pick" | "reject") =>
+    (rolls = rolls.map((r, i) =>
+      i === sel ? { ...r, flag: r.flag === f ? "" : f } : r,
+    ));
+  const cullKey = (e: KeyboardEvent) => {
+    if (e.key >= "0" && e.key <= "5") rate(Number(e.key));
+    else if (e.key === "p" || e.key === "P") flag("pick");
+    else if (e.key === "x" || e.key === "X") flag("reject");
+    else if (e.key === "ArrowRight") sel = (sel + 1) % roll.length;
+    else if (e.key === "ArrowLeft") sel = (sel - 1 + roll.length) % roll.length;
+    else return;
+    e.preventDefault();
+  };
+  const frameCls = (i: number) =>
+    "relative grid gap-1 rounded-[calc(var(--radius)/2)] border-2 p-1 text-left transition-colors " +
+    (i === sel ? "border-accent" : "border-transparent hover:border-border") +
+    (rolls[i].flag === "reject" ? " opacity-40" : "");
+  const starRow = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);
+  const starBtn = (n: number) =>
+    "grid size-8 place-items-center rounded-full text-base transition-colors " +
+    (rolls[sel].stars >= n ? "text-warning" : "text-muted hover:text-fg");
+  const cullCount = (f: string) =>
+    f === "Picks"
+      ? rolls.filter((r) => r.flag === "pick").length
+      : f === "4★ and up"
+        ? rolls.filter((r) => r.stars >= 4).length
+        : f === "Unrated"
+          ? rolls.filter((r) => r.stars === 0 && r.flag !== "reject").length
+          : roll.length;
+
+  // ---------- map: places ----------
+  let place = state("om");
+  const placeObj = derived(() => places.find((p) => p.id === place)!);
+  const pinR = (n: number) => 10 + n * 1.5;
+
+  // ---------- timeline: grouped by month, with a scrubber ----------
+  let selecting = state(false);
+  let picked = state<string[]>([]);
+  let onMonth = state("nov");
+  const jump = (m: string, e: Event) => {
+    onMonth = m;
+    const box = (e.currentTarget as HTMLElement)
+      .closest("[data-tl]")
+      ?.querySelector<HTMLElement>("[data-scroll]");
+    const head = box?.querySelector<HTMLElement>(`[data-m="${m}"]`);
+    if (box && head)
+      box.scrollTo({ top: head.offsetTop - box.offsetTop, behavior: "smooth" });
+  };
+  const tapPhoto = (k: string) => {
+    if (!selecting) return;
+    picked = picked.includes(k)
+      ? picked.filter((x) => x !== k)
+      : [...picked, k];
+  };
+  const toggleSelecting = () => {
+    selecting = !selecting;
+    if (!selecting) picked = [];
+  };
+  const tileCls = (k: string) =>
+    "relative block aspect-square overflow-hidden bg-surface-2 " +
+    (picked.includes(k) ? "ring-accent ring-4 ring-inset" : "");
+
+  // ---------- challenge: limited votes ----------
+  let votes = state<number[]>([]);
+  let chTab = state("Entries");
+  const left = derived(() => challenge.VOTES - votes.length);
+  const vote = (i: number) => {
+    if (votes.includes(i)) votes = votes.filter((x) => x !== i);
+    else if (left > 0) votes = [...votes, i];
+  };
+  const voteCls = (i: number) =>
+    "inline-flex h-8 flex-none items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
+    (votes.includes(i)
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-bg/90 hover:bg-bg");
+  const leaders = derived(() =>
+    [...entries]
+      .map((e) => ({ ...e, v: e.votes + (votes.includes(e.i) ? 1 : 0) }))
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 3),
+  );
+
+  // ---------- album: shared, with a thread ----------
+  let thread = state(albumComments);
+  let draft = state("");
+  let hearts = state<number[]>([]);
+  const post = (e: Event) => {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t) return;
+    thread = [...thread, { by: 0, at: "now", text: t }];
+    draft = "";
+  };
+  const newestFirst = derived(() => [...thread].reverse());
+  const heart = (i: number) =>
+    (hearts = hearts.includes(i)
+      ? hearts.filter((x) => x !== i)
+      : [...hearts, i]);
+
+  // ---------- stats ----------
+  let range = state(30);
+  let metric = state<"views" | "dl">("views");
+  const slice = derived(() => daily.slice(-range));
+  const sumOf = (m: "views" | "dl") => slice.reduce((t, d) => t + d[m], 0);
+  const total = derived(() => sumOf(metric));
+  const prevTotal = derived(() =>
+    daily
+      .slice(-range * 2, -range)
+      .reduce((t, d) => t + (metric === "views" ? d.views : d.dl), 0),
+  );
+  const delta = derived(() =>
+    prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : 0,
+  );
+  const barMax = derived(() =>
+    Math.max(...slice.map((d) => (metric === "views" ? d.views : d.dl))),
+  );
+  const barStyle = (d: { views: number; dl: number }) =>
+    `height:${Math.max(4, ((metric === "views" ? d.views : d.dl) / barMax) * 100)}%`;
+  const ranked = derived(() =>
+    [...topPhotos].sort((a, b) =>
+      metric === "views" ? b.views - a.views : b.dl - a.dl,
+    ),
+  );
+  const segCls = (on: boolean) =>
+    "rounded-[calc(var(--radius)/1.5)] px-3 py-1 text-xs transition-colors " +
+    (on ? "bg-bg font-semibold shadow-sm" : "text-muted hover:text-fg");
+
+  // ---------- delivery ----------
+  let chosenSets = state<string[]>(["cer", "rec", "por"]);
+  let dlSize = state("web");
+  let prog = state(-1);
+  let timer = 0;
+  const dlCount = derived(() =>
+    sets.filter((s) => chosenSets.includes(s.id)).reduce((t, s) => t + s.n, 0),
+  );
+  const dlMb = derived(() =>
+    Math.round(dlCount * dlSizes.find((s) => s.id === dlSize)!.mbEach),
+  );
+  const toggleSet = (s: string) => {
+    chosenSets = chosenSets.includes(s)
+      ? chosenSets.filter((x) => x !== s)
+      : [...chosenSets, s];
+    prog = -1;
+  };
+  // ponytail: simulated zip progress; a real gallery builds the archive server-side and emails a link
+  const startDl = () => {
+    clearInterval(timer);
+    prog = 0;
+    timer = window.setInterval(() => {
+      prog = Math.min(100, prog + 20);
+      if (prog >= 100) clearInterval(timer);
+    }, 120);
+  };
+  const progStyle = derived(() => `width:${Math.max(0, prog)}%`);
+  const sizeCls = (on: boolean) =>
+    "rounded-theme grid w-full gap-0.5 border p-3 text-left transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+
+  // ---------- duplicates ----------
+  let keep = state<Record<string, number>>(
+    Object.fromEntries(dupGroups.map((g) => [g.id, g.best])),
+  );
+  let merged = state<string[]>([]);
+  const openGroups = derived(() =>
+    dupGroups.filter((g) => !merged.includes(g.id)),
+  );
+  const freeMb = derived(() =>
+    openGroups.reduce((t, g) => t + Math.round((g.mb * (g.n - 1)) / g.n), 0),
+  );
+  const freed = derived(() =>
+    dupGroups
+      .filter((g) => merged.includes(g.id))
+      .reduce((t, g) => t + Math.round((g.mb * (g.n - 1)) / g.n), 0),
+  );
+  const setKeep = (g: string, k: number) => (keep = { ...keep, [g]: k });
+  const merge = (g: string) => (merged = [...merged, g]);
+  const mergeAll = () => (merged = dupGroups.map((g) => g.id));
+  const shotCls = (g: string, k: number) =>
+    "relative block overflow-hidden rounded-[calc(var(--radius)/2)] border-2 bg-surface-2 transition-colors " +
+    (keep[g] === k
+      ? "border-accent"
+      : "border-transparent opacity-60 hover:opacity-100");
+
+  // ---------- search ----------
+  let q = state("");
+  const hits = derived(() => {
+    const t = q.trim().toLowerCase();
+    if (!t) return library;
+    return library.filter((p) =>
+      t
+        .split(/\s+/)
+        .every((w) =>
+          [...p.t, String(p.y)].some((x) => x.toLowerCase().includes(w)),
+        ),
+    );
+  });
+  const setQ = (e: Event) => (q = valOf(e));
+  const addChip = (c: string) =>
+    (q = q.toLowerCase().includes(c.toLowerCase()) ? q : (q + " " + c).trim());
+
+  // ---------- memories ----------
+  let slide = state(0);
+  let playing = state(false);
+  let tick = 0;
+  const go = (d: number) =>
+    (slide = (slide + d + memory.slides.length) % memory.slides.length);
+  const togglePlay = () => {
+    playing = !playing;
+    clearInterval(tick);
+    if (playing) tick = window.setInterval(() => go(1), 2500);
+  };
+  const memKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft") go(-1);
+    else return;
+    e.preventDefault();
+  };
+  const segFill = (i: number) =>
+    "block h-full rounded-full bg-white transition-[width] " +
+    (i <= slide ? "w-full" : "w-0");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "upload") {
+    <div class="{{ card }} grid-cols-[19rem_1fr] @max-3xl:grid-cols-1">
+      <aside
+        class="border-border grid content-start gap-2 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+      >
+        <p class="text-muted text-xs">
+          {{ readyN }} of {{ uploads.length }} ready to publish
+        </p>
+        <ul class="grid gap-1">
+          @for (u of uploads; track u.file) {
+            <li>
+              <button
+                type="button"
+                [class]="upRow($index)"
+                (click)="upAt = $index"
+              >
+                <img
+                  [src]="u.src"
+                  alt=""
+                  class="bg-surface-2 size-12 flex-none rounded-[calc(var(--radius)/2)] object-cover"
+                />
+                <span class="grid min-w-0 flex-1">
+                  <b class="truncate font-medium">{{ u.file }}</b>
+                  <span class="text-muted text-xs">{{ u.mb }} MB</span>
+                </span>
+                @if (ready($index)) {
+                  <span
+                    class="bg-success-soft text-success rounded-full px-2 py-0.5 text-[11px] font-medium"
+                    >Ready</span
+                  >
+                } @else {
+                  <span
+                    class="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-[11px] font-medium"
+                    >Needs alt</span
+                  >
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      </aside>
+      <div class="grid gap-4 p-5 @max-md:p-4">
+        <div
+          class="grid grid-cols-[minmax(0,14rem)_1fr] gap-4 @max-md:grid-cols-1"
+        >
+          <img
+            [src]="uploads[upAt].src"
+            alt=""
+            class="bg-surface-2 rounded-theme aspect-[3/2] w-full object-cover"
+          />
+          <div class="grid content-start gap-3">
+            <label class="grid gap-1">
+              <span class="text-xs font-medium">Title</span>
+              <input
+                class="input"
+                [value]="upCur.title"
+                placeholder="Untitled"
+                (input)="patchUp('title', $event)"
+              />
+            </label>
+            <label class="grid gap-1">
+              <span class="flex justify-between text-xs font-medium"
+                >Alt text
+                <span class="text-muted font-normal"
+                  >{{ upCur.alt.length }}/{{ ALT_MAX }}</span
+                ></span
+              >
+              <textarea
+                class="input min-h-16 resize-none"
+                [maxlength]="ALT_MAX"
+                [value]="upCur.alt"
+                placeholder="What's in the photo, for people who can't see it"
+                (input)="patchUp('alt', $event)"
+              ></textarea>
+            </label>
+          </div>
+        </div>
+        <div class="grid gap-2">
+          <span class="text-xs font-medium" [id]="id('tags')">Tags</span>
+          <div
+            class="border-border bg-surface rounded-theme flex flex-wrap items-center gap-1.5 border p-1.5"
+            role="group"
+            [aria-labelledby]="id('tags')"
+          >
+            @for (t of upCur.tags; track t) {
+              <span
+                class="bg-accent-soft text-accent inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs"
+              >
+                {{ t }}
+                <button
+                  type="button"
+                  class="hover:bg-accent/15 grid size-5 place-items-center rounded-full"
+                  [aria-label]="'Remove ' + t"
+                  (click)="dropTag(t)"
+                >
+                  <icon name="lucide:x" class="size-3" />
+                </button>
+              </span>
+            }
+            <input
+              class="min-w-28 flex-1 bg-transparent px-1.5 py-1 text-sm outline-none"
+              [value]="tagDraft"
+              placeholder="Add a tag, press Enter"
+              aria-label="Add a tag"
+              (input)="tagDraft = valOf($event)"
+              (keydown)="tagKey($event)"
+            />
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="text-muted text-xs">Suggested:</span>
+            @for (t of tagIdeas; track t) {
+              @if (!upCur.tags.includes(t)) {
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg text-xs underline underline-offset-2"
+                  (click)="addTag(t)"
+                >
+                  + {{ t }}
+                </button>
+              }
+            }
+          </div>
+        </div>
+        <div
+          class="border-border flex flex-wrap items-center gap-3 border-t pt-4"
+        >
+          <div
+            class="bg-surface-2 rounded-theme flex gap-0.5 p-0.5"
+            role="radiogroup"
+            aria-label="Who can see these"
+          >
+            @for (a of audiences; track a) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="a === aud"
+                [class]="segCls(a === aud)"
+                (click)="aud = a"
+              >
+                {{ a }}
+              </button>
+            }
+          </div>
+          <span class="flex-1"></span>
+          @if (published) {
+            <span
+              class="text-success inline-flex items-center gap-1.5 text-sm font-medium"
+              ><icon name="lucide:check" class="size-4" />Published
+              {{ uploads.length }} photos</span
+            >
+          } @else {
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="readyN < uploads.length"
+              (click)="published = true"
+            >
+              Publish {{ uploads.length }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "focal") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-5 p-5 @max-md:p-4">
+      <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="t-h3 font-semibold">Focal point</h2>
+        <p class="text-muted text-xs">
+          Click or use the arrow keys. Every crop keeps this spot in frame.
+        </p>
+      </header>
+      <div class="grid grid-cols-[1.4fr_1fr] gap-5 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-2">
+          <div
+            class="bg-surface-2 rounded-theme focus-visible:ring-accent relative cursor-crosshair overflow-hidden outline-none focus-visible:ring-2"
+            role="slider"
+            tabindex="0"
+            aria-label="Focal point"
+            [aria-valuetext]="fx + '% across, ' + fy + '% down'"
+            (click)="setFocal($event)"
+            (keydown)="focalKey($event)"
+          >
+            <img
+              [src]="focalPhoto"
+              alt="Harbour wall with a red ladder"
+              class="block aspect-[3/2] w-full object-cover"
+            />
+            <span
+              class="pointer-events-none absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_9999px_rgb(0_0_0/0.25)]"
+              [style]="dotStyle"
+            >
+              <span class="absolute inset-[14px] rounded-full bg-white"></span>
+            </span>
+          </div>
+          <p class="text-muted flex items-center gap-2 text-xs">
+            <icon name="lucide:crosshair" class="size-3.5" />Focal point
+            <b class="text-fg num">{{ fx }}%, {{ fy }}%</b>
+            <button
+              type="button"
+              class="ml-auto underline underline-offset-2"
+              (click)="fx = 50; fy = 50"
+            >
+              Centre
+            </button>
+          </p>
+        </div>
+        <div class="flex flex-wrap content-start items-end gap-3">
+          @for (c of crops; track c.id) {
+            <figure class="grid max-w-full content-start gap-1">
+              <div
+                class="bg-surface-2 h-32 max-w-full overflow-hidden rounded-[calc(var(--radius)/2)]"
+                [style]="cropBox(c.ratio)"
+              >
+                <img
+                  [src]="focalPhoto"
+                  alt=""
+                  class="size-full object-cover"
+                  [style]="objPos"
+                />
+              </div>
+              <figcaption class="text-muted text-[11px]">
+                {{ c.label }}
+              </figcaption>
+            </figure>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "crop") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="t-h3 mr-auto font-semibold">Crop</h2>
+        <div
+          class="flex flex-wrap gap-1.5"
+          role="radiogroup"
+          aria-label="Aspect ratio"
+        >
+          @for (r of ratios; track r.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="r.id === ratio"
+              [class]="chipCls(r.id === ratio)"
+              (click)="ratio = r.id"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div
+        class="bg-surface-2 rounded-theme grid h-80 place-items-center p-4 @max-md:h-64"
+      >
+        <div
+          class="relative h-full max-w-full overflow-hidden"
+          [style]="frameStyle"
+        >
+          <img
+            [src]="cropPhoto"
+            alt="Cliff path above the sea"
+            class="size-full object-cover transition-transform"
+            [style]="cropImg"
+          />
+          @if (grid) {
+            <span
+              class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
+              aria-hidden="true"
+            >
+              @for (k of [0, 1, 2, 3, 4, 5, 6, 7, 8]; track k) {
+                <span class="border border-white/35"></span>
+              }
+            </span>
+          }
+          <span
+            class="pointer-events-none absolute inset-0 border-2 border-white"
+          ></span>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label class="flex min-w-56 flex-1 items-center gap-3 text-xs">
+          <span class="font-medium">Straighten</span>
+          <input
+            type="range"
+            min="-15"
+            max="15"
+            step="0.5"
+            class="accent-accent flex-1"
+            [value]="tilt"
+            (input)="setTilt($event)"
+          />
+          <span class="num w-12 text-right">{{ tilt }}°</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            class="accent-accent"
+            [checked]="grid"
+            (change)="grid = !grid"
+          />Thirds grid
+        </label>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          (click)="tilt = 0; ratio = 'orig'"
+        >
+          Reset
+        </button>
+        <span class="text-muted text-xs"
+          >Output <b class="text-fg num">{{ ratioObj.out }}</b></span
+        >
+      </div>
+    </div>
+  } @else if (variant === "cull") {
+    <div
+      class="{{ card }} grid-cols-[minmax(0,1fr)] gap-3 p-4"
+      (keydown)="cullKey($event)"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="t-h3 mr-auto font-semibold">Kestrel Bay · roll 3</h2>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Show">
+          @for (f of ["All", "Picks", "4★ and up", "Unrated"]; track f) {
+            <button
+              type="button"
+              [class]="chipCls(f === cullFilter)"
+              [aria-pressed]="f === cullFilter"
+              (click)="cullFilter = f"
+            >
+              {{ f }} · {{ cullCount(f) }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2">
+        @for (r of cullShown; track r.i) {
+          <button
+            type="button"
+            [class]="frameCls(r.i)"
+            [aria-pressed]="r.i === sel"
+            [aria-label]="r.name"
+            (click)="sel = r.i"
+          >
+            <img
+              [src]="r.src"
+              alt=""
+              class="bg-surface-2 aspect-[3/2] w-full rounded-[calc(var(--radius)/3)] object-cover"
+            />
+            <span
+              class="flex items-center justify-between gap-1 px-0.5 text-[11px]"
+            >
+              <span class="text-warning tracking-tight">{{
+                starRow(rolls[r.i].stars)
+              }}</span>
+              @if (rolls[r.i].flag === "pick") {
+                <icon
+                  name="lucide:flag"
+                  class="text-success size-3.5 fill-current"
+                />
+              } @else if (rolls[r.i].flag === "reject") {
+                <icon name="lucide:x-circle" class="text-danger size-3.5" />
+              }
+            </span>
+            <span class="text-muted px-0.5 text-[10px]">{{ r.name }}</span>
+          </button>
+        } @empty {
+          <p class="text-muted col-span-full py-8 text-center">
+            Nothing matches. Rate a few frames first.
+          </p>
+        }
+      </div>
+      <div
+        class="bg-surface border-border rounded-theme flex flex-wrap items-center gap-x-3 gap-y-2 border p-2"
+      >
+        <b class="px-1 text-xs">{{ roll[sel].name }}</b>
+        <div class="flex" role="group" aria-label="Rating">
+          @for (n of [1, 2, 3, 4, 5]; track n) {
+            <button
+              type="button"
+              [class]="starBtn(n)"
+              [aria-label]="'Rate ' + n + ' stars'"
+              (click)="rate(n)"
+            >
+              ★
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [aria-pressed]="rolls[sel].flag === 'pick'"
+          (click)="flag('pick')"
+        >
+          <icon name="lucide:flag" class="size-4" />Pick
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [aria-pressed]="rolls[sel].flag === 'reject'"
+          (click)="flag('reject')"
+        >
+          <icon name="lucide:x" class="size-4" />Reject
+        </button>
+        <span class="text-muted ml-auto text-[11px] @max-md:hidden"
+          >Keys: 1–5 rate · P pick · X reject · ← →</span
+        >
+      </div>
+    </div>
+  } @else if (variant === "map") {
+    <div class="{{ card }} grid-cols-[1.4fr_1fr] @max-3xl:grid-cols-1">
+      <div class="bg-surface grid items-center">
+        <svg
+          viewBox="0 0 400 240"
+          class="block h-auto w-full"
+          role="group"
+          aria-label="Places"
+        >
+          <rect width="400" height="240" class="fill-accent-soft" />
+          <path [d]="coast" class="fill-surface stroke-border" />
+          <path
+            d="M0 0 H400 V120 C340 140 300 90 250 110 S120 60 0 120 Z"
+            class="fill-surface stroke-border"
+          />
+          <path [d]="lake" class="fill-accent-soft stroke-border" />
+          @for (p of places; track p.id) {
+            <g
+              class="cursor-pointer"
+              role="button"
+              tabindex="0"
+              [aria-label]="p.name + ', ' + p.n + ' photos'"
+              [aria-pressed]="p.id === place"
+              (click)="place = p.id"
+              (keydown.enter)="place = p.id"
+            >
+              <circle
+                [cx]="p.x"
+                [cy]="p.y"
+                [r]="pinR(p.n)"
+                [class]="
+                  p.id === place ? 'fill-accent stroke-bg' : 'fill-fg stroke-bg'
+                "
+                stroke-width="2"
+              />
+              <text
+                [x]="p.x"
+                [y]="p.y + 4"
+                text-anchor="middle"
+                class="fill-bg text-[11px] font-semibold"
+              >
+                {{ p.n }}
+              </text>
+            </g>
+          }
+        </svg>
+      </div>
+      <div class="grid content-start gap-3 p-5 @max-md:p-4">
+        <p class="text-muted text-xs">
+          {{ places.length }} places · {{ placeObj.n }} photos here
+        </p>
+        <h2 class="t-h3 font-semibold">{{ placeObj.name }}</h2>
+        <div class="flex flex-wrap gap-1.5">
+          @for (p of places; track p.id) {
+            <button
+              type="button"
+              [class]="chipCls(p.id === place)"
+              (click)="place = p.id"
+            >
+              {{ p.name }}
+            </button>
+          }
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          @for (s of placeObj.photos; track s) {
+            <img
+              [src]="s"
+              alt=""
+              class="bg-surface-2 aspect-[4/3] w-full rounded-[calc(var(--radius)/2)] object-cover"
+            />
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "timeline") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)_auto]" data-tl>
+      <div class="col-span-full flex flex-wrap items-center gap-2 p-4 pb-2">
+        <h2 class="t-h3 mr-auto font-semibold">Library</h2>
+        {{-- always laid out, hidden until Select, so the row never reflows --}}
+        <span [class]="'text-sm font-medium ' + (selecting ? '' : 'invisible')"
+          >{{ picked.length }} selected</span
+        >
+        <button
+          type="button"
+          [class]="'btn btn-ghost ' + (selecting ? '' : 'invisible')"
+          [disabled]="!picked.length"
+        >
+          <icon name="lucide:share" class="size-4" />Share
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          [aria-pressed]="selecting"
+          (click)="toggleSelecting()"
+        >
+          {{ selecting ? "Done" : "Select" }}
+        </button>
+      </div>
+      <div class="relative h-96 overflow-y-auto px-4 pb-4" data-scroll>
+        @for (m of months; track m.id) {
+          <h3
+            class="bg-bg/90 sticky top-0 z-10 py-2 text-sm font-semibold backdrop-blur"
+            [data-m]="m.id"
+          >
+            {{ m.label }}
+          </h3>
+          <div
+            class="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1"
+          >
+            @for (p of m.photos; track p.key) {
+              <button
+                type="button"
+                [class]="tileCls(p.key)"
+                [aria-pressed]="picked.includes(p.key)"
+                [aria-label]="m.short + ' photo ' + ($index + 1)"
+                (click)="tapPhoto(p.key)"
+              >
+                <img
+                  [src]="p.src"
+                  alt=""
+                  loading="lazy"
+                  class="size-full object-cover"
+                />
+                @if (picked.includes(p.key)) {
+                  <span
+                    class="bg-accent text-on-accent absolute top-1 right-1 grid size-5 place-items-center rounded-full"
+                    ><icon name="lucide:check" class="size-3"
+                  /></span>
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <nav
+        class="border-border grid content-start gap-0.5 border-l px-1.5 py-2"
+        aria-label="Jump to month"
+      >
+        @for (m of months; track m.id) {
+          <button
+            type="button"
+            [class]="
+              'rounded-full px-2 py-1 text-[11px] transition-colors ' +
+              (m.id === onMonth
+                ? 'bg-fg text-bg font-semibold'
+                : 'text-muted hover:text-fg')
+            "
+            (click)="jump(m.id, $event)"
+          >
+            {{ m.short }}
+          </button>
+        }
+      </nav>
+    </div>
+  } @else if (variant === "challenge") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)]">
+      <header class="bg-accent-soft grid gap-2 p-5 @max-md:p-4">
+        <p class="text-accent text-xs font-semibold tracking-wide uppercase">
+          Weekly challenge · {{ challenge.left }}
+        </p>
+        <h2 class="t-h2 font-semibold">{{ challenge.theme }}</h2>
+        <p class="text-muted max-w-prose">{{ challenge.brief }}</p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <span class="bg-bg rounded-full px-3 py-1 text-xs font-medium"
+            ><b class="num">{{ left }}</b>
+            {{ left === 1 ? "vote" : "votes" }} left</span
+          >
+          <div class="flex gap-4" role="tablist">
+            @for (t of ["Entries", "Leaders", "Rules"]; track t) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="t === chTab"
+                [class]="
+                  'border-b-2 pb-1 text-sm transition-colors ' +
+                  (t === chTab
+                    ? 'border-fg font-semibold'
+                    : 'text-muted hover:text-fg border-transparent')
+                "
+                (click)="chTab = t"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+        </div>
+      </header>
+      <div class="p-5 @max-md:p-4">
+        @if (chTab === "Entries") {
+          <ul
+            class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3"
+          >
+            @for (e of entries; track e.i) {
+              <li class="relative grid grid-cols-[minmax(0,1fr)] gap-1.5">
+                <img
+                  [src]="e.src"
+                  alt=""
+                  loading="lazy"
+                  class="bg-surface-2 rounded-theme aspect-[4/3] w-full object-cover"
+                />
+                <button
+                  type="button"
+                  [class]="voteCls(e.i) + ' absolute top-2 right-2'"
+                  [aria-pressed]="votes.includes(e.i)"
+                  [disabled]="!votes.includes(e.i) && left === 0"
+                  [aria-label]="'Vote for ' + e.by"
+                  (click)="vote(e.i)"
+                >
+                  <icon name="lucide:arrow-big-up" class="size-3.5" />{{
+                    votes.includes(e.i) ? "Voted" : "Vote"
+                  }}
+                </button>
+                <span class="flex items-center gap-2">
+                  <span [class]="disc(e.i, 'size-6 text-[10px]')">{{
+                    initials(e.by)
+                  }}</span>
+                  <span class="min-w-0 flex-1 truncate text-xs">{{
+                    e.by
+                  }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        } @else if (chTab === "Leaders") {
+          <ol class="grid gap-2">
+            @for (e of leaders; track e.i) {
+              <li
+                class="border-border rounded-theme flex items-center gap-3 border p-2"
+              >
+                <b class="num w-6 text-center">{{ $index + 1 }}</b>
+                <img
+                  [src]="e.src"
+                  alt=""
+                  class="bg-surface-2 size-12 rounded-[calc(var(--radius)/2)] object-cover"
+                />
+                <span class="min-w-0 flex-1 truncate">{{ e.by }}</span>
+                <span class="num text-muted text-xs">{{ e.v }} votes</span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <ul class="text-muted grid list-disc gap-1 pl-5">
+            <li>One entry per person, shot this week.</li>
+            <li>Three votes each; you can move a vote until the deadline.</li>
+            <li>{{ challenge.prize }}.</li>
+          </ul>
+        }
+      </div>
+    </div>
+  } @else if (variant === "album") {
+    <div class="{{ card }} grid-cols-[1.5fr_1fr] @max-3xl:grid-cols-1">
+      <div class="grid content-start gap-3 p-5 @max-md:p-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <h2 class="t-h3 font-semibold">{{ albumInfo.name }}</h2>
+            <p class="text-muted text-xs">
+              Shared album · {{ albumInfo.n }} photos ·
+              {{ members.length }} people can add
+            </p>
+          </div>
+          <div class="flex -space-x-2">
+            @for (m of members; track m) {
+              <span
+                [class]="disc($index, 'ring-bg size-8 text-xs ring-2')"
+                [title]="m"
+                >{{ initials(m) }}</span
+              >
+            }
+          </div>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:user-plus" class="size-4" />Invite
+          </button>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          @for (p of albumPhotos; track p.i) {
+            <figure
+              class="group bg-surface-2 relative overflow-hidden rounded-[calc(var(--radius)/2)]"
+            >
+              <img
+                [src]="p.src"
+                alt=""
+                loading="lazy"
+                class="aspect-square w-full object-cover"
+              />
+              <span
+                [class]="
+                  disc(
+                    p.by,
+                    'ring-bg absolute top-1.5 left-1.5 size-6 text-[10px] ring-2'
+                  )
+                "
+                >{{ initials(members[p.by]) }}</span
+              >
+              <button
+                type="button"
+                class="bg-bg/85 absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
+                [aria-pressed]="hearts.includes(p.i)"
+                aria-label="Like"
+                (click)="heart(p.i)"
+              >
+                @if (hearts.includes(p.i)) {
+                  <icon
+                    name="lucide:heart"
+                    class="text-danger size-3 fill-current"
+                  />
+                } @else {
+                  <icon name="lucide:heart" class="size-3" />
+                }
+                <span class="num">{{
+                  p.likes + (hearts.includes(p.i) ? 1 : 0)
+                }}</span>
+              </button>
+            </figure>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border bg-surface grid grid-rows-[auto_1fr_auto] border-l @max-3xl:border-t @max-3xl:border-l-0"
+      >
+        <h3 class="border-border border-b p-4 text-sm font-semibold">
+          Activity
+        </h3>
+        <ul
+          class="grid h-56 content-start gap-3 overflow-y-auto p-4"
+          aria-live="polite"
+        >
+          @for (c of newestFirst; track $index) {
+            <li class="flex gap-2.5">
+              <span [class]="disc(c.by, 'size-7 text-[10px]')">{{
+                initials(members[c.by])
+              }}</span>
+              <p class="min-w-0 flex-1">
+                <b class="font-medium">{{ members[c.by] }}</b>
+                <span class="text-muted text-xs">{{ c.at }}</span><br />{{
+                  c.text
+                }}
+              </p>
+            </li>
+          }
+        </ul>
+        <form
+          class="border-border flex gap-2 border-t p-3"
+          (submit)="post($event)"
+        >
+          <input
+            class="input min-w-0"
+            [value]="draft"
+            placeholder="Add a comment"
+            aria-label="Comment"
+            (input)="draft = valOf($event)"
+          />
+          <button
+            type="submit"
+            class="btn btn-primary flex-none"
+            [disabled]="!draft.trim()"
+          >
+            Post
+          </button>
+        </form>
+      </aside>
+    </div>
+  } @else if (variant === "stats") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-5 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="t-h3 mr-auto font-semibold">Insights</h2>
+        <div
+          class="bg-surface-2 rounded-theme flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Range"
+        >
+          @for (r of ranges; track r.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="r.id === range"
+              [class]="segCls(r.id === range)"
+              (click)="range = r.id"
+            >
+              {{ r.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Metric">
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="metric === 'views'"
+          [class]="sizeCls(metric === 'views')"
+          (click)="metric = 'views'"
+        >
+          <span class="text-muted text-xs">Views</span>
+          <b class="t-h3 num">{{ num(sumOf("views")) }}</b>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="metric === 'dl'"
+          [class]="sizeCls(metric === 'dl')"
+          (click)="metric = 'dl'"
+        >
+          <span class="text-muted text-xs">Downloads</span>
+          <b class="t-h3 num">{{ num(sumOf("dl")) }}</b>
+        </button>
+      </div>
+      <p class="text-xs">
+        <span
+          [class]="
+            delta >= 0
+              ? 'text-success font-semibold'
+              : 'text-danger font-semibold'
+          "
+          >{{ delta >= 0 ? "+" : "" }}{{ delta }}%</span
+        >
+        <span class="text-muted"> vs the {{ range }} days before</span>
+      </p>
+      <div class="flex h-32 items-end gap-px" aria-hidden="true">
+        @for (d of slice; track $index) {
+          <span
+            class="bg-accent/80 hover:bg-accent min-w-0 flex-1 rounded-t-[2px]"
+            [style]="barStyle(d)"
+          ></span>
+        }
+      </div>
+      <ol class="grid gap-1">
+        @for (p of ranked; track p.i) {
+          <li
+            class="grid grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_auto] items-center gap-3 py-1"
+          >
+            <span class="text-muted num text-xs">{{ $index + 1 }}</span>
+            <img
+              [src]="p.src"
+              alt=""
+              class="bg-surface-2 size-10 rounded-[calc(var(--radius)/2)] object-cover"
+            />
+            <span class="truncate">{{ p.t }}</span>
+            <span class="num text-xs">{{
+              num(metric === "views" ? p.views : p.dl)
+            }}</span>
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (variant === "delivery") {
+    <div class="{{ card }} grid-cols-[1.4fr_1fr] @max-3xl:grid-cols-1">
+      <div class="grid content-start gap-4 p-5 @max-md:p-4">
+        <div>
+          <p class="text-muted text-xs tracking-wide uppercase">
+            Ada &amp; Tom · 14 Sep 2026
+          </p>
+          <h2 class="t-h3 font-semibold">Your photos are ready</h2>
+        </div>
+        @for (s of sets; track s.id) {
+          <label class="border-border rounded-theme grid gap-2 border p-3">
+            <span class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                class="accent-accent size-4"
+                [checked]="chosenSets.includes(s.id)"
+                (change)="toggleSet(s.id)"
+              />
+              <b class="font-medium">{{ s.label }}</b>
+              <span class="text-muted ml-auto text-xs">{{ s.n }} photos</span>
+            </span>
+            <span class="grid grid-cols-6 gap-1">
+              @for (t of s.thumbs; track t) {
+                <img
+                  [src]="t"
+                  alt=""
+                  loading="lazy"
+                  class="bg-surface-2 aspect-[4/3] w-full rounded-[calc(var(--radius)/3)] object-cover"
+                />
+              }
+            </span>
+          </label>
+        }
+      </div>
+      <aside
+        class="border-border bg-surface grid content-start gap-3 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+      >
+        <h3 class="font-semibold">Download</h3>
+        <div class="grid gap-2" role="radiogroup" aria-label="Size">
+          @for (z of dlSizes; track z.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="z.id === dlSize"
+              [class]="sizeCls(z.id === dlSize)"
+              (click)="dlSize = z.id; prog = -1"
+            >
+              <b class="font-medium">{{ z.label }}</b>
+              <span class="text-muted text-xs">{{ z.note }}</span>
+            </button>
+          }
+        </div>
+        <p class="text-sm">
+          <b class="num">{{ dlCount }}</b> photos · about
+          <b class="num">{{ num(dlMb) }} MB</b>
+        </p>
+        @if (prog >= 100) {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 text-sm font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="size-4" />Ready:
+            {{ dlCount }} photos, {{ num(dlMb) }} MB
+          </p>
+        } @else if (prog >= 0) {
+          <div class="grid gap-1" role="status">
+            <span class="text-muted text-xs">Zipping… {{ prog }}%</span>
+            <span class="bg-surface-2 block h-2 overflow-hidden rounded-full"
+              ><span
+                class="bg-accent block h-full transition-[width]"
+                [style]="progStyle"
+              ></span
+            ></span>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="!dlCount"
+            (click)="startDl()"
+          >
+            <icon name="lucide:download" class="size-4" />Download
+            {{ dlCount }} photos
+          </button>
+        }
+        <p class="text-muted text-xs">
+          Link works for 30 days. Personal-use licence included.
+        </p>
+      </aside>
+    </div>
+  } @else if (variant === "duplicates") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="mr-auto">
+          <h2 class="t-h3 font-semibold">Duplicates</h2>
+          <p class="text-muted text-xs">
+            We keep the sharpest of each burst. Tap another to keep it instead.
+          </p>
+        </div>
+        @if (openGroups.length) {
+          <button type="button" class="btn btn-primary" (click)="mergeAll()">
+            Merge all · free {{ freeMb }} MB
+          </button>
+        }
+      </div>
+      @if (freed) {
+        <p
+          class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 text-sm"
+          role="status"
+        >
+          <icon name="lucide:sparkles" class="size-4" />Freed {{ freed }} MB.
+          Removed shots sit in Recently deleted for 30 days.
+        </p>
+      }
+      @for (g of openGroups; track g.id) {
+        <div class="border-border rounded-theme grid gap-2 border p-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <b class="font-medium">{{ g.label }}</b>
+            <span class="text-muted text-xs">{{ g.n }} similar</span>
+            <button
+              type="button"
+              class="btn btn-ghost ml-auto"
+              (click)="merge(g.id)"
+            >
+              Keep 1, delete {{ g.n - 1 }}
+            </button>
+          </div>
+          <div class="grid grid-cols-[repeat(4,minmax(0,9rem))] gap-2">
+            @for (s of g.shots; track $index) {
+              <button
+                type="button"
+                [class]="shotCls(g.id, $index)"
+                [aria-pressed]="keep[g.id] === $index"
+                [aria-label]="'Keep shot ' + ($index + 1)"
+                (click)="setKeep(g.id, $index)"
+              >
+                <img
+                  [src]="s"
+                  alt=""
+                  loading="lazy"
+                  class="aspect-square w-full object-cover"
+                />
+                @if (keep[g.id] === $index) {
+                  <span
+                    class="bg-accent text-on-accent absolute bottom-1 left-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    >Keep</span
+                  >
+                }
+                @if (g.best === $index) {
+                  <span
+                    class="bg-bg/85 absolute top-1 right-1 rounded-full px-1.5 py-0.5 text-[10px]"
+                    >Sharpest</span
+                  >
+                }
+              </button>
+            }
+          </div>
+        </div>
+      } @empty {
+        <p class="text-muted py-6 text-center">
+          No duplicates left. Nice and tidy.
+        </p>
+      }
+    </div>
+  } @else if (variant === "search") {
+    <div class="{{ card }} grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4">
+      <label
+        class="border-border bg-surface rounded-theme flex items-center gap-2 border px-3"
+      >
+        <icon name="lucide:search" class="text-muted size-4 flex-none" />
+        <input
+          class="min-w-0 flex-1 bg-transparent py-2.5 outline-none"
+          type="search"
+          [value]="q"
+          placeholder="Search your photos: dog on the beach, 2025…"
+          aria-label="Search photos"
+          (input)="setQ($event)"
+        />
+      </label>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-muted text-xs">Try</span>
+        @for (c of searchChips; track c) {
+          <button
+            type="button"
+            [class]="chipCls(q.toLowerCase().includes(c.toLowerCase()))"
+            (click)="addChip(c)"
+          >
+            {{ c }}
+          </button>
+        }
+        @if (q) {
+          <button
+            type="button"
+            class="text-muted hover:text-fg text-xs underline underline-offset-2"
+            (click)="q = ''"
+          >
+            Clear
+          </button>
+        }
+      </div>
+      <p class="text-muted text-xs" aria-live="polite">
+        {{ hits.length }} {{ hits.length === 1 ? "photo" : "photos" }}
+      </p>
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
+        @for (p of hits; track p.i) {
+          <li
+            class="bg-surface-2 relative overflow-hidden rounded-[calc(var(--radius)/2)]"
+          >
+            <img
+              [src]="p.src"
+              alt=""
+              loading="lazy"
+              class="aspect-square w-full object-cover"
+            />
+            <span
+              class="bg-bg/85 absolute bottom-1 left-1 rounded-full px-2 py-0.5 text-[10px]"
+              >{{ p.t[2] }} · {{ p.y }}</span
+            >
+          </li>
+        } @empty {
+          <li class="text-muted col-span-full py-8 text-center">
+            No photos match "{{ q }}". Try a place or a year.
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "memories") {
+    <div
+      class="{{
+        card
+      }} grid-cols-[auto_1fr] items-center gap-6 p-5 @max-3xl:grid-cols-1 @max-md:p-4"
+    >
+      <div
+        class="bg-surface-2 focus-visible:ring-accent relative mx-auto aspect-[9/16] w-72 max-w-full overflow-hidden rounded-[calc(var(--radius)*1.5)] outline-none focus-visible:ring-2"
+        tabindex="0"
+        role="group"
+        aria-roledescription="story"
+        [aria-label]="
+          memory.title + ', ' + (slide + 1) + ' of ' + memory.slides.length
+        "
+        (keydown)="memKey($event)"
+      >
+        @for (s of [memory.slides[slide]]; track s.cap) {
+          <img [src]="s.src" [alt]="s.cap" class="size-full object-cover" />
+        }
+        <span
+          class="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/60"
+          aria-hidden="true"
+        ></span>
+        <span class="absolute inset-x-3 top-3 flex gap-1" aria-hidden="true">
+          @for (s of memory.slides; track s.cap) {
+            <span class="h-0.5 flex-1 overflow-hidden rounded-full bg-white/35"
+              ><span [class]="segFill($index)"></span
+            ></span>
+          }
+        </span>
+        <p class="absolute inset-x-4 top-7 text-white">
+          <b class="block text-lg leading-tight">{{ memory.title }}</b>
+          <span class="text-xs opacity-80">{{ memory.sub }}</span>
+        </p>
+        <p class="absolute inset-x-4 bottom-4 text-sm text-white">
+          {{ memory.slides[slide].cap }}
+        </p>
+        <button
+          type="button"
+          class="absolute inset-y-0 left-0 w-1/3"
+          aria-label="Previous"
+          (click)="go(-1)"
+        ></button>
+        <button
+          type="button"
+          class="absolute inset-y-0 right-0 w-2/3"
+          aria-label="Next"
+          (click)="go(1)"
+        ></button>
+      </div>
+      <div class="grid content-start gap-3">
+        <p class="text-muted text-xs tracking-wide uppercase">Memories</p>
+        <h2 class="t-h2 font-semibold">{{ memory.title }}</h2>
+        <p class="text-muted">
+          Tap the right side for the next photo, the left to go back. Arrow keys
+          work too.
+        </p>
+        <p class="num text-sm">
+          <b>{{ slide + 1 }}</b> / {{ memory.slides.length }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-primary"
+            [aria-pressed]="playing"
+            (click)="togglePlay()"
+          >
+            @if (playing) {
+              <icon name="lucide:pause" class="size-4" />Pause
+            } @else {
+              <icon name="lucide:play" class="size-4" />Play
+            }
+          </button>
+          <button type="button" class="btn btn-ghost">
+            <icon name="lucide:share" class="size-4" />Share as video
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</section>
