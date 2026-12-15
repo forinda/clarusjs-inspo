@@ -2837,6 +2837,66 @@ export const catalog: Record<
         label: "SQL editor and results",
         note: "Schema tree, editor with run, sortable results grid with row count and timing.",
       },
+      {
+        id: "paths",
+        label: "User paths",
+        note: "Columns of next steps, as in Plausible's journey explorer and Mixpanel Flows: pick a start, then a step; drop-off stays visible in every column.",
+      },
+      {
+        id: "realtime",
+        label: "Realtime overview",
+        note: "One big number for the last 30 minutes over per-minute bars, as in GA4 Realtime; top pages and sources update with it, and pause freezes the feed.",
+      },
+      {
+        id: "attribution",
+        label: "Attribution models",
+        note: "Same conversion paths, five credit rules, as in GA4 model comparison: switching the model moves credit between channels and shows the shift against last click.",
+      },
+      {
+        id: "geo",
+        label: "Geo tile map",
+        note: "Equal-size country tiles shaded by value, so small countries stay visible and clickable; a ranked list and a detail card stay in sync with the map.",
+      },
+      {
+        id: "notebook",
+        label: "Analysis notebook",
+        note: "Prose, charts and numbers in one reading order, as in Hex and Amplitude Notebooks: the argument leads, charts back it up; edit notes in place, fold charts.",
+      },
+      {
+        id: "dashgrid",
+        label: "Dashboard layout editor",
+        note: "Edit mode makes the grid's rules visible (dashed tiles, handles, S/M/L widths), as in Metabase and Looker; drag to reorder, or use arrow buttons from the keyboard.",
+      },
+      {
+        id: "metrictree",
+        label: "Metric tree",
+        note: "The north-star metric broken into the inputs that multiply or add up to it; expand a driver to find what moved, with the biggest leaf mover flagged.",
+      },
+      {
+        id: "forecast",
+        label: "Forecast with interval",
+        note: "Actuals solid, forecast dashed inside a shaded 80% or 95% band; the target line answers the real question: when do we hit it, if the trend holds?",
+      },
+      {
+        id: "ask",
+        label: "Ask in plain words",
+        note: "A question becomes chips showing how it was read, a chart, and the SQL on request, as in ThoughtSpot and Metabase's Metabot; unknown terms say so instead of guessing.",
+      },
+      {
+        id: "catalog",
+        label: "Metric catalog",
+        note: "One governed definition per metric with owner, formula, source and certified or draft status, as in dbt's semantic layer and Looker; search and filter by domain.",
+      },
+      {
+        id: "heatmap",
+        label: "Page heatmap",
+        note: "Clicks, scroll depth and rage clicks over the same page, as in Hotjar and Microsoft Clarity; each view comes with the one or two findings it shows.",
+      },
+      {
+        id: "sessions",
+        label: "Session replay",
+        note: "Replay beside a timeline of events marked by kind, as in PostHog and FullStory; click an event to jump there, rage clicks and errors stand out in colour.",
+      },
     ],
   },
   devops: {
