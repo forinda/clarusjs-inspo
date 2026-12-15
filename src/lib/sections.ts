@@ -437,6 +437,76 @@ export const catalog: Record<
         label: "Scrolling marquee",
         note: "Huge scrolling band of reassurance phrases above one button. Loud; expressive pages only.",
       },
+      {
+        id: "calculator",
+        label: "Savings calculator",
+        note: "A team-size slider turns into hours saved a month, beside the button. The visitor works out the value themselves; state the estimate's basis.",
+      },
+      {
+        id: "countdown",
+        label: "Countdown offer",
+        note: "A ticking days–hours–minutes timer on a time-boxed discount. Only for a real deadline; a fake one costs trust.",
+      },
+      {
+        id: "checklist",
+        label: "Trial checklist",
+        note: "What the trial includes as a checklist beside the button, with what happens when it ends. Answers “what's the catch?” first.",
+      },
+      {
+        id: "dual",
+        label: "Two paths",
+        note: "Self-serve and sales-led side by side as equal cards. Lets each buyer pick their own route instead of one button for all.",
+      },
+      {
+        id: "video",
+        label: "Video tour",
+        note: "A two-minute tour poster with a play button beside the trial CTA. For visitors who want to see it before signing up.",
+      },
+      {
+        id: "terminal",
+        label: "Install command",
+        note: "The one command to start, with a copy button. Developer products: the CTA is the first step itself.",
+      },
+      {
+        id: "avatars",
+        label: "Join the crowd",
+        note: "Stacked customer initials and a count above an email field. Social proof right at the decision point.",
+      },
+      {
+        id: "steps",
+        label: "Three steps",
+        note: "How to start in three numbered steps, with the button labelled for step one. Makes the effort look small and concrete.",
+      },
+      {
+        id: "plans",
+        label: "Plan picker",
+        note: "A plan switch updates the price and the button's words. One CTA that fits Free, Pro and Business.",
+      },
+      {
+        id: "persona",
+        label: "Pick your role",
+        note: "“Which describes you?” chips rewrite the headline and button. Speaks to each reader without four sections.",
+      },
+      {
+        id: "dismissible",
+        label: "Dismissible bar",
+        note: "A slim announcement bar for a new feature, with a close button. Light touch; respect the dismissal.",
+      },
+      {
+        id: "quote",
+        label: "Quote and CTA",
+        note: "A customer's result in large type beside a small card offering the same. The quote does the persuading.",
+      },
+      {
+        id: "stats",
+        label: "Stats and CTA",
+        note: "The case in three numbers, then one button. For skimmers who scrolled to the bottom.",
+      },
+      {
+        id: "booking",
+        label: "Book a slot",
+        note: "Day chips and time slots inline; the button names the chosen time. Removes the calendar round-trip for sales demos.",
+      },
     ],
   },
   integrations: {
