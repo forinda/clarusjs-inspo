@@ -2537,6 +2537,71 @@ export const catalog: Record<
         label: "Certificate",
         note: "Name, course, date and a verify ID; share and download beside it.",
       },
+      {
+        id: "flashcards",
+        label: "Flashcard review",
+        note: "Anki's loop: flip with Space, then rate Again to Easy with the next interval on each button; Again re-queues the card.",
+      },
+      {
+        id: "path",
+        label: "Learning path",
+        note: "Duolingo's winding unit path: done, next and locked nodes; the next one opens a start card and unlocks the one after.",
+      },
+      {
+        id: "assignment",
+        label: "Assignment hand-in",
+        note: "Google Classroom's layout: brief and rubric on the left, a Your work card with files, Turn in and Unsubmit on the right.",
+      },
+      {
+        id: "gradebook",
+        label: "What-if grades",
+        note: "Canvas What-If scores: type a score, weighted groups recompute the final grade and letter; edits are marked and revertable.",
+      },
+      {
+        id: "sessions",
+        label: "Cohort live sessions",
+        note: "Maven-style cohort schedule shown in your time zone, with day rollover; past calls offer the recording.",
+      },
+      {
+        id: "discussion",
+        label: "Course forum",
+        note: "Threads tagged by lesson with votes, as Coursera and Ed Discussion do; filter to unanswered or instructor-answered.",
+      },
+      {
+        id: "exercise",
+        label: "Coding exercise",
+        note: "Codecademy's split: task on the left, editor with its checks on the right; Run ticks each check, hints only for the failing ones.",
+      },
+      {
+        id: "enroll",
+        label: "Enrol box",
+        note: "Udemy-style buy box: one course or all-access, coupon validated in place, struck-through price when it applies.",
+      },
+      {
+        id: "mastery",
+        label: "Skill mastery grid",
+        note: "Khan Academy's mastery squares: five levels by fill, a legend under the grid, practise to move a skill up.",
+      },
+      {
+        id: "transcript",
+        label: "Searchable transcript",
+        note: "Coursera's interactive transcript: search highlights matches and counts lines, click a line to jump there.",
+      },
+      {
+        id: "planner",
+        label: "Study pace planner",
+        note: "Hours a week and study days in, finish date and minutes per session out, as Coursera's learning plan sets goals.",
+      },
+      {
+        id: "league",
+        label: "Weekly league",
+        note: "Duolingo leagues: XP board with promotion and demotion zones marked by rule and colour, and the gap to promotion.",
+      },
+      {
+        id: "placement",
+        label: "Placement picker",
+        note: "Goal, self-rated level and daily goal pick the starting unit, as Duolingo and Brilliant onboarding do, with a test as the alternative.",
+      },
     ],
   },
   maps: {
