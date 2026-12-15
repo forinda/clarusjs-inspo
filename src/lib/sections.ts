@@ -1082,6 +1082,71 @@ export const catalog: Record<
         label: "Alternating blocks",
         note: "Steps alternate sides with a large visual each. Tells a story; long.",
       },
+      {
+        id: "bignum",
+        label: "Big numerals",
+        note: "Ruled rows with an oversized 01–04 that takes the accent on hover, in the editorial style of agency sites like Trawelt. The number is the visual.",
+      },
+      {
+        id: "stacked",
+        label: "Stacking cards",
+        note: "Each step card sticks and the next slides over it as you scroll, as on Kalstore. Pure CSS sticky; the heading stays beside it.",
+      },
+      {
+        id: "checklist",
+        label: "Setup checklist",
+        note: "Tick steps off and the progress bar fills, like the setup lists in Stripe and Linear. The process as something the visitor starts.",
+      },
+      {
+        id: "duration",
+        label: "Time per step",
+        note: "Minutes per step and a total in the heading; ticking what doesn't apply takes it off. Answers 'how long will this take?' honestly.",
+      },
+      {
+        id: "media",
+        label: "Steps with a preview",
+        note: "Vertical step tabs beside a product preview that changes with them, as on Function's how-it-works. Arrow keys move between steps.",
+      },
+      {
+        id: "roles",
+        label: "Who does what",
+        note: "Each step split into your part and ours, with a switch to show only yours. For services where effort is the worry.",
+      },
+      {
+        id: "cycle",
+        label: "Loop",
+        note: "Four stages around a repeat icon; pick one to read it. For work that never ends, like Flora's ideate, iterate, scale.",
+      },
+      {
+        id: "gantt",
+        label: "Week chart",
+        note: "Phases as overlapping bars across eight weeks; click one for its deliverables. Shows parallel work a numbered list hides.",
+      },
+      {
+        id: "compare",
+        label: "Old way vs new",
+        note: "A switch between six steps today and three with the product. Makes the saving countable.",
+      },
+      {
+        id: "chat",
+        label: "As a conversation",
+        note: "The process as the questions buyers ask, revealed two at a time in chat bubbles. Reads like support, not a brochure.",
+      },
+      {
+        id: "minimal",
+        label: "Bracketed columns",
+        note: "Four ruled columns with [1]–[4] in mono and an uppercase title, as on Clay and Beside. Quietest option; sits under a busy hero.",
+      },
+      {
+        id: "tracker",
+        label: "Order tracker",
+        note: "A status bar with times per stage and a button to advance it, like a delivery tracker. For processes the customer waits on.",
+      },
+      {
+        id: "paths",
+        label: "Pick your path",
+        note: "Choose new or switching and the steps change to match. One section, two audiences, no irrelevant steps.",
+      },
     ],
   },
   team: {
