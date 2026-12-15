@@ -343,3 +343,72 @@ export const exportsTo = [
   { name: "CSV by email", when: "On demand" },
   { name: "Warehouse", when: "Hourly" },
 ];
+
+export const features = [
+  {
+    icon: "layout-dashboard" as const,
+    title: "Live dashboards",
+    body: "Every chart updates as events land. No refresh, no stale numbers.",
+  },
+  {
+    icon: "filter" as const,
+    title: "Funnels",
+    body: "See exactly where users drop off, step by step.",
+  },
+  {
+    icon: "repeat" as const,
+    title: "Retention",
+    body: "Cohort curves that show whether users come back.",
+  },
+  {
+    icon: "bell" as const,
+    title: "Alerts",
+    body: "Get pinged when a metric moves outside its normal range.",
+  },
+  {
+    icon: "split" as const,
+    title: "Segments",
+    body: "Slice any chart by plan, country or custom property.",
+  },
+  {
+    icon: "share" as const,
+    title: "Exports",
+    body: "Send any view to Slack, CSV or your warehouse.",
+  },
+];
+
+export const steps = [
+  {
+    title: "Add the snippet",
+    body: "One script tag or SDK call. Events start flowing in under a minute.",
+  },
+  {
+    title: "Name your events",
+    body: "Pick the actions that matter: signed up, invited, upgraded.",
+  },
+  {
+    title: "Build a dashboard",
+    body: "Start from a template or drag charts onto a blank board.",
+  },
+  {
+    title: "Share and get alerts",
+    body: "Send views to Slack and get pinged when a metric moves.",
+  },
+];
+
+export const checklist = [
+  "Unlimited dashboards",
+  "Funnels with any number of steps",
+  "Cohort retention curves",
+  "Anomaly alerts",
+  "Custom properties",
+  "Saved segments",
+  "Slack and email digests",
+  "CSV and warehouse export",
+  "SSO and SCIM",
+  "Role-based access",
+  "EU or US data residency",
+  "99.9% uptime SLA",
+];
+
+export const ownHead = ["sticky", "checklist", "accordion", "index"];
