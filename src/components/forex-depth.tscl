@@ -1,0 +1,154 @@
+<script lang="ts">
+  // Depth of market: a price ladder with resting size on each side, bars to read where liquidity sits, a cumulative
+  // switch, and a click on a level to stage a limit order there (cTrader DoM, MetaTrader depth of market).
+  import { browser } from "clarusjs/runtime";
+  import {
+    pairs,
+    sym,
+    liveRate,
+    quoteOf,
+    price,
+    pip,
+    noise,
+  } from "~/lib/fx.ts";
+
+  const p = pairs[0];
+  const LEVELS = 8;
+  let t = state(0);
+  let cum = state(false);
+  let staged = state<{ side: string; px: number } | null>(null);
+  const q = derived(() => quoteOf(liveRate(p.base, p.quote, t), p));
+  // size in millions at level i (0 = best) for a side; seeded and shifting a little each tick
+  const size = (side: number, i: number) =>
+    Math.round((1 + i * 0.6 + (noise(i + side * 9, t % 7) + 0.5) * 4) * 10) /
+    10;
+  const asks = derived(() => {
+    let run = 0;
+    return Array.from({ length: LEVELS }, (_, i) => {
+      run += size(1, i);
+      return { px: q.ask + i * pip(p.quote), sz: cum ? run : size(1, i) };
+    }).reverse();
+  });
+  const bids = derived(() => {
+    let run = 0;
+    return Array.from({ length: LEVELS }, (_, i) => {
+      run += size(0, i);
+      return { px: q.bid - i * pip(p.quote), sz: cum ? run : size(0, i) };
+    });
+  });
+  const max = derived(() =>
+    Math.max(...asks.map((l) => l.sz), ...bids.map((l) => l.sz)),
+  );
+  const w = (sz: number) => "width:" + ((sz / max) * 100).toFixed(1) + "%";
+  const spread = derived(() => ((q.ask - q.bid) / pip(p.quote)).toFixed(1));
+  const total = (side: number) =>
+    Array.from({ length: LEVELS }, (_, i) => size(side, i)).reduce(
+      (a, b) => a + b,
+      0,
+    );
+  const bidTotal = derived(() => total(0));
+  const askTotal = derived(() => total(1));
+  const stage = (side: string, px: number) => (staged = { side, px });
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (t = t + 1), 1400);
+    return () => clearInterval(id);
+  });
+  const row =
+    "grid w-full grid-cols-[1fr_6rem_1fr] items-center gap-2 px-3 py-1 text-sm num hover:bg-surface-2";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto max-w-xl overflow-hidden border"
+>
+  <div
+    class="border-border flex flex-wrap items-center gap-3 border-b px-4 py-3"
+  >
+    <h3 class="font-semibold">{{ sym(p) }} depth</h3>
+    <span class="text-muted text-sm">spread {{ spread }} pips</span>
+    <span class="flex-1"></span>
+    <label class="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        class="size-4 accent-[var(--accent)]"
+        [checked]="cum"
+        (change)="cum = !cum"
+        data-cum
+      />
+      Cumulative
+    </label>
+  </div>
+  <div class="text-muted grid grid-cols-[1fr_6rem_1fr] gap-2 px-3 pt-2 text-xs">
+    <span>Bid size (M)</span><span class="text-center">Price</span
+    ><span class="text-right">Ask size (M)</span>
+  </div>
+  <div class="py-1" role="list" aria-label="Asks">
+    @for (l of asks; track $index) {
+      <button
+        type="button"
+        role="listitem"
+        [class]="row"
+        (click)="stage('Sell limit', l.px)"
+        [aria-label]="'Ask ' + price(l.px, p.quote) + ', ' + l.sz + ' million'"
+      >
+        <span></span>
+        <span class="text-center" style="color: var(--danger)">{{
+          price(l.px, p.quote)
+        }}</span>
+        <span class="relative text-right"
+          ><i
+            class="bg-danger-soft absolute inset-y-0 right-0 rounded-sm"
+            [style]="w(l.sz)"
+          ></i
+          ><span class="relative">{{ l.sz.toFixed(1) }}</span></span
+        >
+      </button>
+    }
+  </div>
+  <p class="border-border bg-surface-2 border-y px-3 py-1 text-center text-xs">
+    Spread {{ spread }} pips · bids {{ bidTotal.toFixed(1) }}M vs asks
+    {{ askTotal.toFixed(1) }}M
+  </p>
+  <div class="py-1" role="list" aria-label="Bids">
+    @for (l of bids; track $index) {
+      <button
+        type="button"
+        role="listitem"
+        [class]="row"
+        (click)="stage('Buy limit', l.px)"
+        [aria-label]="'Bid ' + price(l.px, p.quote) + ', ' + l.sz + ' million'"
+      >
+        <span class="relative text-left"
+          ><i
+            class="bg-success-soft absolute inset-y-0 left-0 rounded-sm"
+            [style]="w(l.sz)"
+          ></i
+          ><span class="relative">{{ l.sz.toFixed(1) }}</span></span
+        >
+        <span class="text-center" style="color: var(--success)">{{
+          price(l.px, p.quote)
+        }}</span>
+        <span></span>
+      </button>
+    }
+  </div>
+  <div
+    class="border-border flex min-h-14 flex-wrap items-center gap-3 border-t px-4 py-3 text-sm"
+    aria-live="polite"
+    data-staged
+  >
+    @if (staged) {
+      <span class="flex-1"
+        ><b>{{ staged.side }}</b> 1.00 lot at
+        <b class="num">{{ price(staged.px, p.quote) }}</b></span
+      >
+      <button type="button" class="btn text-sm" (click)="staged = null">
+        Clear
+      </button>
+    } @else {
+      <span class="text-muted"
+        >Click a level to stage a limit order at that price.</span
+      >
+    }
+  </div>
+</div>

@@ -1,0 +1,168 @@
+<script lang="ts">
+  // Trade journal: closed trades with win rate, profit factor, average win against average loss and expectancy, an
+  // equity curve, and filters that recompute all of it, so you see which pair or side actually pays (Myfxbook,
+  // TraderSync, Edgewonk).
+  import { journal } from "~/data/forex.ts";
+  import { pairs, sym, pipValueUsd, usd } from "~/lib/fx.ts";
+
+  type Trade = (typeof journal)[number];
+  let pf = state(-1);
+  let side = state("Both");
+  const used = [...new Set(journal.map((x) => x.pair))];
+  const usdOf = (x: Trade) => x.pips * pipValueUsd(x.lots, pairs[x.pair]);
+  const rows = derived(() =>
+    journal.filter(
+      (x) => (pf < 0 || x.pair === pf) && (side === "Both" || x.side === side),
+    ),
+  );
+  const sides = ["Both", "Buy", "Sell"];
+  const recent = derived(() => [...rows].reverse());
+  const wins = derived(() => rows.filter((x) => usdOf(x) > 0));
+  const losses = derived(() => rows.filter((x) => usdOf(x) <= 0));
+  const sum = (xs: Trade[]) => xs.reduce((s, x) => s + usdOf(x), 0);
+  const net = derived(() => sum(rows));
+  const winRate = derived(() =>
+    rows.length ? (wins.length / rows.length) * 100 : 0,
+  );
+  const factor = derived(() =>
+    sum(losses) ? sum(wins) / Math.abs(sum(losses)) : 0,
+  );
+  const avgWin = derived(() => (wins.length ? sum(wins) / wins.length : 0));
+  const avgLoss = derived(() =>
+    losses.length ? sum(losses) / losses.length : 0,
+  );
+  const curve = derived(() => {
+    let v = 0;
+    const pts = [0, ...rows.map((x) => (v += usdOf(x)))];
+    const mn = Math.min(...pts);
+    const mx = Math.max(...pts);
+    return pts
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          ((i * 600) / Math.max(1, pts.length - 1)).toFixed(1) +
+          " " +
+          (6 + 108 * (1 - (p - mn) / (mx - mn || 1))).toFixed(1),
+      )
+      .join(" ");
+  });
+  const tone = (n: number) =>
+    n >= 0 ? "color: var(--success)" : "color: var(--danger)";
+  const signed = (n: number) => (n >= 0 ? "+" : "") + usd(n);
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-1.5 border-b px-4 py-3"
+  >
+    <h3 class="mr-auto font-semibold">Trade journal</h3>
+    <div class="flex flex-wrap gap-1" role="group" aria-label="Pair">
+      <button
+        type="button"
+        [class]="chip(pf < 0)"
+        [aria-pressed]="pf < 0"
+        (click)="pf = -1"
+      >
+        All pairs
+      </button>
+      @for (i of used; track i) {
+        <button
+          type="button"
+          [class]="chip(pf === i)"
+          [aria-pressed]="pf === i"
+          (click)="pf = i"
+        >
+          {{ sym(pairs[i]) }}
+        </button>
+      }
+    </div>
+    <div class="flex gap-1" role="group" aria-label="Side">
+      @for (s of sides; track s) {
+        <button
+          type="button"
+          [class]="chip(side === s)"
+          [aria-pressed]="side === s"
+          (click)="side = s"
+        >
+          {{ s }}
+        </button>
+      }
+    </div>
+  </div>
+  <dl
+    class="border-border grid grid-cols-5 border-b @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+    aria-live="polite"
+    data-stats
+  >
+    <div class="p-4">
+      <dt class="text-muted text-xs">Net</dt>
+      <dd class="num font-semibold" [style]="tone(net)" data-net>
+        {{ signed(net) }}
+      </dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Trades</dt>
+      <dd class="num font-semibold" data-n>{{ rows.length }}</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Win rate</dt>
+      <dd class="num font-semibold">{{ winRate.toFixed(0) }}%</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Profit factor</dt>
+      <dd class="num font-semibold">{{ factor ? factor.toFixed(2) : "–" }}</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Avg win / loss</dt>
+      <dd class="num font-semibold">
+        {{ usd(avgWin, 0) }} / {{ usd(Math.abs(avgLoss), 0) }}
+      </dd>
+    </div>
+  </dl>
+  <div
+    class="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+  >
+    <div class="p-4">
+      <p class="text-muted text-xs">Equity curve</p>
+      <svg
+        viewBox="0 0 600 120"
+        preserveAspectRatio="none"
+        class="mt-2 h-40 w-full"
+        role="img"
+        aria-label="Running profit across these trades"
+      >
+        <path
+          [d]="curve"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="2"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+    </div>
+    <ul
+      class="border-border divide-border max-h-64 divide-y overflow-y-auto border-l @max-3xl:border-t @max-3xl:border-l-0"
+      data-trades
+    >
+      @for (x of recent; track x.id) {
+        <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-4 py-2 text-sm">
+          <span
+            ><b class="font-mono">{{ sym(pairs[x.pair]) }}</b>
+            <span class="text-muted"
+              >{{ x.side }} {{ x.lots }} · {{ x.day }}</span
+            ></span
+          >
+          <span class="num text-right" [style]="tone(x.pips)"
+            >{{ x.pips > 0 ? "+" : "" }}{{ x.pips }} pips ·
+            {{ signed(usdOf(x)) }}</span
+          >
+        </li>
+      } @empty {
+        <li class="text-muted p-6 text-center text-sm">No trades match.</li>
+      }
+    </ul>
+  </div>
+</div>

@@ -1,0 +1,192 @@
+<script lang="ts">
+  // Pivot points: yesterday's high, low and close turned into support and resistance by the method you pick, drawn on
+  // one scale with the live price, and a sentence on where price sits between levels (Investing.com pivot table).
+  import { browser } from "clarusjs/runtime";
+  import { pivotMethods } from "~/data/forex.ts";
+  import { pairs, sym, liveRate, rate, price, pip, candles } from "~/lib/fx.ts";
+
+  let pi = state(0);
+  let m = state("Classic");
+  let t = state(0);
+  const shown = [0, 1, 2, 4, 8];
+  const p = derived(() => pairs[pi]);
+  // yesterday's bar: the last daily candle before today
+  const y = derived(() => candles(2, rate(p.base, p.quote), 0.006, pi + 5)[0]);
+  const levels = derived(() => {
+    const { h, l, c } = y;
+    const r = h - l;
+    if (m === "Fibonacci") {
+      const pp = (h + l + c) / 3;
+      return [
+        ["R3", pp + r],
+        ["R2", pp + 0.618 * r],
+        ["R1", pp + 0.382 * r],
+        ["P", pp],
+        ["S1", pp - 0.382 * r],
+        ["S2", pp - 0.618 * r],
+        ["S3", pp - r],
+      ];
+    }
+    if (m === "Camarilla") {
+      return [
+        ["R3", c + (r * 1.1) / 4],
+        ["R2", c + (r * 1.1) / 6],
+        ["R1", c + (r * 1.1) / 12],
+        ["P", (h + l + c) / 3],
+        ["S1", c - (r * 1.1) / 12],
+        ["S2", c - (r * 1.1) / 6],
+        ["S3", c - (r * 1.1) / 4],
+      ];
+    }
+    const pp = m === "Woodie" ? (h + l + 2 * c) / 4 : (h + l + c) / 3;
+    return [
+      ["R3", h + 2 * (pp - l)],
+      ["R2", pp + r],
+      ["R1", 2 * pp - l],
+      ["P", pp],
+      ["S1", 2 * pp - h],
+      ["S2", pp - r],
+      ["S3", l - 2 * (h - pp)],
+    ];
+  });
+  const lv = derived(() =>
+    levels.map(([k, v]) => ({ k: String(k), v: Number(v) })),
+  );
+  const now = derived(() => liveRate(p.base, p.quote, t));
+  const hi = derived(() => Math.max(now, ...lv.map((x) => x.v)));
+  const lo = derived(() => Math.min(now, ...lv.map((x) => x.v)));
+  const top = (v: number) =>
+    "top:" + (4 + 92 * (1 - (v - lo) / (hi - lo || 1))).toFixed(2) + "%";
+  const where = derived(() => {
+    const above = lv.filter((x) => x.v > now).pop();
+    const below = lv.find((x) => x.v <= now);
+    const pips = (a: number) => Math.abs((a - now) / pip(p.quote)).toFixed(1);
+    if (!above) return "Above R3, " + pips(lv[0].v) + " pips over it.";
+    if (!below) return "Below S3, " + pips(lv[6].v) + " pips under it.";
+    return (
+      "Between " +
+      below.k +
+      " and " +
+      above.k +
+      ": " +
+      pips(above.v) +
+      " pips to " +
+      above.k +
+      ", " +
+      pips(below.v) +
+      " to " +
+      below.k +
+      "."
+    );
+  });
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (t = t + 1), 1500);
+    return () => clearInterval(id);
+  });
+  const tone = (k: string) =>
+    k.startsWith("R")
+      ? "color: var(--danger)"
+      : k.startsWith("S")
+        ? "color: var(--success)"
+        : "";
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-3"
+  >
+    <h3 class="mr-auto font-semibold">Daily pivots</h3>
+    <div class="flex flex-wrap gap-1" role="group" aria-label="Pair">
+      @for (i of shown; track i) {
+        <button
+          type="button"
+          [class]="chip(pi === i)"
+          [aria-pressed]="pi === i"
+          (click)="pi = i"
+        >
+          {{ sym(pairs[i]) }}
+        </button>
+      }
+    </div>
+  </div>
+  <div
+    class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+  >
+    <div
+      class="border-border grid content-start gap-3 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <div
+        class="bg-surface-2 rounded-theme flex flex-wrap self-start p-0.5"
+        role="group"
+        aria-label="Method"
+      >
+        @for (x of pivotMethods; track x) {
+          <button
+            type="button"
+            [class]="seg(m === x)"
+            [aria-pressed]="m === x"
+            (click)="m = x"
+          >
+            {{ x }}
+          </button>
+        }
+      </div>
+      <table class="num w-full text-sm" data-levels>
+        <tbody>
+          @for (x of lv; track x.k) {
+            <tr class="border-border border-b last:border-0">
+              <th
+                scope="row"
+                class="py-1.5 text-left font-semibold"
+                [style]="tone(x.k)"
+              >
+                {{ x.k }}
+              </th>
+              <td class="py-1.5 text-right">{{ price(x.v, p.quote) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="text-muted text-xs">
+        From yesterday's H {{ price(y.h, p.quote) }} · L
+        {{ price(y.l, p.quote) }} · C {{ price(y.c, p.quote) }}
+      </p>
+    </div>
+    <div class="grid content-start gap-3 p-4">
+      <p class="min-h-10 text-sm" aria-live="polite" data-where>
+        <b class="num">{{ price(now, p.quote) }}</b> · {{ where }}
+      </p>
+      <div class="relative h-64" aria-hidden="true">
+        @for (x of lv; track x.k) {
+          <div
+            class="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2 transition-all"
+            [style]="top(x.v)"
+          >
+            <span class="w-6 text-xs font-semibold" [style]="tone(x.k)">{{
+              x.k
+            }}</span>
+            <i class="bg-border h-px flex-1"></i>
+          </div>
+        }
+        <div
+          class="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2 transition-all"
+          [style]="top(now)"
+        >
+          <span class="w-6"></span><i class="bg-accent h-0.5 flex-1"></i
+          ><span class="bg-accent text-on-accent num rounded px-1.5 text-xs">{{
+            price(now, p.quote)
+          }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

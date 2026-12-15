@@ -1,0 +1,100 @@
+<script lang="ts">
+  // FX news: a time-stamped wire tagged by currency, filtered to the currencies you trade and optionally to market
+  // movers; each headline opens its two-line summary in place, and read items fade (Forex Factory news, FXStreet).
+  import { news } from "~/data/forex.ts";
+  import { flag, type Ccy } from "~/lib/fx.ts";
+
+  const all: Ccy[] = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "NZD"];
+  let watch = state<Ccy[]>([]);
+  let highOnly = state(false);
+  let open = state("");
+  let read = state<string[]>([]);
+  const rows = derived(() =>
+    [...news]
+      .reverse()
+      .filter(
+        (n) =>
+          (!highOnly || n.high) &&
+          (!watch.length || n.ccy.some((c) => watch.includes(c as Ccy))),
+      ),
+  );
+  const toggle = (c: Ccy) =>
+    (watch = watch.includes(c) ? watch.filter((x) => x !== c) : [...watch, c]);
+  const expand = (id: string) => {
+    open = open === id ? "" : id;
+    if (!read.includes(id)) read = [...read, id];
+  };
+  const chip = (on: boolean) =>
+    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:bg-surface-2");
+  const flagOf = (c: string) => flag[c as Ccy];
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-3"
+  >
+    <h3 class="mr-auto font-semibold">FX wire</h3>
+    <div class="flex flex-wrap gap-1" role="group" aria-label="Currencies">
+      @for (c of all; track c) {
+        <button
+          type="button"
+          [class]="chip(watch.includes(c))"
+          [aria-pressed]="watch.includes(c)"
+          (click)="toggle(c)"
+        >
+          {{ c }}
+        </button>
+      }
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        class="size-4 accent-[var(--accent)]"
+        [checked]="highOnly"
+        (change)="highOnly = !highOnly"
+        data-high
+      />
+      Market movers
+    </label>
+  </div>
+  <ul class="divide-border min-h-[32rem] divide-y" data-news>
+    @for (n of rows; track n.id) {
+      <li [class]="read.includes(n.id) && open !== n.id ? 'opacity-60' : ''">
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid w-full grid-cols-[3rem_minmax(0,1fr)] gap-3 px-4 py-3 text-left"
+          [aria-expanded]="open === n.id"
+          (click)="expand(n.id)"
+        >
+          <span class="text-muted num text-sm">{{ n.t }}</span>
+          <span class="min-w-0">
+            <span class="flex flex-wrap items-center gap-1.5">
+              @if (n.high) {
+                <span
+                  class="bg-danger-soft text-danger rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  >High impact</span
+                >
+              }
+              @for (c of n.ccy; track c) {
+                <span class="text-muted font-mono text-xs"
+                  ><span aria-hidden="true">{{ flagOf(c) }}</span> {{ c }}</span
+                >
+              }
+            </span>
+            <span class="mt-1 block font-medium">{{ n.title }}</span>
+            @if (open === n.id) {
+              <span class="text-muted mt-1 block text-sm">{{ n.body }}</span>
+            }
+          </span>
+        </button>
+      </li>
+    } @empty {
+      <li class="text-muted px-4 py-10 text-center text-sm">
+        No headlines for these currencies yet today.
+      </li>
+    }
+  </ul>
+</div>

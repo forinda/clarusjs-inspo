@@ -1,0 +1,170 @@
+<script lang="ts">
+  // Account and margin: balance, live equity, used and free margin and the margin level against the margin-call and
+  // stop-out lines; closing a position books its P/L into the balance (MetaTrader's Trade tab, cTrader, OANDA).
+  import { browser } from "clarusjs/runtime";
+  import {
+    openPositions,
+    START_BALANCE,
+    LEVERAGE,
+    MARGIN_CALL,
+    STOP_OUT,
+  } from "~/data/forex.ts";
+  import {
+    pairs,
+    sym,
+    liveRate,
+    price,
+    usd,
+    pip,
+    usdPer,
+    marginUsd,
+    LOT,
+  } from "~/lib/fx.ts";
+
+  type Pos = (typeof openPositions)[number];
+  let t = state(0);
+  let balance = state(START_BALANCE);
+  let open = state(openPositions);
+  const p = (x: Pos) => pairs[x.pair];
+  const now = (x: Pos) => liveRate(p(x).base, p(x).quote, t);
+  const pips = (x: Pos) =>
+    ((now(x) - x.entry) / pip(p(x).quote)) * Math.sign(x.lots);
+  const pl = (x: Pos) => (now(x) - x.entry) * x.lots * LOT * usdPer[p(x).quote];
+  const floating = derived(() => open.reduce((s, x) => s + pl(x), 0));
+  const equity = derived(() => balance + floating);
+  const used = derived(() =>
+    open.reduce((s, x) => s + marginUsd(Math.abs(x.lots), p(x), LEVERAGE), 0),
+  );
+  const level = derived(() => (used ? (equity / used) * 100 : 0));
+  const close = (x: Pos) => {
+    balance = balance + pl(x);
+    open = open.filter((o) => o.id !== x.id);
+  };
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => (t = t + 1), 1500);
+    return () => clearInterval(id);
+  });
+  // the meter runs 0–1000%; the two lines sit at the broker's thresholds
+  const at = (v: number) => "left:" + Math.min(100, v / 10).toFixed(1) + "%";
+  const tone = (n: number) =>
+    n >= 0 ? "color: var(--success)" : "color: var(--danger)";
+  const signed = (n: number) => (n >= 0 ? "+" : "") + usd(n);
+  const levelTone = derived(() =>
+    !used ? "" : level < MARGIN_CALL * 1.5 ? "bg-warning" : "bg-success",
+  );
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <dl
+    class="border-border grid grid-cols-5 border-b @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+    aria-live="polite"
+    data-metrics
+  >
+    <div class="p-4">
+      <dt class="text-muted text-xs">Balance</dt>
+      <dd class="num font-semibold" data-balance>{{ usd(balance) }}</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Equity</dt>
+      <dd class="num font-semibold">{{ usd(equity) }}</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Floating P/L</dt>
+      <dd class="num font-semibold" [style]="tone(floating)">
+        {{ signed(floating) }}
+      </dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Used margin</dt>
+      <dd class="num font-semibold">{{ usd(used) }}</dd>
+    </div>
+    <div class="p-4">
+      <dt class="text-muted text-xs">Free margin</dt>
+      <dd class="num font-semibold">{{ usd(equity - used) }}</dd>
+    </div>
+  </dl>
+  <div class="border-border border-b p-4">
+    <p class="flex justify-between text-sm">
+      <span
+        >Margin level <span class="text-muted">· 1:{{ LEVERAGE }}</span></span
+      >
+      <b class="num" data-level>{{
+        used ? level.toFixed(0) + "%" : "No open positions"
+      }}</b>
+    </p>
+    <div class="relative mt-3 mb-5 h-2">
+      <i class="bg-surface-2 absolute inset-0 rounded-full"></i>
+      <i
+        [class]="
+          'absolute inset-y-0 left-0 rounded-full transition-[width] ' +
+          levelTone
+        "
+        [style]="'width:' + Math.min(100, level / 10) + '%'"
+      ></i>
+      <i class="bg-danger absolute -top-1 h-4 w-0.5" [style]="at(STOP_OUT)"></i>
+      <i
+        class="bg-warning absolute -top-1 h-4 w-0.5"
+        [style]="at(MARGIN_CALL)"
+      ></i>
+      <span
+        class="text-muted absolute top-4 text-[11px] whitespace-nowrap"
+        [style]="at(MARGIN_CALL)"
+        >Margin call {{ MARGIN_CALL }}% · stop-out {{ STOP_OUT }}%</span
+      >
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full min-w-[560px] text-sm">
+      <thead>
+        <tr class="text-muted border-border border-b text-left text-xs">
+          <th class="px-4 py-2 font-medium">Pair</th>
+          <th class="py-2 font-medium">Side</th>
+          <th class="py-2 text-right font-medium">Lots</th>
+          <th class="py-2 text-right font-medium">Entry</th>
+          <th class="py-2 text-right font-medium">Now</th>
+          <th class="py-2 text-right font-medium">Pips</th>
+          <th class="py-2 text-right font-medium">P/L</th>
+          <th class="px-4 py-2"><span class="sr-only">Close</span></th>
+        </tr>
+      </thead>
+      <tbody data-positions>
+        @for (x of open; track x.id) {
+          <tr class="border-border border-b last:border-0">
+            <td class="px-4 py-2 font-mono font-semibold">{{ sym(p(x)) }}</td>
+            <td class="py-2">{{ x.lots > 0 ? "Buy" : "Sell" }}</td>
+            <td class="num py-2 text-right">
+              {{ Math.abs(x.lots).toFixed(2) }}
+            </td>
+            <td class="num py-2 text-right">
+              {{ price(x.entry, p(x).quote) }}
+            </td>
+            <td class="num py-2 text-right">{{ price(now(x), p(x).quote) }}</td>
+            <td class="num py-2 text-right" [style]="tone(pips(x))">
+              {{ pips(x).toFixed(1) }}
+            </td>
+            <td class="num py-2 text-right font-medium" [style]="tone(pl(x))">
+              {{ signed(pl(x)) }}
+            </td>
+            <td class="px-4 py-2 text-right">
+              <button
+                type="button"
+                class="btn px-2 py-1 text-xs"
+                (click)="close(x)"
+                [aria-label]="'Close ' + sym(p(x))"
+              >
+                Close
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="8" class="text-muted py-8 text-center">
+              No open positions. Your margin is all free.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

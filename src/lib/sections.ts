@@ -2662,6 +2662,76 @@ export const catalog: Record<
         label: "Currency converter",
         note: "Amount, swap and live mid-market rate with its inverse, then what the recipient gets through a bank, a card and a transfer service once markups and fees are in; the cheapest is marked.",
       },
+      {
+        id: "account",
+        label: "Account and margin",
+        note: "Balance, live equity, floating P/L, used and free margin, and the margin level on a meter with the margin-call and stop-out lines; closing a position books its P/L into the balance (MetaTrader, cTrader).",
+      },
+      {
+        id: "sizer",
+        label: "Position size calculator",
+        note: "Balance, risk per trade and stop distance give the lot size, units and pip value, with the loss at the stop said in one sentence; the stop sets the size, not the other way round (Babypips, Myfxbook).",
+      },
+      {
+        id: "sessions",
+        label: "Market sessions",
+        note: "Sydney, Tokyo, London and New York on one 24-hour line in the zone you pick, the London–New York overlap marked, which are open now and what opens next; scrub the time to explore (Forex Factory).",
+      },
+      {
+        id: "depth",
+        label: "Depth of market",
+        note: "A price ladder with resting size per level as bars, spread and the bid/ask totals, a cumulative switch, and a click on a level stages a limit order there (cTrader DoM).",
+      },
+      {
+        id: "sentiment",
+        label: "Client sentiment",
+        note: "Share of traders long and short per pair with the weekly change, sorted by how one-sided it is, and a plain contrarian reading for crowded pairs (IG client sentiment).",
+      },
+      {
+        id: "alerts",
+        label: "Price alerts",
+        note: "Pair, crosses above or below, and a price checked against the live quote; active alerts count pips left and move to Triggered when price crosses (TradingView).",
+      },
+      {
+        id: "journal",
+        label: "Trade journal",
+        note: "Closed trades with net, win rate, profit factor and average win against loss, an equity curve, and pair and side filters that recompute everything (Myfxbook, Edgewonk).",
+      },
+      {
+        id: "copy",
+        label: "Copy trading",
+        note: "Traders sorted by return, risk or popularity with drawdown beside every return; pick one, set an amount and a copy stop-loss, then copy or stop (eToro CopyTrader).",
+      },
+      {
+        id: "correlation",
+        label: "Pair correlation",
+        note: "Pick a pair and see the others ranked from moves-together to moves-opposite as diverging bars and in words, per period, with a note when two trades are one bet (Myfxbook, OANDA).",
+      },
+      {
+        id: "swaps",
+        label: "Swap and rollover",
+        note: "Overnight swap per pair for long or short, scaled to your size and nights held, with Wednesday's triple charge and the weekend counted and pairs that pay you marked (MetaTrader specs).",
+      },
+      {
+        id: "wallet",
+        label: "Multi-currency balances",
+        note: "Balances per currency, the total in the one you pick, and a convert step with the fee stated, a rate lock that counts down, and a balance check before money moves (Wise, Revolut).",
+      },
+      {
+        id: "pivots",
+        label: "Pivot points",
+        note: "Classic, Fibonacci, Camarilla or Woodie levels from yesterday's bar, drawn on one scale with the live price and a sentence on which levels it sits between (Investing.com).",
+      },
+      {
+        id: "technicals",
+        label: "Technical summary",
+        note: "Oscillators and moving averages vote buy, neutral or sell per timeframe; a gauge shows the verdict and the table shows every vote behind it (TradingView ratings).",
+      },
+      {
+        id: "news",
+        label: "FX news wire",
+        note: "Time-stamped headlines tagged by currency and impact, filtered to the currencies you trade; each opens its summary in place and read items fade (Forex Factory, FXStreet).",
+      },
     ],
   },
   filters: {
