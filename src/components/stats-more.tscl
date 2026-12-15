@@ -1,0 +1,309 @@
+<script lang="ts">
+  import {
+    periods,
+    byPeriod,
+    sparks,
+    sources,
+    milestones,
+    liveStart,
+    livePerSec,
+    ranked,
+    iconStats,
+  } from "~/data/stats.ts";
+  import { browser } from "clarusjs/runtime";
+  const { variant = "period" } = defProps<{ variant?: string }>();
+
+  // period
+  let period = state<string>("30 days");
+  const shown = derived(() => byPeriod[period]);
+
+  // sparkline: points to an SVG path in a 100×32 box
+  const path = (pts: number[]) => {
+    const lo = Math.min(...pts);
+    const hi = Math.max(...pts);
+    return pts
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          ((i / (pts.length - 1)) * 100).toFixed(1) +
+          " " +
+          (30 - ((p - lo) / (hi - lo || 1)) * 28).toFixed(1),
+      )
+      .join(" ");
+  };
+
+  // breakdown: one source highlighted at a time
+  let hot = state(-1);
+  const tones = [
+    "bg-accent",
+    "bg-accent-2",
+    "bg-accent-3",
+    "bg-success",
+    "bg-muted",
+  ];
+  const seg = (i: number) =>
+    "h-full transition-opacity " +
+    tones[i] +
+    (hot >= 0 && hot !== i ? " opacity-30" : "");
+  const segW = (pct: number) => "width:" + pct + "%";
+  const legend = (i: number) =>
+    "flex w-full items-center gap-2 rounded-theme px-2 py-1.5 text-left text-sm transition-colors " +
+    (hot === i ? "bg-surface-2" : "hover:bg-surface-2");
+
+  // live: counts up in the browser; the server renders the starting number
+  let live = state(liveStart);
+  effect(() => {
+    if (variant !== "live" || !browser) return;
+    const id = setInterval(
+      () => (live = live + Math.round(livePerSec / 4)),
+      250,
+    );
+    return () => clearInterval(id);
+  });
+
+  // table: sort by teams or change
+  let by = state<"teams" | "change">("change");
+  const rows = derived(() => ranked.slice().sort((a, b) => b[by] - a[by]));
+  const sortBtn = (k: "teams" | "change") =>
+    "inline-flex items-center gap-1 font-semibold " +
+    (by === k ? "text-fg" : "text-muted hover:text-fg");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "period") {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 class="t-h2">How it's going</h2>
+          <div
+            class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+            role="group"
+            aria-label="Period"
+          >
+            @for (p of periods; track p) {
+              <button
+                type="button"
+                [aria-pressed]="String(period === p)"
+                [class]="
+                  'rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ' +
+                  (period === p
+                    ? 'bg-surface text-fg shadow-sm'
+                    : 'text-muted hover:text-fg')
+                "
+                (click)="period = p"
+              >
+                {{ p }}
+              </button>
+            }
+          </div>
+        </div>
+        <dl
+          class="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2"
+          aria-live="polite"
+        >
+          @for (s of shown; track s.label) {
+            <div class="card grid gap-1 p-5">
+              <dt class="t-small muted">{{ s.label }}</dt>
+              <dd class="num text-step-4 leading-tight font-bold">
+                {{ s.value }}
+              </dd>
+              <dd class="t-small text-success font-medium">{{ s.change }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    } @else if (variant === "sparkline") {
+      <dl class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (s of sparks; track s.label) {
+          <div class="card grid grid-cols-[1fr_auto] items-end gap-4 p-5">
+            <div class="grid gap-1">
+              <dt class="t-small muted">{{ s.label }}, last 12 weeks</dt>
+              <dd class="num text-step-4 leading-tight font-bold">
+                {{ s.value }}
+              </dd>
+            </div>
+            <svg
+              viewBox="0 0 100 32"
+              class="text-accent h-10 w-28"
+              aria-hidden="true"
+            >
+              <path
+                [d]="path(s.points)"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+        }
+      </dl>
+    } @else if (variant === "breakdown") {
+      <div
+        class="grid grid-cols-[1fr_280px] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-3">
+          <h2 class="t-h2">Where visitors come from</h2>
+          <div
+            class="rounded-theme flex h-10 overflow-hidden"
+            role="img"
+            aria-label="Traffic by source: Search 42%, Direct 23%, Referral 17%, Social 11%, Email 7%"
+          >
+            @for (s of sources; track s.label) {
+              <span [class]="seg($index)" [style]="segW(s.pct)"></span>
+            }
+          </div>
+          <p class="t-small muted">Last 30 days, 381,050 sessions.</p>
+        </div>
+        <ul class="grid gap-1">
+          @for (s of sources; track s.label) {
+            <li>
+              <button
+                type="button"
+                [class]="legend($index)"
+                [aria-pressed]="String(hot === $index)"
+                (mouseenter)="hot = $index"
+                (mouseleave)="hot = -1"
+                (focus)="hot = $index"
+                (blur)="hot = -1"
+                (click)="hot = $index"
+              >
+                <span
+                  [class]="'size-3 flex-none rounded-sm ' + tones[$index]"
+                ></span>
+                <span class="flex-1">{{ s.label }}</span>
+                <b class="num">{{ s.pct }}%</b>
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "milestones") {
+      <ol
+        class="relative grid grid-cols-4 gap-6 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (m of milestones; track m.year) {
+          <li class="border-accent grid gap-1 border-t-2 pt-4">
+            <span class="t-small muted num">{{ m.year }}</span>
+            <strong class="num text-step-5 leading-none font-bold">{{
+              m.value
+            }}</strong>
+            <span class="muted">{{ m.label }}</span>
+          </li>
+        }
+      </ol>
+    } @else if (variant === "hero") {
+      <div class="grid justify-items-center gap-3 text-center">
+        <p class="eyebrow">Since launch</p>
+        <strong
+          class="num text-accent text-[clamp(4rem,14vw,10rem)] leading-none font-bold tracking-tight"
+          >2.1M</strong
+        >
+        <p class="t-h3 max-w-[560px]">
+          hours of reporting handed back to product teams
+        </p>
+        <p class="t-small muted">
+          Counted from saved reports that replaced a manual one, 2019–2026.
+        </p>
+      </div>
+    } @else if (variant === "live") {
+      <div
+        class="card grid justify-items-center gap-3 p-10 text-center @max-md:p-6"
+      >
+        <p class="t-small muted inline-flex items-center gap-2">
+          <span
+            class="bg-success size-2 animate-pulse rounded-full"
+            aria-hidden="true"
+          ></span>
+          Live: events counted today
+        </p>
+        <strong class="num text-step-6 leading-none font-bold tabular-nums">{{
+          live.toLocaleString("en-US")
+        }}</strong>
+        <p class="muted">
+          About {{ livePerSec.toLocaleString("en-US") }} a second, across every
+          workspace.
+        </p>
+      </div>
+    } @else if (variant === "table") {
+      <div class="mx-auto grid max-w-[720px] gap-4">
+        <h2 class="t-h2">Growth by plan</h2>
+        <table class="w-full text-left">
+          <thead class="t-small border-border border-b">
+            <tr>
+              <th class="py-2 font-semibold">Plan</th>
+              <th
+                class="py-2 text-right"
+                [aria-sort]="by === 'teams' ? 'descending' : 'none'"
+              >
+                <button
+                  type="button"
+                  [class]="sortBtn('teams')"
+                  (click)="by = 'teams'"
+                >
+                  Teams <icon name="lucide:arrow-down" class="size-3.5" />
+                </button>
+              </th>
+              <th
+                class="py-2 text-right"
+                [aria-sort]="by === 'change' ? 'descending' : 'none'"
+              >
+                <button
+                  type="button"
+                  [class]="sortBtn('change')"
+                  (click)="by = 'change'"
+                >
+                  30-day change
+                  <icon name="lucide:arrow-down" class="size-3.5" />
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of rows; track r.name) {
+              <tr class="border-border border-b">
+                <td class="py-3 font-medium">{{ r.name }}</td>
+                <td class="num py-3 text-right tabular-nums">
+                  {{ r.teams.toLocaleString("en-US") }}
+                </td>
+                <td
+                  [class]="
+                    'num py-3 text-right tabular-nums ' +
+                    (r.change < 0 ? 'text-danger' : 'text-success')
+                  "
+                >
+                  {{ r.change > 0 ? "+" : "" }}{{ r.change }}%
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <dl class="grid grid-cols-4 gap-6 @max-3xl:grid-cols-2">
+        @for (s of iconStats; track s.label) {
+          <div class="grid justify-items-center gap-2 text-center">
+            <span
+              class="bg-accent-soft text-accent grid size-12 place-items-center rounded-full"
+            >
+              @if (s.icon === "globe") {
+                <icon name="lucide:globe" class="size-5" />
+              } @else if (s.icon === "users") {
+                <icon name="lucide:users" class="size-5" />
+              } @else if (s.icon === "zap") {
+                <icon name="lucide:zap" class="size-5" />
+              } @else {
+                <icon name="lucide:shield" class="size-5" />
+              }
+            </span>
+            <dt class="muted order-last">{{ s.label }}</dt>
+            <dd class="num text-step-4 leading-none font-bold">
+              {{ s.value }}
+            </dd>
+          </div>
+        }
+      </dl>
+    }
+  </div>
+</section>

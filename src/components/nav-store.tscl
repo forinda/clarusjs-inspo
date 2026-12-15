@@ -1,0 +1,250 @@
+<script lang="ts">
+  // Three-tier store header, as on large retail and travel sites: a thin utility row (delivery promise, help,
+  // ship-to), the main row with a wide search and the cart, then a category row whose items open flyouts of
+  // subcategories with one promo tile. The category row scrolls sideways on a phone instead of hiding behind a menu.
+  import { pic } from "~/lib/img.ts";
+  import { rove, focusFirst, clickOpen } from "~/lib/menu-keys.ts";
+  import { storeCats as cats, storeRegions as regions } from "~/data/nav.ts";
+
+  let open = state(-1);
+  let region = state(0);
+  let regionOpen = state(false);
+  let bag = state(2);
+  const cur = derived(() => (open < 0 ? null : cats[open]));
+  const promoImg = (n: string) => pic("nav-store-" + n, 360, 240);
+
+  const openCat = (e: KeyboardEvent, i: number) => {
+    if (e.key !== "ArrowDown" && e.key !== "Enter" && e.key !== " ") {
+      // left and right walk the category row like a menubar
+      rove(
+        e,
+        (e.currentTarget as HTMLElement).closest("[data-cats]"),
+        "[data-cat]",
+        "x",
+      );
+      return;
+    }
+    e.preventDefault();
+    open = i;
+    focusFirst(
+      (e.currentTarget as HTMLElement).closest("[data-root]"),
+      "[data-fly] [data-item]",
+    );
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const root = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      if (regionOpen) {
+        regionOpen = false;
+        root.querySelector<HTMLElement>("[data-region]")?.focus();
+      } else if (open >= 0) {
+        const was = open;
+        open = -1;
+        root.querySelectorAll<HTMLElement>("[data-cat]")[was]?.focus();
+      }
+      return;
+    }
+    const t = e.target as HTMLElement;
+    if (t.matches("[data-fly] [data-item]"))
+      rove(e, root.querySelector("[data-fly]"));
+    else if (t.matches("[data-regions] [data-item]"))
+      rove(e, root.querySelector("[data-regions]"));
+  };
+  const pickRegion = (i: number, e: Event) => {
+    region = i;
+    regionOpen = false;
+    (e.currentTarget as HTMLElement)
+      .closest("[data-root]")
+      ?.querySelector<HTMLElement>("[data-region]")
+      ?.focus();
+  };
+  const toggleRegion = (e: Event) => {
+    const was = regionOpen;
+    regionOpen = !was;
+    open = -1;
+    if (!was)
+      focusFirst(
+        (e.currentTarget as HTMLElement).closest("[data-root]"),
+        "[data-regions] [data-item]",
+      );
+  };
+  const catCls = (i: number, name: string) =>
+    "relative whitespace-nowrap px-3 py-3 text-sm font-medium transition-colors " +
+    (name === "Sale"
+      ? "text-danger "
+      : open === i
+        ? "text-fg "
+        : "text-muted hover:text-fg ") +
+    (open === i
+      ? "after:bg-fg after:absolute after:inset-x-3 after:bottom-0 after:h-0.5"
+      : "");
+  const wrapCls = derived(
+    () =>
+      "relative " +
+      (open >= 0
+        ? "min-h-[26rem] @max-md:min-h-[33rem]"
+        : regionOpen
+          ? "min-h-[17rem]"
+          : ""),
+  );
+</script>
+
+<div [class]="wrapCls" (keydown)="onKey($event)" data-root>
+  <header
+    class="bg-bg border-border relative z-10 border-b"
+    (mouseleave)="open = -1"
+  >
+    <div class="bg-surface-2 text-muted text-xs">
+      <div class="wrap flex h-8 items-center gap-4">
+        <span class="flex min-w-0 items-center gap-1.5 truncate">
+          <icon name="lucide:truck" class="size-3.5 flex-none" /> Free delivery
+          over 50 · 30-day returns
+        </span>
+        <a href="#" class="hover:text-fg ml-auto @max-xl:hidden">Help</a>
+        <a href="#" class="hover:text-fg @max-xl:hidden">Track order</a>
+        <span class="relative @max-md:ml-auto">
+          <button
+            type="button"
+            class="hover:text-fg flex items-center gap-1 whitespace-nowrap"
+            [aria-expanded]="regionOpen"
+            aria-label="Ship to"
+            (click)="toggleRegion($event)"
+            data-region
+          >
+            <icon name="lucide:globe" class="size-3.5" />{{ regions[region] }}
+          </button>
+          @if (regionOpen) {
+            <ul
+              class="bg-bg border-border rounded-theme text-fg absolute top-full right-0 z-20 mt-1 grid w-56 gap-0.5 border p-1 text-sm shadow-lg"
+              role="menu"
+              aria-label="Ship to"
+              data-regions
+            >
+              @for (r of regions; track r) {
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    [aria-checked]="region === $index"
+                    class="hover:bg-surface-2 rounded-theme flex w-full items-center justify-between px-2.5 py-1.5 text-left"
+                    (click)="pickRegion($index, $event)"
+                    data-item
+                  >
+                    {{ r }}
+                    @if (region === $index) {
+                      <icon name="lucide:check" class="text-accent size-4" />
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </span>
+      </div>
+    </div>
+    <div class="wrap flex h-16 items-center gap-4 @max-md:gap-2">
+      <a href="#" aria-label="Acme home" class="flex-none"><brand-logo /></a>
+      <label
+        class="bg-surface-2 rounded-theme mx-auto flex h-10 w-full max-w-xl min-w-0 items-center gap-2 px-3"
+      >
+        <icon name="lucide:search" class="text-muted size-4 flex-none" />
+        <input
+          class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+          placeholder="Search 12,000 products"
+          aria-label="Search products"
+        />
+      </label>
+      <a
+        href="#"
+        class="btn btn-ghost px-2.5 @max-md:hidden"
+        aria-label="Account"
+        ><icon name="lucide:user" class="size-5"
+      /></a>
+      <a href="#" class="btn btn-ghost px-2.5 @max-md:hidden" aria-label="Saved"
+        ><icon name="lucide:heart" class="size-5"
+      /></a>
+      <button
+        type="button"
+        class="btn btn-ghost relative flex-none px-2.5"
+        [aria-label]="'Bag, ' + bag + ' items'"
+        (click)="bag = bag + 1"
+        title="Adds one, for the demo"
+        data-bag
+      >
+        <icon name="lucide:shopping-bag" class="size-5" />
+        <span
+          class="bg-accent text-on-accent num absolute -top-0.5 -right-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full px-1 text-[10px] font-semibold"
+          >{{ bag }}</span
+        >
+      </button>
+    </div>
+    <nav class="border-border border-t" aria-label="Categories">
+      <ul
+        class="wrap flex [scrollbar-width:none] overflow-x-auto"
+        role="menubar"
+        data-cats
+      >
+        @for (c of cats; track c.name) {
+          <li role="none">
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="true"
+              [aria-expanded]="open === $index"
+              [class]="catCls($index, c.name)"
+              (mouseenter)="open = $index"
+              (click)="open = clickOpen($event, open, $index)"
+              (keydown)="openCat($event, $index)"
+              data-cat
+            >
+              {{ c.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    </nav>
+    @if (cur) {
+      <div
+        class="bg-bg border-border absolute inset-x-0 top-full border-b shadow-lg"
+        data-fly
+      >
+        <div
+          class="wrap grid grid-cols-[repeat(2,minmax(0,1fr))_minmax(0,16rem)] gap-8 py-6 @max-md:grid-cols-2 @max-md:gap-4"
+        >
+          @for (col of cur.cols; track col[0]) {
+            <div class="grid content-start gap-2">
+              <p class="eyebrow">{{ col[0] }}</p>
+              <ul class="grid gap-1" role="menu" [aria-label]="col[0]">
+                @for (l of col[1]; track l) {
+                  <li role="none">
+                    <a
+                      href="#"
+                      role="menuitem"
+                      class="hover:text-accent text-sm"
+                      data-item
+                      >{{ l }}</a
+                    >
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+          <a
+            href="#"
+            class="group grid content-start gap-2 @max-md:col-span-2"
+            data-item
+          >
+            <img
+              [src]="promoImg(cur.name)"
+              alt=""
+              width="360"
+              height="240"
+              class="bg-surface-2 rounded-theme aspect-[3/2] w-full object-cover @max-md:aspect-[3/1]"
+            />
+            <b class="text-sm group-hover:underline">{{ cur.promo }}</b>
+          </a>
+        </div>
+      </div>
+    }
+  </header>
+</div>

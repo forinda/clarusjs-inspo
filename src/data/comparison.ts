@@ -134,3 +134,133 @@ export const steps = [
     text: "Keep your old tool for a week. Switch over when you're ready, not before.",
   },
 ];
+
+// ---- the variants in comparison-more.tscl ----
+
+// cost: price a seat each month, plus what each charges extra
+export const seatPrice = { Acme: 29, Tally: 45, Vertex: 38 } as Record<
+  string,
+  number
+>;
+// null: not available at any price
+export const extras: {
+  item: string;
+  cost: Record<string, number | null>;
+  note: string;
+}[] = [
+  {
+    item: "Scheduling add-on",
+    cost: { Acme: 0, Tally: 0, Vertex: 19 },
+    note: "Vertex booking forms need it.",
+  },
+  {
+    item: "Payments add-on",
+    cost: { Acme: 0, Tally: null, Vertex: 49 },
+    note: "Tally has no payments at all.",
+  },
+  {
+    item: "Text reminders",
+    cost: { Acme: 0, Tally: 25, Vertex: null },
+    note: "Vertex can't send texts.",
+  },
+  {
+    item: "Data import",
+    cost: { Acme: 0, Tally: 300, Vertex: 150 },
+    note: "One-off.",
+  },
+  {
+    item: "Priority support",
+    cost: { Acme: 0, Tally: 99, Vertex: 59 } as Record<string, number>,
+    note: "Monthly.",
+  },
+];
+
+// grouped: the table rows in categories
+export const groups = [
+  { name: "Scheduling", rows: [0, 1, 2] },
+  { name: "Money", rows: [3, 6] },
+  { name: "Teams and support", rows: [4, 5, 7] },
+];
+
+// myths: what's said, and the fact
+export const myths = [
+  {
+    myth: "Switching takes weeks.",
+    fact: "Most teams switch in one afternoon. We import your data for free and check it with you.",
+  },
+  {
+    myth: "All-in-one means worse at each thing.",
+    fact: "Bookings, reminders and payments share one calendar, so nothing has to sync and nothing double-books.",
+  },
+  {
+    myth: "It's built for big companies.",
+    fact: "Most of our customers have fewer than ten people. Plans start at one seat.",
+  },
+];
+
+// setup: days from sign-up to first live booking
+export const setupDays = [
+  { name: "Acme", days: 0.5, label: "Half a day" },
+  { name: "Vertex", days: 7, label: "About a week" },
+  { name: "Tally", days: 18, label: "2–3 weeks" },
+];
+
+// footnotes on the table cells, keyed "row:brand"
+export const notes: Record<string, string> = {
+  "0:2": "Vertex booking forms need the Scheduling add-on, $19/mo.",
+  "1:1": "Tally sends email reminders only; texts need a third-party app.",
+  "3:2": "Vertex invoices, but card payments need its Payments add-on.",
+  "7:1": "Tally offers weekend support on its Enterprise plan.",
+};
+
+// verdict: who each tool is honestly for
+export const verdicts = [
+  {
+    name: "Acme",
+    fit: "You run appointments and want bookings, reminders and payments in one place.",
+  },
+  { name: "Tally", fit: "Your team mostly needs chat, and bookings are rare." },
+  {
+    name: "Vertex",
+    fit: "Accounting is the main job and you already schedule elsewhere.",
+  },
+];
+
+// bars: G2-style ratings out of 10 per criterion
+export const ratings = [
+  { label: "Ease of use", v: [9.4, 8.1, 7.2] },
+  { label: "Quality of support", v: [9.3, 7.0, 7.6] },
+  { label: "Ease of setup", v: [9.1, 7.4, 6.8] },
+  { label: "Value for money", v: [8.9, 7.1, 7.9] },
+];
+
+// quiz: three needs decide the fit
+export const questions = [
+  { q: "Do customers book time with you?", yes: "Acme", no: "Vertex" },
+  { q: "Do you take payments up front?", yes: "Acme", no: "Tally" },
+  { q: "Is team chat the main thing you need?", yes: "Tally", no: "Acme" },
+];
+
+// switchers: quotes from people who moved, by where from
+export const switchers = [
+  {
+    from: "Tally",
+    text: "We kept Tally for chat for a month, then realised we didn't need it.",
+    who: "Lena N., clinic manager",
+  },
+  {
+    from: "Tally",
+    text: "Reminders alone cut our no-shows by a third.",
+    who: "Rui S., salon owner",
+  },
+  {
+    from: "Vertex",
+    text: "Our accountant still gets the exports she wants, and we stopped double entry.",
+    who: "Ava P., studio owner",
+  },
+  {
+    from: "Spreadsheets",
+    text: "Friday reports used to take two hours. Now nobody makes them.",
+    who: "Tom O., agency lead",
+  },
+];

@@ -114,6 +114,71 @@ export const catalog: Record<
         label: "Hide on scroll",
         note: "Slides away while you read down, comes back after a short scroll up (a tolerance stops trackpad flicker), stays near the top and on focus; with shrink and reading-progress versions.",
       },
+      {
+        id: "preview",
+        label: "Mega menu with preview",
+        note: "A short list beside a picture of the hovered item, as on analytics and research-tool sites: people see where a link leads before they commit; arrows move the preview too.",
+      },
+      {
+        id: "store",
+        label: "Three-tier store header",
+        note: "Utility row, search-and-bag row, then a category row with flyouts, as on large retail sites; on a phone the categories scroll sideways instead of hiding behind a burger.",
+      },
+      {
+        id: "drill",
+        label: "Drill-down drawer",
+        note: "One level at a time with a Back row naming the parent, as in retail apps; deep trees stay readable where nested accordions turn into a wall. Arrows, Right/Left and Esc work.",
+      },
+      {
+        id: "locale",
+        label: "Language and currency",
+        note: "One compact EN · USD control opens both lists, each language in its own name; links relabel and prices convert in place, so the choice confirms itself.",
+      },
+      {
+        id: "account",
+        label: "Signed-in app bar",
+        note: "Inbox with an unread count and an account menu on the right, the two things that change while you work; reading clears the badge, opening one closes the other.",
+      },
+      {
+        id: "search",
+        label: "Search-first",
+        note: "The field sits right after the logo, as on ticketing and travel sites where visitors know what they want: recent searches on focus, grouped matches as you type, / to focus.",
+      },
+      {
+        id: "islands",
+        label: "Split islands",
+        note: "Links and actions in two detached floating cards over the hero, as on brand-platform sites; the hero shows through the middle and each card collapses on its own.",
+      },
+      {
+        id: "ticker",
+        label: "Ticker strip",
+        note: "Several short updates scroll in one strip with a pause button, instead of stacked banners; hover pauses it and reduced motion stops it.",
+      },
+      {
+        id: "glide",
+        label: "Gliding highlight",
+        note: "A highlight slides from link to link under the pointer or focus, as on developer-tool sites; it shows where a click will land without moving the layout.",
+      },
+      {
+        id: "priority",
+        label: "Priority+ links",
+        note: "Links that don't fit fold into a More menu that lists exactly the hidden ones, so the bar keeps as many visible links as width allows instead of all or none.",
+      },
+      {
+        id: "subtabs",
+        label: "Two-tier project tabs",
+        note: "A thin global bar says where you are, a tablist with counts moves within it, as in code hosts and cloud consoles; arrows select, and it scrolls on a phone.",
+      },
+      {
+        id: "sidebar",
+        label: "Collapsible sidebar",
+        note: "Full labels while people learn the app, an icon rail once they know it, with labels back as tooltips; the toggle sits at the bottom and [ toggles it.",
+      },
+      {
+        id: "tabbar",
+        label: "Bottom tab bar",
+        note: "Four destinations in the thumb zone with the main action raised in the middle as a sheet, not a fifth place; visiting Inbox clears its badge.",
+      },
     ],
   },
   hero: {
@@ -164,6 +229,61 @@ export const catalog: Record<
         label: "Staggered entrance",
         note: "Eyebrow, headline, copy and buttons fade up in sequence, then a logo row.",
       },
+      {
+        id: "prompt",
+        label: "Prompt box",
+        note: "AI-tool pattern: the hero is the input. Starter chips beat a blank box, and the first draft appears in place.",
+      },
+      {
+        id: "search",
+        label: "Search-led",
+        note: "Marketplace and template-gallery pattern: when visitors arrive knowing what they want, the search box is the CTA. Filters as you type.",
+      },
+      {
+        id: "install",
+        label: "Install command",
+        note: "Developer-tool pattern: the first step is the copyable command itself, with package-manager tabs. Copying it is the conversion.",
+      },
+      {
+        id: "app",
+        label: "App download",
+        note: "Mobile-app pattern: phone mock with a working tab bar, both store buttons, and a QR code only on wide screens, where the visitor is on the wrong device.",
+      },
+      {
+        id: "waitlist",
+        label: "Waitlist + live count",
+        note: "Pre-launch pattern: one email field, a rising count and initials as proof, then your place in line and a referral link that moves you up.",
+      },
+      {
+        id: "quote",
+        label: "Split with testimonial",
+        note: "B2B pattern: the visual is a customer quote with one hard number, not the product. Use when trust sells more than the UI does.",
+      },
+      {
+        id: "editorial",
+        label: "Editorial type + inline photos",
+        note: "Studio and agency pattern: a magazine masthead and a big headline with small photo pills set inside the sentence.",
+      },
+      {
+        id: "bento",
+        label: "Bento hero",
+        note: "Headline as the biggest tile in a grid of proof tiles (a stat, a photo, a working toggle). Shows breadth above the fold.",
+      },
+      {
+        id: "converter",
+        label: "Quote widget",
+        note: "Money-transfer pattern: a working calculator is the hero. The visitor sees their own number and the fee before signing up.",
+      },
+      {
+        id: "demo",
+        label: "Try-it demo",
+        note: "Scheduling-tool pattern: the product runs in the hero. Pick a day and a slot, confirm, and the value is proven before the first click away.",
+      },
+      {
+        id: "collage",
+        label: "Floating collage",
+        note: "Consumer pattern: photos float around a centred headline and drift with the pointer; on phones they become a short row above it.",
+      },
     ],
   },
   logos: {
@@ -188,6 +308,86 @@ export const catalog: Record<
         id: "stat",
         label: "Logos + headline",
         note: "A headline number beside the logos, when the size of the customer base matters most.",
+      },
+      {
+        id: "filter",
+        label: "Filter by industry",
+        note: "Industry chips narrow the wall to companies like the visitor's. Proof that feels relevant beats proof that's merely big.",
+      },
+      {
+        id: "quotes",
+        label: "Logos that speak",
+        note: "Pointing at or focusing a logo shows that team's one-line quote below. Names first, voices on demand.",
+      },
+      {
+        id: "double",
+        label: "Two-way marquee",
+        note: "Two rows of wordmarks drifting in opposite directions; pauses on hover. Shows breadth without a grid.",
+      },
+      {
+        id: "cases",
+        label: "Logo case cards",
+        note: "Each logo carries one hard number and a link to its story. Turns a logo row into a path to proof.",
+      },
+      {
+        id: "tiers",
+        label: "Enterprise and startups",
+        note: "Big names large in one row, fast-growing startups smaller below. Speaks to both buyers without mixing them.",
+      },
+      {
+        id: "investors",
+        label: "Backed by",
+        note: "Investor wordmarks and named angels beside the round size. Signals staying power to cautious buyers.",
+      },
+      {
+        id: "press",
+        label: "Press mentions",
+        note: "Outlet wordmarks with the headline each ran. A quote from the press is checkable; a bare logo isn't.",
+      },
+      {
+        id: "partners",
+        label: "Partner tiers",
+        note: "Partner wordmarks with Gold, Silver or Registered badges. For products sold or set up through partners.",
+      },
+      {
+        id: "regions",
+        label: "By region",
+        note: "Tabs for Americas, EMEA and APAC show customers near the visitor. Local proof for international sales.",
+      },
+      {
+        id: "dark",
+        label: "Dark band",
+        note: "Light wordmarks on an inverted band. Breaks up a long light page and makes the strip read as its own beat.",
+      },
+      {
+        id: "paged",
+        label: "Paged grid",
+        note: "Six logos a page with arrows and a page count. Shows many customers in a fixed height.",
+      },
+      {
+        id: "wall",
+        label: "Fading wall",
+        note: "A dense grid of wordmarks fading out at the edges under a big count. Volume as the message.",
+      },
+      {
+        id: "spotlight",
+        label: "Spotlight",
+        note: "One logo lit at a time, stepping on its own with a pause button; still when reduced motion is on.",
+      },
+      {
+        id: "awards",
+        label: "Awards",
+        note: "Award titles with who gave them and when. Third-party rankings in place of customer logos.",
+      },
+      {
+        id: "pausable",
+        label: "Pausable marquee",
+        note: "A logo marquee with a visible pause button, so moving content can be stopped without hovering.",
+      },
+      {
+        id: "sentence",
+        label: "Inline sentence",
+        note: "Four wordmarks set inline in one sentence with the total. Quiet proof for minimal pages.",
       },
     ],
   },
@@ -233,6 +433,66 @@ export const catalog: Record<
         id: "checklist",
         label: "Feature checklist",
         note: "Copy left, long checklist right. Everything visible; suits a single-plan message (25% of pricing pages hide features).",
+      },
+      {
+        id: "accordion",
+        label: "Accordion + visual",
+        note: "One feature open at a time, its screenshot beside it. Tabs that still read top to bottom; on phones the visual moves inside the open item.",
+      },
+      {
+        id: "index",
+        label: "Feature index",
+        note: "A long list of feature names; pointing at one swaps the preview. Shows breadth at a glance, depth on demand, as support-platform sites do.",
+      },
+      {
+        id: "oldnew",
+        label: "Old way / new way",
+        note: "One toggle flips the same chores from pain to fix. The reader supplies the 'before' from memory, so the contrast lands harder than a feature list.",
+      },
+      {
+        id: "roles",
+        label: "Pick your role",
+        note: "Role chips re-cut the same product for each buyer. Use when several teams buy it and each needs a different first reason.",
+      },
+      {
+        id: "metrics",
+        label: "Metric-led",
+        note: "Each feature leads with the outcome it moves, with a source line under it. Numbers before names, for buyers who have to justify the spend.",
+      },
+      {
+        id: "widgets",
+        label: "Live widget bento",
+        note: "Each tile is the feature, working: drag a threshold, toggle a segment, pick a format. Trying beats reading about it.",
+      },
+      {
+        id: "shortcuts",
+        label: "Keyboard shortcuts",
+        note: "Keys listed beside a panel that reacts to them. For tools sold on speed to people who live in them; rows are tappable on phones.",
+      },
+      {
+        id: "changelog",
+        label: "Changelog feed",
+        note: "Features as dated releases, filterable by type. Proves the product is moving, which a static grid can't.",
+      },
+      {
+        id: "hotspots",
+        label: "Annotated screenshot",
+        note: "Numbered dots on one screenshot, a note per dot, stepped in order. A guided tour without a video; keep it to 3–5 dots.",
+      },
+      {
+        id: "carousel",
+        label: "Card carousel",
+        note: "Feature cards with visuals in a snap-scrolling row. Many features in little height, but later cards get fewer views.",
+      },
+      {
+        id: "categories",
+        label: "Grouped, expandable",
+        note: "Features grouped into a few jobs, four shown per group and the rest a click away. A long list that still scans.",
+      },
+      {
+        id: "search",
+        label: "Searchable directory",
+        note: "Search and filter every feature, with the plan it's on. Answers 'can it do X?' directly, and an empty result turns into a request.",
       },
     ],
   },
@@ -295,6 +555,46 @@ export const catalog: Record<
         label: "Scrolling ticker",
         note: "Stats scroll past in a band. Decorative; nobody reads a moving number closely.",
       },
+      {
+        id: "period",
+        label: "Period switch",
+        note: "7 days, 30 days or 12 months rewrites every number and its change. One block that answers “compared to when?”.",
+      },
+      {
+        id: "sparkline",
+        label: "With sparklines",
+        note: "Each number with a 12-week line beside it. The trend says more than the figure alone.",
+      },
+      {
+        id: "breakdown",
+        label: "Stacked breakdown",
+        note: "One bar split by share with a legend; pointing at a source dims the rest. Parts of a whole without a pie chart.",
+      },
+      {
+        id: "milestones",
+        label: "Milestones",
+        note: "The company's growth as four dated numbers on a rule. Momentum told as a short timeline.",
+      },
+      {
+        id: "hero",
+        label: "One big number",
+        note: "A single giant figure with what it counts and how. Strongest when one number carries the whole claim.",
+      },
+      {
+        id: "live",
+        label: "Live counter",
+        note: "A count that ticks up while you watch, with the rate beside it. Shows scale is happening now.",
+      },
+      {
+        id: "table",
+        label: "Sortable table",
+        note: "Rows of figures you can sort by either column, with changes coloured by direction. For readers who compare.",
+      },
+      {
+        id: "icons",
+        label: "Icon stats",
+        note: "Four short figures under round icons. Fast to scan; keep each label to two words.",
+      },
     ],
   },
   pricing: {
@@ -335,6 +635,71 @@ export const catalog: Record<
         label: "Tier rows",
         note: "Tiers as aligned rows: four tiers in less height, less detail per tier.",
       },
+      {
+        id: "seats",
+        label: "Seat stepper",
+        note: "One seat count above the tiers turns every card into a team total. Team plans sell on the bill, not the unit price; tiers that cap out grey themselves.",
+      },
+      {
+        id: "builder",
+        label: "Plan builder",
+        note: "Pick a plan unit, set quantities, read a monthly and yearly total. For products billed on several meters at once (sites plus editors).",
+      },
+      {
+        id: "blocks",
+        label: "Volume blocks",
+        note: "Type an estimate, see the blocks you'd buy and the tier row light up. Graduated volume pricing made legible: the table is the price list.",
+      },
+      {
+        id: "credits",
+        label: "Credit top-ups",
+        note: "One-off credit packs priced per 1k, beside a live balance and what it buys. Credit products sell outcomes; the conversion answers how much is enough.",
+      },
+      {
+        id: "quiz",
+        label: "Plan recommender",
+        note: "Three questions pick the plan and say why. Cuts the choice to one answer for buyers who can't map features to needs.",
+      },
+      {
+        id: "addons",
+        label: "Base plan + add-ons",
+        note: "One plan, optional add-ons as switches, an itemised bill that follows. Keeps the tier count low while still selling extras.",
+      },
+      {
+        id: "paywall",
+        label: "Trial paywall",
+        note: "Plan options as one radio list with a single button, beside a dated trial timeline. App paywall pattern: the reminder date answers the fear of being charged.",
+      },
+      {
+        id: "currency",
+        label: "Regional currency",
+        note: "Currency switch with prices set per region (not converted) and their USD equivalent. Parity pricing for markets where list price would shut buyers out.",
+      },
+      {
+        id: "pwyw",
+        label: "Pay what you want",
+        note: "Suggested amounts, a floor, unlock tiers and the creator's share. Anchors on the suggestion while rewarding anyone who pays more.",
+      },
+      {
+        id: "discount",
+        label: "Startup / nonprofit pricing",
+        note: "A program switch reprices the cards and opens an eligibility check by email domain. Publishes the discount instead of hiding it behind sales.",
+      },
+      {
+        id: "carousel",
+        label: "Plan carousel",
+        note: "Swipeable plan cards that open on the featured plan, with a corner ribbon and dots. Mobile-first: one plan at a time beats five squeezed columns.",
+      },
+      {
+        id: "overage",
+        label: "Allowance + overage",
+        note: "Included credits, per-credit overage and a spend cap, with the projected bill and a cheaper-plan hint. Takes the fear out of usage pricing.",
+      },
+      {
+        id: "enterprise",
+        label: "Self-serve + sales split",
+        note: "Self-serve plan beside a validated enterprise form that rejects personal email. Routes big buyers to sales without hiding the price for everyone else.",
+      },
     ],
   },
   testimonials: {
@@ -371,6 +736,71 @@ export const catalog: Record<
         label: "Featured story",
         note: "One quote with a concrete result plus three short quotes for breadth.",
       },
+      {
+        id: "video",
+        label: "Video stories",
+        note: "Short customer videos with a poster, length and the line they say. Faces and voices prove more than text; captions keep it readable muted.",
+      },
+      {
+        id: "wall",
+        label: "Wall of love, by source",
+        note: "Posts grouped by where they were said, with a filter per source and counts. Showing the source makes each quote checkable.",
+      },
+      {
+        id: "rating",
+        label: "Ratings summary",
+        note: "Average, star distribution and the reviews under it; a bar filters by stars, sort by recent or helpful. Mixed ratings read as honest, so 3 and 4 stars stay in.",
+      },
+      {
+        id: "logos",
+        label: "Logo switcher",
+        note: "Customer wordmarks as tabs; each opens its story with one hard number. Recognisable names first, the proof one click away.",
+      },
+      {
+        id: "metrics",
+        label: "Results first",
+        note: "Each card leads with a before → after number, then the quote that explains it. Numbers carry the claim; the person makes it believable.",
+      },
+      {
+        id: "social",
+        label: "Social posts",
+        note: "Quotes kept in the shape of the post they came from, with handle, date and likes. Feels unprompted, which is the point.",
+      },
+      {
+        id: "roles",
+        label: "By team",
+        note: "Tabs for Engineering, Product, Marketing and Founders, two quotes each. Visitors find someone in their own job.",
+      },
+      {
+        id: "portrait",
+        label: "Portrait spotlight",
+        note: "One big photo and one long quote at a time, with named chips to jump between people. Depth over breadth.",
+      },
+      {
+        id: "journey",
+        label: "Customer journey",
+        note: "One customer's first week, month, half-year and year as steps. Shows the product keeps paying off, not just the first impression.",
+      },
+      {
+        id: "switch",
+        label: "Switching stories",
+        note: "Pick what you're moving from: spreadsheets, legacy BI or a homegrown stack. Reasons, typical switch time and a quote from someone who did it.",
+      },
+      {
+        id: "badges",
+        label: "Review-site badges",
+        note: "Standings from independent review sites; each badge filters the quotes from that site. Third-party scores borrow trust the brand can't claim itself.",
+      },
+      {
+        id: "community",
+        label: "Community wall",
+        note: "A grid of customer initials with the headline count; pointing at or picking one shows that person's line. Scale first, a voice on demand.",
+      },
+      {
+        id: "highlight",
+        label: "Highlighted pull quote",
+        note: "Editorial quote with its key phrase marked, and the full story a click away. The mark tells skimmers what to take away.",
+      },
     ],
   },
   faq: {
@@ -406,6 +836,76 @@ export const catalog: Record<
         label: "Animated accordion",
         note: "Same accordion, smooth open/close, one item at a time. Polish only.",
       },
+      {
+        id: "sidebar",
+        label: "Topic sidebar",
+        note: "Topics in a side list, that topic's questions beside it; chips replace the list on phones. Good once there are more than about eight questions.",
+      },
+      {
+        id: "cards",
+        label: "Answer cards",
+        note: "Each question is a card that turns over to its answer in place. Scannable at a glance; keep answers to two lines.",
+      },
+      {
+        id: "feedback",
+        label: "With helpful votes",
+        note: "Accordion that asks “Was this helpful?” under each answer. The votes show which answers to rewrite.",
+      },
+      {
+        id: "split",
+        label: "Split with contact",
+        note: "Heading, a line of reassurance and a contact button on the left; questions on the right. The way out is always in view.",
+      },
+      {
+        id: "numbered",
+        label: "Numbered list",
+        note: "Large numerals and question headings, answers open in place. Editorial; suits a short, ordered list.",
+      },
+      {
+        id: "chat",
+        label: "Chat",
+        note: "Suggested questions as chips; each one asked adds the exchange as chat bubbles. Friendly, and only shows what's asked.",
+      },
+      {
+        id: "expandall",
+        label: "Expand all",
+        note: "Several answers open at once, with an Expand all / Collapse all switch and a count. For readers who compare answers or search the page.",
+      },
+      {
+        id: "popular",
+        label: "Most read",
+        note: "The three most-read questions as cards with their read counts, the rest as links. Leads with what most people need.",
+      },
+      {
+        id: "plans",
+        label: "Answers by plan",
+        note: "A plan switch rewrites every answer for that plan. One list instead of a question per plan.",
+      },
+      {
+        id: "permalinks",
+        label: "With permalinks",
+        note: "Every question has a copy-link button, so support can send the exact answer. All answers stay open for search.",
+      },
+      {
+        id: "ask",
+        label: "Ask a question",
+        note: "Accordion beside a form to send a new question, naming who answers and how fast. Catches what the list misses.",
+      },
+      {
+        id: "glossary",
+        label: "Glossary",
+        note: "Product terms with short definitions, filtered by first letter. For products with their own vocabulary.",
+      },
+      {
+        id: "native",
+        label: "Native details",
+        note: "Built on <details name>: opening one closes the others, with no script at all. Works before anything loads.",
+      },
+      {
+        id: "nested",
+        label: "Nested topics",
+        note: "Topics with an icon and question count open into their own question list. Two short levels instead of one long one.",
+      },
     ],
   },
   cta: {
@@ -436,6 +936,76 @@ export const catalog: Record<
         id: "marquee",
         label: "Scrolling marquee",
         note: "Huge scrolling band of reassurance phrases above one button. Loud; expressive pages only.",
+      },
+      {
+        id: "calculator",
+        label: "Savings calculator",
+        note: "A team-size slider turns into hours saved a month, beside the button. The visitor works out the value themselves; state the estimate's basis.",
+      },
+      {
+        id: "countdown",
+        label: "Countdown offer",
+        note: "A ticking days–hours–minutes timer on a time-boxed discount. Only for a real deadline; a fake one costs trust.",
+      },
+      {
+        id: "checklist",
+        label: "Trial checklist",
+        note: "What the trial includes as a checklist beside the button, with what happens when it ends. Answers “what's the catch?” first.",
+      },
+      {
+        id: "dual",
+        label: "Two paths",
+        note: "Self-serve and sales-led side by side as equal cards. Lets each buyer pick their own route instead of one button for all.",
+      },
+      {
+        id: "video",
+        label: "Video tour",
+        note: "A two-minute tour poster with a play button beside the trial CTA. For visitors who want to see it before signing up.",
+      },
+      {
+        id: "terminal",
+        label: "Install command",
+        note: "The one command to start, with a copy button. Developer products: the CTA is the first step itself.",
+      },
+      {
+        id: "avatars",
+        label: "Join the crowd",
+        note: "Stacked customer initials and a count above an email field. Social proof right at the decision point.",
+      },
+      {
+        id: "steps",
+        label: "Three steps",
+        note: "How to start in three numbered steps, with the button labelled for step one. Makes the effort look small and concrete.",
+      },
+      {
+        id: "plans",
+        label: "Plan picker",
+        note: "A plan switch updates the price and the button's words. One CTA that fits Free, Pro and Business.",
+      },
+      {
+        id: "persona",
+        label: "Pick your role",
+        note: "“Which describes you?” chips rewrite the headline and button. Speaks to each reader without four sections.",
+      },
+      {
+        id: "dismissible",
+        label: "Dismissible bar",
+        note: "A slim announcement bar for a new feature, with a close button. Light touch; respect the dismissal.",
+      },
+      {
+        id: "quote",
+        label: "Quote and CTA",
+        note: "A customer's result in large type beside a small card offering the same. The quote does the persuading.",
+      },
+      {
+        id: "stats",
+        label: "Stats and CTA",
+        note: "The case in three numbers, then one button. For skimmers who scrolled to the bottom.",
+      },
+      {
+        id: "booking",
+        label: "Book a slot",
+        note: "Day chips and time slots inline; the button names the chosen time. Removes the calendar round-trip for sales demos.",
       },
     ],
   },
@@ -552,6 +1122,71 @@ export const catalog: Record<
         label: "Directory",
         note: "Dense rows for large teams where cards get too long.",
       },
+      {
+        id: "departments",
+        label: "By department",
+        note: "Department chips with head counts filter the people grid. Shows how the company is shaped, not just who's in it.",
+      },
+      {
+        id: "bio",
+        label: "Bio panel",
+        note: "A list of names beside one large profile with photo and bio. Depth for each person without a page per person.",
+      },
+      {
+        id: "locations",
+        label: "By location",
+        note: "People grouped by region with their city. Shows a remote team's spread and the hours they overlap.",
+      },
+      {
+        id: "hiring",
+        label: "With a hiring card",
+        note: "The team grid ends in a dashed “This could be you” card linking to open roles. Turns the team page into a recruiting page.",
+      },
+      {
+        id: "advisors",
+        label: "Advisors",
+        note: "Named advisors with where they're from and what they help with. Borrowed credibility for an early-stage team.",
+      },
+      {
+        id: "org",
+        label: "Org chart",
+        note: "Founders above, team leads below, joined by a rule. Who leads what at a glance; keep it to two levels.",
+      },
+      {
+        id: "why",
+        label: "Why I joined",
+        note: "Tabs per person, each with one line on why they joined. Culture in their words, not a values list.",
+      },
+      {
+        id: "directory",
+        label: "Searchable directory",
+        note: "A compact list with search across name, role and city, plus a count. For teams too big to browse.",
+      },
+      {
+        id: "photos",
+        label: "Photo hover",
+        note: "Greyscale portraits turn to colour on hover with contact links. Uniform until you look closer.",
+      },
+      {
+        id: "leaders",
+        label: "Leaders first",
+        note: "Founders large with photo and bio, everyone else in a compact row below. Hierarchy without an org chart.",
+      },
+      {
+        id: "rituals",
+        label: "Team rituals",
+        note: "The team's week as four rituals beside a headcount. Tells candidates and customers how decisions get made.",
+      },
+      {
+        id: "contact",
+        label: "Your contact",
+        note: "One named person, their hours and reply time, with message and call buttons. A face to talk to, not a form.",
+      },
+      {
+        id: "groups",
+        label: "Team groups",
+        note: "Each team as stacked avatars that open into its members. The whole company in one compact grid.",
+      },
     ],
   },
   cases: {
@@ -632,6 +1267,71 @@ export const catalog: Record<
         label: "Latest links",
         note: "Three title links and View all: shows the blog is active.",
       },
+      {
+        id: "search",
+        label: "Search",
+        note: "A search field over every post with a live result count and a hint when nothing matches. For blogs past a few dozen posts.",
+      },
+      {
+        id: "loadmore",
+        label: "Load more",
+        note: "Three posts at a time with a Load more button and a running count. Keeps the page short without hiding the archive.",
+      },
+      {
+        id: "bookmarks",
+        label: "Reading list",
+        note: "A bookmark on each post and a Saved filter with its count. Lets readers come back to what they meant to read.",
+      },
+      {
+        id: "archive",
+        label: "Monthly archive",
+        note: "Posts grouped by month, each month folding open. A calm way to browse years of writing.",
+      },
+      {
+        id: "sidebar",
+        label: "With sidebar",
+        note: "Latest posts beside a Most read list and topic tags. The classic blog layout; the sidebar is for second choices.",
+      },
+      {
+        id: "overlay",
+        label: "Overlay hero",
+        note: "One large post with its title over the photo, four small ones beside it. Gives the lead story the room it needs.",
+      },
+      {
+        id: "authors",
+        label: "By author",
+        note: "Author chips with initials filter the posts. Suits blogs where people follow particular writers.",
+      },
+      {
+        id: "sort",
+        label: "Sort",
+        note: "A compact list you can sort newest first or quickest read first. Respects the reader's time.",
+      },
+      {
+        id: "series",
+        label: "Series",
+        note: "A multi-part series with progress, ticks on parts read and a Continue button. Brings readers back for the next part.",
+      },
+      {
+        id: "horizontal",
+        label: "Horizontal cards",
+        note: "Thumbnail left, title and meta right, two columns. Denser than image-on-top cards with the photo still doing work.",
+      },
+      {
+        id: "index",
+        label: "Typographic index",
+        note: "Titles set large with category and read time at the edge, no images. Editorial; let the headlines sell.",
+      },
+      {
+        id: "inline",
+        label: "Inline subscribe card",
+        note: "A subscribe card sits in the post grid as one of the cards. Asks at the moment the reader is browsing.",
+      },
+      {
+        id: "tags",
+        label: "Tag filter",
+        note: "Multi-select tags show posts with any of them, with a Clear link. Finer than categories for cross-cutting topics.",
+      },
     ],
   },
   contact: {
@@ -671,6 +1371,71 @@ export const catalog: Record<
         id: "minimal",
         label: "Big email link",
         note: "One large email link. Agencies and freelancers.",
+      },
+      {
+        id: "wizard",
+        label: "Step by step",
+        note: "Topic first, then name and message, then a confirmation, with a progress bar. One small question at a time.",
+      },
+      {
+        id: "router",
+        label: "Router",
+        note: "“What do you need?” options route to the right team, showing who answers, how fast and the next step.",
+      },
+      {
+        id: "chat",
+        label: "Chat",
+        note: "A support chat window with a named person and their reply time; sending adds the exchange. Feels like a conversation, not a ticket.",
+      },
+      {
+        id: "validate",
+        label: "With validation",
+        note: "Errors appear after the first submit, then update as you type, each tied to its field. Says how to fix, not just what's wrong.",
+      },
+      {
+        id: "callback",
+        label: "Request a callback",
+        note: "A phone number and a preferred time window, confirmed in plain words. For buyers who'd rather talk than type.",
+      },
+      {
+        id: "deflect",
+        label: "Help first",
+        note: "As you describe the problem, matching help articles appear above the send button. Answers many questions before they become tickets.",
+      },
+      {
+        id: "response",
+        label: "Response times",
+        note: "Each channel with its hours and median reply time. Sets expectations and lets people pick the fastest route.",
+      },
+      {
+        id: "upload",
+        label: "With attachments",
+        note: "A problem report with a drop zone for screenshots or logs, listed with sizes and remove buttons.",
+      },
+      {
+        id: "community",
+        label: "Community links",
+        note: "Forum, chat, code and office hours as linked cards. Often faster than support, and the answer helps others.",
+      },
+      {
+        id: "sales",
+        label: "Sales form",
+        note: "Team size decides the questions: larger teams are asked about SSO and procurement, and get an account executive.",
+      },
+      {
+        id: "copy",
+        label: "Copy details",
+        note: "Email, phone and address each with a copy button. For people who'll contact you from another app.",
+      },
+      {
+        id: "feedback",
+        label: "Feedback",
+        note: "Four faces to rate, then a note whose prompt changes with the rating. Quick to answer, useful to read.",
+      },
+      {
+        id: "mailto",
+        label: "Big email",
+        note: "The address set huge as a mailto link with one line of reassurance. For studios and small teams.",
       },
     ],
   },
@@ -712,6 +1477,71 @@ export const catalog: Record<
         label: "Switching guide",
         note: "What carries over, import steps and a CTA: answers switching cost.",
       },
+      {
+        id: "diff",
+        label: "Differences only",
+        note: "A feature table with a switch that hides rows where everyone matches. Gets straight to what sets you apart.",
+      },
+      {
+        id: "cost",
+        label: "Real yearly cost",
+        note: "Team size sets seats; each rival's add-ons are counted in, with the saving below. Compares like with like, with sources.",
+      },
+      {
+        id: "grouped",
+        label: "Grouped table",
+        note: "Feature rows in collapsible categories with counts. Long comparisons stay scannable.",
+      },
+      {
+        id: "pick",
+        label: "Pick any two",
+        note: "Two selects choose which products to put side by side. Lets each visitor compare against the tool they actually use.",
+      },
+      {
+        id: "myths",
+        label: "Myths and facts",
+        note: "Common objections as quotes, each revealing the facts on request. Meets the doubt head-on.",
+      },
+      {
+        id: "setup",
+        label: "Setup race",
+        note: "Bars race from sign-up to first booking for each tool, with the source. Time to value, made visible.",
+      },
+      {
+        id: "footnotes",
+        label: "With footnotes",
+        note: "Table cells carry a * that reveals the fine print below. Honest about the partials without cluttering the grid.",
+      },
+      {
+        id: "verdict",
+        label: "Honest verdict",
+        note: "“Choose X if…” for each product, including the rivals. Candour earns more trust than another checkmark.",
+      },
+      {
+        id: "stacked",
+        label: "Stacked for phones",
+        note: "Each feature folds open to show every product's answer. A comparison that works at 390 px.",
+      },
+      {
+        id: "bars",
+        label: "Rating bars",
+        note: "Review scores per criterion as grouped bars with a legend and the source date.",
+      },
+      {
+        id: "quiz",
+        label: "Fit quiz",
+        note: "Three yes/no questions recommend a product, sometimes a rival. Helps undecided visitors choose.",
+      },
+      {
+        id: "hidden",
+        label: "Hidden costs",
+        note: "The add-ons and one-off fees each rival charges, beside “Included”. Shows the price a buyer will actually pay.",
+      },
+      {
+        id: "switchers",
+        label: "Switcher quotes",
+        note: "Quotes from people who moved, filtered by where they came from. Proof from someone in the visitor's shoes.",
+      },
     ],
   },
   newsletter: {
@@ -752,6 +1582,71 @@ export const catalog: Record<
         label: "Modal offer",
         note: "Modal over a dimmed page. Keep modals for justified interruptions.",
       },
+      {
+        id: "frequency",
+        label: "Pick a frequency",
+        note: "Daily, weekly or monthly, each saying what you'll get; the button names your choice. Fewer unsubscribes from people who wanted less.",
+      },
+      {
+        id: "archive",
+        label: "Past issues",
+        note: "Recent issues listed beside the form with the reader count. Lets people judge the writing before they hand over an email.",
+      },
+      {
+        id: "preview",
+        label: "Email preview",
+        note: "A mock of the actual email beside the signup. Shows exactly what will land in the inbox.",
+      },
+      {
+        id: "confirm",
+        label: "Confirm your inbox",
+        note: "After signing up: check your inbox, a resend button with a cooldown, and a way to fix a typo. Double opt-in done kindly.",
+      },
+      {
+        id: "validate",
+        label: "With validation",
+        note: "One field whose error appears on submit and clears as you type, linked to the input. Catches typos before they bounce.",
+      },
+      {
+        id: "author",
+        label: "From the author",
+        note: "A photo, a first-person note and a signature above the form. People subscribe to a person more readily than to a brand.",
+      },
+      {
+        id: "referral",
+        label: "Referral rewards",
+        note: "A progress bar toward three rewards that unlock as friends subscribe. Turns readers into the growth channel.",
+      },
+      {
+        id: "sample",
+        label: "Sample issue",
+        note: "A real issue readable in place, then the signup. Proof of quality beats a promise of it.",
+      },
+      {
+        id: "format",
+        label: "Email or RSS",
+        note: "A switch between an email form and a copyable feed link. Respects readers who don't want more email.",
+      },
+      {
+        id: "dark",
+        label: "Dark band",
+        note: "A bold inverted band with a large headline and the reader count. Stands out at the end of a long light page.",
+      },
+      {
+        id: "underline",
+        label: "Underline input",
+        note: "The email field sits inside a sentence as an underlined blank. Feels like a request, not a form.",
+      },
+      {
+        id: "bar",
+        label: "Slim bar",
+        note: "A one-line bar with an inline form and a dismiss button, for the end of an article.",
+      },
+      {
+        id: "weekday",
+        label: "Delivery day",
+        note: "Seven day buttons choose when the digest lands; the button repeats the day. A small choice that raises open rates.",
+      },
     ],
   },
   banner: {
@@ -786,6 +1681,76 @@ export const catalog: Record<
         id: "split",
         label: "Event card",
         note: "Photo plus date, time, speakers and register button for one event.",
+      },
+      {
+        id: "cookie",
+        label: "Cookie consent",
+        note: "Accept all, necessary only and customise, with equal weight and a way to change it later. Refusing is as easy as accepting.",
+      },
+      {
+        id: "status",
+        label: "Service status",
+        note: "One bar whose colour and words follow the state: operational, degraded or outage, with a link to details. Say what's affected and that data is safe.",
+      },
+      {
+        id: "maintenance",
+        label: "Scheduled maintenance",
+        note: "When, how long and what's affected, with an add-to-calendar button. Warn ahead so nobody's surprised.",
+      },
+      {
+        id: "locale",
+        label: "Region switch",
+        note: "Offers the site in the visitor's language and currency, with a clear way to stay. Ask once; remember the answer.",
+      },
+      {
+        id: "app",
+        label: "App smart banner",
+        note: "A compact bar with the app icon, rating and an Open button, dismissible. For products that work better in the app.",
+      },
+      {
+        id: "trial",
+        label: "Trial days left",
+        note: "Days remaining with a progress bar and upgrade buttons, saying the data stays. Urgency without a threat.",
+      },
+      {
+        id: "update",
+        label: "Update available",
+        note: "A floating notice that a new version is ready, with a Refresh button. For web apps that ship often.",
+      },
+      {
+        id: "beta",
+        label: "Beta opt-in",
+        note: "A switch to try a new feature in place, with a feedback link once on. Easy in, easy out.",
+      },
+      {
+        id: "rotating",
+        label: "Rotating announcements",
+        note: "Several announcements in one bar, stepped with arrows and a count. Keeps one slot for many messages, under the visitor's control.",
+      },
+      {
+        id: "shipping",
+        label: "Free-shipping progress",
+        note: "How far from free shipping, a bar that fills, and a one-tap add-on to get there. Raises order value honestly.",
+      },
+      {
+        id: "survey",
+        label: "One-question survey",
+        note: "A 0–10 scale inline, then a thank-you that fits the score. One tap to answer, so people do.",
+      },
+      {
+        id: "live",
+        label: "Live now",
+        note: "A pulsing Live label, what's on and how many are watching, with Join. For events happening right now.",
+      },
+      {
+        id: "offline",
+        label: "Offline notice",
+        note: "Follows the browser's connection: offline says changes are kept and will sync. Includes a button to try it.",
+      },
+      {
+        id: "stacked",
+        label: "Stacked notices",
+        note: "Several account notices, each with its action and its own dismiss, and a count. Better than one banner shouting over another.",
       },
     ],
   },
@@ -2347,6 +3312,46 @@ export const catalog: Record<
         id: "compact",
         label: "Compact single row",
         note: "Logo, a few links, socials and copyright on one line. Docs and app shells.",
+      },
+      {
+        id: "locale",
+        label: "Language and currency",
+        note: "Language and currency pickers in the bottom bar, the selection echoed beside them. Where international visitors look for them.",
+      },
+      {
+        id: "accordion",
+        label: "Folding columns",
+        note: "Link columns fold into an accordion, one open at a time. Keeps a long footer short on phones and in narrow layouts.",
+      },
+      {
+        id: "sitemap",
+        label: "Dense sitemap",
+        note: "Six tight columns covering every section of a large site. A second navigation for visitors who scrolled past the menu.",
+      },
+      {
+        id: "backtotop",
+        label: "Back to top",
+        note: "One-line footer with a Back to top button. For long pages; scrolls instantly when reduced motion is on.",
+      },
+      {
+        id: "legal",
+        label: "Legal and cookies",
+        note: "Legal links, company registration details and a Cookie settings panel with per-category switches. Required in many regions; keep it findable.",
+      },
+      {
+        id: "contact",
+        label: "Contact and offices",
+        note: "Email and phone in large type, then each office with its address and hours. For businesses people visit or call.",
+      },
+      {
+        id: "trust",
+        label: "Trust badges",
+        note: "Security certifications as linked cards above the links. Enterprise buyers look for these before they ask.",
+      },
+      {
+        id: "changelog",
+        label: "Latest release",
+        note: "A strip with the newest release and a subscribe switch above the links. Shows the product is alive and moving.",
       },
     ],
   },

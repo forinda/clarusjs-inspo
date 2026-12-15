@@ -1,0 +1,353 @@
+<script lang="ts">
+  import {
+    cols,
+    languages,
+    currencies,
+    sitemap,
+    cookieKinds,
+    offices,
+    certs,
+    release,
+  } from "~/data/footer.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "locale", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const link = "t-small muted hover:text-fg";
+  const bottom =
+    "wrap border-border flex flex-wrap items-center justify-between gap-3 border-t py-5";
+
+  // locale
+  let lang = state("English");
+  let cur = state("USD $");
+  const onLang = (e: Event) => (lang = (e.target as HTMLSelectElement).value);
+  const onCur = (e: Event) => (cur = (e.target as HTMLSelectElement).value);
+
+  // accordion: columns fold on every width; one open at a time
+  let open = state("");
+  const toggle = (t: string) => (open = open === t ? "" : t);
+  const chev = (on: boolean) =>
+    "size-4 flex-none transition-transform duration-200 " +
+    (on ? "rotate-180" : "");
+
+  // backtotop: scrolls its nearest scrolling ancestor (the gallery's pane, or the page) to the top
+  const toTop = (e: Event) => {
+    let el = (e.currentTarget as HTMLElement).parentElement;
+    while (
+      el &&
+      !(
+        el.scrollHeight > el.clientHeight &&
+        /auto|scroll/.test(getComputedStyle(el).overflowY)
+      )
+    )
+      el = el.parentElement;
+    (el ?? window).scrollTo({
+      top: 0,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  };
+
+  // legal: cookie choices
+  let prefsOpen = state(false);
+  let consent = state<Record<string, boolean>>({
+    analytics: false,
+    marketing: false,
+  });
+  let saved = state(false);
+  const flip = (id: string) => {
+    consent = { ...consent, [id]: !consent[id] };
+    saved = false;
+  };
+  const sw = (on: boolean) =>
+    "relative inline-flex h-6 w-10 flex-none rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left] " +
+    (on ? "left-[18px]" : "left-0.5");
+
+  // changelog: subscribe to releases
+  let subscribed = state(false);
+</script>
+
+<footer class="border-border bg-surface-2 text-step-0 border-t">
+  @if (variant === "locale") {
+    <div
+      class="wrap grid grid-cols-[1.4fr_repeat(3,1fr)] gap-8 py-12 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+    >
+      <div class="grid content-start gap-3">
+        <brand-logo size="sm" />
+        <p class="t-small muted max-w-[32ch]">
+          Product analytics for teams who ship every week.
+        </p>
+      </div>
+      @for (c of cols; track c.title) {
+        <nav class="grid content-start gap-2" [aria-label]="c.title">
+          <p class="t-small font-semibold">{{ c.title }}</p>
+          @for (l of c.links; track l) {
+            <a href="#" [class]="link">{{ l }}</a>
+          }
+        </nav>
+      }
+    </div>
+    <div [class]="bottom">
+      <span class="t-small muted">© 2026 Acme, Inc.</span>
+      <div class="flex flex-wrap gap-2">
+        <label class="t-small inline-flex items-center gap-2">
+          <icon name="lucide:globe" class="text-muted size-4" />
+          <span class="sr-only">Language</span>
+          <select class="input h-9 w-auto" (change)="onLang($event)">
+            @for (l of languages; track l) {
+              <option [selected]="l === lang">{{ l }}</option>
+            }
+          </select>
+        </label>
+        <label class="t-small inline-flex items-center gap-2">
+          <span class="sr-only">Currency</span>
+          <select class="input h-9 w-auto" (change)="onCur($event)">
+            @for (c of currencies; track c) {
+              <option [selected]="c === cur">{{ c }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <span
+        class="t-small muted w-full text-right @max-md:text-left"
+        aria-live="polite"
+        >Prices in {{ cur }} · {{ lang }}</span
+      >
+    </div>
+  } @else if (variant === "accordion") {
+    <div class="wrap grid gap-6 py-10">
+      <brand-logo size="sm" />
+      <div class="divide-border border-border divide-y border-y">
+        @for (c of cols; track c.title) {
+          <div>
+            <button
+              type="button"
+              class="flex w-full items-center justify-between py-3 text-left font-semibold"
+              [aria-expanded]="String(open === c.title)"
+              (click)="toggle(c.title)"
+            >
+              {{ c.title }}
+              <icon
+                name="lucide:chevron-down"
+                [class]="chev(open === c.title)"
+              />
+            </button>
+            @if (open === c.title) {
+              <nav class="grid gap-2 pb-4" [aria-label]="c.title">
+                @for (l of c.links; track l) {
+                  <a href="#" [class]="link">{{ l }}</a>
+                }
+              </nav>
+            }
+          </div>
+        }
+      </div>
+      <span class="t-small muted">© 2026 Acme, Inc.</span>
+    </div>
+  } @else if (variant === "sitemap") {
+    <div class="wrap grid gap-8 py-12">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <brand-logo size="sm" />
+        <a href="#" class="btn btn-outline h-9">Contact sales</a>
+      </div>
+      <div
+        class="grid grid-cols-6 gap-6 @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+      >
+        @for (c of sitemap; track c.title) {
+          <nav class="grid content-start gap-1.5" [aria-label]="c.title">
+            <p class="t-small mb-1 font-semibold">{{ c.title }}</p>
+            @for (l of c.links; track l) {
+              <a href="#" [class]="link">{{ l }}</a>
+            }
+          </nav>
+        }
+      </div>
+    </div>
+    <div [class]="bottom">
+      <span class="t-small muted">© 2026 Acme, Inc. All rights reserved.</span>
+      <a href="#" [class]="link">Sitemap (XML)</a>
+    </div>
+  } @else if (variant === "backtotop") {
+    <div class="wrap flex flex-wrap items-center justify-between gap-4 py-8">
+      <brand-logo size="sm" />
+      <nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Footer">
+        @for (l of ["Docs", "Pricing", "Blog", "Privacy"]; track l) {
+          <a href="#" [class]="link">{{ l }}</a>
+        }
+      </nav>
+      <button type="button" class="btn btn-outline h-9" (click)="toTop($event)">
+        <icon name="lucide:arrow-up" class="size-4" /> Back to top
+      </button>
+    </div>
+  } @else if (variant === "legal") {
+    <div class="wrap grid gap-4 py-10">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <brand-logo size="sm" />
+        <nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Legal">
+          @for (
+            l of ["Terms", "Privacy", "Imprint", "Accessibility"];
+            track l
+          ) {
+            <a href="#" [class]="link">{{ l }}</a>
+          }
+          <button
+            type="button"
+            class="t-small text-accent font-medium"
+            [aria-expanded]="String(prefsOpen)"
+            [aria-controls]="'cookie-prefs' + (uid ? '-' + uid : '')"
+            (click)="prefsOpen = !prefsOpen"
+          >
+            Cookie settings
+          </button>
+        </nav>
+      </div>
+      @if (prefsOpen) {
+        <div
+          [id]="'cookie-prefs' + (uid ? '-' + uid : '')"
+          class="card grid gap-3 p-5"
+        >
+          @for (k of cookieKinds; track k.id) {
+            <div class="flex items-center justify-between gap-4">
+              <div class="grid">
+                <b class="text-sm">{{ k.label }}</b>
+                <span class="t-small muted">{{ k.note }}</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                [aria-checked]="String(k.fixed || !!consent[k.id])"
+                [aria-label]="k.label"
+                [disabled]="k.fixed"
+                [class]="
+                  sw(k.fixed || !!consent[k.id]) +
+                  (k.fixed ? ' opacity-60' : '')
+                "
+                (click)="flip(k.id)"
+              >
+                <span [class]="knob(k.fixed || !!consent[k.id])"></span>
+              </button>
+            </div>
+          }
+          <div class="flex items-center gap-3" aria-live="polite">
+            <button
+              type="button"
+              class="btn btn-primary h-9"
+              (click)="saved = true"
+            >
+              Save choices
+            </button>
+            @if (saved) {
+              <span class="t-small muted">Saved.</span>
+            }
+          </div>
+        </div>
+      }
+      <p class="t-small muted max-w-[90ch]">
+        Acme, Inc. is registered in Delaware (No. 7712345). Acme GmbH, Torstraße
+        140, 10119 Berlin, HRB 212345, VAT DE312345678. Card payments are
+        processed by our payment partner.
+      </p>
+    </div>
+  } @else if (variant === "contact") {
+    <div
+      class="wrap grid grid-cols-[1.2fr_1fr_1fr] gap-8 py-12 @max-3xl:grid-cols-1"
+    >
+      <div class="grid content-start gap-3">
+        <brand-logo size="sm" />
+        <a href="mailto:hello@example.com" class="t-h3 hover:text-accent w-fit"
+          >hello@example.com</a
+        >
+        <a href="tel:+18005550100" class="muted hover:text-fg w-fit"
+          >+1 800 555 0100</a
+        >
+      </div>
+      @for (o of offices; track o.city) {
+        <address class="grid content-start gap-1 not-italic">
+          <b>{{ o.city }}</b>
+          <span class="t-small muted">{{ o.addr }}</span>
+          <span class="t-small muted inline-flex items-center gap-1.5"
+            ><icon name="lucide:clock" class="size-3.5" /> {{ o.hours }}</span
+          >
+          <a href="#" class="link t-small mt-1">Directions →</a>
+        </address>
+      }
+    </div>
+    <div [class]="bottom">
+      <span class="t-small muted">© 2026 Acme, Inc.</span>
+      <a href="#" [class]="link">Privacy</a>
+    </div>
+  } @else if (variant === "trust") {
+    <div class="wrap grid gap-8 py-12">
+      <div class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+        @for (c of certs; track c.name) {
+          <a href="#" class="card hover:bg-surface flex items-center gap-3 p-4">
+            <icon
+              name="lucide:shield-check"
+              class="text-success size-6 flex-none"
+            />
+            <span class="grid leading-tight">
+              <b class="text-sm">{{ c.name }}</b>
+              <span class="t-small muted">{{ c.note }}</span>
+            </span>
+          </a>
+        }
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <brand-logo size="sm" />
+        <nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Footer">
+          @for (
+            l of ["Security", "Trust centre", "Privacy", "Terms"];
+            track l
+          ) {
+            <a href="#" [class]="link">{{ l }}</a>
+          }
+        </nav>
+      </div>
+    </div>
+  } @else {
+    <div class="wrap grid gap-8 py-10">
+      <div class="card flex flex-wrap items-center gap-4 p-4">
+        <span
+          class="bg-accent-soft text-accent rounded-full px-2.5 py-0.5 text-xs font-semibold"
+          >v{{ release.version }}</span
+        >
+        <p class="min-w-0 flex-1 text-sm">
+          <b>{{ release.title }}</b>
+          <span class="muted">· {{ release.date }}</span>
+        </p>
+        <a href="#" class="link t-small">Changelog →</a>
+        <button
+          type="button"
+          class="btn btn-outline h-9"
+          [aria-pressed]="String(subscribed)"
+          (click)="subscribed = !subscribed"
+        >
+          @if (subscribed) {
+            <icon name="lucide:bell-ring" class="size-4" /> Subscribed
+          } @else {
+            <icon name="lucide:bell" class="size-4" /> Get release notes
+          }
+        </button>
+      </div>
+      <div
+        class="grid grid-cols-[1.4fr_repeat(3,1fr)] gap-8 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        <brand-logo size="sm" />
+        @for (c of cols; track c.title) {
+          <nav class="grid content-start gap-2" [aria-label]="c.title">
+            <p class="t-small font-semibold">{{ c.title }}</p>
+            @for (l of c.links; track l) {
+              <a href="#" [class]="link">{{ l }}</a>
+            }
+          </nav>
+        }
+      </div>
+    </div>
+  }
+</footer>

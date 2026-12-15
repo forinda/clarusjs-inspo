@@ -1,0 +1,603 @@
+<script lang="ts">
+  import { posts, olderPosts, tagsOf, tags, series } from "~/data/blog.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "search" } = defProps<{ variant?: string }>();
+
+  const all = [...posts, ...olderPosts];
+  const avatar =
+    "grid size-8 flex-none place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const minutes = (r: string) => parseInt(r, 10);
+  const month = (d: string) => d.split(" ")[0] + " " + d.split(", ")[1];
+
+  // search
+  let q = state("");
+  const hits = derived(() => {
+    const t = q.trim().toLowerCase();
+    return t
+      ? all.filter((p) =>
+          (p.title + " " + p.excerpt + " " + p.cat).toLowerCase().includes(t),
+        )
+      : all.slice(0, 6);
+  });
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+
+  // load more: three at a time
+  let count = state(3);
+  const loaded = derived(() => all.slice(0, count));
+
+  // bookmarks
+  let saved = state<string[]>([]);
+  let onlySaved = state(false);
+  const toggleSave = (t: string) =>
+    (saved = saved.includes(t) ? saved.filter((x) => x !== t) : [...saved, t]);
+  const marked = derived(() =>
+    onlySaved ? posts.filter((p) => saved.includes(p.title)) : posts,
+  );
+
+  // archive: grouped by month
+  const months = [...new Set(all.map((p) => month(p.date)))];
+  let openMonths = state<string[]>([months[0]]);
+  const flipMonth = (m: string) =>
+    (openMonths = openMonths.includes(m)
+      ? openMonths.filter((x) => x !== m)
+      : [...openMonths, m]);
+  const inMonth = (m: string) => all.filter((p) => month(p.date) === m);
+
+  // authors
+  const authors = [...new Set(all.map((p) => p.author))];
+  let author = state("");
+  const byAuthor = derived(() =>
+    author ? all.filter((p) => p.author === author) : all.slice(0, 6),
+  );
+  const authorCls = (on: boolean) =>
+    "flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // sort
+  let order = state<"new" | "short">("new");
+  const sorted = derived(() =>
+    order === "new"
+      ? all.slice(0, 8)
+      : all.slice(0, 8).sort((a, b) => minutes(a.read) - minutes(b.read)),
+  );
+  const onSort = (e: Event) =>
+    (order = (e.target as HTMLSelectElement).value as "new" | "short");
+
+  // tags: any of the picked tags
+  let picked = state<string[]>([]);
+  const flipTag = (t: string) =>
+    (picked = picked.includes(t)
+      ? picked.filter((x) => x !== t)
+      : [...picked, t]);
+  const tagged = derived(() =>
+    picked.length
+      ? posts.filter((p) =>
+          (tagsOf[p.title] ?? []).some((t) => picked.includes(t)),
+        )
+      : posts,
+  );
+
+  // series
+  let part = state(series.parts.findIndex((p) => !p.done));
+  const doneCount = series.parts.filter((p) => p.done).length;
+  const partCls = (i: number) =>
+    "grid w-full grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-theme p-3 text-left transition-colors " +
+    (part === i ? "bg-accent-soft" : "hover:bg-surface-2");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "search") {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 class="t-h2">From the blog</h2>
+          <label class="relative w-72 @max-md:w-full">
+            <span class="sr-only">Search posts</span>
+            <icon
+              name="lucide:search"
+              class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <input
+              class="input pl-9"
+              type="search"
+              [placeholder]="'Search ' + all.length + ' posts'"
+              [value]="q"
+              (input)="onQ($event)"
+            />
+          </label>
+        </div>
+        <p class="t-small muted" aria-live="polite">
+          {{
+            q.trim()
+              ? hits.length + " results for “" + q.trim() + "”"
+              : "Latest posts"
+          }}
+        </p>
+        <ul
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (p of hits; track p.title) {
+            <li class="card grid content-start gap-2 p-5">
+              <span class="eyebrow">{{ p.cat }}</span>
+              <a href="#" class="t-h3 hover:text-accent">{{ p.title }}</a>
+              <span class="t-small muted">{{ p.date }} · {{ p.read }}</span>
+            </li>
+          } @empty {
+            <li class="muted col-span-full py-8 text-center">
+              No posts match. Try “cohorts” or “email”.
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "loadmore") {
+      <div class="grid gap-6">
+        <h2 class="t-h2">Latest</h2>
+        <ul
+          class="grid grid-cols-3 gap-6 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (p of loaded; track p.title) {
+            <li class="grid content-start gap-3">
+              <img
+                [src]="pic(p.seed, 600, 380)"
+                alt=""
+                loading="lazy"
+                class="rounded-theme aspect-[60/38] w-full object-cover"
+              />
+              <span class="eyebrow">{{ p.cat }}</span>
+              <a href="#" class="t-h3 hover:text-accent">{{ p.title }}</a>
+              <span class="t-small muted">{{ p.author }} · {{ p.read }}</span>
+            </li>
+          }
+        </ul>
+        <div class="grid justify-items-center gap-2">
+          <p class="t-small muted" aria-live="polite">
+            Showing {{ loaded.length }} of {{ all.length }}
+          </p>
+          @if (count < all.length) {
+            <button
+              type="button"
+              class="btn btn-outline"
+              (click)="count = count + 3"
+            >
+              Load more
+            </button>
+          } @else {
+            <a href="#" class="link t-small">Browse the archive →</a>
+          }
+        </div>
+      </div>
+    } @else if (variant === "bookmarks") {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 class="t-h2">Reading list</h2>
+          <button
+            type="button"
+            [class]="chip(onlySaved)"
+            [aria-pressed]="String(onlySaved)"
+            (click)="onlySaved = !onlySaved"
+          >
+            Saved <span class="opacity-70">{{ saved.length }}</span>
+          </button>
+        </div>
+        <ul class="divide-border border-border divide-y border-y">
+          @for (p of marked; track p.title) {
+            <li class="flex items-center gap-4 py-4">
+              <div class="grid min-w-0 flex-1 gap-1">
+                <a href="#" class="hover:text-accent font-semibold">{{
+                  p.title
+                }}</a>
+                <span class="t-small muted">{{ p.cat }} · {{ p.read }}</span>
+              </div>
+              <button
+                type="button"
+                class="text-muted hover:text-fg rounded-theme grid size-9 flex-none place-items-center"
+                [aria-pressed]="String(saved.includes(p.title))"
+                [aria-label]="
+                  (saved.includes(p.title) ? 'Remove from' : 'Save to') +
+                  ' reading list: ' +
+                  p.title
+                "
+                (click)="toggleSave(p.title)"
+              >
+                @if (saved.includes(p.title)) {
+                  <icon
+                    name="lucide:bookmark-check"
+                    class="text-accent size-5"
+                  />
+                } @else {
+                  <icon name="lucide:bookmark" class="size-5" />
+                }
+              </button>
+            </li>
+          } @empty {
+            <li class="muted py-8 text-center">
+              Nothing saved yet. Tap the bookmark on any post.
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "archive") {
+      <div class="mx-auto grid max-w-[760px] gap-4">
+        <h2 class="t-h2">Archive</h2>
+        @for (m of months; track m) {
+          <div class="border-border border-b">
+            <button
+              type="button"
+              class="flex w-full items-center justify-between py-3 text-left font-semibold"
+              [aria-expanded]="String(openMonths.includes(m))"
+              (click)="flipMonth(m)"
+            >
+              <span
+                >{{ m }}
+                <span class="t-small muted font-normal"
+                  >· {{ inMonth(m).length }} posts</span
+                ></span
+              >
+              <icon
+                name="lucide:chevron-down"
+                [class]="
+                  'size-4 transition-transform ' +
+                  (openMonths.includes(m) ? 'rotate-180' : '')
+                "
+              />
+            </button>
+            @if (openMonths.includes(m)) {
+              <ul class="grid gap-2 pb-4">
+                @for (p of inMonth(m); track p.title) {
+                  <li class="flex items-baseline gap-3">
+                    <span class="t-small muted num w-12 flex-none">{{
+                      p.date.split(",")[0]
+                    }}</span>
+                    <a href="#" class="hover:text-accent">{{ p.title }}</a>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "sidebar") {
+      <div class="grid grid-cols-[1fr_260px] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-6">
+          <h2 class="t-h2">Latest</h2>
+          @for (p of posts.slice(0, 4); track p.title) {
+            <article class="border-border grid gap-2 border-b pb-6">
+              <span class="eyebrow">{{ p.cat }}</span>
+              <a href="#" class="t-h3 hover:text-accent">{{ p.title }}</a>
+              <p class="muted">{{ p.excerpt }}</p>
+              <span class="t-small muted">{{ p.author }} · {{ p.date }}</span>
+            </article>
+          }
+        </div>
+        <aside class="grid content-start gap-8">
+          <div class="grid gap-3">
+            <p class="eyebrow">Most read</p>
+            <ol class="grid gap-3">
+              @for (p of olderPosts.slice(0, 3); track p.title) {
+                <li class="flex gap-3">
+                  <span class="num text-accent font-bold">{{
+                    $index + 1
+                  }}</span><a href="#" class="hover:text-accent text-sm">{{
+                    p.title
+                  }}</a>
+                </li>
+              }
+            </ol>
+          </div>
+          <div class="grid gap-3">
+            <p class="eyebrow">Topics</p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (t of tags; track t) {
+                <a
+                  href="#"
+                  class="bg-surface-2 hover:bg-accent-soft rounded-full px-2.5 py-1 text-xs"
+                  >{{ t }}</a
+                >
+              }
+            </div>
+          </div>
+        </aside>
+      </div>
+    } @else if (variant === "overlay") {
+      <div class="grid grid-cols-[1.6fr_1fr] gap-6 @max-3xl:grid-cols-1">
+        <a
+          href="#"
+          class="rounded-theme group relative grid min-h-[420px] content-end overflow-hidden p-8 text-white @max-md:min-h-[320px] @max-md:p-5"
+        >
+          <img
+            [src]="pic(posts[0].seed, 1000, 700)"
+            alt=""
+            class="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+          <span
+            class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"
+            aria-hidden="true"
+          ></span>
+          <span class="relative grid gap-2">
+            <span
+              class="text-xs font-semibold tracking-[0.06em] uppercase opacity-90"
+              >{{ posts[0].cat }}</span
+            >
+            <span class="t-h2">{{ posts[0].title }}</span>
+            <span class="text-sm opacity-90"
+              >{{ posts[0].author }} · {{ posts[0].read }}</span
+            >
+          </span>
+        </a>
+        <ul class="grid content-start gap-4">
+          @for (p of posts.slice(1, 5); track p.title) {
+            <li class="grid grid-cols-[88px_1fr] items-center gap-3">
+              <img
+                [src]="pic(p.seed, 176, 132)"
+                alt=""
+                loading="lazy"
+                class="rounded-theme aspect-[4/3] w-full object-cover"
+              />
+              <span class="grid gap-0.5"
+                ><a href="#" class="hover:text-accent text-sm font-semibold">{{
+                  p.title
+                }}</a
+                ><span class="t-small muted">{{ p.read }}</span></span
+              >
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "authors") {
+      <div class="grid gap-6">
+        <h2 class="t-h2">Posts by author</h2>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Author">
+          <button
+            type="button"
+            [class]="chip(author === '')"
+            [aria-pressed]="String(author === '')"
+            (click)="author = ''"
+          >
+            Everyone
+          </button>
+          @for (a of authors; track a) {
+            <button
+              type="button"
+              [class]="authorCls(author === a)"
+              [aria-pressed]="String(author === a)"
+              (click)="author = a"
+            >
+              <span [class]="avatar">{{ initials(a) }}</span>{{ a }}
+            </button>
+          }
+        </div>
+        <ul
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+          aria-live="polite"
+        >
+          @for (p of byAuthor; track p.title) {
+            <li class="card grid content-start gap-2 p-5">
+              <span class="eyebrow">{{ p.cat }}</span>
+              <a href="#" class="hover:text-accent font-semibold">{{
+                p.title
+              }}</a>
+              <span class="t-small muted">{{ p.author }} · {{ p.date }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "sort") {
+      <div class="mx-auto grid max-w-[860px] gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">All posts</h2>
+          <label class="t-small flex items-center gap-2">
+            Sort
+            <select class="input h-9 w-auto" (change)="onSort($event)">
+              <option value="new">Newest first</option>
+              <option value="short">Quickest read first</option>
+            </select>
+          </label>
+        </div>
+        <ul
+          class="divide-border border-border divide-y border-y"
+          aria-live="polite"
+        >
+          @for (p of sorted; track p.title) {
+            <li class="grid grid-cols-[1fr_auto] items-baseline gap-4 py-3">
+              <a href="#" class="hover:text-accent">{{ p.title }}</a>
+              <span class="t-small muted num whitespace-nowrap"
+                >{{ p.read }} · {{ p.date.split(",")[0] }}</span
+              >
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "series") {
+      <div class="grid grid-cols-[1fr_1.3fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-3">
+          <p class="eyebrow">Series · {{ series.parts.length }} parts</p>
+          <h2 class="t-h2">{{ series.title }}</h2>
+          <div class="grid gap-1.5">
+            <div class="bg-surface-2 h-2 overflow-hidden rounded-full">
+              <div
+                class="bg-accent h-full rounded-full"
+                [style]="
+                  'width:' + (doneCount / series.parts.length) * 100 + '%'
+                "
+              ></div>
+            </div>
+            <p class="t-small muted">
+              {{ doneCount }} of {{ series.parts.length }} read
+            </p>
+          </div>
+          <a href="#" class="btn btn-primary w-fit">{{
+            part >= 0 ? "Continue: part " + (part + 1) : "Start reading"
+          }}</a>
+        </div>
+        <ol class="grid gap-1">
+          @for (p of series.parts; track p.title) {
+            <li>
+              <button
+                type="button"
+                [class]="partCls($index)"
+                [aria-current]="part === $index ? 'step' : null"
+                (click)="part = $index"
+              >
+                @if (p.done) {
+                  <span
+                    class="bg-success/15 text-success grid size-7 place-items-center rounded-full"
+                    ><icon name="lucide:check" class="size-4"
+                  /></span>
+                } @else {
+                  <span
+                    class="border-border num grid size-7 place-items-center rounded-full border text-xs font-bold"
+                    >{{ $index + 1 }}</span
+                  >
+                }
+                <span class="font-medium">{{ p.title }}</span>
+                <span class="t-small muted">{{ p.read }}</span>
+              </button>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "horizontal") {
+      <div class="grid gap-6">
+        <h2 class="t-h2">Recent posts</h2>
+        <ul class="grid grid-cols-2 gap-4 @max-3xl:grid-cols-1">
+          @for (p of posts.slice(0, 4); track p.title) {
+            <li
+              class="card grid grid-cols-[160px_1fr] overflow-hidden p-0 @max-md:grid-cols-[100px_1fr]"
+            >
+              <img
+                [src]="pic(p.seed, 320, 320)"
+                alt=""
+                loading="lazy"
+                class="size-full object-cover"
+              />
+              <div class="grid content-center gap-1.5 p-4">
+                <span class="eyebrow">{{ p.cat }}</span>
+                <a href="#" class="hover:text-accent font-semibold">{{
+                  p.title
+                }}</a>
+                <span class="t-small muted">{{ p.date }} · {{ p.read }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "index") {
+      <ol class="mx-auto grid max-w-[960px]">
+        @for (p of all.slice(0, 7); track p.title) {
+          <li class="border-border border-t first:border-t-0">
+            <a
+              href="#"
+              class="group grid grid-cols-[1fr_auto] items-baseline gap-6 py-5"
+            >
+              <span class="t-h2 group-hover:text-accent transition-colors">{{
+                p.title
+              }}</span>
+              <span class="t-small muted num whitespace-nowrap"
+                >{{ p.cat }} · {{ p.read }}</span
+              >
+            </a>
+          </li>
+        }
+      </ol>
+    } @else if (variant === "inline") {
+      <div class="grid gap-6">
+        <h2 class="t-h2">From the blog</h2>
+        <ul
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (p of posts.slice(0, 2); track p.title) {
+            <li class="card grid content-start gap-2 p-5">
+              <span class="eyebrow">{{ p.cat }}</span><a
+                href="#"
+                class="hover:text-accent font-semibold"
+                >{{ p.title }}</a
+              ><span class="t-small muted">{{ p.read }}</span>
+            </li>
+          }
+          <li
+            class="bg-accent text-on-accent rounded-theme grid content-start gap-3 p-5 @max-3xl:col-span-full"
+          >
+            <icon name="lucide:mail" class="size-5" />
+            <b>One post a week, in your inbox</b>
+            <form class="grid gap-2" (submit)="$event.preventDefault()">
+              <input
+                class="input text-fg"
+                type="email"
+                placeholder="you@company.com"
+                aria-label="Email address"
+              />
+              <button type="submit" class="btn btn-on-accent">Subscribe</button>
+            </form>
+          </li>
+          @for (p of posts.slice(2, 5); track p.title) {
+            <li class="card grid content-start gap-2 p-5">
+              <span class="eyebrow">{{ p.cat }}</span><a
+                href="#"
+                class="hover:text-accent font-semibold"
+                >{{ p.title }}</a
+              ><span class="t-small muted">{{ p.read }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else {
+      <div class="grid gap-6">
+        <div
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Tags"
+        >
+          <span class="t-small muted mr-1">Tags:</span>
+          @for (t of tags; track t) {
+            <button
+              type="button"
+              [class]="chip(picked.includes(t))"
+              [aria-pressed]="String(picked.includes(t))"
+              (click)="flipTag(t)"
+            >
+              #{{ t }}
+            </button>
+          }
+          @if (picked.length) {
+            <button
+              type="button"
+              class="link t-small ml-1"
+              (click)="picked = []"
+            >
+              Clear
+            </button>
+          }
+        </div>
+        <ul
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+          aria-live="polite"
+        >
+          @for (p of tagged; track p.title) {
+            <li class="card grid content-start gap-2 p-5">
+              <a href="#" class="hover:text-accent font-semibold">{{
+                p.title
+              }}</a>
+              <span class="flex flex-wrap gap-1">
+                @for (t of tagsOf[p.title] ?? []; track t) {
+                  <span class="bg-surface-2 rounded-full px-2 py-0.5 text-xs"
+                    >#{{ t }}</span
+                  >
+                }
+              </span>
+            </li>
+          } @empty {
+            <li class="muted col-span-full py-8 text-center">
+              No posts with those tags.
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+</section>

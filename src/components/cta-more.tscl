@@ -1,0 +1,493 @@
+<script lang="ts">
+  import { copyText } from "~/lib/copy.ts";
+  import {
+    included,
+    startSteps,
+    ctaPlans,
+    personas,
+    joined,
+    joinedCount,
+    ctaStats,
+    slots,
+    offerSeconds,
+    installCmd,
+  } from "~/data/cta.ts";
+  import { browser } from "clarusjs/runtime";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "calculator" } = defProps<{ variant?: string }>();
+
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // calculator: hours back a month for a team of n (ponytail: 1.5 h per person a week, a stated guess)
+  let people = state(12);
+  const hours = derived(() => Math.round(people * 1.5 * 4.3));
+  const onPeople = (e: Event) =>
+    (people = Number((e.target as HTMLInputElement).value));
+
+  // countdown: ticks in the browser; the server renders the starting value
+  let left = state(offerSeconds);
+  effect(() => {
+    if (variant !== "countdown" || !browser) return;
+    const id = setInterval(() => (left = Math.max(0, left - 1)), 1000);
+    return () => clearInterval(id);
+  });
+  const parts = derived(() => [
+    { n: Math.floor(left / 86400), u: "days" },
+    { n: Math.floor((left % 86400) / 3600), u: "hours" },
+    { n: Math.floor((left % 3600) / 60), u: "min" },
+    { n: left % 60, u: "sec" },
+  ]);
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  // terminal: copy the install command
+  let copied = state(false);
+  async function copy() {
+    if (!(await copyText(installCmd))) return;
+    copied = true;
+    setTimeout(() => (copied = false), 1600);
+  }
+
+  // plans
+  let plan = state("pro");
+  const chosen = derived(() => ctaPlans.find((p) => p.id === plan)!);
+
+  // persona
+  let who = state("founder");
+  const persona = derived(() => personas.find((p) => p.id === who)!);
+
+  // dismissible
+  let shown = state(true);
+
+  // booking
+  let day = state(0);
+  let time = state("");
+  let booked = state(false);
+  const pickDay = (i: number) => {
+    day = i;
+    time = "";
+    booked = false;
+  };
+  const slot = (on: boolean) =>
+    "rounded-theme border px-3 py-2 text-sm font-medium tabular-nums transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // video
+  let playing = state(false);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "calculator") {
+      <div
+        class="card grid grid-cols-[1.2fr_1fr] items-center gap-10 p-10 @max-3xl:grid-cols-1 @max-md:p-6"
+      >
+        <div class="grid gap-4">
+          <h2 class="t-h2">How much time would you get back?</h2>
+          <label class="grid gap-2">
+            <span class="flex justify-between text-sm font-medium">
+              Team size <b class="num">{{ people }} people</b>
+            </span>
+            <input
+              type="range"
+              min="2"
+              max="100"
+              [value]="people"
+              (input)="onPeople($event)"
+              class="accent-accent w-full"
+            />
+          </label>
+          <p class="t-small muted">
+            An estimate: about 1.5 hours a person each week, from teams who
+            stopped building reports by hand.
+          </p>
+        </div>
+        <div
+          class="bg-accent-soft rounded-theme grid justify-items-center gap-3 p-8 text-center"
+        >
+          <strong
+            class="num text-accent text-step-6 leading-none font-bold"
+            aria-live="polite"
+            >{{ hours }} h</strong
+          >
+          <p class="muted">back every month</p>
+          <a href="#" class="btn btn-primary">Start saving them</a>
+        </div>
+      </div>
+    } @else if (variant === "countdown") {
+      <div
+        class="bg-accent text-on-accent grid justify-items-center gap-6 rounded-[calc(var(--radius)+8px)] px-8 py-14 text-center"
+      >
+        <p class="t-small font-semibold tracking-[0.06em] uppercase opacity-90">
+          Launch week
+        </p>
+        <h2 class="t-h2 max-w-[560px]">40% off your first year of Pro</h2>
+        <div
+          class="flex gap-3"
+          role="timer"
+          aria-label="Time left on the offer"
+        >
+          @for (p of parts; track p.u) {
+            <div
+              class="rounded-theme grid min-w-16 gap-1 bg-white/15 px-3 py-2"
+            >
+              <span
+                class="num text-step-3 leading-none font-bold tabular-nums"
+                >{{ pad(p.n) }}</span
+              >
+              <span class="text-xs opacity-80">{{ p.u }}</span>
+            </div>
+          }
+        </div>
+        <a href="#" class="btn btn-on-accent">Claim 40% off</a>
+      </div>
+    } @else if (variant === "checklist") {
+      <div
+        class="card grid grid-cols-[1fr_1fr] items-center gap-10 p-10 @max-3xl:grid-cols-1 @max-md:p-6"
+      >
+        <div class="grid gap-4">
+          <h2 class="t-h2">Try everything for 14 days</h2>
+          <p class="muted">
+            No card. If you don't upgrade, you drop to Free and keep your
+            dashboards.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a href="#" class="btn btn-primary">Start free trial</a>
+            <a href="#" class="btn btn-ghost">Compare plans</a>
+          </div>
+        </div>
+        <ul class="grid gap-3">
+          @for (i of included; track i) {
+            <li class="flex items-start gap-3">
+              <span
+                class="bg-accent-soft text-accent grid size-6 flex-none place-items-center rounded-full"
+              >
+                <icon name="lucide:check" class="size-3.5" />
+              </span>
+              {{ i }}
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "dual") {
+      <div class="grid grid-cols-2 gap-4 @max-3xl:grid-cols-1">
+        <div class="card grid content-between gap-6 p-8">
+          <div class="grid gap-2">
+            <icon name="lucide:rocket" class="text-accent size-6" />
+            <h2 class="t-h3">Try it yourself</h2>
+            <p class="muted">
+              Set up in five minutes and explore with your own data.
+            </p>
+          </div>
+          <a href="#" class="btn btn-primary w-fit">Start free</a>
+        </div>
+        <div class="card bg-surface-2 grid content-between gap-6 p-8">
+          <div class="grid gap-2">
+            <icon name="lucide:messages-square" class="text-accent size-6" />
+            <h2 class="t-h3">See it with an expert</h2>
+            <p class="muted">
+              A 30-minute walk-through, tailored to your team and stack.
+            </p>
+          </div>
+          <a href="#" class="btn btn-outline w-fit">Book a demo</a>
+        </div>
+      </div>
+    } @else if (variant === "video") {
+      <div
+        class="card grid grid-cols-[1fr_1.2fr] items-center gap-10 p-10 @max-3xl:grid-cols-1 @max-md:p-6"
+      >
+        <div class="grid gap-4">
+          <h2 class="t-h2">See it in two minutes</h2>
+          <p class="muted">
+            A quick tour of dashboards, funnels and cohorts, with real data.
+          </p>
+          <a href="#" class="btn btn-primary w-fit">Start free trial</a>
+        </div>
+        <div class="rounded-theme relative aspect-video overflow-hidden">
+          <img
+            [src]="pic('cta-tour', 800, 450)"
+            alt=""
+            class="size-full object-cover"
+            loading="lazy"
+          />
+          <button
+            type="button"
+            class="absolute inset-0 grid place-items-center bg-black/25 transition-colors hover:bg-black/35"
+            [aria-label]="
+              playing ? 'Pause the tour' : 'Play the tour, 2 minutes'
+            "
+            [aria-pressed]="String(playing)"
+            (click)="playing = !playing"
+          >
+            <span
+              class="bg-surface text-fg grid size-16 place-items-center rounded-full shadow-lg"
+            >
+              @if (playing) {
+                <icon name="lucide:pause" class="size-6" />
+              } @else {
+                <icon name="lucide:play" class="size-6" />
+              }
+            </span>
+          </button>
+          <span
+            class="rounded-theme absolute right-3 bottom-3 bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white"
+            >{{ playing ? "Playing" : "2:04" }}</span
+          >
+        </div>
+      </div>
+    } @else if (variant === "terminal") {
+      <div class="grid justify-items-center gap-6 text-center">
+        <h2 class="t-h2">Start from your terminal</h2>
+        <p class="muted max-w-[480px]">
+          One command adds the SDK, writes the config and opens your first
+          dashboard.
+        </p>
+        <div
+          class="bg-fg text-bg rounded-theme flex w-full max-w-[460px] items-center gap-3 py-2 pr-2 pl-4 font-mono text-sm"
+        >
+          <span class="opacity-60" aria-hidden="true">$</span>
+          <code class="flex-1 text-left">{{ installCmd }}</code>
+          <button
+            type="button"
+            class="hover:bg-bg/15 rounded-theme inline-flex items-center gap-1 px-2 py-1.5"
+            [aria-label]="copied ? 'Copied' : 'Copy command'"
+            (click)="copy()"
+          >
+            @if (copied) {
+              <icon name="lucide:check" class="size-4" /> Copied
+            } @else {
+              <icon name="lucide:copy" class="size-4" /> Copy
+            }
+          </button>
+        </div>
+        <a href="#" class="link t-small"
+          >Prefer a guide? Read the quickstart →</a
+        >
+      </div>
+    } @else if (variant === "avatars") {
+      <div class="grid justify-items-center gap-5 text-center">
+        <div class="flex -space-x-2" aria-hidden="true">
+          @for (n of joined; track n) {
+            <span
+              class="bg-accent-soft text-accent ring-bg grid size-10 place-items-center rounded-full text-sm font-bold ring-2"
+              >{{ initials(n) }}</span
+            >
+          }
+        </div>
+        <h2 class="t-h2">
+          Join {{ joinedCount }} teams who check it every morning
+        </h2>
+        <form
+          class="flex w-full max-w-[440px] gap-2 @max-md:flex-col"
+          (submit)="$event.preventDefault()"
+        >
+          <input
+            class="input"
+            type="email"
+            placeholder="you@company.com"
+            aria-label="Work email"
+          />
+          <button type="submit" class="btn btn-primary">Get started</button>
+        </form>
+      </div>
+    } @else if (variant === "steps") {
+      <div class="card grid gap-8 p-10 @max-md:p-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 class="t-h2">Up and running in three steps</h2>
+          <a href="#" class="btn btn-primary">Start step one</a>
+        </div>
+        <ol class="grid grid-cols-3 gap-6 @max-3xl:grid-cols-1">
+          @for (s of startSteps; track s.title) {
+            <li class="border-border grid gap-1 border-t pt-4">
+              <span class="num text-accent font-bold">{{ $index + 1 }}</span>
+              <b>{{ s.title }}</b>
+              <span class="muted">{{ s.text }}</span>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "plans") {
+      <div class="grid justify-items-center gap-6 text-center">
+        <h2 class="t-h2">Pick where to start</h2>
+        <div
+          class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+          role="group"
+          aria-label="Plan"
+        >
+          @for (p of ctaPlans; track p.id) {
+            <button
+              type="button"
+              [aria-pressed]="String(plan === p.id)"
+              [class]="
+                'rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ' +
+                (plan === p.id
+                  ? 'bg-surface text-fg shadow-sm'
+                  : 'text-muted hover:text-fg')
+              "
+              (click)="plan = p.id"
+            >
+              {{ p.name }}
+            </button>
+          }
+        </div>
+        <p class="num text-step-4 font-bold" aria-live="polite">
+          {{ chosen.price }}
+        </p>
+        <a href="#" class="btn btn-primary">{{ chosen.cta }}</a>
+      </div>
+    } @else if (variant === "persona") {
+      <div
+        class="card grid justify-items-center gap-6 p-10 text-center @max-md:p-6"
+      >
+        <div
+          class="flex flex-wrap justify-center gap-2"
+          role="group"
+          aria-label="Which describes you?"
+        >
+          @for (p of personas; track p.id) {
+            <button
+              type="button"
+              [class]="chip(who === p.id)"
+              [aria-pressed]="String(who === p.id)"
+              (click)="who = p.id"
+            >
+              {{ p.label }}
+            </button>
+          }
+        </div>
+        <h2 class="t-h2 max-w-[600px]" aria-live="polite">
+          {{ persona.head }}
+        </h2>
+        <a href="#" class="btn btn-primary">{{ persona.cta }}</a>
+      </div>
+    } @else if (variant === "dismissible") {
+      @if (shown) {
+        <div
+          class="bg-surface-2 border-border rounded-theme flex flex-wrap items-center gap-4 border p-4 pl-5"
+          role="region"
+          aria-label="Offer"
+        >
+          <icon name="lucide:sparkles" class="text-accent size-5 flex-none" />
+          <p class="min-w-0 flex-1">
+            <b>New:</b> AI summaries for every dashboard, free for 30 days.
+          </p>
+          <a href="#" class="btn btn-primary h-9">Try it</a>
+          <button
+            type="button"
+            class="text-muted hover:text-fg rounded-theme grid size-9 place-items-center"
+            aria-label="Dismiss"
+            (click)="shown = false"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+      } @else {
+        <p class="t-small muted text-center">
+          Dismissed.
+          <button type="button" class="link" (click)="shown = true">
+            Show it again
+          </button>
+        </p>
+      }
+    } @else if (variant === "quote") {
+      <div
+        class="grid grid-cols-[1.3fr_1fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <figure class="grid gap-4">
+          <blockquote class="t-h2">
+            “We cut our weekly metrics meeting from an hour to ten minutes.”
+          </blockquote>
+          <figcaption class="muted">
+            Maya Chen · Head of Product, Northwind
+          </figcaption>
+        </figure>
+        <div class="card grid gap-3 p-6">
+          <h2 class="t-h3">Get the same ten minutes back</h2>
+          <p class="muted t-small">Free for 14 days. No card.</p>
+          <a href="#" class="btn btn-primary">Start free trial</a>
+        </div>
+      </div>
+    } @else if (variant === "stats") {
+      <div class="grid justify-items-center gap-8 text-center">
+        <h2 class="t-h2">The short version</h2>
+        <dl class="grid w-full grid-cols-3 gap-6 @max-md:grid-cols-1">
+          @for (s of ctaStats; track s.label) {
+            <div class="grid gap-1">
+              <dt class="muted order-2">{{ s.label }}</dt>
+              <dd
+                class="num text-accent text-step-5 order-1 leading-none font-bold"
+              >
+                {{ s.value }}
+              </dd>
+            </div>
+          }
+        </dl>
+        <a href="#" class="btn btn-primary">Start free trial</a>
+      </div>
+    } @else {
+      <div
+        class="card grid grid-cols-[1fr_1.3fr] gap-10 p-10 @max-3xl:grid-cols-1 @max-md:p-6"
+      >
+        <div class="grid content-start gap-3">
+          <h2 class="t-h2">Book a 30-minute demo</h2>
+          <p class="muted">
+            Pick a time; we'll send the invite. Times are in your time zone.
+          </p>
+        </div>
+        <div class="grid gap-4">
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Day">
+            @for (d of slots; track d.day) {
+              <button
+                type="button"
+                [class]="chip(day === $index)"
+                [aria-pressed]="String(day === $index)"
+                (click)="pickDay($index)"
+              >
+                {{ d.day }}
+              </button>
+            }
+          </div>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Time">
+            @for (t of slots[day].times; track t) {
+              <button
+                type="button"
+                [class]="slot(time === t)"
+                [aria-pressed]="String(time === t)"
+                (click)="time = t; booked = false"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+          <div
+            class="flex min-h-10 flex-wrap items-center gap-3"
+            aria-live="polite"
+          >
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!time"
+              (click)="booked = true"
+            >
+              {{
+                time ? "Book " + slots[day].day + " at " + time : "Pick a time"
+              }}
+            </button>
+            @if (booked) {
+              <span class="t-small text-success inline-flex items-center gap-1"
+                ><icon name="lucide:check" class="size-4" /> Booked. Check your
+                inbox.</span
+              >
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>
