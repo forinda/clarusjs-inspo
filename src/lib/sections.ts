@@ -712,6 +712,71 @@ export const catalog: Record<
         label: "Switching guide",
         note: "What carries over, import steps and a CTA: answers switching cost.",
       },
+      {
+        id: "diff",
+        label: "Differences only",
+        note: "A feature table with a switch that hides rows where everyone matches. Gets straight to what sets you apart.",
+      },
+      {
+        id: "cost",
+        label: "Real yearly cost",
+        note: "Team size sets seats; each rival's add-ons are counted in, with the saving below. Compares like with like, with sources.",
+      },
+      {
+        id: "grouped",
+        label: "Grouped table",
+        note: "Feature rows in collapsible categories with counts. Long comparisons stay scannable.",
+      },
+      {
+        id: "pick",
+        label: "Pick any two",
+        note: "Two selects choose which products to put side by side. Lets each visitor compare against the tool they actually use.",
+      },
+      {
+        id: "myths",
+        label: "Myths and facts",
+        note: "Common objections as quotes, each revealing the facts on request. Meets the doubt head-on.",
+      },
+      {
+        id: "setup",
+        label: "Setup race",
+        note: "Bars race from sign-up to first booking for each tool, with the source. Time to value, made visible.",
+      },
+      {
+        id: "footnotes",
+        label: "With footnotes",
+        note: "Table cells carry a * that reveals the fine print below. Honest about the partials without cluttering the grid.",
+      },
+      {
+        id: "verdict",
+        label: "Honest verdict",
+        note: "“Choose X if…” for each product, including the rivals. Candour earns more trust than another checkmark.",
+      },
+      {
+        id: "stacked",
+        label: "Stacked for phones",
+        note: "Each feature folds open to show every product's answer. A comparison that works at 390 px.",
+      },
+      {
+        id: "bars",
+        label: "Rating bars",
+        note: "Review scores per criterion as grouped bars with a legend and the source date.",
+      },
+      {
+        id: "quiz",
+        label: "Fit quiz",
+        note: "Three yes/no questions recommend a product, sometimes a rival. Helps undecided visitors choose.",
+      },
+      {
+        id: "hidden",
+        label: "Hidden costs",
+        note: "The add-ons and one-off fees each rival charges, beside “Included”. Shows the price a buyer will actually pay.",
+      },
+      {
+        id: "switchers",
+        label: "Switcher quotes",
+        note: "Quotes from people who moved, filtered by where they came from. Proof from someone in the visitor's shoes.",
+      },
     ],
   },
   newsletter: {
