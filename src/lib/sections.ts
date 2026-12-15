@@ -3907,6 +3907,61 @@ export const catalog: Record<
         label: "Wishlist",
         note: "Saved items with stock state, price-drop note, move to bag and remove.",
       },
+      {
+        id: "bundle",
+        label: "Frequently bought together",
+        note: "Amazon's bundle row: tick items in or out, the photos dim to match and the total recounts; the 10% saving only shows when all three are in, so the reason to keep them is on screen.",
+      },
+      {
+        id: "compare",
+        label: "Compare table",
+        note: "Best Buy and Apple-style spec table: Only show differences hides identical rows, differing values are bold, and one column is picked as the choice. Scrolls sideways on phones instead of squeezing.",
+      },
+      {
+        id: "quickview",
+        label: "Quick view",
+        note: "Zara and Uniqlo grids: Quick view opens a native modal with price, rating and sizes, so browsing never leaves the grid. Add without a size says so instead of failing silently.",
+      },
+      {
+        id: "reviews",
+        label: "Reviews with filters",
+        note: "Amazon and Sephora: the star histogram doubles as a filter, With photos and sort narrow further, Helpful counts once per shopper, and Verified buyer marks trust.",
+      },
+      {
+        id: "sizeguide",
+        label: "Size finder",
+        note: "ASOS Fit Assistant and Uniqlo's size help: height, chest and preferred fit give one recommended size, highlighted in the chart, which flips between cm and inches.",
+      },
+      {
+        id: "subscribe",
+        label: "Subscribe and save",
+        note: "Amazon Subscribe & Save and Grove: one-time or subscription as two radio cards with the saving shown as a struck price; the frequency appears only when subscribing and the next two ship dates follow it.",
+      },
+      {
+        id: "search",
+        label: "Predictive search",
+        note: "Shopify predictive search and Target: empty shows recent and trending, typing offers term completions then product rows, and arrows move through them as a combobox.",
+      },
+      {
+        id: "returns",
+        label: "Returns",
+        note: "Zalando and Amazon returns: pick items, each asks its own reason, store credit shows its 10% bonus next to the card refund, and the button waits until every item has a reason.",
+      },
+      {
+        id: "pickup",
+        label: "Ship or pick up",
+        note: "IKEA and Target: Ship or Pick up as a segmented control, stores listed with distance, hours and stock; an out-of-stock store disables Reserve and says what to do.",
+      },
+      {
+        id: "giftcard",
+        label: "Gift card builder",
+        note: "Apple and Etsy gift cards: preset amounts or a validated custom one, design swatches, name and message, all drawn live on the card preview.",
+      },
+      {
+        id: "buildbox",
+        label: "Build your box",
+        note: "Graze and Lush-style mix boxes: steppers fill the box slots and a progress bar, plus stops at the limit, and the button counts down what's left to pick.",
+      },
     ],
   },
   profile: {
