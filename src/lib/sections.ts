@@ -164,6 +164,61 @@ export const catalog: Record<
         label: "Staggered entrance",
         note: "Eyebrow, headline, copy and buttons fade up in sequence, then a logo row.",
       },
+      {
+        id: "prompt",
+        label: "Prompt box",
+        note: "AI-tool pattern: the hero is the input. Starter chips beat a blank box, and the first draft appears in place.",
+      },
+      {
+        id: "search",
+        label: "Search-led",
+        note: "Marketplace and template-gallery pattern: when visitors arrive knowing what they want, the search box is the CTA. Filters as you type.",
+      },
+      {
+        id: "install",
+        label: "Install command",
+        note: "Developer-tool pattern: the first step is the copyable command itself, with package-manager tabs. Copying it is the conversion.",
+      },
+      {
+        id: "app",
+        label: "App download",
+        note: "Mobile-app pattern: phone mock with a working tab bar, both store buttons, and a QR code only on wide screens, where the visitor is on the wrong device.",
+      },
+      {
+        id: "waitlist",
+        label: "Waitlist + live count",
+        note: "Pre-launch pattern: one email field, a rising count and initials as proof, then your place in line and a referral link that moves you up.",
+      },
+      {
+        id: "quote",
+        label: "Split with testimonial",
+        note: "B2B pattern: the visual is a customer quote with one hard number, not the product. Use when trust sells more than the UI does.",
+      },
+      {
+        id: "editorial",
+        label: "Editorial type + inline photos",
+        note: "Studio and agency pattern: a magazine masthead and a big headline with small photo pills set inside the sentence.",
+      },
+      {
+        id: "bento",
+        label: "Bento hero",
+        note: "Headline as the biggest tile in a grid of proof tiles (a stat, a photo, a working toggle). Shows breadth above the fold.",
+      },
+      {
+        id: "converter",
+        label: "Quote widget",
+        note: "Money-transfer pattern: a working calculator is the hero. The visitor sees their own number and the fee before signing up.",
+      },
+      {
+        id: "demo",
+        label: "Try-it demo",
+        note: "Scheduling-tool pattern: the product runs in the hero. Pick a day and a slot, confirm, and the value is proven before the first click away.",
+      },
+      {
+        id: "collage",
+        label: "Floating collage",
+        note: "Consumer pattern: photos float around a centred headline and drift with the pointer; on phones they become a short row above it.",
+      },
     ],
   },
   logos: {
