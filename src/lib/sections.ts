@@ -2497,6 +2497,71 @@ export const catalog: Record<
         label: "Match preview",
         note: "Form, head-to-head and expected line-ups. No odds.",
       },
+      {
+        id: "bracket",
+        label: "Knockout bracket",
+        note: "Pick-your-bracket, as in ESPN Tournament Challenge: a winner moves on, and changing a pick clears the rounds it fed.",
+      },
+      {
+        id: "boxscore",
+        label: "Line score and box score",
+        note: "Points by period first, as Apple Sports and ESPN show, then a sortable player table per team.",
+      },
+      {
+        id: "leaderboard",
+        label: "Club leaderboard",
+        note: "Strava-style club board: the period switch re-ranks, your row is tinted and the gap to the next place is spelled out.",
+      },
+      {
+        id: "splits",
+        label: "Run splits",
+        note: "Per-km pace bars with the fastest in green; picking a split highlights it on the elevation profile, as Strava does.",
+      },
+      {
+        id: "formation",
+        label: "Formation picker",
+        note: "Players move to the new shape when the formation changes, as in FotMob line-ups; click to set the captain.",
+      },
+      {
+        id: "plan",
+        label: "Training week",
+        note: "A coached week as Runna and Garmin plans lay it out: session type by colour and word, ticked days fill the weekly km.",
+      },
+      {
+        id: "classes",
+        label: "Class booking",
+        note: "Day tabs and type chips over a timetable, as ClassPass does; full classes offer a waitlist instead of a dead button.",
+      },
+      {
+        id: "shotmap",
+        label: "Shot map",
+        note: "Dot size is xG and a filled dot is a goal, the FotMob convention; filter by team and read any shot.",
+      },
+      {
+        id: "race",
+        label: "Race countdown and pacer",
+        note: "Countdown to the event, as Garmin Connect shows it, plus a goal-time pace calculator with checkpoint splits.",
+      },
+      {
+        id: "tickets",
+        label: "Stand picker",
+        note: "Pick a stand on a schematic of the ground, sold-out stands disabled, then quantity and a running total.",
+      },
+      {
+        id: "records",
+        label: "Personal bests",
+        note: "Best efforts by distance with every attempt's gap to the PB, as Strava and Nike Run Club list them.",
+      },
+      {
+        id: "predictor",
+        label: "Score predictor",
+        note: "Steppers per fixture and clear scoring rules; locking in reveals results and points. A free-to-play game, no odds.",
+      },
+      {
+        id: "zones",
+        label: "Heart-rate zones",
+        note: "Time in zone as one stacked bar, as WHOOP and Apple Fitness show it; edit max HR and every bpm range follows.",
+      },
     ],
   },
   lms: {
