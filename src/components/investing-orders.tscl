@@ -1,0 +1,103 @@
+<script lang="ts">
+  // Order history: open, filled and cancelled orders in tabs with counts; open ones cancel in place, and each order
+  // opens its own timeline of what happened (Robinhood and Schwab order status).
+  import { orders, orderTabs } from "~/data/investing.ts";
+  import { usd } from "~/lib/fx.ts";
+
+  let list = state(orders);
+  let tab = state("Open");
+  let open = state("");
+  const inTab = derived(() => list.filter((o) => o.status === tab));
+  const count = (t: string) => list.filter((o) => o.status === t).length;
+  const cancel = (id: string) =>
+    (list = list.map((o) =>
+      o.id === id
+        ? {
+            ...o,
+            status: "Cancelled",
+            steps: [...o.steps, "Cancelled by you, Dec 15"],
+          }
+        : o,
+    ));
+  const tabCls = (on: boolean) =>
+    "border-b-2 px-3 py-2.5 text-sm " +
+    (on
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+  const badge = (s: string) =>
+    "rounded-full px-2 py-0.5 text-[11px] font-medium " +
+    (s === "Filled"
+      ? "bg-success-soft text-success"
+      : s === "Open"
+        ? "bg-accent-soft text-accent"
+        : "bg-surface-2 text-muted");
+</script>
+
+<div>
+  <div
+    class="border-border flex border-b px-4"
+    role="tablist"
+    aria-label="Order status"
+  >
+    @for (t of orderTabs; track t) {
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="tab === t"
+        [class]="tabCls(tab === t)"
+        (click)="tab = t; open = ''"
+      >
+        {{ t }} <span class="text-muted num">{{ count(t) }}</span>
+      </button>
+    }
+  </div>
+  <ul class="divide-border divide-y" role="tabpanel" data-orders>
+    @for (o of inTab; track o.id) {
+      <li>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 @max-md:grid-cols-1"
+        >
+          <button
+            type="button"
+            class="min-w-0 text-left"
+            [aria-expanded]="open === o.id"
+            (click)="open = open === o.id ? '' : o.id"
+          >
+            <span class="flex items-center gap-2">
+              <b>{{ o.side }} {{ o.tk }}</b
+              ><span [class]="badge(o.status)">{{ o.status }}</span>
+            </span>
+            <span class="text-muted block truncate text-sm"
+              >{{ o.type }} · {{ o.qty }} sh at {{ usd(o.px) }} ·
+              {{ o.when }}</span
+            >
+          </button>
+          <span class="flex items-center gap-3">
+            <span class="num text-sm font-medium">{{ usd(o.qty * o.px) }}</span>
+            @if (o.status === "Open") {
+              <button type="button" class="btn text-sm" (click)="cancel(o.id)">
+                Cancel
+              </button>
+            }
+          </span>
+        </div>
+        @if (open === o.id) {
+          <ol class="border-border mx-4 mb-3 grid gap-2 border-l pl-4 text-sm">
+            @for (s of o.steps; track s) {
+              <li class="relative">
+                <i
+                  class="bg-accent absolute top-1.5 -left-[1.3rem] size-2 rounded-full"
+                ></i
+                >{{ s }}
+              </li>
+            }
+          </ol>
+        }
+      </li>
+    } @empty {
+      <li class="text-muted px-4 py-10 text-center text-sm">
+        No {{ tab.toLowerCase() }} orders.
+      </li>
+    }
+  </ul>
+</div>

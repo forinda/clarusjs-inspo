@@ -1,0 +1,170 @@
+<script lang="ts">
+  // Stock screener: a few filters that matter (sector, P/E ceiling, yield floor), presets that set them, a live match
+  // count and sortable columns (Finviz, Yahoo Finance screeners).
+  import { universe, sectors, screens } from "~/data/investing.ts";
+  import { pct } from "~/lib/fx.ts";
+
+  type Row = (typeof universe)[number];
+  type Key = "cap" | "pe" | "yld" | "d";
+  let sector = state("All");
+  let pe = state(60);
+  let yld = state(0);
+  let sortBy = state<Key>("cap");
+  let desc = state(true);
+  const rows = derived(() =>
+    universe
+      .filter(
+        (r) =>
+          (sector === "All" || r.sector === sector) &&
+          r.pe <= pe &&
+          r.yld >= yld,
+      )
+      .sort((a, b) => (desc ? b[sortBy] - a[sortBy] : a[sortBy] - b[sortBy])),
+  );
+  const preset = (s: (typeof screens)[number]) => {
+    sector = s.sector;
+    pe = s.pe;
+    yld = s.yld;
+  };
+  const reset = () => preset({ id: "", sector: "All", pe: 60, yld: 0 });
+  const sortOn = (k: Key) => {
+    if (sortBy === k) desc = !desc;
+    else {
+      sortBy = k;
+      desc = true;
+    }
+  };
+  const aria = (k: Key) =>
+    sortBy === k ? (desc ? "descending" : "ascending") : "none";
+  const mark = (k: Key) => (sortBy === k ? (desc ? "↓" : "↑") : "");
+  const val = (e: Event) => (e.target as HTMLSelectElement).value;
+  const num = (e: Event) => Number((e.target as HTMLInputElement).value);
+  const cap = (r: Row) =>
+    r.cap >= 1000 ? "$" + (r.cap / 1000).toFixed(1) + "T" : "$" + r.cap + "B";
+  const tone = (n: number) =>
+    n >= 0 ? "color: var(--success)" : "color: var(--danger)";
+  const cols: { k: Key; label: string }[] = [
+    { k: "cap", label: "Mkt cap" },
+    { k: "pe", label: "P/E" },
+    { k: "yld", label: "Yield" },
+    { k: "d", label: "Today" },
+  ];
+</script>
+
+<div class="grid grid-cols-[16rem_minmax(0,1fr)] @max-3xl:grid-cols-1">
+  <form
+    class="border-border grid content-start gap-4 border-r p-5 @max-3xl:border-r-0 @max-3xl:border-b"
+    (submit)="$event.preventDefault()"
+  >
+    <div class="flex flex-wrap gap-1.5">
+      @for (s of screens; track s.id) {
+        <button
+          type="button"
+          class="border-border hover:bg-surface-2 rounded-full border px-3 py-1 text-xs"
+          (click)="preset(s)"
+        >
+          {{ s.id }}
+        </button>
+      }
+    </div>
+    <label class="grid gap-1 text-sm">
+      Sector
+      <select
+        class="input flex-none"
+        [value]="sector"
+        (change)="sector = val($event)"
+        data-sector
+      >
+        <option value="All">All sectors</option>
+        @for (s of sectors; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </label>
+    <label class="grid gap-1 text-sm">
+      <span class="flex justify-between"
+        >P/E at most <b class="num">{{ pe >= 60 ? "Any" : pe }}</b></span
+      >
+      <input
+        type="range"
+        min="5"
+        max="60"
+        step="1"
+        [value]="pe"
+        (input)="pe = num($event)"
+        class="accent-[var(--accent)]"
+        data-pe
+      />
+    </label>
+    <label class="grid gap-1 text-sm">
+      <span class="flex justify-between"
+        >Dividend yield at least <b class="num">{{ yld.toFixed(1) }}%</b></span
+      >
+      <input
+        type="range"
+        min="0"
+        max="6"
+        step="0.5"
+        [value]="yld"
+        (input)="yld = num($event)"
+        class="accent-[var(--accent)]"
+        data-yld
+      />
+    </label>
+    <button
+      type="button"
+      class="text-muted hover:text-fg justify-self-start text-sm underline"
+      (click)="reset()"
+    >
+      Reset filters
+    </button>
+  </form>
+  <div class="min-w-0 p-5">
+    <p class="text-sm" aria-live="polite" data-count>
+      <b>{{ rows.length }}</b>
+      <span class="text-muted">of {{ universe.length }} stocks match</span>
+    </p>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full min-w-[480px] text-sm">
+        <thead>
+          <tr class="text-muted border-border border-b text-left text-xs">
+            <th class="py-2 font-medium">Stock</th>
+            @for (c of cols; track c.k) {
+              <th class="py-2 text-right font-medium" [aria-sort]="aria(c.k)">
+                <button
+                  type="button"
+                  class="hover:text-fg"
+                  (click)="sortOn(c.k)"
+                >
+                  {{ c.label }} {{ mark(c.k) }}
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows; track r.tk) {
+            <tr class="border-border border-b last:border-0">
+              <td class="py-2">
+                <b>{{ r.tk }}</b>
+                <span class="text-muted text-xs">{{ r.sector }}</span>
+              </td>
+              <td class="num py-2 text-right">{{ cap(r) }}</td>
+              <td class="num py-2 text-right">{{ r.pe.toFixed(1) }}</td>
+              <td class="num py-2 text-right">{{ r.yld.toFixed(1) }}%</td>
+              <td class="num py-2 text-right" [style]="tone(r.d)">
+                {{ pct(r.d) }}
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="text-muted py-8 text-center">
+                Nothing matches. Loosen a filter or reset.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

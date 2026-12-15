@@ -1,0 +1,192 @@
+<script lang="ts">
+  // Tax lots: pick which shares to sell (first in, highest cost, or by hand) and see the gain split into short and long
+  // term with an estimated tax, plus a wash-sale flag on recent buys (Fidelity specific shares, Wealthfront harvesting).
+  import { lots, px, NOW, taxRates } from "~/data/investing.ts";
+  import { usd } from "~/lib/fx.ts";
+
+  type Lot = (typeof lots)[number];
+  const methods = ["First in", "Highest cost", "Pick lots"];
+  let method = state("Highest cost");
+  let picked = state<string[]>([]);
+  let qty = state(6);
+  const day = 864e5;
+  const now = Date.parse(NOW);
+  const age = (l: Lot) => (now - Date.parse(l.date)) / day;
+  const long = (l: Lot) => age(l) > 365;
+  const recent = (l: Lot) => age(l) <= 30;
+  const order = derived(() =>
+    method === "First in"
+      ? [...lots]
+      : [...lots].sort((a, b) => b.cost - a.cost),
+  );
+  // shares taken from each lot under the current method
+  const take = derived(() => {
+    const out: Record<string, number> = {};
+    if (method === "Pick lots") {
+      for (const l of lots) if (picked.includes(l.id)) out[l.id] = l.sh;
+      return out;
+    }
+    let left = qty;
+    for (const l of order) {
+      const n = Math.min(l.sh, left);
+      if (n > 0) out[l.id] = n;
+      left -= n;
+    }
+    return out;
+  });
+  const sum = (f: (l: Lot) => boolean) =>
+    lots.filter(f).reduce((s, l) => s + (take[l.id] ?? 0) * (px - l.cost), 0);
+  const st = derived(() => sum((l) => !long(l)));
+  const lt = derived(() => sum((l) => long(l)));
+  const tax = derived(
+    () => Math.max(0, st) * taxRates.short + Math.max(0, lt) * taxRates.long,
+  );
+  const shares = derived(() => Object.values(take).reduce((a, b) => a + b, 0));
+  const total = lots.reduce((s, l) => s + l.sh, 0);
+  const wash = derived(() => lots.some((l) => recent(l)) && st + lt < 0);
+  const toggle = (id: string) =>
+    (picked = picked.includes(id)
+      ? picked.filter((x) => x !== id)
+      : [...picked, id]);
+  const num = (e: Event) =>
+    Math.max(
+      1,
+      Math.min(total, Number((e.target as HTMLInputElement).value) || 1),
+    );
+  const tone = (n: number) =>
+    n >= 0 ? "color: var(--success)" : "color: var(--danger)";
+  const signed = (n: number) => (n >= 0 ? "+" : "") + usd(n);
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const fmtDate = (s: string) =>
+    new Date(s + "T12:00:00Z").toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+</script>
+
+<div class="p-6 @max-md:p-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <h3 class="font-semibold">Sell NWND · choose shares</h3>
+    <span class="flex-1"></span>
+    <div
+      class="bg-surface-2 rounded-theme flex flex-wrap p-0.5"
+      role="group"
+      aria-label="Lot method"
+    >
+      @for (m of methods; track m) {
+        <button
+          type="button"
+          [class]="seg(method === m)"
+          [aria-pressed]="method === m"
+          (click)="method = m"
+        >
+          {{ m }}
+        </button>
+      }
+    </div>
+  </div>
+  @if (method !== "Pick lots") {
+    <label class="mt-4 flex items-center gap-2 text-sm">
+      Shares to sell
+      <input
+        type="number"
+        min="1"
+        [max]="total"
+        class="input w-20 flex-none"
+        [value]="qty"
+        (change)="qty = num($event)"
+        data-qty
+      />
+      <span class="text-muted">of {{ total }}</span>
+    </label>
+  }
+  <div class="mt-4 overflow-x-auto">
+    <table class="w-full min-w-[520px] text-sm">
+      <thead>
+        <tr class="text-muted border-border border-b text-left text-xs">
+          <th class="py-2 font-medium">Bought</th>
+          <th class="py-2 font-medium">Shares</th>
+          <th class="py-2 text-right font-medium">Cost</th>
+          <th class="py-2 text-right font-medium">Gain/share</th>
+          <th class="py-2 text-right font-medium">Selling</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (l of lots; track l.id) {
+          <tr
+            [class]="
+              'border-border border-b last:border-0 ' +
+              (take[l.id] ? 'bg-accent-soft' : '')
+            "
+          >
+            <td class="py-2">
+              <label class="flex items-center gap-2">
+                @if (method === "Pick lots") {
+                  <input
+                    type="checkbox"
+                    class="size-4 accent-[var(--accent)]"
+                    [checked]="picked.includes(l.id)"
+                    (change)="toggle(l.id)"
+                  />
+                }
+                {{ fmtDate(l.date) }}
+                <span class="text-muted text-xs"
+                  >{{ long(l) ? "Long" : "Short"
+                  }}{{ recent(l) ? " · <30d" : "" }}</span
+                >
+              </label>
+            </td>
+            <td class="num py-2">{{ l.sh }}</td>
+            <td class="num py-2 text-right">{{ usd(l.cost) }}</td>
+            <td class="num py-2 text-right" [style]="tone(px - l.cost)">
+              {{ signed(px - l.cost) }}
+            </td>
+            <td class="num py-2 text-right font-medium">
+              {{ take[l.id] ?? "" }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <dl
+    class="mt-4 grid grid-cols-4 gap-3 text-sm @max-xl:grid-cols-2"
+    aria-live="polite"
+    data-gains
+  >
+    <div>
+      <dt class="text-muted text-xs">Selling</dt>
+      <dd class="num font-semibold">
+        {{ shares }} sh · {{ usd(shares * px) }}
+      </dd>
+    </div>
+    <div>
+      <dt class="text-muted text-xs">Short-term</dt>
+      <dd class="num font-semibold" [style]="tone(st)">{{ signed(st) }}</dd>
+    </div>
+    <div>
+      <dt class="text-muted text-xs">Long-term</dt>
+      <dd class="num font-semibold" [style]="tone(lt)">{{ signed(lt) }}</dd>
+    </div>
+    <div>
+      <dt class="text-muted text-xs">Est. tax</dt>
+      <dd class="num font-semibold">{{ usd(tax) }}</dd>
+    </div>
+  </dl>
+  @if (wash) {
+    <p class="bg-warning-soft rounded-theme mt-3 p-3 text-xs" role="note">
+      You bought NWND in the last 30 days, so this loss may be a wash sale and
+      not deductible.
+    </p>
+  }
+  <p class="text-muted mt-3 text-xs">
+    Estimate at {{ taxRates.short * 100 }}% short-term and
+    {{ taxRates.long * 100 }}% long-term. Not tax advice.
+  </p>
+</div>

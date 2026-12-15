@@ -1,0 +1,100 @@
+<script lang="ts">
+  // Dividend income: what each month pays, who pays it, and what reinvesting does to next year (M1, Snowball, Trading 212).
+  import { payers, monthNames } from "~/data/investing.ts";
+  import { usd } from "~/lib/fx.ts";
+
+  let month = state(11);
+  let drip = state(true);
+  const pay = (p: (typeof payers)[number]) => (p.sh * p.dps) / p.months.length;
+  const byMonth = monthNames.map((_, m) =>
+    payers.filter((p) => p.months.includes(m)).reduce((s, p) => s + pay(p), 0),
+  );
+  const annual = byMonth.reduce((a, b) => a + b, 0);
+  const max = Math.max(...byMonth);
+  // ponytail: reinvesting at a flat 2.5% yield plus 4% dividend growth; a real projection uses each holding's own
+  const nextYear = derived(() => annual * 1.04 * (drip ? 1.025 : 1));
+  const inMonth = derived(() => payers.filter((p) => p.months.includes(month)));
+  const bar = (m: number) =>
+    "w-full rounded-t-[3px] transition-colors " +
+    (m === month ? "bg-accent" : "bg-accent/35 group-hover:bg-accent/60");
+  const h = (m: number) =>
+    "height:" + Math.max(4, (byMonth[m] / max) * 100).toFixed(1) + "%";
+</script>
+
+<div
+  class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+>
+  <div
+    class="border-border border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+  >
+    <p class="text-muted text-sm">Expected dividends, next 12 months</p>
+    <p class="text-step-3 num font-semibold" data-annual>{{ usd(annual) }}</p>
+    <p class="text-muted text-sm">
+      {{ usd(annual / 12) }} a month on average from
+      {{ payers.length }} holdings
+    </p>
+    <div
+      class="mt-6 grid h-40 grid-cols-12 items-end gap-1.5"
+      role="group"
+      aria-label="Income by month"
+    >
+      @for (m of monthNames; track m) {
+        <button
+          type="button"
+          class="group flex h-full flex-col justify-end"
+          [aria-pressed]="month === $index"
+          [aria-label]="m + ' ' + usd(byMonth[$index])"
+          (click)="month = $index"
+        >
+          <span [class]="bar($index)" [style]="h($index)"></span>
+        </button>
+      }
+    </div>
+    <div
+      class="text-muted mt-1 grid grid-cols-12 gap-1.5 text-center text-[11px]"
+      aria-hidden="true"
+    >
+      @for (m of monthNames; track m) {
+        <span>{{ m.slice(0, 1) }}</span>
+      }
+    </div>
+    <label
+      class="border-border rounded-theme mt-6 flex items-center gap-3 border p-3 text-sm"
+    >
+      <input
+        type="checkbox"
+        class="size-4 accent-[var(--accent)]"
+        [checked]="drip"
+        (change)="drip = !drip"
+        data-drip
+      />
+      <span class="flex-1">Reinvest dividends automatically</span>
+      <span class="text-muted num" data-next
+        >Next year {{ usd(nextYear) }}</span
+      >
+    </label>
+  </div>
+  <div class="p-6 @max-md:p-4">
+    <h3 class="font-semibold" data-month>
+      {{ monthNames[month] }} · {{ usd(byMonth[month]) }}
+    </h3>
+    <p class="text-muted text-sm">
+      {{ inMonth.length }} {{ inMonth.length === 1 ? "payer" : "payers" }}
+    </p>
+    <ul class="mt-4 grid gap-3">
+      @for (p of inMonth; track p.tk) {
+        <li
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm"
+        >
+          <span class="min-w-0">
+            <b class="font-semibold">{{ p.tk }}</b>
+            <span class="text-muted block truncate text-xs"
+              >{{ p.sh }} sh × {{ usd(p.dps / p.months.length, 4) }}</span
+            >
+          </span>
+          <span class="num font-medium">{{ usd(pay(p)) }}</span>
+        </li>
+      }
+    </ul>
+  </div>
+</div>
