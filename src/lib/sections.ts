@@ -1042,6 +1042,76 @@ export const catalog: Record<
         label: "Connect cards",
         note: "Cards with a Connect button, like the in-app setup screen. Takes the most space.",
       },
+      {
+        id: "directory",
+        label: "Searchable directory",
+        note: "Search plus category checkboxes and install counts, as on the Apollo and Mixpanel marketplaces. For catalogues past a dozen apps.",
+      },
+      {
+        id: "showcase",
+        label: "List + live preview",
+        note: "Pick an app, see the message Acme posts there, like Dovetail's integrations section. Shows the outcome, not the logo.",
+      },
+      {
+        id: "featured",
+        label: "Flagship + the rest",
+        note: "One integration told in depth with a working slash command, two small cards for Hooks and the API, as Linear does with Slack.",
+      },
+      {
+        id: "usecase",
+        label: "By team",
+        note: "Pick a team and its apps light up while the rest dim, after Intercom's per-team app links. Keeps the whole catalogue in view.",
+      },
+      {
+        id: "recipes",
+        label: "Rule builder",
+        note: "When X, then Y, picked from two menus, in the style of Zapier templates. Sells what the integration does, in a sentence.",
+      },
+      {
+        id: "flow",
+        label: "Sources and destinations",
+        note: "Data comes in on the left and goes out on the right, as on Customer.io and Segment. Toggle each side to see the count change.",
+      },
+      {
+        id: "api",
+        label: "API snippet",
+        note: "Pitch beside a tabbed code sample with Copy, as on Stripe and ClickUp. For buyers whose tool is not on the list.",
+      },
+      {
+        id: "request",
+        label: "Search or request",
+        note: "Search the catalogue; a miss turns into a Request button. Turns a dead end into a lead, as Notion and Raycast do.",
+      },
+      {
+        id: "stack",
+        label: "Build your stack",
+        note: "Pick the apps you use and a side card totals setup time. Makes the setup cost concrete before sign-up.",
+      },
+      {
+        id: "status",
+        label: "Connected apps",
+        note: "The in-app settings list: sync status, account and a switch per app, like Attio and Slack settings. For product tours and docs.",
+      },
+      {
+        id: "matrix",
+        label: "Capability matrix",
+        note: "Apps by feature (two-way sync, real-time) with chips that filter to what you need. Answers the depth question a logo grid hides.",
+      },
+      {
+        id: "wizard",
+        label: "Connect wizard",
+        note: "Choose, allow, done: the OAuth consent flow in miniature, with the scopes listed. Shows how little setup takes.",
+      },
+      {
+        id: "bento",
+        label: "Bento tiles",
+        note: "A big hub tile with the logos, a webhook tile with Copy and a security tile, after Attio's tech-stack bento. Covers three objections at once.",
+      },
+      {
+        id: "spotlight",
+        label: "One at a time",
+        note: "One integration per slide with how it works and a customer quote; arrows and dots move on. Depth over breadth.",
+      },
     ],
   },
   process: {
