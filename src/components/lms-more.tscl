@@ -1,0 +1,1415 @@
+<script lang="ts">
+  import {
+    deck,
+    ratings,
+    pathUnit,
+    pathDone,
+    assignment,
+    sampleFiles,
+    gradeGroups,
+    letters,
+    cohortSessions,
+    zones,
+    threads,
+    exStarter,
+    exChecks,
+    exSolution,
+    enrollPlans,
+    coupons,
+    includes,
+    masteryLevels,
+    masteryUnits,
+    transcript,
+    planHours,
+    planDone,
+    planToday,
+    planDays,
+    league,
+    leagueName,
+    placeGoals,
+    placeLevels,
+    placeStarts,
+    dailyGoals,
+  } from "~/data/lms.ts";
+  import { initials } from "~/lib/fake.ts";
+  const { variant = "flashcards" } = defProps<{ variant?: string }>();
+  // More learning-platform variants for the same fabricated school ("Lumen Academy"). Theme tokens only.
+
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const segWrap =
+    "rounded-theme bg-surface-2 inline-flex flex-wrap gap-0.5 p-0.5";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const clock = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const toneCls: Record<string, string> = {
+    danger: "border-danger/40 bg-danger-soft text-danger",
+    warning: "border-warning/40 bg-warning-soft text-warning",
+    success: "border-success/40 bg-success-soft text-success",
+    accent: "border-accent/40 bg-accent-soft text-accent",
+  };
+
+  // ---------- flashcards: Anki-style queue ----------
+  let queue = state<number[]>(deck.map((_, i) => i));
+  let flipped = state(false);
+  let seen = state(0);
+  let lapses = state(0);
+  const card = derived(() => (queue.length ? deck[queue[0]] : null));
+  const rate = (id: string) => {
+    const [head, ...rest] = queue;
+    queue = id === "again" ? [...rest, head] : rest;
+    if (id === "again") lapses = lapses + 1;
+    seen = seen + 1;
+    flipped = false;
+  };
+  const restart = () => {
+    queue = deck.map((_, i) => i);
+    seen = 0;
+    lapses = 0;
+    flipped = false;
+  };
+  const cardKey = (e: KeyboardEvent) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      flipped = !flipped;
+    }
+  };
+
+  // ---------- path: Duolingo-style unit path ----------
+  let done = state(pathDone);
+  let openNode = state(-1);
+  let xp = state(20);
+  // zig-zag: each node shifts sideways along a gentle wave
+  const wave = [0, 3, 5, 3, 0, -3, -5, -3];
+  const nodeShift = (i: number) =>
+    "transform:translateX(" + wave[i % wave.length] + "rem)";
+  const nodeCls = (i: number) =>
+    "relative grid size-16 place-items-center rounded-full border-b-4 text-lg font-bold transition-transform active:translate-y-0.5 disabled:cursor-not-allowed " +
+    (i < done
+      ? "bg-accent border-fg/25 text-on-accent"
+      : i === done
+        ? "bg-accent border-fg/25 text-on-accent ring-4 ring-accent/30 ring-offset-2 ring-offset-bg"
+        : "bg-surface-2 border-border text-muted");
+  const startLesson = () => {
+    done = done + 1;
+    xp = xp + 10;
+    openNode = -1;
+  };
+
+  // ---------- assignment: Google Classroom-style hand-in ----------
+  let files = state<string[]>([]);
+  let turnedIn = state(false);
+  const addFile = () => {
+    const next = sampleFiles.find((f) => !files.includes(f));
+    if (next) files = [...files, next];
+  };
+  const dropFile = (f: string) => (files = files.filter((x) => x !== f));
+  const rubricTotal = assignment.rubric.reduce((a, r) => a + r.pts, 0);
+
+  // ---------- gradebook: Canvas-style what-if ----------
+  let scores = state<(number | null)[][]>(
+    gradeGroups.map((g) => g.items.map((it) => it.s)),
+  );
+  let zeroMissing = state(false);
+  const groupAvg = (gi: number) => {
+    const vals = scores[gi].map((s) => (s === null && zeroMissing ? 0 : s));
+    const got = vals.filter((s): s is number => s !== null);
+    return got.length ? got.reduce((a, b) => a + b, 0) / got.length : null;
+  };
+  const finalPct = derived(() => {
+    let sum = 0;
+    let w = 0;
+    gradeGroups.forEach((g, gi) => {
+      const a = groupAvg(gi);
+      if (a === null) return;
+      sum += a * g.w;
+      w += g.w;
+    });
+    return w ? sum / w : 0;
+  });
+  const letter = (p: number) => letters.find((l) => p >= l.min)?.l ?? "F";
+  const setScore = (gi: number, ii: number, e: Event) => {
+    const raw = valOf(e).trim();
+    const n = Number(raw);
+    const next = scores.map((g) => [...g]);
+    next[gi][ii] =
+      raw === "" || isNaN(n) ? null : Math.max(0, Math.min(100, n));
+    scores = next;
+  };
+  const isWhatIf = (gi: number, ii: number) =>
+    scores[gi][ii] !== gradeGroups[gi].items[ii].s;
+  const resetScores = () =>
+    (scores = gradeGroups.map((g) => g.items.map((it) => it.s)));
+  const scoreStr = (v: number | null) => (v === null ? "" : String(v));
+  const avgStr = (gi: number) => {
+    const a = groupAvg(gi);
+    return a === null ? "—" : a.toFixed(1) + "%";
+  };
+
+  // ---------- sessions: cohort calendar in your time zone ----------
+  let tz = state("UTC");
+  let added = state<number[]>([]);
+  const off = derived(() => zones.find((z) => z.id === tz)?.off ?? 0);
+  const localTime = (utc: number) => {
+    const t = utc + off;
+    const day = t >= 24 ? " +1 day" : t < 0 ? " −1 day" : "";
+    const h = ((t % 24) + 24) % 24;
+    return (
+      String(Math.floor(h)).padStart(2, "0") + ":" + (h % 1 ? "30" : "00") + day
+    );
+  };
+  const toggleAdd = (w: number) =>
+    (added = added.includes(w) ? added.filter((x) => x !== w) : [...added, w]);
+
+  // ---------- discussion ----------
+  let show = state("All");
+  let sortBy = state("Top");
+  let voted = state<string[]>([]);
+  const views = ["All", "Unanswered", "Instructor answered"];
+  const votes = (t: { id: string; votes: number }) =>
+    t.votes + (voted.includes(t.id) ? 1 : 0);
+  const listed = derived(() => {
+    const l = threads.filter((t) =>
+      show === "Unanswered"
+        ? t.replies === 0
+        : show === "Instructor answered"
+          ? t.staff
+          : true,
+    );
+    return sortBy === "Top" ? [...l].sort((a, b) => votes(b) - votes(a)) : l;
+  });
+  const vote = (id: string) =>
+    (voted = voted.includes(id)
+      ? voted.filter((x) => x !== id)
+      : [...voted, id]);
+  const voteCls = (on: boolean) =>
+    "grid w-11 flex-none justify-items-center rounded-theme border py-1 text-xs font-semibold transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft text-accent"
+      : "border-border text-muted hover:text-fg");
+
+  // ---------- exercise: code with checks ----------
+  let code = state(exStarter);
+  let ran = state(false);
+  let hints = state(false);
+  const results = derived(() =>
+    exChecks.map((c) => ({ ...c, ok: new RegExp(c.re).test(code) })),
+  );
+  const passed = derived(() => results.filter((r) => r.ok).length);
+  const run = () => {
+    ran = true;
+  };
+  const onCode = (e: Event) => {
+    code = valOf(e);
+    ran = false;
+  };
+  const solve = () => {
+    code = exSolution;
+    ran = false;
+  };
+  const tabInCode = (e: KeyboardEvent) => {
+    if (e.key !== "Tab" || e.shiftKey) return;
+    e.preventDefault();
+    const ta = e.target as HTMLTextAreaElement;
+    const at = ta.selectionStart;
+    ta.setRangeText("  ", at, ta.selectionEnd, "end");
+    code = ta.value;
+  };
+
+  // ---------- enroll: buy box ----------
+  let plan = state("course");
+  let codeIn = state("");
+  let applied = state("");
+  let couponErr = state("");
+  const planOf = derived(
+    () => enrollPlans.find((p) => p.id === plan) ?? enrollPlans[0],
+  );
+  const discount = derived(() => (applied ? coupons[applied] : 0));
+  const price = derived(() => (planOf.price * (100 - discount)) / 100);
+  const money = (n: number) => "$" + (n % 1 ? n.toFixed(2) : String(n));
+  const applyCoupon = () => {
+    const c = codeIn.trim().toUpperCase();
+    if (!c) couponErr = "Enter a code first.";
+    else if (!(c in coupons))
+      couponErr = "That code isn't valid for this course.";
+    else {
+      applied = c;
+      couponErr = "";
+    }
+  };
+  const couponKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") applyCoupon();
+  };
+  const planCls = (on: boolean) =>
+    "rounded-theme grid w-full gap-0.5 border p-3 text-left transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // ---------- mastery: Khan Academy-style skill grid ----------
+  let levels = state<Record<string, number>>(
+    Object.fromEntries(masteryUnits.flatMap((u) => u.skills)),
+  );
+  let skill = state("Type predicates");
+  const levelCls = [
+    "border border-border bg-surface",
+    "border border-accent/40 bg-accent/15",
+    "bg-accent/40",
+    "bg-accent/70",
+    "bg-accent",
+  ];
+  const sqCls = (name: string) =>
+    "size-9 rounded-[calc(var(--radius)/2)] transition-colors " +
+    levelCls[levels[name]] +
+    (skill === name ? " ring-2 ring-fg ring-offset-2 ring-offset-bg" : "");
+  const practice = () =>
+    (levels = { ...levels, [skill]: Math.min(4, levels[skill] + 1) });
+  const masteryPts = derived(() =>
+    Object.values(levels).reduce((a, b) => a + b, 0),
+  );
+  const masteryMax = masteryUnits.reduce((a, u) => a + u.skills.length * 4, 0);
+
+  // ---------- transcript: searchable, click to seek ----------
+  let tq = state("");
+  let at = state(27);
+  const parts = (text: string) => {
+    const q = tq.trim();
+    if (!q) return [{ t: text, hit: false }];
+    const out: { t: string; hit: boolean }[] = [];
+    const low = text.toLowerCase();
+    const lq = q.toLowerCase();
+    let i = 0;
+    let j = low.indexOf(lq);
+    while (j >= 0) {
+      if (j > i) out.push({ t: text.slice(i, j), hit: false });
+      out.push({ t: text.slice(j, j + q.length), hit: true });
+      i = j + q.length;
+      j = low.indexOf(lq, i);
+    }
+    if (i < text.length) out.push({ t: text.slice(i), hit: false });
+    return out;
+  };
+  const hits = derived(() => {
+    const q = tq.trim().toLowerCase();
+    return q
+      ? transcript.filter((l) => l.text.toLowerCase().includes(q)).length
+      : 0;
+  });
+  const lineCls = (t: number) =>
+    "grid w-full grid-cols-[3rem_minmax(0,1fr)] gap-3 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 text-left text-sm transition-colors " +
+    (t === at ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2");
+
+  // ---------- planner: study pace ----------
+  let perWeek = state(2);
+  let studyDays = state<string[]>(["Tue", "Thu", "Sat"]);
+  const paceOpts = [1, 2, 3, 5, 7];
+  const weeksLeft = derived(() => Math.ceil((planHours - planDone) / perWeek));
+  // ponytail: fixed "today" (planToday) so the finish date matches on server and browser
+  const finish = derived(() =>
+    new Date(planToday + weeksLeft * 7 * 86400000).toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    }),
+  );
+  const perSession = derived(() =>
+    studyDays.length ? Math.round((perWeek * 60) / studyDays.length) : 0,
+  );
+  const toggleStudy = (d: string) =>
+    (studyDays = studyDays.includes(d)
+      ? studyDays.filter((x) => x !== d)
+      : [...studyDays, d]);
+  const dayCls = (on: boolean) =>
+    "grid size-10 place-items-center rounded-full border text-xs font-semibold transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border text-muted hover:text-fg");
+
+  // ---------- league ----------
+  let myXp = state(league.find((p) => p.name === "You")?.xp ?? 0);
+  const board = derived(() =>
+    league
+      .map((p) => (p.name === "You" ? { ...p, xp: myXp } : p))
+      .sort((a, b) => b.xp - a.xp),
+  );
+  const meAt = derived(() => board.findIndex((p) => p.name === "You"));
+  const ord = (n: number) =>
+    n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+  const zoneOf = (i: number) =>
+    i < 3 ? "up" : i >= board.length - 2 ? "down" : "";
+  const leagueRow = (i: number, me: boolean) =>
+    "grid grid-cols-[1.75rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-theme px-3 py-2 " +
+    (me
+      ? "bg-accent-soft font-semibold"
+      : zoneOf(i) === "up"
+        ? "bg-success-soft"
+        : zoneOf(i) === "down"
+          ? "bg-danger-soft"
+          : "");
+
+  // ---------- placement ----------
+  let goal = state("job");
+  let lvl = state(1);
+  let daily = state(10);
+  const start = derived(() => placeStarts[lvl]);
+  const goalPitch = derived(
+    () => placeGoals.find((g) => g.id === goal)?.pitch ?? "",
+  );
+  const pickCard = (on: boolean) =>
+    "rounded-theme flex w-full items-center gap-3 border p-3 text-left text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border bg-surface hover:bg-surface-2");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  <div class="rounded-theme border-border bg-bg border p-6 @max-md:p-4">
+    @if (variant === "flashcards") {
+      <div class="mx-auto grid max-w-xl gap-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="t-h3">TypeScript basics · review</h2>
+          <span class="num text-muted text-sm" aria-live="polite"
+            >{{ queue.length }} cards left · {{ seen }} reviewed</span
+          >
+        </div>
+        @if (card) {
+          <button
+            type="button"
+            class="card grid min-h-56 place-items-center gap-4 p-8 text-center"
+            [aria-label]="flipped ? 'Hide answer' : 'Show answer'"
+            (click)="flipped = !flipped"
+            (keydown)="cardKey($event)"
+          >
+            <span class="t-small text-muted">{{
+              flipped ? "Answer" : "Question"
+            }}</span>
+            <span class="t-h3 max-w-md">{{ card.front }}</span>
+            @if (flipped) {
+              <span class="border-border w-full border-t pt-4 text-lg">{{
+                card.back
+              }}</span>
+            } @else {
+              <span class="text-muted inline-flex items-center gap-2 text-sm"
+                ><kbd class="border-border rounded border px-1.5 text-xs"
+                  >Space</kbd
+                >
+                to flip</span
+              >
+            }
+          </button>
+          @if (flipped) {
+            <div
+              class="grid grid-cols-4 gap-2 @max-md:grid-cols-2"
+              role="group"
+              aria-label="How well did you know it?"
+            >
+              @for (r of ratings; track r.id) {
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme grid gap-0.5 border py-2 text-sm font-semibold ' +
+                    toneCls[r.tone]
+                  "
+                  (click)="rate(r.id)"
+                >
+                  {{ r.label }}
+                  <span class="text-xs font-normal opacity-80">{{
+                    r.next
+                  }}</span>
+                </button>
+              }
+            </div>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="flipped = true"
+            >
+              Show answer
+            </button>
+          }
+        } @else {
+          <div
+            class="card grid justify-items-center gap-3 p-8 text-center"
+            role="status"
+          >
+            <icon name="lucide:circle-check" class="text-success size-8" />
+            <b>Done for today</b>
+            <span class="text-muted text-sm"
+              >{{ seen }} reviews, {{ lapses }} to see again soon.</span
+            >
+            <button type="button" class="btn btn-ghost" (click)="restart()">
+              Study again
+            </button>
+          </div>
+        }
+      </div>
+    } @else if (variant === "path") {
+      <div class="grid grid-cols-[1fr_16rem] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid gap-6">
+          <div
+            class="rounded-theme bg-accent text-on-accent flex flex-wrap items-center justify-between gap-3 p-4"
+          >
+            <span class="grid">
+              <b>{{ pathUnit.title }}</b>
+              <span class="text-sm opacity-85"
+                >{{ done }} of {{ pathUnit.lessons.length }} lessons</span
+              >
+            </span>
+            <icon name="lucide:book-open" class="size-6" />
+          </div>
+          <ol class="grid justify-items-center gap-5 py-2">
+            @for (l of pathUnit.lessons; track l) {
+              <li
+                class="relative grid justify-items-center"
+                [style]="nodeShift($index)"
+              >
+                <button
+                  type="button"
+                  [class]="nodeCls($index)"
+                  [disabled]="$index > done"
+                  [aria-label]="
+                    l +
+                    ($index < done
+                      ? ', done'
+                      : $index === done
+                        ? ', next'
+                        : ', locked')
+                  "
+                  [aria-expanded]="String(openNode === $index)"
+                  (click)="openNode = openNode === $index ? -1 : $index"
+                >
+                  @if ($index < done) {
+                    <icon name="lucide:check" class="size-7" />
+                  } @else if ($index === done) {
+                    <icon name="lucide:star" class="size-7" />
+                  } @else {
+                    <icon name="lucide:lock" class="size-6" />
+                  }
+                </button>
+                @if (openNode === $index) {
+                  <div class="card mt-3 grid w-60 gap-2 text-center shadow-lg">
+                    <b>{{ l }}</b>
+                    @if ($index < done) {
+                      <span class="t-small text-muted"
+                        >Done. Practise to keep it fresh.</span
+                      >
+                      <button
+                        type="button"
+                        class="btn btn-ghost"
+                        (click)="openNode = -1"
+                      >
+                        Practise +5 XP
+                      </button>
+                    } @else {
+                      <span class="t-small text-muted"
+                        >Lesson {{ $index + 1 }} of
+                        {{ pathUnit.lessons.length }}</span
+                      >
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        (click)="startLesson()"
+                      >
+                        Start lesson +10 XP
+                      </button>
+                    }
+                  </div>
+                }
+              </li>
+            }
+          </ol>
+        </div>
+        <aside class="grid content-start gap-3">
+          <div class="card grid gap-1">
+            <span class="t-small text-muted">Today</span>
+            <b class="num t-h3" aria-live="polite">{{ xp }} XP</b>
+            <div class="bg-surface-2 h-2 rounded-full">
+              <div
+                class="bg-warning h-full rounded-full transition-[width]"
+                [style]="'width:' + (xp > 50 ? 100 : xp * 2) + '%'"
+              ></div>
+            </div>
+            <span class="t-small text-muted">Daily goal 50 XP</span>
+          </div>
+          <p class="t-small text-muted">
+            One lesson unlocks the next. Locked nodes stay visible so the road
+            ahead is clear.
+          </p>
+        </aside>
+      </div>
+    } @else if (variant === "assignment") {
+      <div class="grid grid-cols-[1fr_18rem] gap-8 @max-3xl:grid-cols-1">
+        <article class="grid content-start gap-4">
+          <div class="flex items-start gap-3">
+            <span
+              class="bg-accent-soft text-accent grid size-10 flex-none place-items-center rounded-full"
+            >
+              <icon name="lucide:clipboard-list" class="size-5" />
+            </span>
+            <div class="grid gap-1">
+              <h2 class="t-h3">{{ assignment.title }}</h2>
+              <p class="t-small text-muted">
+                {{ assignment.points }} points · Due {{ assignment.due }}
+              </p>
+            </div>
+          </div>
+          <p class="border-border border-t pt-4">{{ assignment.brief }}</p>
+          <div class="grid gap-2">
+            <h3 class="font-semibold">Rubric</h3>
+            <ul class="card grid gap-0 p-0 text-sm">
+              @for (r of assignment.rubric; track r.k) {
+                <li
+                  class="border-border flex justify-between gap-4 border-b px-4 py-2.5 last:border-b-0"
+                >
+                  <span>{{ r.k }}</span><b class="num">{{ r.pts }}</b>
+                </li>
+              }
+              <li
+                class="bg-surface-2 flex justify-between px-4 py-2.5 font-semibold"
+              >
+                <span>Total</span><span class="num">{{ rubricTotal }}</span>
+              </li>
+            </ul>
+          </div>
+        </article>
+        <aside class="card grid content-start gap-3">
+          <div class="flex items-center justify-between">
+            <b>Your work</b>
+            <span
+              [class]="
+                't-small font-medium ' +
+                (turnedIn ? 'text-success' : 'text-muted')
+              "
+              aria-live="polite"
+              >{{ turnedIn ? "Turned in" : "Assigned" }}</span
+            >
+          </div>
+          @if (!turnedIn) {
+            <button
+              type="button"
+              class="btn btn-ghost"
+              [disabled]="files.length >= sampleFiles.length"
+              (click)="addFile()"
+            >
+              <icon name="lucide:plus" class="size-4" /> Add file
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="turnedIn = true"
+            >
+              {{ files.length ? "Turn in" : "Mark as done" }}
+            </button>
+          } @else {
+            <p
+              class="bg-success-soft text-success rounded-theme p-3 text-sm"
+              role="status"
+            >
+              Turned in with {{ files.length }}
+              {{ files.length === 1 ? "file" : "files" }}. You can unsubmit
+              until it's graded.
+            </p>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="turnedIn = false"
+            >
+              Unsubmit
+            </button>
+          }
+          @if (files.length) {
+            <ul class="grid gap-1.5">
+              @for (f of files; track f) {
+                <li
+                  class="rounded-theme border-border flex items-center gap-2 border px-3 py-2 text-sm"
+                >
+                  <icon
+                    name="lucide:file-code"
+                    class="text-muted size-4 flex-none"
+                  />
+                  <span class="min-w-0 flex-1 truncate">{{ f }}</span>
+                  @if (!turnedIn) {
+                    <button
+                      type="button"
+                      class="text-muted hover:text-fg"
+                      [aria-label]="'Remove ' + f"
+                      (click)="dropFile(f)"
+                    >
+                      <icon name="lucide:x" class="size-4" />
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </aside>
+      </div>
+    } @else if (variant === "gradebook") {
+      <div class="mx-auto grid max-w-2xl gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="grid gap-1">
+            <p class="eyebrow">Practical TypeScript · Grades</p>
+            <h2 class="t-h2">What-if grades</h2>
+          </div>
+          <div class="text-right" aria-live="polite">
+            <b class="num t-h2">{{ finalPct.toFixed(1) }}%</b>
+            <span
+              class="bg-accent text-on-accent ml-2 rounded-full px-2.5 py-0.5 text-sm font-bold"
+              >{{ letter(finalPct) }}</span
+            >
+          </div>
+        </div>
+        <p class="t-small text-muted">
+          Type a score to see what it does to your grade. Edited scores are
+          marked; nothing is saved.
+        </p>
+        <div class="grid gap-4">
+          @for (g of gradeGroups; track g.k) {
+            <div class="card grid gap-1 p-0">
+              <div
+                class="border-border bg-surface-2 flex items-center justify-between rounded-t-[inherit] border-b px-4 py-2 text-sm"
+              >
+                <b
+                  >{{ g.k }}
+                  <span class="text-muted font-normal">· {{ g.w }}%</span></b
+                >
+                <span class="num">{{ avgStr($index) }}</span>
+              </div>
+              @for (it of g.items; track it.n) {
+                <label
+                  class="flex items-center justify-between gap-3 px-4 py-1.5 text-sm"
+                >
+                  <span class="flex items-center gap-2">
+                    {{ it.n }}
+                    @if (isWhatIf(gradeGroups.indexOf(g), $index)) {
+                      <span
+                        class="bg-warning-soft text-warning rounded-full px-2 text-[11px] font-semibold"
+                        >what-if</span
+                      >
+                    }
+                  </span>
+                  <span class="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      placeholder="—"
+                      class="input num w-20 flex-none text-right"
+                      [aria-label]="it.n + ' score'"
+                      [value]="scoreStr(scores[gradeGroups.indexOf(g)][$index])"
+                      (change)="
+                        setScore(gradeGroups.indexOf(g), $index, $event)
+                      "
+                    />
+                    <span class="text-muted">/100</span>
+                  </span>
+                </label>
+              }
+            </div>
+          }
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <label class="relative flex items-center gap-2">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              [checked]="zeroMissing"
+              (change)="zeroMissing = !zeroMissing"
+            />
+            Count ungraded work as 0
+          </label>
+          <button type="button" class="btn btn-ghost" (click)="resetScores()">
+            Revert to real scores
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "sessions") {
+      <div class="mx-auto grid max-w-3xl gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="grid gap-1">
+            <p class="eyebrow">Cohort 4 · live sessions</p>
+            <h2 class="t-h2">Your schedule</h2>
+          </div>
+          <label class="grid gap-1 text-sm">
+            <span class="text-muted">Show times for</span>
+            <select class="input flex-none" (change)="tz = valOf($event)">
+              @for (z of zones; track z.id) {
+                <option [value]="z.id" [selected]="z.id === tz">
+                  {{ z.label }}
+                </option>
+              }
+            </select>
+          </label>
+        </div>
+        <ol class="grid gap-2">
+          @for (s of cohortSessions; track s.week) {
+            <li
+              [class]="
+                'card grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-4 p-3 @max-md:grid-cols-[4rem_minmax(0,1fr)] ' +
+                (s.past ? 'opacity-75' : '')
+              "
+            >
+              <span class="grid leading-tight">
+                <span class="t-small text-muted">Week {{ s.week }}</span>
+                <b class="num">{{ localTime(s.utc) }}</b>
+              </span>
+              <span class="grid min-w-0">
+                <b class="truncate">{{ s.title }}</b>
+                <span class="t-small text-muted"
+                  >{{ s.date }} · 60 min · {{ s.host }}</span
+                >
+              </span>
+              @if (s.past) {
+                <button type="button" class="btn btn-ghost @max-md:col-span-2">
+                  <icon name="lucide:play" class="size-4" /> Recording
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  [class]="
+                    'btn @max-md:col-span-2 ' +
+                    (added.includes(s.week) ? 'btn-ghost' : 'btn-primary')
+                  "
+                  [aria-pressed]="String(added.includes(s.week))"
+                  (click)="toggleAdd(s.week)"
+                >
+                  @if (added.includes(s.week)) {
+                    <icon name="lucide:calendar-check" class="size-4" /> Added
+                  } @else {
+                    <icon name="lucide:calendar-plus" class="size-4" /> Add to
+                    calendar
+                  }
+                </button>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "discussion") {
+      <div class="grid gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">Course forum</h2>
+          <div [class]="segWrap" role="radiogroup" aria-label="Sort">
+            @for (s of ["Top", "New"]; track s) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(sortBy === s)"
+                [class]="seg(sortBy === s)"
+                (click)="sortBy = s"
+              >
+                {{ s }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Filter">
+          @for (v of views; track v) {
+            <button
+              type="button"
+              [class]="chipCls(show === v)"
+              [aria-pressed]="String(show === v)"
+              (click)="show = v"
+            >
+              {{ v }}
+            </button>
+          }
+        </div>
+        <ul class="grid gap-2" aria-live="polite">
+          @for (t of listed; track t.id) {
+            <li class="card flex items-start gap-4 p-3">
+              <button
+                type="button"
+                [class]="voteCls(voted.includes(t.id))"
+                [aria-pressed]="String(voted.includes(t.id))"
+                [aria-label]="'Upvote, ' + votes(t) + ' votes'"
+                (click)="vote(t.id)"
+              >
+                <icon name="lucide:arrow-big-up" class="size-4" />
+                <span class="num">{{ votes(t) }}</span>
+              </button>
+              <div class="grid min-w-0 flex-1 gap-1">
+                <b class="text-sm">{{ t.title }}</b>
+                <span
+                  class="t-small text-muted flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <span class="bg-surface-2 rounded px-1.5 text-xs">{{
+                    t.lesson
+                  }}</span>
+                  {{ t.by }} · {{ t.ago }} ago ·
+                  @if (t.replies) {
+                    {{ t.replies }} replies
+                  } @else {
+                    <span class="text-warning">No replies yet</span>
+                  }
+                  @if (t.staff) {
+                    <span
+                      class="bg-success-soft text-success inline-flex items-center gap-1 rounded-full px-2 text-xs font-semibold"
+                      ><icon
+                        name="lucide:badge-check"
+                        class="size-3"
+                      />Instructor answered</span
+                    >
+                  }
+                </span>
+              </div>
+            </li>
+          } @empty {
+            <li class="card text-muted p-6 text-center text-sm">
+              Nothing here yet.
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "exercise") {
+      <div
+        class="grid grid-cols-[18rem_minmax(0,1fr)] gap-6 @max-3xl:grid-cols-[minmax(0,1fr)]"
+      >
+        <div class="grid content-start gap-3">
+          <p class="eyebrow">Exercise 4 of 12</p>
+          <h2 class="t-h3">Area of a shape</h2>
+          <p class="text-sm">
+            Finish <code class="bg-surface-2 rounded px-1">area</code> so it
+            returns the right area for every kind of shape. Narrow on
+            <code class="bg-surface-2 rounded px-1">kind</code> first.
+          </p>
+        </div>
+        <div class="rounded-theme border-border grid overflow-hidden border">
+          <div
+            class="border-border bg-surface flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-sm"
+          >
+            <span class="text-muted font-mono text-xs">shape.ts</span>
+            <span class="flex gap-2">
+              <button
+                type="button"
+                class="btn btn-ghost py-1"
+                (click)="hints = !hints"
+              >
+                {{ hints ? "Hide hints" : "Hints" }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost py-1"
+                (click)="solve()"
+              >
+                Solution
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary py-1"
+                (click)="run()"
+              >
+                <icon name="lucide:play" class="size-3.5" /> Run
+              </button>
+            </span>
+          </div>
+          <textarea
+            class="bg-bg min-h-72 w-full resize-y p-4 font-mono text-sm leading-relaxed outline-none"
+            spellcheck="false"
+            wrap="off"
+            aria-label="Code"
+            [value]="code"
+            (input)="onCode($event)"
+            (keydown)="tabInCode($event)"
+          ></textarea>
+          <div class="border-border bg-surface grid gap-3 border-t p-4">
+            <ul class="grid gap-1.5 text-sm" aria-live="polite">
+              @for (r of results; track r.k) {
+                <li class="flex items-start gap-2">
+                  @if (!ran) {
+                    <icon
+                      name="lucide:circle"
+                      class="text-muted mt-0.5 size-4 flex-none"
+                    />
+                  } @else if (r.ok) {
+                    <icon
+                      name="lucide:circle-check"
+                      class="text-success mt-0.5 size-4 flex-none"
+                    />
+                  } @else {
+                    <icon
+                      name="lucide:circle-x"
+                      class="text-danger mt-0.5 size-4 flex-none"
+                    />
+                  }
+                  <span class="grid">
+                    {{ r.k }}
+                    @if (ran && !r.ok && hints) {
+                      <span class="t-small text-muted">{{ r.hint }}</span>
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+            @if (ran) {
+              <p
+                [class]="
+                  'rounded-theme p-3 text-sm ' +
+                  (passed === results.length
+                    ? 'bg-success-soft text-success'
+                    : 'bg-surface-2')
+                "
+                role="status"
+              >
+                {{
+                  passed === results.length
+                    ? "All " + results.length + " checks pass. Nice."
+                    : passed + " of " + results.length + " checks pass."
+                }}
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "enroll") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_20rem] gap-8 @max-3xl:grid-cols-[minmax(0,1fr)]"
+      >
+        <div class="grid content-start gap-4">
+          <p class="eyebrow">Lumen Academy · Code</p>
+          <h2 class="t-h2">Practical TypeScript</h2>
+          <p class="t-lead">
+            Types that catch real bugs, taught on a real codebase.
+          </p>
+          <ul class="grid gap-2 text-sm">
+            @for (i of includes; track i) {
+              <li class="flex items-center gap-2">
+                <icon
+                  name="lucide:check"
+                  class="text-success size-4 flex-none"
+                />{{ i }}
+              </li>
+            }
+          </ul>
+        </div>
+        <div
+          class="card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3"
+        >
+          <div class="grid gap-2" role="radiogroup" aria-label="Plan">
+            @for (p of enrollPlans; track p.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(plan === p.id)"
+                [class]="planCls(plan === p.id)"
+                (click)="plan = p.id"
+              >
+                <span class="flex items-center justify-between gap-2">
+                  <b>{{ p.label }}</b>
+                  <span class="num font-semibold"
+                    >{{ money(p.price)
+                    }}<span class="text-muted text-xs font-normal">{{
+                      p.per === "month" ? "/mo" : ""
+                    }}</span></span
+                  >
+                </span>
+                <span class="t-small text-muted">{{ p.note }}</span>
+              </button>
+            }
+          </div>
+          <div
+            class="border-border grid gap-1 border-t pt-3"
+            aria-live="polite"
+          >
+            <span class="flex items-baseline gap-2">
+              <b class="num t-h2">{{ money(price) }}</b>
+              @if (applied) {
+                <s class="text-muted num">{{ money(planOf.price) }}</s>
+              }
+              <span class="text-muted text-sm">{{
+                planOf.per === "month" ? "/month" : "one-off"
+              }}</span>
+            </span>
+            <span
+              [class]="'text-sm ' + (applied ? 'text-success' : 'text-muted')"
+              >{{
+                applied
+                  ? applied + " applied: " + coupons[applied] + "% off"
+                  : "Have a coupon? Add it below."
+              }}</span
+            >
+          </div>
+          <div class="grid gap-1">
+            <div class="flex gap-2">
+              <input
+                class="input w-0 min-w-0 uppercase"
+                placeholder="Coupon code"
+                aria-label="Coupon code"
+                [value]="codeIn"
+                [aria-invalid]="String(!!couponErr)"
+                (input)="codeIn = valOf($event)"
+                (keydown)="couponKey($event)"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="applyCoupon()"
+              >
+                Apply
+              </button>
+            </div>
+            @if (couponErr) {
+              <span class="text-danger text-sm" role="alert">{{
+                couponErr
+              }}</span>
+            }
+          </div>
+          <button type="button" class="btn btn-primary">
+            {{ plan === "pass" ? "Start all-access" : "Enrol now" }}
+          </button>
+          <p class="t-small text-muted text-center">
+            30-day refund, no questions.
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "mastery") {
+      <div class="grid grid-cols-[1fr_18rem] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <h2 class="t-h2">Course mastery</h2>
+            <span class="num text-muted text-sm" aria-live="polite"
+              >{{ masteryPts }} / {{ masteryMax }} mastery points</span
+            >
+          </div>
+          @for (u of masteryUnits; track u.k) {
+            <div class="grid gap-2">
+              <b class="text-sm">{{ u.k }}</b>
+              <div class="flex flex-wrap gap-2">
+                @for (s of u.skills; track s[0]) {
+                  <button
+                    type="button"
+                    [class]="sqCls(s[0])"
+                    [aria-label]="s[0] + ', ' + masteryLevels[levels[s[0]]]"
+                    [aria-pressed]="String(skill === s[0])"
+                    [title]="s[0]"
+                    (click)="skill = s[0]"
+                  ></button>
+                }
+              </div>
+            </div>
+          }
+          <ul class="text-muted flex flex-wrap gap-x-4 gap-y-2 text-xs">
+            @for (l of masteryLevels; track l) {
+              <li class="flex items-center gap-1.5">
+                <span [class]="'size-3.5 rounded-sm ' + levelCls[$index]"></span
+                >{{ l }}
+              </li>
+            }
+          </ul>
+        </div>
+        <aside class="card grid content-start gap-3" aria-live="polite">
+          <span class="t-small text-muted">Skill</span>
+          <b class="t-h3">{{ skill }}</b>
+          <span class="flex items-center gap-2 text-sm">
+            <span
+              [class]="'size-3.5 rounded-sm ' + levelCls[levels[skill]]"
+            ></span>
+            {{ masteryLevels[levels[skill]] }}
+          </span>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="levels[skill] >= 4"
+            (click)="practice()"
+          >
+            {{ levels[skill] >= 4 ? "Mastered" : "Practise" }}
+          </button>
+          <p class="t-small text-muted">
+            Each practice round you pass moves a skill up one level.
+          </p>
+        </aside>
+      </div>
+    } @else if (variant === "transcript") {
+      <div class="mx-auto grid max-w-2xl gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="t-h3">Transcript · Narrowing</h2>
+          <span class="num text-muted text-sm" aria-live="polite">
+            @if (tq.trim()) {
+              {{ hits }} matching {{ hits === 1 ? "line" : "lines" }}
+            } @else {
+              At {{ clock(at) }}
+            }
+          </span>
+        </div>
+        <label class="relative flex items-center">
+          <icon
+            name="lucide:search"
+            class="text-muted pointer-events-none absolute left-3 size-4"
+          />
+          <input
+            type="search"
+            class="input pl-9"
+            placeholder="Search this lesson"
+            aria-label="Search the transcript"
+            [value]="tq"
+            (input)="tq = valOf($event)"
+          />
+        </label>
+        <ol class="grid gap-0.5">
+          @for (l of transcript; track l.at) {
+            <li>
+              <button
+                type="button"
+                [class]="lineCls(l.at)"
+                [aria-current]="l.at === at ? 'time' : null"
+                (click)="at = l.at"
+              >
+                <span class="num text-xs leading-5">{{ clock(l.at) }}</span>
+                <span>
+                  @for (p of parts(l.text); track $index) {
+                    @if (p.hit) {
+                      <mark class="bg-warning-soft text-fg rounded-sm">{{
+                        p.t
+                      }}</mark>
+                    } @else {
+                      {{ p.t }}
+                    }
+                  }
+                </span>
+              </button>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "planner") {
+      <div class="grid grid-cols-2 gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <div class="grid gap-1">
+            <p class="eyebrow">Practical TypeScript</p>
+            <h2 class="t-h2">Plan your pace</h2>
+          </div>
+          <div class="grid gap-2">
+            <span class="text-sm font-medium">Hours a week</span>
+            <div
+              class="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="Hours a week"
+            >
+              @for (h of paceOpts; track h) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(perWeek === h)"
+                  [class]="chipCls(perWeek === h)"
+                  (click)="perWeek = h"
+                >
+                  {{ h }} h
+                </button>
+              }
+            </div>
+          </div>
+          <div class="grid gap-2">
+            <span class="text-sm font-medium">Study days</span>
+            <div
+              class="flex flex-wrap gap-2"
+              role="group"
+              aria-label="Study days"
+            >
+              @for (d of planDays; track d) {
+                <button
+                  type="button"
+                  [class]="dayCls(studyDays.includes(d))"
+                  [aria-pressed]="String(studyDays.includes(d))"
+                  (click)="toggleStudy(d)"
+                >
+                  {{ d.slice(0, 2) }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+        <div class="card grid content-start gap-4" aria-live="polite">
+          <span class="t-small text-muted">At this pace you finish</span>
+          <b class="t-h2">{{ finish }}</b>
+          <div class="grid gap-1">
+            <div class="bg-surface-2 h-2 rounded-full">
+              <div
+                class="bg-accent h-full rounded-full"
+                [style]="'width:' + (planDone / planHours) * 100 + '%'"
+              ></div>
+            </div>
+            <span class="t-small text-muted num"
+              >{{ planDone }} of {{ planHours }} h done · {{ weeksLeft }}
+              {{ weeksLeft === 1 ? "week" : "weeks" }} to go</span
+            >
+          </div>
+          @if (studyDays.length) {
+            <p class="text-sm">
+              About <b class="num">{{ perSession }} min</b> a session,
+              {{ studyDays.length }}
+              {{ studyDays.length === 1 ? "day" : "days" }} a week. We'll nudge
+              you on those days.
+            </p>
+          } @else {
+            <p class="text-warning text-sm" role="alert">
+              Pick at least one study day.
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "league") {
+      <div class="mx-auto grid max-w-xl gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="grid gap-1">
+            <p class="eyebrow">{{ leagueName }} · 3 days left</p>
+            <h2 class="t-h2">This week's league</h2>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="myXp = myXp + 15"
+          >
+            <icon name="lucide:zap" class="size-4" /> Do a lesson +15 XP
+          </button>
+        </div>
+        <p class="text-sm" aria-live="polite">
+          You're <b>{{ ord(meAt + 1) }}</b>.
+          @if (meAt < 3) {
+            <span class="text-success">In the promotion zone.</span>
+          } @else {
+            <span class="text-muted"
+              >{{ board[2].xp - myXp + 1 }} XP to the promotion zone.</span
+            >
+          }
+        </p>
+        <ol class="grid gap-1">
+          @for (p of board; track p.name) {
+            @if ($index === 3) {
+              <li
+                class="text-success flex items-center gap-2 py-1 text-xs font-semibold"
+                aria-hidden="true"
+              >
+                <icon name="lucide:chevrons-up" class="size-3.5" />Promotion
+                zone above<i class="bg-success/40 h-px flex-1"></i>
+              </li>
+            }
+            @if ($index === board.length - 2) {
+              <li
+                class="text-danger flex items-center gap-2 py-1 text-xs font-semibold"
+                aria-hidden="true"
+              >
+                <icon name="lucide:chevrons-down" class="size-3.5" />Demotion
+                zone below<i class="bg-danger/40 h-px flex-1"></i>
+              </li>
+            }
+            <li [class]="leagueRow($index, p.name === 'You')">
+              <span class="num text-muted text-right text-sm">{{
+                $index + 1
+              }}</span>
+              <span
+                class="bg-surface-2 grid size-9 place-items-center rounded-full text-xs font-bold"
+                >{{ p.name === "You" ? "Me" : initials(p.name) }}</span
+              >
+              <span class="truncate text-sm">{{ p.name }}</span>
+              <span class="num text-sm font-semibold">{{ p.xp }} XP</span>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "placement") {
+      <div class="grid grid-cols-[1fr_18rem] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <h2 class="t-h2">Where should you start?</h2>
+          <fieldset class="grid gap-2">
+            <legend class="mb-2 text-sm font-medium">
+              Why are you learning TypeScript?
+            </legend>
+            <div
+              class="grid grid-cols-3 gap-2 @max-md:grid-cols-1"
+              role="radiogroup"
+              aria-label="Goal"
+            >
+              @for (g of placeGoals; track g.id) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(goal === g.id)"
+                  [class]="pickCard(goal === g.id)"
+                  (click)="goal = g.id"
+                >
+                  @if (g.id === "job") {
+                    <icon name="lucide:briefcase" class="text-accent size-5 flex-none" />
+                  } @else if (g.id === "switch") {
+                    <icon name="lucide:arrow-right-left" class="text-accent size-5 flex-none" />
+                  } @else {
+                    <icon name="lucide:sparkles" class="text-accent size-5 flex-none" />
+                  }{{ g.label }}
+                </button>
+              }
+            </div>
+          </fieldset>
+          <fieldset class="grid gap-2">
+            <legend class="mb-2 text-sm font-medium">
+              How much do you know already?
+            </legend>
+            <div class="grid gap-2" role="radiogroup" aria-label="Level">
+              @for (l of placeLevels; track l.id) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(lvl === l.id)"
+                  [class]="pickCard(lvl === l.id)"
+                  (click)="lvl = l.id"
+                >
+                  <span class="flex gap-0.5" aria-hidden="true">
+                    @for (b of [0, 1, 2, 3]; track b) {
+                      <i
+                        [class]="
+                          'h-3 w-1.5 rounded-sm ' +
+                          (b <= l.id ? 'bg-accent' : 'bg-border')
+                        "
+                      ></i>
+                    }
+                  </span>
+                  {{ l.label }}
+                </button>
+              }
+            </div>
+          </fieldset>
+          <div class="grid gap-2">
+            <span class="text-sm font-medium">Daily goal</span>
+            <div
+              class="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="Daily goal"
+            >
+              @for (d of dailyGoals; track d.id) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(daily === d.id)"
+                  [class]="chipCls(daily === d.id)"
+                  (click)="daily = d.id"
+                >
+                  {{ d.label }} · {{ d.id }} min
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+        <aside class="card grid content-start gap-3" aria-live="polite">
+          <span class="t-small text-muted">Your starting point</span>
+          <b class="t-h3">{{ start.unit }}</b>
+          <p class="text-sm">
+            @if (start.skip) {
+              Skips {{ start.skip }}
+              {{ start.skip === 1 ? "unit" : "units" }} you already know.
+            } @else {
+              From the very start, no experience needed.
+            }
+            {{ daily }} minutes a day.
+          </p>
+          <p class="t-small text-muted">{{ goalPitch }}</p>
+          <button type="button" class="btn btn-primary">Start here</button>
+          <button type="button" class="btn btn-ghost">
+            Take a 5-minute placement test
+          </button>
+        </aside>
+      </div>
+    }
+  </div>
+</section>
