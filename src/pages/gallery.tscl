@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from "clarusjs/runtime";
-  // Same workspace as /components: section list | variants canvas | theme inspector. Panels toggle; Ctrl/⌘+\ hides both.
+  // Explore, as on shot galleries: a kinds sidebar (a sheet on phones), a grid of live "shots" (each kind's first variant, scaled down),
+  // and a kind opened as one full-width stream of its variants. The theme lives behind a pill in the one-row bar.
   import { catalog, groups, kinds, type SectionKind } from "~/lib/sections.ts";
   import { themeStyle } from "~/lib/theme.ts";
   import * as store from "~/stores/design.ts";
@@ -9,38 +10,12 @@
   import { kit } from "~/lib/kit.ts";
 
   let theme = shared(store.theme);
-  let kind = state<SectionKind>("testimonials");
-  let left = state(true);
-  let right = state(true);
-  // Set once the script has run (and closed the panels on a narrow screen): until then CSS keeps them hidden there.
-  let ready = state(false);
-  // Below 860px the panels overlay the canvas: a scrim (tap) or Esc closes them.
-  const narrow = () => matchMedia("(max-width: 860px)").matches;
-  const closePanels = () => {
-    left = false;
-    right = false;
-  };
-  // Each group shows its first few kinds (plus the selected one); "Show N more" opens the rest.
-  const PEEK = 5;
-  let more = state<string[]>([]);
-  function shown(label: string, list: SectionKind[]): SectionKind[] {
-    if (q || more.includes(label) || list.length <= PEEK + 1) return list;
-    return list.filter((k, i) => i < PEEK || k === kind);
-  }
-  const toggleMore = (label: string) =>
-    (more = more.includes(label)
-      ? more.filter((x) => x !== label)
-      : [...more, label]);
-  // On narrow screens only one overlay panel is open at a time.
-  function toggleLeft() {
-    left = !left;
-    if (left && narrow()) right = false;
-  }
-  function toggleRight() {
-    right = !right;
-    if (right && narrow()) left = false;
-  }
+  // "" is Discover (the shot grid); a kind is that kind's stream.
+  let kind = state<SectionKind | "">("");
+  let tab = state("");
+  let themeOpen = state(false);
   const total = kinds.reduce((n, k) => n + catalog[k].variants.length, 0);
+  const groupOf = (k: SectionKind) => groups.find((g) => g.kinds.includes(k))!;
 
   // Search: matches a section label, and each variant label and note.
   let query = state("");
@@ -54,28 +29,52 @@
       : catalog[k].variants;
   const kindHit = (k: SectionKind) =>
     !q || norm(catalog[k].label).includes(q) || variantHits(k).length > 0;
-  const results = derived(() =>
+  // The shots: kinds in the active tab (every group on Discover) that match the search.
+  const shots = derived(() =>
     groups
-      .map((g) => ({ label: g.label, kinds: g.kinds.filter(kindHit) }))
-      .filter((g) => g.kinds.length),
+      .filter((g) => !tab || g.label === tab)
+      .flatMap((g) => g.kinds)
+      .filter(kindHit),
   );
-  const hitCount = derived(() =>
-    results.reduce((n, g) => n + g.kinds.length, 0),
-  );
-  // In the canvas, a search narrows the selected section to its matching variants (all of them if only the section matched).
+  // Every kind's shot is rendered once and hidden when it doesn't match: changing the list itself broke the
+  // runtime's morph of the script-less previews in it. Sorting moves shots with CSS order, not in the DOM.
+  const allKinds = groups.flatMap((g) => g.kinds);
+  let sort = state<"popular" | "az" | "most">("popular");
+  const rank = derived(() => {
+    const list = [...allKinds];
+    if (sort === "az")
+      list.sort((a, b) => catalog[a].label.localeCompare(catalog[b].label));
+    else if (sort === "most")
+      list.sort(
+        (a, b) => catalog[b].variants.length - catalog[a].variants.length,
+      );
+    return Object.fromEntries(list.map((k, i) => [k, i]));
+  });
+  const onSort = (e: Event) =>
+    (sort = (e.target as HTMLSelectElement).value as typeof sort);
+  // Grid density, as on stock-image sites: big shots or more of them.
+  let dense = state(false);
+
+  // In a kind, a search narrows it to its matching variants (all of them if only the kind matched).
   const visibleVariants = derived(() => {
+    if (!kind) return [];
     const hits = variantHits(kind);
     return hits.length ? hits : catalog[kind].variants;
   });
-  function onQuery(e: Event) {
-    query = (e.target as HTMLInputElement).value;
-    const first = results[0]?.kinds[0];
-    if (first && !results.some((g) => g.kinds.includes(kind))) kind = first;
-  }
+  // Kinds list: a sidebar on desktop (collapsible), a bottom sheet behind the "Kinds" button on phones.
+  let side = state(true);
+  let kindsOpen = state(false);
+  // Phones: the bar slides away while scrolling down and comes back on scroll up.
+  let barHidden = state(false);
+  // The open kind's catalogue entry. Never undefined: while the kind branch is torn down its bindings can still
+  // read it once with kind = "" (see the issue linked in the effect below).
+  const entry = derived(() => catalog[kind || "hero"]);
+  const onQuery = (e: Event) => (query = (e.target as HTMLInputElement).value);
 
   let copied = state("");
   /** Brief for one variant, with its rendered markup (the preview inside the same article). */
   async function copyBrief(e: Event, variant: string) {
+    if (!kind) return;
     const preview = (e.currentTarget as HTMLElement)
       .closest("article")
       ?.querySelector(".theme");
@@ -91,55 +90,90 @@
     setTimeout(() => (copied = ""), 1500);
   }
 
-  // Sidebar entries are real links to /gallery/<kind> (crawlable, open in a new tab); a plain click stays here.
+  // Shots and sidebar kinds are real links to /gallery/<kind> (crawlable, open in a new tab); a plain click stays here.
   const open = (e: MouseEvent, k: SectionKind) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
     e.preventDefault();
     pick(k);
   };
-  const pick = (k: SectionKind) => {
+  function pick(k: SectionKind | "") {
     kind = k;
-    if (typeof location !== "undefined")
-      history.replaceState(null, "", `#${k}`);
-    if (
-      typeof matchMedia !== "undefined" &&
-      matchMedia("(max-width: 860px)").matches
-    )
-      left = false;
+    kindsOpen = false;
+    if (k) tab = groupOf(k).label;
+    history.replaceState(null, "", k ? `#${k}` : location.pathname);
+    scrollTo({ top: 0 });
+  }
+  const pickTab = (label: string) => {
+    tab = label;
+    kindsOpen = false;
+    if (kind) pick("");
+  };
+
+  // A shot renders its live preview once it comes near the viewport (none on the server), so the grid stays light.
+  let seen = state<string[]>([]);
+  const watch = (el: HTMLElement) => {
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const k = el.dataset.kind!;
+        if (e.isIntersecting && !seen.includes(k)) seen = [...seen, k];
+      },
+      { rootMargin: "400px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  };
+
+  // Every shot renders its preview 1280px wide and zooms it to the card: one width for all, set from the grid.
+  const fitShots = (el: HTMLElement) => {
+    // Cards are observed, not the grid: a density change resizes them without resizing it.
+    const ro = new ResizeObserver((entries) => {
+      const w = entries.find((e) => e.contentRect.width)?.contentRect.width;
+      if (w) el.style.setProperty("--z", String(w / 1280));
+    });
+    el.querySelectorAll("[data-shot]").forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
   };
 
   effect(() => {
     if (!browser) return;
-    const k = location.hash.slice(1);
-    // Deferred one tick: set during hydration, the server-rendered previews kept the default kind.
-    // ponytail: drop the setTimeout when https://github.com/forinda/clarusjs/issues/1229 lands.
-    if (Object.hasOwn(catalog, k)) setTimeout(() => (kind = k as SectionKind));
-    // Same-page links (the Explore menu while already here) only change the hash.
-    const onHash = () => {
+    const fromHash = () => {
       const k = location.hash.slice(1);
-      if (Object.hasOwn(catalog, k)) kind = k as SectionKind;
+      if (Object.hasOwn(catalog, k)) {
+        kind = k as SectionKind;
+        tab = groupOf(kind).label;
+      }
     };
-    addEventListener("hashchange", onHash);
-    if (matchMedia("(max-width: 860px)").matches) {
-      left = false;
-      right = false;
-    }
-    ready = true;
+    // Deferred one tick: set during hydration, the server-rendered view kept the default.
+    // ponytail: drop the setTimeout when https://github.com/forinda/clarusjs/issues/1229 lands.
+    setTimeout(fromHash);
+    addEventListener("hashchange", fromHash);
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
-        const open = !(left || right);
-        left = open;
-        right = open;
-      } else if (e.key === "Escape" && narrow() && (left || right))
-        closePanels();
+        themeOpen = !themeOpen;
+      } else if (e.key === "Escape") themeOpen = kindsOpen = false;
+    };
+    let lastY = scrollY;
+    const onScroll = () => {
+      const y = scrollY;
+      if (Math.abs(y - lastY) < 8) return;
+      barHidden = innerWidth < 768 && y > lastY && y > 120;
+      lastY = y;
     };
     addEventListener("keydown", onKey);
+    addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      removeEventListener("scroll", onScroll);
       removeEventListener("keydown", onKey);
-      removeEventListener("hashchange", onHash);
+      removeEventListener("hashchange", fromHash);
     };
   });
+
+  const sideCls = (on: boolean) =>
+    "flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] transition-colors " +
+    (on
+      ? "bg-neutral-900 text-white"
+      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900");
 </script>
 
 <cl-head>
@@ -151,129 +185,172 @@
 </cl-head>
 
 <div
-  class="relative flex h-[calc(100dvh-3.25rem)] min-h-0 overflow-clip bg-neutral-100"
-  data-ws
-  [data-ws-ready]="ready"
+  [class]="
+    'mx-auto min-h-[calc(100dvh-3.25rem)] w-full max-w-[1440px] bg-white md:grid ' +
+    (side ? 'md:grid-cols-[15rem_minmax(0,1fr)]' : '')
+  "
 >
-  @if (left || right) {
+  @if (kindsOpen) {
     <button
       type="button"
-      [class]="'ws-scrim ' + (left ? 'justify-end' : 'justify-start')"
-      aria-label="Close panels"
-      (click)="closePanels()"
+      class="fixed inset-0 z-40 cursor-default bg-black/30 md:hidden"
+      aria-label="Close kinds"
+      tabindex="-1"
+      (click)="kindsOpen = false"
+    ></button>
+  }
+  <nav
+    id="gallery-kinds"
+    aria-label="Gallery kinds"
+    [class]="
+      'grid content-start gap-4 overflow-y-auto border-neutral-200 bg-white p-3 ' +
+      'md:sticky md:top-13 md:h-[calc(100dvh-3.25rem)] md:border-r ' +
+      'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50 max-md:max-h-[75dvh] max-md:rounded-t-xl max-md:border-t max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:shadow-xl ' +
+      (kindsOpen ? '' : 'max-md:hidden ') +
+      (side ? '' : 'md:hidden')
+    "
+  >
+    <button
+      type="button"
+      [class]="sideCls(!tab && !kind && !q)"
+      [aria-pressed]="!tab && !kind ? 'true' : 'false'"
+      (click)="pickTab('')"
     >
-      <span class="ws-scrim-x"><icon name="lucide:x" class="size-4" /></span>
+      Discover <span class="opacity-60">{{ kinds.length }}</span>
     </button>
-  }
-  @if (left) {
-    <aside class="ws-panel left-0 w-56 border-r">
-      <header class="border-b border-neutral-200 px-3 py-2.5">
-        <h1 class="text-[13px] font-semibold">Gallery</h1>
-        <p class="text-[11px] text-neutral-500">{{ total }} variants</p>
-        <div class="relative mt-2">
-          <icon
-            name="lucide:search"
-            class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-neutral-400"
-          />
-          <input
-            type="search"
-            class="h-7 w-full rounded-md bg-neutral-100 pr-2 pl-7 text-xs outline-none focus:bg-white focus:ring-1 focus:ring-neutral-300"
-            placeholder="Search sections and variants"
-            aria-label="Search sections and variants"
-            [value]="query"
-            (input)="onQuery($event)"
-          />
-        </div>
-      </header>
-      <nav class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Sections">
-        @for (g of results; track g.label) {
-          <details class="mb-1" open>
-            <summary
-              class="flex cursor-pointer list-none items-center justify-between rounded px-2 py-1.5 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase hover:text-neutral-900"
-            >
-              {{ g.label }}<span class="font-normal">{{ g.kinds.length }}</span>
-            </summary>
-            <ul class="grid gap-px">
-              @for (k of shown(g.label, g.kinds); track k) {
-                <li>
-                  <a
-                    [href]="'/gallery/' + k"
-                    class="flex w-full justify-between rounded-md px-2 py-1 text-left text-[13px] text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 aria-[current=true]:bg-neutral-900 aria-[current=true]:text-white"
-                    [aria-current]="kind === k ? 'true' : false"
-                    (click)="open($event, k)"
-                  >
-                    <span class="truncate">{{ catalog[k].label }}</span>
-                    <span class="opacity-60">{{
-                      catalog[k].variants.length
-                    }}</span>
-                  </a>
-                </li>
-              }
-            </ul>
-            @if (!q && g.kinds.length > PEEK + 1) {
-              <button
-                type="button"
-                class="ws-more"
-                [aria-expanded]="more.includes(g.label) ? 'true' : 'false'"
-                (click)="toggleMore(g.label)"
-              >
-                {{
-                  more.includes(g.label)
-                    ? "Show less"
-                    : "Show " +
-                      (g.kinds.length - shown(g.label, g.kinds).length) +
-                      " more"
-                }}
-              </button>
-            }
-          </details>
+    @for (g of groups; track g.label) {
+      <div class="grid gap-0.5">
+        <button
+          type="button"
+          [class]="
+            'flex items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wider uppercase transition-colors ' +
+            (tab === g.label && !kind
+              ? 'text-neutral-900'
+              : 'text-neutral-400 hover:text-neutral-900')
+          "
+          [aria-pressed]="tab === g.label && !kind ? 'true' : 'false'"
+          (click)="pickTab(g.label)"
+        >
+          {{ g.label }} <span>{{ g.kinds.length }}</span>
+        </button>
+        @for (k of g.kinds; track k) {
+          <a
+            [href]="'/gallery/' + k"
+            [class]="sideCls(kind === k)"
+            [aria-current]="kind === k ? 'page' : false"
+            (click)="open($event, k)"
+            >{{ catalog[k].label }}
+            <span class="opacity-60">{{ catalog[k].variants.length }}</span></a
+          >
         }
-        @if (!hitCount) {
-          <p class="px-2 py-4 text-xs text-neutral-500">
-            Nothing matches “{{ query }}”.
-          </p>
-        }
-      </nav>
-    </aside>
-  }
-
-  <section class="flex min-w-0 flex-1 flex-col">
-    <div class="flex items-center gap-2 p-3">
+      </div>
+    }
+  </nav>
+  <div class="min-w-0">
+    <div
+      [class]="
+        'sticky top-13 z-30 flex items-center gap-2 border-b border-neutral-200 bg-white/95 px-6 py-2.5 backdrop-blur transition-transform max-md:px-3 ' +
+        (barHidden ? '-translate-y-full' : '')
+      "
+    >
       <button
         type="button"
-        class="ws-tool"
-        [aria-pressed]="left ? 'true' : 'false'"
-        title="Toggle section list"
-        (click)="toggleLeft()"
+        class="grid size-8 flex-none place-items-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 max-md:hidden"
+        [aria-label]="side ? 'Hide kinds' : 'Show kinds'"
+        aria-controls="gallery-kinds"
+        [aria-expanded]="side ? 'true' : 'false'"
+        (click)="side = !side"
       >
         <icon name="lucide:panel-left" class="size-4" />
       </button>
-      <div class="ws-bar min-w-0 px-2.5 py-1">
-        <b class="truncate text-[13px] font-semibold">{{
-          catalog[kind].label
-        }}</b>
-        <span class="ml-2 text-xs text-neutral-500">{{
-          visibleVariants.length === catalog[kind].variants.length
-            ? catalog[kind].variants.length + " variants"
-            : visibleVariants.length +
-              " of " +
-              catalog[kind].variants.length +
-              " variants match"
-        }}</span>
-      </div>
-      <span class="flex-1"></span>
       <button
         type="button"
-        class="ws-tool"
-        [aria-pressed]="right ? 'true' : 'false'"
-        title="Toggle theme panel"
-        (click)="toggleRight()"
+        class="flex h-8 flex-none items-center gap-1.5 rounded-full border border-neutral-200 px-3 text-[13px] font-medium md:hidden"
+        aria-controls="gallery-kinds"
+        [aria-expanded]="kindsOpen ? 'true' : 'false'"
+        (click)="kindsOpen = true"
       >
-        <icon name="lucide:panel-right" class="size-4" />
+        <icon name="lucide:list" class="size-3.5" />
+        {{ kind ? entry.label : tab || "Kinds" }}
       </button>
+      <label class="relative max-w-md min-w-0 flex-1">
+        <icon
+          name="lucide:search"
+          class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-neutral-400"
+        />
+        <input
+          type="search"
+          class="h-8 w-full rounded-full bg-neutral-100 pr-3 pl-8 text-[13px] outline-none focus:bg-white focus:ring-1 focus:ring-neutral-300"
+          [placeholder]="
+            kind
+              ? 'Search ' + catalog[kind].label.toLowerCase()
+              : 'Search ' + total + ' variants'
+          "
+          aria-label="Search sections and variants"
+          [value]="query"
+          (input)="onQuery($event)"
+        />
+      </label>
+      <div class="relative ml-auto flex-none">
+        <button
+          type="button"
+          class="flex h-8 items-center gap-2 rounded-full border border-neutral-200 bg-white pr-3 pl-1 text-[13px] font-medium hover:border-neutral-400"
+          [aria-expanded]="themeOpen ? 'true' : 'false'"
+          aria-controls="gallery-theme"
+          title="Theme (Ctrl/⌘+\)"
+          (click)="themeOpen = !themeOpen"
+        >
+          <span
+            class="size-6 rounded-full"
+            [style]="
+              'background: oklch(0.6 ' + theme.chroma + ' ' + theme.hue + ')'
+            "
+          ></span>
+          Theme
+        </button>
+        @if (themeOpen) {
+          <button
+            type="button"
+            class="fixed inset-0 z-0 cursor-default max-md:bg-black/30"
+            aria-label="Close theme"
+            tabindex="-1"
+            (click)="themeOpen = false"
+          ></button>
+          <aside
+            id="gallery-theme"
+            class="absolute top-10 right-0 z-10 max-h-[calc(100dvh-8rem)] w-80 overflow-y-auto rounded-xl border border-neutral-200 bg-white shadow-xl max-md:fixed max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:max-h-[75dvh] max-md:w-auto max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)]"
+            aria-label="Theme"
+          >
+            <theme-controls />
+          </aside>
+        }
+      </div>
     </div>
-    <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-12 max-md:px-3">
-      <div class="mx-auto flex max-w-[1180px] flex-col gap-10">
+
+    @if (kind) {
+      <div
+        class="grid w-full gap-10 px-6 pt-6 pb-16 max-md:px-3"
+      >
+        <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900"
+            (click)="pick('')"
+          >
+            <icon name="lucide:arrow-left" class="size-3.5" /> Discover
+          </button>
+          <h1 class="text-2xl font-semibold tracking-tight">
+            {{ entry.label }}
+          </h1>
+          <span class="text-[13px] text-neutral-500">{{
+            visibleVariants.length === entry.variants.length
+              ? entry.variants.length + " variants"
+              : visibleVariants.length +
+                " of " +
+                entry.variants.length +
+                " variants match"
+          }}</span>
+        </header>
         @for (v of visibleVariants; track kind + v.id) {
           <article class="grid gap-2.5">
             <header class="flex flex-wrap items-baseline gap-x-3">
@@ -298,12 +375,133 @@
           </article>
         }
       </div>
+    }
+    <!-- Discover stays mounted while a kind is open: tearing it down with @else broke the runtime's morph of the
+       script-less previews inside it (clarusjs issue linked in the commit). -->
+    <div
+      class="w-full px-6 pt-6 pb-16 max-md:px-3"
+      [hidden]="!!kind"
+    >
+      <header class="mb-6 flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div class="grid gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight">
+            {{ q ? "Results" : tab || "Discover" }}
+          </h1>
+          <p class="text-[13px] text-neutral-500">
+            {{
+              q || tab
+                ? shots.length + (shots.length === 1 ? " kind" : " kinds")
+                : kinds.length +
+                  " kinds, " +
+                  total +
+                  " live variants. Open one to see them all in your theme."
+            }}
+          </p>
+        </div>
+        <div class="ml-auto flex items-center gap-2">
+          <label class="flex items-center gap-1.5 text-[13px] text-neutral-500"
+            >Sort
+            <select
+              class="h-8 rounded-md border border-neutral-200 bg-white px-2 text-[13px] text-neutral-900"
+              [value]="sort"
+              (change)="onSort($event)"
+            >
+              <option value="popular">Popular</option>
+              <option value="az">A–Z</option>
+              <option value="most">Most variants</option>
+            </select></label
+          >
+          <div
+            class="flex rounded-md border border-neutral-200"
+            role="group"
+            aria-label="Grid size"
+          >
+            <button
+              type="button"
+              class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
+              aria-label="Large shots"
+              [aria-pressed]="dense ? 'false' : 'true'"
+              (click)="dense = false"
+            >
+              <icon name="lucide:layout-grid" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="grid size-8 place-items-center text-neutral-500 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900"
+              aria-label="Small shots"
+              [aria-pressed]="dense ? 'true' : 'false'"
+              (click)="dense = true"
+            >
+              <icon name="lucide:grid-3x3" class="size-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+      <ul
+        [class]="
+          'grid gap-x-6 gap-y-8 ' +
+          (dense
+            ? 'grid-cols-[repeat(auto-fill,minmax(200px,1fr))] max-md:grid-cols-2 max-md:gap-x-3'
+            : 'grid-cols-[repeat(auto-fill,minmax(280px,1fr))]')
+        "
+        [use]="fitShots"
+      >
+        @for (k of allKinds; track k) {
+          <li
+            class="grid content-start gap-2"
+            [hidden]="!shots.includes(k)"
+            [style]="'order: ' + rank[k]"
+          >
+            <a
+              [href]="'/gallery/' + k"
+              class="group relative block aspect-[4/3] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 transition-shadow hover:shadow-lg"
+              data-shot
+              [data-kind]="k"
+              [use]="watch"
+              (click)="open($event, k)"
+            >
+              <div
+                class="pointer-events-none w-[1280px] [zoom:var(--z,0.25)]"
+                inert
+                aria-hidden="true"
+              >
+                @if (seen.includes(k)) {
+                  <page-preview
+                    [sections]="[
+                      { id: 1, kind: k, variant: catalog[k].variants[0].id },
+                    ]"
+                    [tokens]="themeStyle(theme)"
+                  />
+                }
+              </div>
+              <span
+                class="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/60 to-transparent p-3 pt-10 text-sm font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+              >
+                {{ catalog[k].variants[0].label }}
+                <span class="rounded-full bg-white/20 px-2 py-0.5 text-xs"
+                  >View all</span
+                >
+              </span>
+            </a>
+            <div
+              class="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5"
+            >
+              <span class="truncate text-sm font-semibold">{{
+                catalog[k].label
+              }}</span>
+              <span class="flex-none text-xs text-neutral-500"
+                >{{ catalog[k].variants.length }} variants ·
+                {{ groupOf(k).label }}</span
+              >
+            </div>
+          </li>
+        }
+      </ul>
+      @if (!shots.length) {
+        <p class="py-16 text-center text-sm text-neutral-500">
+          Nothing matches “{{ query }}”.
+        </p>
+      }
     </div>
-  </section>
-
-  @if (right) {
-    <aside class="ws-panel right-0 w-72 overflow-y-auto border-l">
-      <theme-controls />
-    </aside>
-  }
+  </div>
 </div>
