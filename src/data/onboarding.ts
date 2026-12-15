@@ -98,3 +98,208 @@ export const apps = [
   { mono: "Ca", name: "Calendar" },
   { mono: "Pa", name: "Pay" },
 ];
+
+// ---- the variants in onboarding-more.tscl ----
+
+// persona: role first, then goals; the spaces we'd create follow the picks
+export const roles = [
+  "Engineering",
+  "Design",
+  "Product",
+  "Marketing",
+  "Operations",
+  "Founder",
+];
+export const goals = [
+  { id: "plan", label: "Plan sprints", space: "Sprints" },
+  { id: "docs", label: "Write docs", space: "Docs" },
+  { id: "bugs", label: "Track bugs", space: "Triage" },
+  { id: "roadmap", label: "Share a roadmap", space: "Roadmap" },
+  { id: "meet", label: "Run meetings", space: "Meeting notes" },
+  { id: "okr", label: "Set goals", space: "Goals" },
+];
+
+// invite: domain and link for the invite step
+export const inviteLink = "https://northwind.acme.app/join/k7Qp2x";
+export const inviteSeed = ["jonah@northwind.com"];
+
+// carousel: first-run slides
+export const slides = [
+  {
+    icon: "inbox",
+    title: "One inbox for everything",
+    body: "Mentions, approvals and requests land in one place, sorted for you.",
+  },
+  {
+    icon: "zap",
+    title: "Automate the busywork",
+    body: "Rules move tasks, notify owners and close loops while you sleep.",
+  },
+  {
+    icon: "users",
+    title: "Bring your team",
+    body: "Share a project in a click. Guests see only what you invite them to.",
+  },
+  {
+    icon: "rocket",
+    title: "You're ready",
+    body: "Start with a template or a blank project. You can change anything later.",
+  },
+];
+
+// hotspots: beacons over a mock screen, explored in any order
+export const spots = [
+  {
+    id: "search",
+    title: "Search",
+    body: "Find people, projects and files. Press / from anywhere.",
+    pos: "left:24%;top:22px",
+  },
+  {
+    id: "new",
+    title: "Create",
+    body: "New task, doc or project in one click.",
+    pos: "right:22px;top:22px",
+  },
+  {
+    id: "nav",
+    title: "Spaces",
+    body: "Each team gets a space with its own projects.",
+    pos: "left:22px;top:120px",
+  },
+  {
+    id: "board",
+    title: "Board",
+    body: "Drag cards between columns to change their status.",
+    pos: "left:55%;top:160px",
+  },
+];
+
+// sample: a dashboard filled with sample numbers
+export const sampleStats = [
+  { label: "Revenue", value: "$48.2k", delta: "+12%" },
+  { label: "Orders", value: "1,284", delta: "+4%" },
+  { label: "Customers", value: "932", delta: "+9%" },
+];
+export const sampleBars = [42, 58, 51, 66, 72, 61, 84];
+
+// workspace: names already in use
+export const takenSlugs = ["acme", "northwind", "globex", "app"];
+
+// connect: install snippet per platform
+export const installTabs = [
+  {
+    id: "web",
+    label: "Web",
+    code: '<script src="https://cdn.acme.app/t.js" data-key="pk_7Qp2x"></script>',
+  },
+  {
+    id: "node",
+    label: "Node",
+    code: 'npm i @acme/track\nimport { init } from "@acme/track"\ninit("pk_7Qp2x")',
+  },
+  {
+    id: "python",
+    label: "Python",
+    code: 'pip install acme-track\nimport acme\nacme.init("pk_7Qp2x")',
+  },
+];
+
+// profile: roles and time zones for "About you"
+export const titles = [
+  "Engineer",
+  "Designer",
+  "Product manager",
+  "Marketer",
+  "Founder",
+];
+export const zones = [
+  "London (GMT)",
+  "New York (EST)",
+  "Nairobi (EAT)",
+  "Singapore (SGT)",
+];
+
+// goals: daily pace
+export const paces = [
+  { id: "casual", label: "Casual", mins: 5 },
+  { id: "regular", label: "Regular", mins: 10 },
+  { id: "serious", label: "Serious", mins: 15 },
+  { id: "intense", label: "Intense", mins: 20 },
+];
+export const reminderTimes = ["08:00", "12:30", "18:00", "21:00"];
+
+// launcher: the floating checklist's tasks
+export const launchTasks = [
+  "Create a project",
+  "Invite a teammate",
+  "Add your first task",
+  "Connect your calendar",
+  "Try a shortcut",
+];
+
+// quickstart: numbered steps, code per language
+export const quickLangs = ["JavaScript", "Python", "cURL"];
+export const quickSteps = [
+  {
+    title: "Install the SDK",
+    code: {
+      JavaScript: "npm install @acme/sdk",
+      Python: "pip install acme",
+      cURL: "# nothing to install",
+    } as Record<string, string>,
+  },
+  {
+    title: "Create a client",
+    code: {
+      JavaScript: 'const acme = new Acme("sk_test_4eC39")',
+      Python: 'client = acme.Client("sk_test_4eC39")',
+      cURL: 'export ACME_KEY="sk_test_4eC39"',
+    } as Record<string, string>,
+  },
+  {
+    title: "Send your first request",
+    code: {
+      JavaScript: 'await acme.tasks.create({ title: "Hello" })',
+      Python: 'client.tasks.create(title="Hello")',
+      cURL: "curl https://api.acme.app/v1/tasks -u $ACME_KEY: -d title=Hello",
+    } as Record<string, string>,
+  },
+];
+
+// permissions: what notifications are for
+export const notifyReasons = [
+  { icon: "at-sign", text: "When someone mentions you" },
+  { icon: "calendar-clock", text: "Ten minutes before a meeting" },
+  { icon: "circle-check", text: "When work you're waiting on is done" },
+];
+
+// success: what got set up, and where to go next
+export const recap = [
+  "Workspace “Northwind” created",
+  "3 teammates invited",
+  "Calendar connected",
+];
+export const nextUp = [
+  {
+    id: "inbox",
+    icon: "inbox",
+    title: "Check your inbox",
+    body: "See what needs you today",
+    cta: "Open inbox",
+  },
+  {
+    id: "project",
+    icon: "folder-kanban",
+    title: "Plan a project",
+    body: "Start from a template",
+    cta: "Open projects",
+  },
+  {
+    id: "docs",
+    icon: "file-text",
+    title: "Write a doc",
+    body: "Notes, specs and wikis",
+    cta: "Open docs",
+  },
+];
