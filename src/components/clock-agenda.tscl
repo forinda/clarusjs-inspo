@@ -1,0 +1,118 @@
+<script lang="ts">
+  // A day timeline with a "now" line, the calendar way: past events fade, the next one is called out with a
+  // countdown, and Join turns on five minutes before it starts. Step the clock forward to watch it change.
+  import { agenda, agendaNow } from "~/data/clocks.ts";
+  import { minStr, spanStr } from "~/lib/clock.ts";
+
+  // ponytail: the demo's now starts at a fixed 10:48 and moves only by the buttons; a real one follows the clock
+  let now = state(agendaNow);
+  const from = 9 * 60,
+    to = 18 * 60,
+    px = 1.1; // px per minute
+  const top = (min: number) => (min - from) * px + "px";
+  const height = (a: number, b: number) => (b - a) * px + "px";
+  const hours = Array.from(
+    { length: (to - from) / 60 + 1 },
+    (_, i) => from + i * 60,
+  );
+  const current = derived(() =>
+    agenda.find((e) => e.start <= now && now < e.end),
+  );
+  const next = derived(() => agenda.find((e) => e.start > now));
+  const headline = derived(() =>
+    current
+      ? "Now: " + current.title + " · ends in " + spanStr(current.end - now)
+      : next
+        ? "Next: " + next.title + " in " + spanStr(next.start - now)
+        : "Nothing else today",
+  );
+  const joinable = (e: (typeof agenda)[number]) =>
+    e.where === "Video call" && now >= e.start - 5 && now < e.end;
+  const evCls = (e: (typeof agenda)[number]) =>
+    "absolute inset-x-0 overflow-hidden rounded-theme border-l-4 px-3 py-1 text-xs transition-opacity " +
+    (now >= e.end
+      ? "border-border bg-surface-2 opacity-60"
+      : now >= e.start
+        ? "border-accent bg-accent-soft"
+        : "border-accent bg-surface");
+  const step = (d: number) => (now = Math.max(from, Math.min(to, now + d)));
+  const area = height(from, to);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 border p-5"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <p class="text-muted text-xs">Thursday · {{ minStr(now) }}</p>
+      <p class="font-semibold" aria-live="polite" data-headline>
+        {{ headline }}
+      </p>
+    </div>
+    <div class="flex gap-1">
+      <button type="button" class="btn px-2 py-1 text-sm" (click)="step(-15)">
+        −15 min
+      </button>
+      <button
+        type="button"
+        class="btn px-2 py-1 text-sm"
+        (click)="step(15)"
+        data-fwd
+      >
+        +15 min
+      </button>
+    </div>
+  </div>
+  <div
+    class="relative grid grid-cols-[3rem_minmax(0,1fr)]"
+    [style.height]="area"
+  >
+    <div class="relative">
+      @for (h of hours; track h) {
+        <span
+          class="text-muted absolute -translate-y-1/2 text-xs tabular-nums"
+          [style.top]="top(h)"
+          >{{ minStr(h) }}</span
+        >
+      }
+    </div>
+    <div class="relative">
+      @for (h of hours; track h) {
+        <span
+          class="border-border absolute inset-x-0 border-t"
+          [style.top]="top(h)"
+        ></span>
+      }
+      @for (e of agenda; track e.title) {
+        <div
+          [class]="evCls(e)"
+          [style.top]="top(e.start)"
+          [style.height]="height(e.start, e.end)"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <b class="block truncate">{{ e.title }}</b>
+              <span class="text-muted block truncate"
+                >{{ minStr(e.start) }}–{{ minStr(e.end)
+                }}{{ e.where ? " · " + e.where : "" }}</span
+              >
+            </div>
+            @if (joinable(e)) {
+              <button type="button" class="btn btn-primary px-2 py-0.5 text-xs">
+                Join
+              </button>
+            }
+          </div>
+        </div>
+      }
+      <div
+        class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+        [style.top]="top(now)"
+        aria-hidden="true"
+      >
+        <span class="bg-danger -ml-1 size-2.5 rounded-full"></span>
+        <span class="bg-danger h-0.5 flex-1"></span>
+      </div>
+    </div>
+  </div>
+</div>

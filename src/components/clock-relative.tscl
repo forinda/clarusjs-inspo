@@ -1,0 +1,163 @@
+<script lang="ts">
+  // Timestamps in an activity feed, three ways: relative ("5 min ago"), smart (relative today, the weekday this
+  // week, a date beyond) and absolute. Hover shows the full date; a new comment starts at "just now" and ages live.
+  import { browser } from "clarusjs/runtime";
+  import { feed, timeFormats } from "~/data/clocks.ts";
+  import { DEMO_NOW } from "~/lib/clock.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  // ponytail: the feed is anchored to the fixed demo moment; only the clock that ages it is real
+  let fmt = state<(typeof timeFormats)[number]["id"]>("smart");
+  let items = state(
+    feed.map((f, i) => ({
+      id: i,
+      who: f.who,
+      what: f.what,
+      at: DEMO_NOW - f.ago * 60000,
+    })),
+  );
+  let now = state(DEMO_NOW);
+  let added = state(0); // ms of real time since the demo started
+  let start = state(0);
+  effect(() => {
+    if (!browser) return;
+    start = Date.now();
+    const id = setInterval(() => (added = Date.now() - start), 5000);
+    return () => clearInterval(id);
+  });
+  const nowAt = derived(() => now + added);
+  const rtf = new Intl.RelativeTimeFormat("en", {
+    numeric: "auto",
+    style: "short",
+  });
+  const relative = (at: number) => {
+    const s = (nowAt - at) / 1000;
+    if (s < 45) return "just now";
+    const m = s / 60;
+    if (m < 60) return rtf.format(-Math.round(m), "minute");
+    const h = m / 60;
+    if (h < 24) return rtf.format(-Math.round(h), "hour");
+    const d = h / 24;
+    if (d < 30) return rtf.format(-Math.round(d), "day");
+    if (d < 365) return rtf.format(-Math.round(d / 30), "month");
+    return rtf.format(-Math.round(d / 365), "year");
+  };
+  const tz = "UTC";
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+  const full = (at: number) =>
+    new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "full",
+      timeStyle: "short",
+      timeZone: tz,
+    }).format(at) + " UTC";
+  const absolute = (at: number) =>
+    new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: tz,
+    }).format(at);
+  const smart = (at: number) => {
+    const ago = nowAt - at;
+    if (day(at) === day(nowAt))
+      return ago < 3600000
+        ? relative(at)
+        : "Today " +
+            new Intl.DateTimeFormat("en-GB", {
+              hour: "2-digit",
+              minute: "2-digit",
+              timeZone: tz,
+            }).format(at);
+    if (ago < 6 * 86400000)
+      return new Intl.DateTimeFormat("en-GB", {
+        weekday: "long",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: tz,
+      }).format(at);
+    const sameYear =
+      new Date(at).getUTCFullYear() === new Date(nowAt).getUTCFullYear();
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: sameYear ? undefined : "numeric",
+      timeZone: tz,
+    }).format(at);
+  };
+  const show = (at: number) =>
+    fmt === "relative"
+      ? relative(at)
+      : fmt === "absolute"
+        ? absolute(at)
+        : smart(at);
+  const iso = (at: number) => new Date(at).toISOString();
+  const post = () => {
+    items = [
+      { id: items.length + 100, who: "You", what: "left a comment", at: nowAt },
+      ...items,
+    ];
+  };
+  const tab = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const hint = derived(() =>
+    fmt === "relative"
+      ? "Best for fast-moving feeds; useless in a screenshot a week later."
+      : fmt === "smart"
+        ? "Relative while it's fresh, then the weekday, then a date: what most chat and issue trackers do."
+        : "Exact and comparable: logs, invoices, audit trails.",
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 border p-5"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="radiogroup"
+      aria-label="Time format"
+    >
+      @for (f of timeFormats; track f.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="fmt === f.id"
+          [class]="tab(fmt === f.id)"
+          (click)="fmt = f.id"
+        >
+          {{ f.label }}
+        </button>
+      }
+    </div>
+    <button type="button" class="btn" (click)="post()">
+      <icon name="lucide:message-square-plus" class="size-4" />Comment
+    </button>
+  </div>
+  <p class="text-muted text-sm">{{ hint }}</p>
+  <ul class="divide-border grid divide-y" aria-live="polite">
+    @for (it of items; track it.id) {
+      <li
+        class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5"
+      >
+        <span
+          class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full text-xs font-bold"
+          >{{ initials(it.who) }}</span
+        >
+        <p class="truncate text-sm">
+          <b>{{ it.who }}</b> {{ it.what }}
+        </p>
+        <time
+          class="text-muted text-xs whitespace-nowrap tabular-nums"
+          [datetime]="iso(it.at)"
+          [title]="full(it.at)"
+          >{{ show(it.at) }}</time
+        >
+      </li>
+    }
+  </ul>
+</div>

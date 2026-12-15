@@ -1,0 +1,130 @@
+<script lang="ts">
+  // Session timeout warning, as banks and admin consoles do it: after idling, a warning counts down the last
+  // minute with a ring, "Stay signed in" restarts the session, and running out lands on a signed-out state.
+  import { browser } from "clarusjs/runtime";
+  import { session } from "~/data/clocks.ts";
+
+  let phase = state<"active" | "warn" | "out">("active");
+  let endAt = state(0);
+  let now = state(0);
+  effect(() => {
+    if (!browser || phase !== "warn") return;
+    now = Date.now();
+    const id = setInterval(() => {
+      now = Date.now();
+      if (now >= endAt) phase = "out";
+    }, 250);
+    return () => clearInterval(id);
+  });
+  // ponytail: "idle" is simulated by the button; a real app resets a timer on input events and syncs tabs
+  const idle = () => {
+    const t = Date.now();
+    now = t;
+    endAt = t + session.warnAt * 1000;
+    phase = "warn";
+  };
+  const stay = () => (phase = "active");
+  const signOut = () => (phase = "out");
+  const left = derived(() => Math.max(0, Math.ceil((endAt - now) / 1000)));
+  const C = 2 * Math.PI * 26;
+  const dash = derived(() => (C * left) / session.warnAt + " " + C);
+  const mmss = derived(
+    () => Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0"),
+  );
+  const urgent = derived(() => left <= 15);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid min-h-72 place-items-center border p-5"
+>
+  @if (phase === "active") {
+    <div class="grid max-w-sm justify-items-center gap-3 text-center">
+      <span
+        class="bg-success-soft text-success grid size-12 place-items-center rounded-full"
+        ><icon name="lucide:shield-check" class="size-6"
+      /></span>
+      <p class="font-semibold" data-state>Session active</p>
+      <p class="text-muted text-sm">
+        You'll be signed out after 15 minutes without activity. The warning
+        shows for the last {{ session.warnAt }} seconds.
+      </p>
+      <button type="button" class="btn" (click)="idle()" data-idle>
+        <icon name="lucide:coffee" class="size-4" />Simulate
+        {{ session.idleMin }} min idle
+      </button>
+    </div>
+  } @else if (phase === "warn") {
+    <div
+      class="bg-surface border-border rounded-theme grid w-full max-w-sm gap-4 border p-5 shadow-lg"
+      role="alertdialog"
+      aria-label="Session timeout"
+      aria-live="assertive"
+    >
+      <div class="flex items-center gap-4">
+        <svg
+          viewBox="0 0 64 64"
+          class="size-16 flex-none -rotate-90"
+          aria-hidden="true"
+        >
+          <circle
+            cx="32"
+            cy="32"
+            r="26"
+            class="stroke-surface-2 fill-none"
+            stroke-width="6"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="26"
+            [class]="
+              'fill-none transition-[stroke-dasharray] ' +
+              (urgent ? 'stroke-danger' : 'stroke-warning')
+            "
+            stroke-width="6"
+            stroke-linecap="round"
+            [stroke-dasharray]="dash"
+          />
+        </svg>
+        <div>
+          <p class="font-semibold">Still there?</p>
+          <p class="text-muted text-sm">
+            You'll be signed out in
+            <b
+              [class]="'tabular-nums ' + (urgent ? 'text-danger' : 'text-fg')"
+              >{{ mmss }}</b
+            >
+            to keep your account safe.
+          </p>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" class="btn" (click)="signOut()">
+          Sign out now
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="stay()"
+          data-stay
+        >
+          Stay signed in
+        </button>
+      </div>
+    </div>
+  } @else {
+    <div class="grid max-w-sm justify-items-center gap-3 text-center">
+      <span
+        class="bg-surface-2 text-muted grid size-12 place-items-center rounded-full"
+        ><icon name="lucide:log-out" class="size-6"
+      /></span>
+      <p class="font-semibold">You've been signed out</p>
+      <p class="text-muted text-sm">
+        Your draft was saved. Sign in again to pick up where you left off.
+      </p>
+      <button type="button" class="btn btn-primary" (click)="stay()">
+        Sign in again
+      </button>
+    </div>
+  }
+</div>

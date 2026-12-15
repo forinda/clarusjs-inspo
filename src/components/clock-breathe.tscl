@@ -1,0 +1,120 @@
+<script lang="ts">
+  // Breathing pacer: a circle that grows on the in-breath, holds, and shrinks on the out-breath, with the step
+  // and its count written inside, as guided-breathing apps do. Three patterns; counts finished cycles.
+  import { browser } from "clarusjs/runtime";
+  import { breaths } from "~/data/clocks.ts";
+
+  let pat = state(breaths[0].id);
+  let startAt = state(0); // running when > 0
+  let now = state(0);
+  const p = derived(() => breaths.find((b) => b.id === pat) ?? breaths[0]);
+  const cycle = derived(() => p.steps.reduce((a, s) => a + s[1], 0));
+  effect(() => {
+    if (!browser || !startAt) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 100);
+    return () => clearInterval(id);
+  });
+  const pos = derived(() => {
+    const el = startAt ? (now - startAt) / 1000 : 0;
+    let t = el % cycle;
+    for (let i = 0; i < p.steps.length; i++) {
+      if (t < p.steps[i][1])
+        return { i, into: t, cycles: Math.floor(el / cycle) };
+      t -= p.steps[i][1];
+    }
+    return { i: 0, into: 0, cycles: 0 };
+  });
+  const step = derived(() => p.steps[pos.i]);
+  const count = derived(() => Math.max(1, Math.ceil(step[1] - pos.into)));
+  // the circle's size at the end of the current step: in grows it, out shrinks it, hold keeps the last size
+  const sizeAfter = (i: number): number => {
+    const k = p.steps[i][0];
+    if (k === "In") return 1;
+    if (k === "Out") return 0.55;
+    return i ? sizeAfter(i - 1) : 0.55;
+  };
+  const scale = derived(() => (startAt ? sizeAfter(pos.i) : 0.55));
+  const dur = derived(() => (startAt ? step[1] + "s" : "0.6s"));
+  const word = (k: string) =>
+    k === "In" ? "Breathe in" : k === "Out" ? "Breathe out" : "Hold";
+  const pick = (id: string) => {
+    pat = id;
+    if (startAt) startAt = Date.now();
+  };
+  const toggle = () => {
+    const t = Date.now();
+    now = t;
+    startAt = startAt ? 0 : t;
+  };
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tf = derived(() => "scale(" + scale + ")");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid justify-items-center gap-5 border p-5"
+>
+  <div
+    class="flex flex-wrap justify-center gap-2"
+    role="radiogroup"
+    aria-label="Pattern"
+  >
+    @for (b of breaths; track b.id) {
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="pat === b.id"
+        [class]="chip(pat === b.id)"
+        (click)="pick(b.id)"
+      >
+        {{ b.label }}
+      </button>
+    }
+  </div>
+  <div class="relative grid size-64 place-items-center @max-md:size-56">
+    <span
+      class="border-border absolute inset-0 rounded-full border-2 border-dashed"
+    ></span>
+    <span
+      class="bg-accent-soft absolute inset-0 rounded-full ease-in-out"
+      [style.transform]="tf"
+      [style.transition-duration]="dur"
+      style="transition-property: transform"
+    ></span>
+    <div
+      class="relative grid justify-items-center text-center"
+      aria-live="polite"
+    >
+      @if (startAt) {
+        <b class="text-step-2" data-step>{{ word(step[0]) }}</b>
+        <span class="text-step-4 text-accent font-semibold tabular-nums">{{
+          count
+        }}</span>
+      } @else {
+        <b class="text-step-1">Ready</b>
+        <span class="text-muted text-sm"
+          >{{ p.steps.length }} steps · {{ cycle }} s a cycle</span
+        >
+      }
+    </div>
+  </div>
+  <p class="text-muted text-sm">
+    Cycles done: <b class="text-fg tabular-nums">{{ pos.cycles }}</b>
+  </p>
+  <div class="flex gap-2">
+    <button type="button" class="btn btn-primary" (click)="toggle()" data-go>
+      <icon name="lucide:wind" class="size-4" />{{ startAt ? "Stop" : "Start" }}
+    </button>
+  </div>
+  <ol class="text-muted flex flex-wrap justify-center gap-x-3 text-xs">
+    @for (s of p.steps; track $index) {
+      <li [class]="startAt && pos.i === $index ? 'text-fg font-semibold' : ''">
+        {{ word(s[0]) }} {{ s[1] }}s
+      </li>
+    }
+  </ol>
+</div>

@@ -1,0 +1,155 @@
+<script lang="ts">
+  // Visual timer: a coloured wedge on a 60-minute dial that shrinks as time passes, the classroom timer that
+  // shows "how much is left" without reading numbers. Drag the dial (or arrow keys) to set it, then start.
+  import { browser } from "clarusjs/runtime";
+  import { stopwatch } from "~/lib/clock.ts";
+
+  let set = state(25); // minutes on the dial
+  let endAt = state(0);
+  let rest = state(25 * 60000);
+  let now = state(0);
+  let dragging = state(false);
+  effect(() => {
+    if (!browser || !endAt) return;
+    now = Date.now();
+    const id = setInterval(() => {
+      now = Date.now();
+      if (now >= endAt) {
+        endAt = 0;
+        rest = 0;
+      }
+    }, 200);
+    return () => clearInterval(id);
+  });
+  const left = derived(() => (endAt ? Math.max(0, endAt - now) : rest));
+  const wedge = derived(() => {
+    const f = Math.min(1, left / 3600000);
+    if (f <= 0) return "";
+    if (f >= 1) return "M100 100 m-80 0 a80 80 0 1 0 160 0 a80 80 0 1 0 -160 0";
+    // counter-clockwise from 12, like the original: the wedge ends at 12 and shrinks back towards it
+    const a = -f * 2 * Math.PI - Math.PI / 2;
+    const x = 100 + 80 * Math.cos(a),
+      y = 100 + 80 * Math.sin(a);
+    return `M100 100 L100 20 A80 80 0 ${f > 0.5 ? 1 : 0} 0 ${x.toFixed(2)} ${y.toFixed(2)} Z`;
+  });
+  const marks = Array.from({ length: 60 }, (_, i) => {
+    const a = (-i / 60) * 2 * Math.PI - Math.PI / 2;
+    const r1 = i % 5 ? 84 : 82;
+    return {
+      i,
+      x1: 100 + r1 * Math.cos(a),
+      y1: 100 + r1 * Math.sin(a),
+      x2: 100 + 90 * Math.cos(a),
+      y2: 100 + 90 * Math.sin(a),
+      tx: 100 + 96 * Math.cos(a),
+      ty: 100 + 96 * Math.sin(a) + 2.5,
+    };
+  });
+  const setMin = (m: number) => {
+    set = Math.max(1, Math.min(60, Math.round(m)));
+    endAt = 0;
+    rest = set * 60000;
+  };
+  const fromPointer = (e: PointerEvent) => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    const x = e.clientX - (r.left + r.width / 2),
+      y = e.clientY - (r.top + r.height / 2);
+    // minutes counted anticlockwise from 12
+    const a = (Math.atan2(x, -y) * -1 + 2 * Math.PI) % (2 * Math.PI);
+    setMin((a / (2 * Math.PI)) * 60 || 60);
+  };
+  const down = (e: PointerEvent) => {
+    dragging = true;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    fromPointer(e);
+  };
+  const move = (e: PointerEvent) => dragging && fromPointer(e);
+  const key = (e: KeyboardEvent) => {
+    const d =
+      e.key === "ArrowUp" || e.key === "ArrowRight"
+        ? 1
+        : e.key === "ArrowDown" || e.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    setMin(set + d * (e.shiftKey ? 5 : 1));
+  };
+  const toggle = () => {
+    const t = Date.now();
+    now = t;
+    if (endAt) {
+      rest = Math.max(0, endAt - t);
+      endAt = 0;
+    } else {
+      if (!rest) rest = set * 60000;
+      endAt = t + rest;
+    }
+  };
+  const label = derived(() =>
+    left <= 0 ? "Time's up" : Math.ceil(left / 60000) + " min left",
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center gap-6 border p-5 @max-2xl:grid-cols-1 @max-2xl:justify-items-center"
+>
+  <svg
+    viewBox="0 0 200 200"
+    class="focus-visible:ring-accent w-full max-w-[18rem] cursor-pointer touch-none rounded-full outline-none select-none focus-visible:ring-2"
+    role="slider"
+    tabindex="0"
+    aria-label="Minutes on the timer"
+    aria-valuemin="1"
+    aria-valuemax="60"
+    [aria-valuenow]="set"
+    [aria-valuetext]="label"
+    (pointerdown)="down($event)"
+    (pointermove)="move($event)"
+    (pointerup)="dragging = false"
+    (keydown)="key($event)"
+    data-dial
+  >
+    <circle
+      cx="100"
+      cy="100"
+      r="92"
+      class="fill-surface stroke-border"
+      stroke-width="1"
+    />
+    @for (k of marks; track k.i) {
+      <line
+        [x1]="k.x1"
+        [y1]="k.y1"
+        [x2]="k.x2"
+        [y2]="k.y2"
+        class="stroke-muted"
+        [stroke-width]="k.i % 5 ? 0.6 : 1.4"
+      />
+    }
+    <path [d]="wedge" class="fill-danger transition-[d]" />
+    <circle cx="100" cy="100" r="9" class="fill-fg" />
+  </svg>
+  <div class="grid w-full justify-items-start gap-3">
+    <p class="text-step-3 font-semibold" aria-live="polite" data-left>
+      {{ label }}
+    </p>
+    <p class="text-muted tabular-nums">{{ stopwatch(left) }}</p>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" (click)="toggle()">
+        <icon name="lucide:play" class="size-4" />{{
+          endAt ? "Pause" : left ? "Start" : "Restart"
+        }}
+      </button>
+      @for (m of [5, 15, 25, 45]; track m) {
+        <button type="button" class="chip" (click)="setMin(m)">
+          {{ m }} min
+        </button>
+      }
+    </div>
+    <p class="text-muted text-xs">
+      Drag on the dial or use the arrow keys (Shift for 5 min). The red area is
+      the time that is left.
+    </p>
+  </div>
+</div>

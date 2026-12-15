@@ -83,3 +83,17 @@ export const stopwatch = (ms: number, tenths = false) => {
 };
 /** Is it daytime (07:00–19:00) on that wall clock? */
 export const isDay = (h: number) => h >= 7 && h < 19;
+/** Minutes after midnight (wraps) as "07:30". */
+export const minStr = (min: number) => {
+  const t = ((Math.round(min) % 1440) + 1440) % 1440;
+  return hhmm(Math.floor(t / 60), t % 60);
+};
+/** A span in minutes as "7 h 45 m", "45 m" or "2 d 3 h". */
+export const spanStr = (min: number) => {
+  const t = Math.max(0, Math.round(min));
+  const d = Math.floor(t / 1440),
+    h = Math.floor((t % 1440) / 60),
+    m = t % 60;
+  if (d) return d + " d" + (h ? " " + h + " h" : "");
+  return h ? h + " h" + (m ? " " + m + " m" : "") : m + " m";
+};
