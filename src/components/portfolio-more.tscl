@@ -1,0 +1,773 @@
+<script lang="ts">
+  import {
+    projects,
+    stat,
+    feeling,
+    industryOf,
+    industryList,
+    study,
+    me,
+    archive,
+    awards,
+    steps,
+  } from "~/data/portfolio.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "numbered", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  type Project = (typeof projects)[number];
+  const img = (p: Project, w: number, h: number) =>
+    pic("portfolio-" + p.name.toLowerCase(), w, h);
+  const tag =
+    "bg-surface-2 text-muted rounded-full px-2.5 py-0.5 text-step-xs font-medium";
+  const pad = (i: number) => String(i + 1).padStart(2, "0");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors " +
+    (on ? "bg-accent text-on-accent" : "text-muted hover:text-fg");
+  const arrow =
+    "grid size-10 place-items-center rounded-full border border-border bg-surface text-fg transition-colors hover:bg-surface-2";
+  function scrollTrack(e: Event, dir: number) {
+    const track = (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector<HTMLElement>("[data-track]");
+    track?.scrollBy({
+      left: dir * track.clientWidth * 0.8,
+      behavior: "smooth",
+    });
+  }
+
+  // industry: text-list filter
+  let industry = state("All");
+  const inIndustry = derived(() =>
+    industry === "All"
+      ? projects
+      : projects.filter((p) => industryOf[p.name] === industry),
+  );
+  const indCls = (on: boolean) =>
+    "text-left transition-colors " +
+    (on ? "text-fg font-semibold" : "text-muted hover:text-fg");
+
+  // freelancer: copy email
+  let copied = state(false);
+  async function copyEmail() {
+    copied = await copyText(me.email);
+    setTimeout(() => (copied = false), 1800);
+  }
+
+  // table: click a header to sort
+  type Key = "year" | "project" | "client" | "discipline" | "weeks";
+  const cols: [Key, string][] = [
+    ["year", "Year"],
+    ["project", "Project"],
+    ["client", "Client"],
+    ["discipline", "Discipline"],
+    ["weeks", "Weeks"],
+  ];
+  let sortKey = state<Key>("year");
+  let asc = state(false);
+  const sorted = derived(() =>
+    [...archive].sort((a, b) => {
+      const x = a[sortKey];
+      const y = b[sortKey];
+      const d = x < y ? -1 : x > y ? 1 : 0;
+      return asc ? d : -d;
+    }),
+  );
+  function sortBy(k: Key) {
+    if (sortKey === k) asc = !asc;
+    else {
+      sortKey = k;
+      asc = k !== "year" && k !== "weeks";
+    }
+  }
+  const ariaSort = (k: Key) =>
+    sortKey === k ? (asc ? "ascending" : "descending") : "none";
+  // density: 2, 3 or 4 columns
+  let cols2 = state(3);
+  const gridStyle = derived(
+    () => "grid-template-columns: repeat(" + cols2 + ", minmax(0, 1fr))",
+  );
+
+  // device: desktop / mobile frame
+  let mobile = state(false);
+  let devPick = state(0);
+
+  // awards: by year
+  const years = ["All", ...new Set(awards.map((a) => a.year))];
+  let year = state("All");
+  const shownAwards = derived(() =>
+    year === "All" ? awards : awards.filter((a) => a.year === year),
+  );
+
+  // process: tabs with arrow keys
+  let stepIx = state(0);
+  function stepKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const n = steps.length;
+    stepIx = (stepIx + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLElement>("[role=tab]")
+      [stepIx]?.focus();
+  }
+  const tabCls = (on: boolean) =>
+    "grid gap-0.5 border-t-2 pt-3 text-left transition-colors " +
+    (on ? "border-accent" : "border-border text-muted hover:text-fg");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "numbered") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <h2 class="t-h1">Selected work</h2>
+        <p class="t-small muted max-w-[28ch]">
+          Real products we shipped. The list keeps growing.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-1 @max-md:grid-cols-1">
+        @for (p of projects.slice(0, 4); track p.name) {
+          <a
+            href="#"
+            class="group bg-surface-2 relative block aspect-[4/3] overflow-hidden"
+          >
+            <img
+              [src]="img(p, 800, 600)"
+              [alt]="p.name + ' for ' + p.client"
+              loading="lazy"
+              class="absolute inset-0 size-full object-cover grayscale transition duration-500 group-hover:scale-105 group-hover:grayscale-0"
+            />
+            <span
+              class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/30"
+            ></span>
+            <span class="num absolute top-4 left-4 text-sm text-white/80">{{
+              pad($index)
+            }}</span>
+            <span
+              class="absolute inset-x-0 bottom-0 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 p-5 text-white"
+            >
+              <span class="grid gap-1">
+                <b class="text-step-3 leading-none tracking-tight">{{
+                  p.name
+                }}</b>
+                <span class="t-small opacity-80">{{ p.tags.join(" · ") }}</span>
+              </span>
+              <span class="grid justify-items-end text-right">
+                <b class="num text-step-3 leading-none">{{
+                  stat[p.name][0]
+                }}</b>
+                <span class="t-small max-w-[16ch] opacity-80">{{
+                  stat[p.name][1]
+                }}</span>
+              </span>
+            </span>
+          </a>
+        }
+      </div>
+    } @else if (variant === "split") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <h2 class="t-h1">Selected work.</h2>
+        <a href="#" class="font-medium">All work ↗</a>
+      </div>
+      <div class="grid gap-5">
+        @for (p of projects.slice(0, 3); track p.name) {
+          <article
+            class="card grid grid-cols-[2fr_3fr] gap-0 overflow-hidden p-0 @max-3xl:grid-cols-1"
+          >
+            <div
+              class="grid content-between gap-6 p-7 @max-3xl:order-last @max-md:p-5"
+            >
+              <div class="grid gap-3">
+                <p class="num t-small muted">{{ p.cat }} {{ p.year }}</p>
+                <h3 class="t-h2">{{ p.name }}</h3>
+                <p class="muted">{{ p.summary }}</p>
+              </div>
+              <div class="grid gap-4">
+                <div class="flex flex-wrap gap-2">
+                  @for (x of p.tags; track x) {
+                    <span
+                      class="border-border rounded-full border px-3 py-1 text-sm"
+                      >{{ x }}</span
+                    >
+                  }
+                </div>
+                <a
+                  href="#"
+                  class="group inline-flex items-center gap-2 font-medium"
+                  >Case study
+                  <span
+                    class="bg-fg text-bg grid size-7 place-items-center rounded-full transition-transform group-hover:rotate-45"
+                    ><icon name="lucide:arrow-up-right" class="size-4" /></span
+                ></a>
+              </div>
+            </div>
+            <img
+              [src]="img(p, 900, 560)"
+              [alt]="p.name + ' for ' + p.client"
+              loading="lazy"
+              class="bg-surface-2 aspect-[16/10] size-full object-cover"
+            />
+          </article>
+        }
+      </div>
+    } @else if (variant === "filmstrip") {
+      <div class="section-head">
+        <h2 class="t-display">Designing for feelings</h2>
+      </div>
+      <div class="grid gap-12">
+        @for (p of projects.slice(0, 3); track p.name) {
+          <div class="grid gap-3">
+            <div
+              class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-1 @max-md:grid-cols-1"
+            >
+              <b class="text-step-1">{{ p.name }}</b>
+              <span class="muted truncate">{{ p.summary }}</span>
+              <span class="t-small flex gap-4"
+                ><span
+                  ><span class="muted">Feeling</span>
+                  {{ feeling[p.name] }}</span
+                ><span
+                  ><span class="muted">Industry</span>
+                  {{ industryOf[p.name] }}</span
+                ></span
+              >
+            </div>
+            <div
+              data-track
+              class="flex snap-x [scrollbar-width:thin] gap-2 overflow-x-auto pb-2"
+              tabindex="0"
+              [aria-label]="p.name + ' frames'"
+            >
+              @for (n of [0, 1, 2, 3, 4, 5, 6, 7]; track n) {
+                <img
+                  [src]="
+                    pic('film-' + p.name + n, n % 3 === 0 ? 300 : 200, 200)
+                  "
+                  alt=""
+                  loading="lazy"
+                  [class]="
+                    'bg-surface-2 rounded-theme h-32 flex-none snap-start object-cover ' +
+                    (n % 3 === 0 ? 'w-48' : 'w-32')
+                  "
+                />
+              }
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "industry") {
+      <div
+        class="mb-10 grid grid-cols-[1fr_auto] items-start gap-6 @max-md:grid-cols-1"
+      >
+        <h2 class="t-h1 leading-none">Selected<br />work</h2>
+        <div
+          class="grid grid-cols-[auto_auto] gap-x-4 text-sm"
+          role="group"
+          aria-label="Industry"
+        >
+          <b>Industry</b>
+          <span class="grid justify-items-start">
+            @for (x of ["All", ...industryList]; track x) {
+              <button
+                type="button"
+                [class]="indCls(industry === x)"
+                [aria-pressed]="String(industry === x)"
+                (click)="industry = x"
+              >
+                {{ x }}
+              </button>
+            }
+          </span>
+        </div>
+      </div>
+      <div
+        class="grid grid-cols-[3fr_2fr] items-start gap-4 @max-md:grid-cols-1"
+        aria-live="polite"
+      >
+        @for (p of inIndustry; track industry + p.name) {
+          <a href="#" class="group animate-fade-up grid gap-2">
+            <img
+              [src]="img(p, 800, $index % 2 === 0 ? 600 : 1000)"
+              [alt]="p.name + ' for ' + p.client"
+              loading="lazy"
+              [class]="
+                'bg-surface-2 rounded-theme w-full object-cover ' +
+                ($index % 2 === 0 ? 'aspect-[4/3]' : 'aspect-[4/5]')
+              "
+            />
+            <span class="text-sm">{{ p.client }}, {{ p.name }}</span>
+            <span class="flex flex-wrap gap-1.5">
+              @for (x of p.tags; track x) {
+                <span [class]="tag">{{ x }}</span>
+              }
+            </span>
+          </a>
+        }
+      </div>
+    } @else if (variant === "carousel") {
+      <div class="mx-auto mb-10 max-w-[44ch] text-center">
+        <p class="text-step-2 leading-snug">
+          A short point of view on what changed in how we work. But first,
+          here's some work:
+        </p>
+      </div>
+      <div class="relative">
+        <div
+          data-track
+          class="flex snap-x snap-mandatory [scrollbar-width:none] gap-5 overflow-x-auto scroll-smooth"
+          tabindex="0"
+          aria-label="Projects"
+        >
+          @for (p of projects; track p.name) {
+            <a
+              href="#"
+              class="grid flex-[0_0_31%] snap-start content-start gap-2 text-center @max-3xl:flex-[0_0_46%] @max-md:flex-[0_0_80%]"
+            >
+              <img
+                [src]="img(p, 600, 500)"
+                [alt]="p.name + ' for ' + p.client"
+                loading="lazy"
+                class="bg-surface-2 aspect-[6/5] w-full object-cover"
+              />
+              <b class="text-step-2 mt-2">{{ p.name }}</b>
+              <span class="t-small muted mx-auto max-w-[32ch]">{{
+                p.summary
+              }}</span>
+            </a>
+          }
+        </div>
+        <div class="mt-6 flex justify-center gap-2">
+          <button
+            type="button"
+            [class]="arrow"
+            aria-label="Previous projects"
+            (click)="scrollTrack($event, -1)"
+          >
+            <icon name="lucide:arrow-left" class="size-4" />
+          </button>
+          <button
+            type="button"
+            [class]="arrow"
+            aria-label="Next projects"
+            (click)="scrollTrack($event, 1)"
+          >
+            <icon name="lucide:arrow-right" class="size-4" />
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "stack") {
+      <div class="section-head">
+        <p class="eyebrow">Work</p>
+        <h2 class="t-h2">Scroll through the work</h2>
+      </div>
+      <div class="grid gap-6">
+        @for (p of projects.slice(0, 4); track p.name) {
+          <article
+            class="card bg-surface sticky grid grid-cols-[1fr_1.4fr] items-center gap-6 p-6 shadow-lg @max-md:grid-cols-1 @max-md:p-4"
+            [style]="'top: calc(80px + ' + $index * 20 + 'px)'"
+          >
+            <div class="grid gap-3">
+              <span class="num t-small muted">{{ pad($index) }} / 04</span>
+              <h3 class="t-h2">{{ p.name }}</h3>
+              <p class="muted">{{ p.summary }}</p>
+              <span class="flex flex-wrap gap-1.5">
+                @for (x of p.tags; track x) {
+                  <span [class]="tag">{{ x }}</span>
+                }
+              </span>
+            </div>
+            <img
+              [src]="img(p, 800, 500)"
+              [alt]="p.name + ' for ' + p.client"
+              loading="lazy"
+              class="bg-surface-2 rounded-theme aspect-[8/5] w-full object-cover"
+            />
+          </article>
+        }
+      </div>
+    } @else if (variant === "case-study") {
+      <div class="grid gap-8">
+        <div class="grid gap-3">
+          <p class="eyebrow">Case study · {{ study.client }}</p>
+          <h2 class="t-h1 max-w-[18ch]">
+            {{ study.project }}: booking in four taps
+          </h2>
+        </div>
+        <img
+          [src]="pic('portfolio-harbor', 1400, 600)"
+          alt="Harbor booking app screens"
+          loading="lazy"
+          class="bg-surface-2 rounded-theme aspect-[7/3] w-full object-cover @max-md:aspect-[4/3]"
+        />
+        <div class="grid grid-cols-[240px_1fr] gap-10 @max-3xl:grid-cols-1">
+          <dl class="grid grid-cols-1 content-start gap-4 @max-3xl:grid-cols-2">
+            @for (m of study.meta; track m[0]) {
+              <div class="grid gap-0.5">
+                <dt class="t-small muted">{{ m[0] }}</dt>
+                <dd>{{ m[1] }}</dd>
+              </div>
+            }
+          </dl>
+          <div class="grid gap-6">
+            <div class="grid gap-2">
+              <h3 class="t-h3">The brief</h3>
+              <p class="muted">{{ study.brief }}</p>
+            </div>
+            <div class="grid gap-2">
+              <h3 class="t-h3">What we did</h3>
+              <p class="muted">{{ study.approach }}</p>
+            </div>
+            <div
+              class="border-border grid grid-cols-3 gap-4 border-t pt-6 @max-md:grid-cols-1"
+            >
+              @for (o of study.outcomes; track o[1]) {
+                <div class="grid gap-1">
+                  <b
+                    class="num text-accent text-step-4 leading-none tracking-tight"
+                    >{{ o[0] }}</b
+                  >
+                  <span class="t-small muted">{{ o[1] }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "freelancer") {
+      <div class="grid grid-cols-[1fr_1.2fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <div class="flex items-center gap-4">
+            <span
+              class="bg-accent-soft text-accent text-step-2 grid size-16 flex-none place-items-center rounded-full font-bold"
+              >{{ initials(me.name) }}</span
+            >
+            <span class="grid leading-tight"
+              ><b class="text-step-1">{{ me.name }}</b
+              ><span class="muted">{{ me.role }} · {{ me.city }}</span></span
+            >
+          </div>
+          <span
+            class="bg-success-soft text-success inline-flex items-center gap-2 justify-self-start rounded-full px-3 py-1 text-sm font-medium"
+            ><span class="bg-success size-2 animate-pulse rounded-full"></span>
+            Available for projects {{ me.available }}</span
+          >
+          <p class="text-step-1">{{ me.bio }}</p>
+          <div class="flex flex-wrap gap-2">
+            <a [href]="'mailto:' + me.email" class="btn btn-primary"
+              >Start a project</a
+            >
+            {{-- the label keeps its width when copied, so the row never reflows --}}
+            <button
+              type="button"
+              [class]="'btn btn-ghost ' + (copied ? 'text-success' : '')"
+              [aria-label]="'Copy ' + me.email"
+              (click)="copyEmail()"
+            >
+              @if (copied) {
+                <icon name="lucide:check" class="size-4" />
+              } @else {
+                <icon name="lucide:copy" class="size-4" />
+              }
+              {{ me.email }}
+            </button>
+          </div>
+          <span class="sr-only" role="status">{{
+            copied ? "Email copied" : ""
+          }}</span>
+        </div>
+        <div class="grid gap-3">
+          <p class="t-small muted">Recent work</p>
+          @for (p of projects.slice(0, 3); track p.name) {
+            <a
+              href="#"
+              class="card group hover:bg-surface-2 grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-4 p-3 transition-colors"
+            >
+              <img
+                [src]="img(p, 192, 144)"
+                alt=""
+                loading="lazy"
+                class="bg-surface-2 rounded-theme aspect-[4/3] w-full object-cover"
+              />
+              <span class="grid leading-tight"
+                ><b>{{ p.name }}</b
+                ><span class="t-small muted truncate"
+                  >{{ p.client }} · {{ p.tags[0] }}</span
+                ></span
+              >
+              <icon
+                name="lucide:arrow-up-right"
+                class="text-muted size-4 transition-transform group-hover:-translate-y-0.5"
+              />
+            </a>
+          }
+        </div>
+      </div>
+    } @else if (variant === "table") {
+      <div class="section-head">
+        <p class="eyebrow">Archive</p>
+        <h2 class="t-h2">Every project since 2021</h2>
+      </div>
+      <div class="card overflow-x-auto p-0">
+        <table class="w-full min-w-[560px] text-left">
+          <thead class="border-border border-b">
+            <tr>
+              @for (c of cols; track c[0]) {
+                <th
+                  class="t-small text-muted px-4 py-3 font-medium"
+                  [aria-sort]="ariaSort(c[0])"
+                >
+                  <button
+                    type="button"
+                    class="hover:text-fg inline-flex items-center gap-1"
+                    (click)="sortBy(c[0])"
+                  >
+                    {{ c[1] }}
+                    @if (sortKey !== c[0]) {
+                      <icon
+                        name="lucide:chevrons-up-down"
+                        class="size-3.5 opacity-50"
+                      />
+                    } @else if (asc) {
+                      <icon name="lucide:chevron-up" class="size-3.5" />
+                    } @else {
+                      <icon name="lucide:chevron-down" class="size-3.5" />
+                    }
+                  </button>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            @for (r of sorted; track r.project + r.client) {
+              <tr class="hover:bg-surface-2 transition-colors">
+                <td class="num muted px-4 py-3">{{ r.year }}</td>
+                <td class="px-4 py-3 font-medium">{{ r.project }}</td>
+                <td class="px-4 py-3">{{ r.client }}</td>
+                <td class="px-4 py-3">
+                  <span [class]="tag">{{ r.discipline }}</span>
+                </td>
+                <td class="num muted px-4 py-3">{{ r.weeks }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (variant === "density") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div class="grid gap-2">
+          <p class="eyebrow">Work</p>
+          <h2 class="t-h2">All projects</h2>
+        </div>
+        <div
+          class="border-border bg-surface flex gap-1 rounded-full border p-1"
+          role="group"
+          aria-label="Columns"
+        >
+          @for (n of [2, 3, 4]; track n) {
+            <button
+              type="button"
+              [class]="seg(cols2 === n)"
+              [aria-pressed]="String(cols2 === n)"
+              [aria-label]="n + ' columns'"
+              (click)="cols2 = n"
+            >
+              <icon name="lucide:layout-grid" class="size-4" />
+              {{ n }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid gap-3" [style]="gridStyle">
+        @for (p of [...projects, ...projects.slice(0, 2)]; track $index) {
+          <a href="#" class="group grid min-w-0 content-start gap-2">
+            <img
+              [src]="img(p, 600, 450)"
+              [alt]="p.name + ' for ' + p.client"
+              loading="lazy"
+              class="bg-surface-2 rounded-theme aspect-[4/3] w-full object-cover transition-opacity group-hover:opacity-85"
+            />
+            @if (cols2 < 4) {
+              <span class="grid leading-tight"
+                ><b class="truncate">{{ p.name }}</b
+                ><span class="t-small muted truncate">{{
+                  p.client
+                }}</span></span
+              >
+            }
+          </a>
+        }
+      </div>
+    } @else if (variant === "device") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div class="grid gap-2">
+          <p class="eyebrow">Work</p>
+          <h2 class="t-h2">See it on the screen it was made for</h2>
+        </div>
+        <div
+          class="border-border bg-surface flex gap-1 rounded-full border p-1"
+          role="group"
+          aria-label="Device"
+        >
+          <button
+            type="button"
+            [class]="seg(!mobile)"
+            [aria-pressed]="String(!mobile)"
+            (click)="mobile = false"
+          >
+            <icon name="lucide:monitor" class="size-4" /> Desktop
+          </button>
+          <button
+            type="button"
+            [class]="seg(mobile)"
+            [aria-pressed]="String(mobile)"
+            (click)="mobile = true"
+          >
+            <icon name="lucide:smartphone" class="size-4" /> Mobile
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-[220px_1fr] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-1" role="group" aria-label="Project">
+          @for (p of projects.slice(0, 3); track p.name) {
+            <button
+              type="button"
+              [class]="
+                'rounded-theme grid p-3 text-left transition-colors ' +
+                (devPick === $index ? 'bg-accent-soft' : 'hover:bg-surface-2')
+              "
+              [aria-pressed]="String(devPick === $index)"
+              (click)="devPick = $index"
+            >
+              <b>{{ p.name }}</b><span class="t-small muted">{{
+                p.tags.join(", ")
+              }}</span>
+            </button>
+          }
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 grid min-h-[420px] place-items-center p-6 @max-md:p-3"
+        >
+          @if (mobile) {
+            <div
+              class="border-fg/80 bg-surface w-[220px] overflow-hidden rounded-[32px] border-[6px] shadow-xl"
+            >
+              <img
+                [src]="img(projects[devPick], 440, 900)"
+                [alt]="projects[devPick].name + ' on mobile'"
+                class="aspect-[22/45] w-full object-cover"
+              />
+            </div>
+          } @else {
+            <div
+              class="border-border bg-surface w-full max-w-[640px] overflow-hidden rounded-lg border shadow-xl"
+            >
+              <div
+                class="border-border flex items-center gap-1.5 border-b px-3 py-2"
+              >
+                <span class="bg-danger/70 size-2.5 rounded-full"></span>
+                <span class="bg-warning/70 size-2.5 rounded-full"></span>
+                <span class="bg-success/70 size-2.5 rounded-full"></span>
+                <span class="t-small muted ml-3 truncate"
+                  >{{ projects[devPick].name.toLowerCase() }}.com</span
+                >
+              </div>
+              <img
+                [src]="img(projects[devPick], 1280, 800)"
+                [alt]="projects[devPick].name + ' on desktop'"
+                class="aspect-[16/10] w-full object-cover"
+              />
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "awards") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div class="grid gap-2">
+          <p class="eyebrow">Recognition</p>
+          <h2 class="t-h2">{{ awards.length }} awards, zero entries bought</h2>
+        </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Year">
+          @for (y of years; track y) {
+            <button
+              type="button"
+              [class]="chip(year === y)"
+              [aria-pressed]="String(year === y)"
+              (click)="year = y"
+            >
+              {{ y }}
+            </button>
+          }
+        </div>
+      </div>
+      <ul class="border-border border-t" aria-live="polite">
+        @for (a of shownAwards; track a.award + a.project) {
+          <li
+            class="border-border group grid grid-cols-[80px_1.3fr_1fr_auto] items-center gap-4 border-b py-4 @max-md:grid-cols-[56px_minmax(0,1fr)]"
+          >
+            <span class="num muted">{{ a.year }}</span>
+            <b class="group-hover:text-accent transition-colors">{{
+              a.award
+            }}</b>
+            <span class="muted @max-md:col-start-2">{{ a.body }}</span>
+            <span class="t-small @max-md:col-start-2"
+              ><span [class]="tag">{{ a.project }}</span></span
+            >
+          </li>
+        }
+      </ul>
+    } @else if (variant === "process") {
+      <div class="section-head">
+        <p class="eyebrow">How a project runs</p>
+        <h2 class="t-h2">Twelve weeks, four steps</h2>
+      </div>
+      <div
+        class="grid grid-cols-4 gap-4 @max-md:grid-cols-2"
+        role="tablist"
+        aria-label="Steps"
+        (keydown)="stepKeys($event)"
+      >
+        @for (s of steps; track s.name) {
+          <button
+            type="button"
+            role="tab"
+            [class]="tabCls(stepIx === $index)"
+            [id]="uid + '-step-' + $index"
+            [aria-selected]="String(stepIx === $index)"
+            [aria-controls]="uid + '-step-panel'"
+            [tabindex]="stepIx === $index ? 0 : -1"
+            (click)="stepIx = $index"
+          >
+            <span class="num t-small">{{ pad($index) }}</span>
+            <b class="text-step-1">{{ s.name }}</b>
+          </button>
+        }
+      </div>
+      <div
+        class="mt-6 grid grid-cols-[1fr_1.4fr] items-center gap-8 @max-md:grid-cols-1"
+        role="tabpanel"
+        [id]="uid + '-step-panel'"
+        [aria-labelledby]="uid + '-step-' + stepIx"
+      >
+        <div class="grid gap-3">
+          <p class="t-small muted">{{ steps[stepIx].weeks }}</p>
+          <h3 class="t-h2">{{ steps[stepIx].name }}</h3>
+          <p class="muted">{{ steps[stepIx].text }}</p>
+        </div>
+        <img
+          [src]="pic('process-' + stepIx, 800, 500)"
+          alt=""
+          class="bg-surface-2 rounded-theme aspect-[8/5] w-full object-cover"
+        />
+      </div>
+    }
+  </div>
+</section>
