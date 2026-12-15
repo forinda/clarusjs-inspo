@@ -1952,6 +1952,71 @@ export const catalog: Record<
         label: "Release email",
         note: "Highlights and one CTA for lapsed users.",
       },
+      {
+        id: "gutter",
+        label: "Date gutter, long-form posts",
+        note: "Linear and Campsite: a sticky date column beside full posts with an image, improvements and fixes; copy a link to any post.",
+      },
+      {
+        id: "weekly",
+        label: "Fortnightly digests",
+        note: "Notion's developer changelog: one collapsible digest per period, so small fixes ship without a post each.",
+      },
+      {
+        id: "subscribe",
+        label: "Subscribe header",
+        note: "Attio and Miro: the changelog opens with an email sign-up (validated) and an RSS link, then the latest post.",
+      },
+      {
+        id: "tags",
+        label: "Category tags",
+        note: "Attio-style coloured tags (Feature, Enhancement, Design, Fix); pick several to narrow the list.",
+      },
+      {
+        id: "search",
+        label: "Searchable release notes",
+        note: "One line per change with its version; search highlights the match. For people checking if a bug is fixed.",
+      },
+      {
+        id: "since",
+        label: "Changes since your version",
+        note: "Stripe's API upgrade view: pick the version you run and see every change since, removals flagged.",
+      },
+      {
+        id: "strip",
+        label: "Home page strip",
+        note: "Cursor and Linear home pages: the last few releases as scrolling cards with arrows and a link to the full log.",
+      },
+      {
+        id: "api",
+        label: "API changelog",
+        note: "Breaking, Deprecated and Added badges with before/after snippets; filter to what needs action (Stripe, GitHub).",
+      },
+      {
+        id: "tour",
+        label: "What's new tour",
+        note: "Figma and Slack's post-update dialog: three steps with dots, Back and Next, then it folds into a reopen button.",
+      },
+      {
+        id: "reactions",
+        label: "Updates with reactions",
+        note: "Canny and GitHub releases: emoji reactions show which changes landed, at the cost of one click.",
+      },
+      {
+        id: "archive",
+        label: "Release archive by year",
+        note: "Year tabs over months: a compact index for a long history, arrow keys move between years.",
+      },
+      {
+        id: "platform",
+        label: "Release notes per platform",
+        note: "Slack and Figma: iOS, Android, Web and Desktop ship on their own clocks, so each tab has its own version and notes.",
+      },
+      {
+        id: "release",
+        label: "Open-source release",
+        note: "GitHub release page: tag, copyable install command, highlights, contributors and the downloadable assets.",
+      },
     ],
   },
   pm: {

@@ -1,0 +1,956 @@
+<script lang="ts">
+  import {
+    posts,
+    weeks,
+    cats,
+    tagged,
+    changes,
+    versions,
+    byVersion,
+    recent,
+    apiChanges,
+    tourSteps,
+    reactable,
+    emoji,
+    archive,
+    platforms,
+    release,
+    contributors,
+  } from "~/data/changelog.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "gutter", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => s + (uid ? "-" + uid : "");
+
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tab = (on: boolean) =>
+    "border-b-2 px-1 pb-2 text-sm font-medium transition-colors " +
+    (on
+      ? "border-accent text-fg"
+      : "border-transparent text-muted hover:text-fg");
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  // `code` spans in copy: split on backticks, odd parts are code
+  const parts = (s: string) =>
+    s.split("`").map((t, i) => ({ t, code: i % 2 === 1 }));
+  const code =
+    "rounded-[calc(var(--radius)/2)] bg-surface-2 px-1 py-0.5 font-mono text-[0.9em]";
+
+  // gutter: copy a post's link
+  let linkCopied = state("");
+  const copyLink = async (slug: string) => {
+    linkCopied = (await copyText("https://fieldnote.test/changelog#" + slug))
+      ? slug
+      : "!" + slug;
+    setTimeout(() => (linkCopied = ""), 1600);
+  };
+  const linkLabel = (slug: string) =>
+    linkCopied === slug
+      ? "Link copied"
+      : linkCopied === "!" + slug
+        ? "Copy failed"
+        : "Copy link";
+
+  // weekly: open state per digest
+  let openWeeks = state(weeks.map((_, i) => i === 0));
+  const allOpen = derived(() => openWeeks.every(Boolean));
+  const toggleAll = () => (openWeeks = weeks.map(() => !allOpen));
+  const toggleWeek = (i: number) =>
+    (openWeeks = openWeeks.map((v, j) => (j === i ? !v : v)));
+
+  // subscribe: email with validation
+  let email = state("");
+  let subErr = state("");
+  let subbed = state("");
+  let rssCopied = state(false);
+  const subscribe = (e: Event) => {
+    e.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+      return (subErr = "Enter an email like you@company.com");
+    subErr = "";
+    subbed = email.trim();
+  };
+  const copyRss = async () => {
+    rssCopied = await copyText("https://fieldnote.test/changelog.rss");
+    setTimeout(() => (rssCopied = false), 1600);
+  };
+
+  // tags: multi-select categories (none selected = all)
+  let picked = state<string[]>([]);
+  const togglePick = (c: string) =>
+    (picked = picked.includes(c)
+      ? picked.filter((p) => p !== c)
+      : [...picked, c]);
+  const shownTagged = derived(() =>
+    picked.length
+      ? tagged.filter((t) => t.tags.some((x) => picked.includes(x)))
+      : tagged,
+  );
+  const dot = (name: string) =>
+    "size-2 rounded-full " + (cats.find((c) => c.name === name)?.dot ?? "");
+
+  // search with highlight
+  let q = state("");
+  const hits = derived(() => {
+    const t = q.trim().toLowerCase();
+    return t
+      ? changes.filter((c) => c.text.toLowerCase().includes(t))
+      : changes;
+  });
+  const mark = (s: string) => {
+    const t = q.trim();
+    if (!t) return [{ t: s, hit: false }];
+    const at = s.toLowerCase().indexOf(t.toLowerCase());
+    return [
+      { t: s.slice(0, at), hit: false },
+      { t: s.slice(at, at + t.length), hit: true },
+      { t: s.slice(at + t.length), hit: false },
+    ];
+  };
+
+  // since: changes after the version you're on
+  let from = state("3.8");
+  const since = derived(() =>
+    byVersion.filter((b) => versions.indexOf(b.v) > versions.indexOf(from)),
+  );
+  const sinceCount = derived(() =>
+    since.reduce((a, b) => a + b.items.length, 0),
+  );
+  const removedCount = derived(
+    () =>
+      since.flatMap((b) => b.items).filter((i) => i.kind === "Removed").length,
+  );
+  const kindCls = (k: string) =>
+    "w-20 flex-none rounded-full px-2 py-0.5 text-center text-xs font-semibold " +
+    (k === "Added"
+      ? "bg-success-soft text-success"
+      : k === "Removed"
+        ? "bg-danger-soft text-danger"
+        : "bg-accent-soft text-accent");
+
+  // strip: scroll the track
+  function scrollTrack(e: Event, dir: number) {
+    const track = (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector<HTMLElement>("[data-track]");
+    track?.scrollBy({
+      left: dir * track.clientWidth * 0.8,
+      behavior: "smooth",
+    });
+  }
+
+  // api: breaking-only filter
+  let breakingOnly = state(false);
+  const shownApi = derived(() =>
+    breakingOnly ? apiChanges.filter((c) => c.kind !== "Added") : apiChanges,
+  );
+  const sev = (k: string) =>
+    "inline-flex flex-none items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold " +
+    (k === "Breaking"
+      ? "bg-danger-soft text-danger"
+      : k === "Deprecated"
+        ? "bg-warning-soft text-warning"
+        : "bg-success-soft text-success");
+
+  // tour: stepper, dismissable
+  let step = state(0);
+  let tourDone = state(false);
+  const next = () =>
+    step < tourSteps.length - 1 ? (step = step + 1) : (tourDone = true);
+  const reopen = () => {
+    step = 0;
+    tourDone = false;
+  };
+  const dotCls = (i: number) =>
+    "h-2 rounded-full transition-all " +
+    (i === step ? "w-6 bg-accent" : "w-2 bg-border hover:bg-muted");
+
+  // reactions: one of each per person
+  let mine = state<string[]>([]);
+  const react = (k: string) =>
+    (mine = mine.includes(k) ? mine.filter((m) => m !== k) : [...mine, k]);
+  const rKey = (i: number, j: number) => i + ":" + j;
+  const rCount = (i: number, j: number) =>
+    reactable[i].counts[j] + (mine.includes(rKey(i, j)) ? 1 : 0);
+  const rCls = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+
+  // archive: year tabs
+  const archiveYears = Object.keys(archive).sort().reverse();
+  let year = state(archiveYears[0]);
+  const yearCount = (y: string) =>
+    archive[y].reduce((a, m) => a + m.items.length, 0);
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const n =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    n?.focus();
+    n?.click();
+  }
+
+  // platform tabs
+  let plat = state(0);
+
+  // release: copy install, show assets
+  let assetsOpen = state(false);
+  let installCopied = state(false);
+  const copyInstall = async () => {
+    installCopied = await copyText(release.install);
+    setTimeout(() => (installCopied = false), 1600);
+  };
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/22 text-accent-3",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const disc = (i: number) =>
+    "grid size-8 flex-none place-items-center rounded-full text-xs font-semibold ring-2 ring-[var(--bg)] " +
+    tints[i % tints.length];
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "gutter") {
+      <div class="mx-auto grid max-w-[920px] gap-12">
+        <h2 class="t-h1">Changelog</h2>
+        @for (p of posts; track p.slug) {
+          <article
+            [id]="id('cl-' + p.slug)"
+            class="grid grid-cols-[160px_minmax(0,1fr)] gap-8 @max-2xl:grid-cols-1 @max-2xl:gap-3"
+          >
+            <div class="@max-2xl:static">
+              <p class="text-muted sticky top-20 font-mono text-sm">
+                {{ p.date }}
+              </p>
+            </div>
+            <div class="grid gap-4">
+              <img
+                [src]="p.img"
+                alt=""
+                loading="lazy"
+                class="bg-surface-2 rounded-theme aspect-[2/1] w-full object-cover"
+              />
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h3 class="t-h2">{{ p.title }}</h3>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2.5 py-1 text-xs"
+                  [aria-label]="'Copy link to ' + p.title"
+                  (click)="copyLink(p.slug)"
+                >
+                  <icon name="lucide:link" class="size-3.5" />
+                  {{ linkLabel(p.slug) }}
+                </button>
+              </div>
+              <p class="leading-relaxed">{{ p.body }}</p>
+              <h4 class="font-semibold">Other improvements</h4>
+              <ul class="text-muted grid list-disc gap-1 pl-5">
+                @for (x of p.improved; track x) {
+                  <li>{{ x }}</li>
+                }
+              </ul>
+              <h4 class="font-semibold">Fixes</h4>
+              <ul class="text-muted grid list-disc gap-1 pl-5">
+                @for (x of p.fixed; track x) {
+                  <li>{{ x }}</li>
+                }
+              </ul>
+            </div>
+          </article>
+        }
+      </div>
+    } @else if (variant === "weekly") {
+      <div class="mx-auto grid max-w-[720px] gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="t-h2">Changes</h2>
+            <p class="muted text-sm">A digest every two weeks.</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            (click)="toggleAll()"
+          >
+            {{ allOpen ? "Collapse all" : "Expand all" }}
+          </button>
+        </div>
+        <ul class="divide-border border-border grid divide-y border-y">
+          @for (w of weeks; track w.range) {
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-3 py-4 text-left"
+                [aria-expanded]="String(openWeeks[$index])"
+                [aria-controls]="id('cl-week-' + $index)"
+                (click)="toggleWeek($index)"
+              >
+                <span class="grid">
+                  <b>Changes for {{ w.range }}</b>
+                  <span class="t-small muted"
+                    >{{ w.items.length }} changes</span
+                  >
+                </span>
+                <icon
+                  name="lucide:chevron-down"
+                  [class]="
+                    'size-4 flex-none transition-transform ' +
+                    (openWeeks[$index] ? 'rotate-180' : '')
+                  "
+                />
+              </button>
+              @if (openWeeks[$index]) {
+                <ul
+                  [id]="id('cl-week-' + $index)"
+                  class="grid list-disc gap-1.5 pb-4 pl-5 text-sm"
+                >
+                  @for (it of w.items; track it) {
+                    <li>
+                      @for (pt of parts(it); track $index) {
+                        @if (pt.code) {
+                          <code [class]="code">{{ pt.t }}</code>
+                        } @else {
+                          {{ pt.t }}
+                        }
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "subscribe") {
+      <div class="mx-auto grid max-w-[720px] gap-10">
+        <div
+          class="bg-accent-soft rounded-theme grid justify-items-center gap-4 px-6 py-12 text-center"
+        >
+          <span class="eyebrow">Changelog</span>
+          <h2 class="t-h1">What's new?</h2>
+          <p class="muted max-w-[46ch]">
+            Features, improvements and fixes, as they ship. One email a month,
+            no more.
+          </p>
+          @if (subbed) {
+            <p
+              class="text-success flex items-center gap-2 font-medium"
+              role="status"
+            >
+              <icon name="lucide:circle-check" class="size-5" /> Subscribed as
+              {{ subbed }}
+            </p>
+          } @else {
+            <form
+              class="grid w-full max-w-[420px] gap-2"
+              novalidate
+              (submit)="subscribe($event)"
+            >
+              <div class="flex gap-2 @max-md:flex-col">
+                <input
+                  class="input"
+                  type="email"
+                  placeholder="you@company.com"
+                  aria-label="Email"
+                  [aria-invalid]="subErr ? 'true' : 'false'"
+                  [aria-describedby]="id('cl-sub-err')"
+                  [value]="email"
+                  (input)="email = val($event)"
+                />
+                <button type="submit" class="btn btn-primary">Subscribe</button>
+              </div>
+              <p
+                [id]="id('cl-sub-err')"
+                class="text-danger min-h-5 text-left text-sm"
+              >
+                {{ subErr }}
+              </p>
+            </form>
+          }
+          <button
+            type="button"
+            class="text-muted flex items-center gap-1.5 text-sm hover:underline"
+            (click)="copyRss()"
+          >
+            <icon name="lucide:rss" class="size-4" />
+            {{ rssCopied ? "RSS link copied" : "Or follow the RSS feed" }}
+          </button>
+        </div>
+        <article class="grid gap-3">
+          <span
+            class="border-border w-fit rounded-full border px-3 py-0.5 text-xs font-semibold"
+            >Dec 2, 2026</span
+          >
+          <h3 class="t-h2">Shared inboxes</h3>
+          <p class="muted">
+            Handle requests as a team, with assignments, notes and replies from
+            one place.
+          </p>
+        </article>
+      </div>
+    } @else if (variant === "tags") {
+      <div class="mx-auto grid max-w-[760px] gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">Product updates</h2>
+          <div
+            class="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Categories"
+          >
+            @for (c of cats; track c.name) {
+              <button
+                type="button"
+                [class]="
+                  'inline-flex items-center gap-1.5 ' +
+                  chip(picked.includes(c.name))
+                "
+                [aria-pressed]="String(picked.includes(c.name))"
+                (click)="togglePick(c.name)"
+              >
+                <span [class]="'size-2 rounded-full ' + c.dot"></span
+                >{{ c.name }}
+              </button>
+            }
+          </div>
+        </div>
+        <p class="t-small muted" aria-live="polite">
+          {{ shownTagged.length }} of {{ tagged.length }} updates
+        </p>
+        <ul class="divide-border grid divide-y">
+          @for (t of shownTagged; track t.title) {
+            <li class="grid gap-2 py-5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <span class="flex flex-wrap gap-3">
+                  @for (x of t.tags; track x) {
+                    <span
+                      class="text-muted flex items-center gap-1.5 text-xs font-medium"
+                      ><span [class]="dot(x)"></span>{{ x }}</span
+                    >
+                  }
+                </span>
+                <span class="text-muted text-xs">{{ t.date }}</span>
+              </div>
+              <h3 class="t-h3">{{ t.title }}</h3>
+              <p class="muted text-sm">{{ t.text }}</p>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "search") {
+      <div class="mx-auto grid max-w-[680px] gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="t-h2">Release notes</h2>
+          <label class="relative w-64 @max-md:w-full">
+            <span class="sr-only">Search release notes</span>
+            <icon
+              name="lucide:search"
+              class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <input
+              class="input pl-9"
+              type="search"
+              placeholder="Search changes"
+              [value]="q"
+              (input)="q = val($event)"
+            />
+          </label>
+        </div>
+        <p class="t-small muted" aria-live="polite">
+          {{ hits.length }} of {{ changes.length }} changes
+        </p>
+        <ul class="divide-border border-border grid divide-y border-y">
+          @for (c of hits; track c.v + c.text) {
+            <li
+              class="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-3 py-3 text-sm"
+            >
+              <span class="text-muted font-mono text-xs">v{{ c.v }}</span>
+              <span>
+                @for (m of mark(c.text); track $index) {
+                  @if (m.hit) {
+                    <mark class="bg-accent-soft text-fg rounded-sm px-0.5">{{
+                      m.t
+                    }}</mark>
+                  } @else {
+                    {{ m.t }}
+                  }
+                }
+              </span>
+            </li>
+          }
+          @if (!hits.length) {
+            <li class="text-muted py-6 text-center text-sm">
+              No changes match “{{ q }}”.
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "since") {
+      <div class="mx-auto grid max-w-[680px] gap-5">
+        <div>
+          <h2 class="t-h2">What changed since your version</h2>
+          <p class="muted text-sm">
+            Pick the version you run to see everything that's different now.
+          </p>
+        </div>
+        <div class="card flex flex-wrap items-center gap-3 p-4">
+          <label class="flex items-center gap-2 text-sm">
+            I'm on
+            <select
+              class="input w-24 flex-none py-1"
+              aria-label="Your version"
+              (change)="from = val($event)"
+            >
+              @for (v of versions.slice(0, -1); track v) {
+                <option [value]="v" [selected]="v === from">{{ v }}</option>
+              }
+            </select>
+          </label>
+          <icon name="lucide:arrow-right" class="text-muted size-4" />
+          <span class="text-sm"
+            >latest <b>{{ versions[versions.length - 1] }}</b></span
+          >
+          <span class="text-muted ml-auto text-sm" aria-live="polite">
+            {{ sinceCount }} changes{{
+              removedCount ? ", " + removedCount + " removal to check" : ""
+            }}
+          </span>
+        </div>
+        <div class="grid gap-5">
+          @for (b of since; track b.v) {
+            <div class="grid gap-2">
+              <h3 class="font-mono text-sm font-semibold">v{{ b.v }}</h3>
+              <ul class="grid gap-2">
+                @for (it of b.items; track it.text) {
+                  <li class="flex items-center gap-3 text-sm">
+                    <span [class]="kindCls(it.kind)">{{ it.kind }}</span>{{
+                      it.text
+                    }}
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "strip") {
+      <div class="grid gap-5">
+        <div class="flex items-end justify-between gap-3">
+          <h2 class="t-h2">Changelog</h2>
+          <div class="flex items-center gap-2">
+            <a
+              href="#"
+              class="text-accent mr-2 text-sm font-medium hover:underline @max-md:hidden"
+              >See what's new →</a
+            >
+            <button
+              type="button"
+              class="btn btn-ghost size-9 p-0"
+              aria-label="Previous releases"
+              (click)="scrollTrack($event, -1)"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost size-9 p-0"
+              aria-label="Next releases"
+              (click)="scrollTrack($event, 1)"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          </div>
+        </div>
+        <ul
+          data-track
+          class="flex snap-x snap-mandatory [scrollbar-width:thin] gap-3 overflow-x-auto pb-2"
+        >
+          @for (r of recent; track r.v) {
+            <li class="w-64 flex-none snap-start">
+              <a
+                href="#"
+                class="card hover:bg-surface-2 grid h-full content-start gap-3 p-4 transition-colors"
+              >
+                <span class="text-muted flex items-center gap-2 text-xs">
+                  <span
+                    class="border-border rounded-full border px-2 py-0.5 font-mono"
+                    >{{ r.v }}</span>{{ r.date }}
+                </span>
+                <span class="text-sm font-medium">{{ r.text }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "api") {
+      <div class="mx-auto grid max-w-[760px] gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="t-h2">API changelog</h2>
+            <p class="muted text-sm">
+              Pin a version with the
+              <code [class]="code">Api-Version</code> header.
+            </p>
+          </div>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="accent-[var(--accent)]"
+              [checked]="breakingOnly"
+              (change)="breakingOnly = !breakingOnly"
+            />
+            Needs action only
+          </label>
+        </div>
+        <ol class="border-border grid gap-6 border-l pl-6">
+          @for (c of shownApi; track c.title) {
+            <li class="relative grid gap-2">
+              <span
+                class="bg-border absolute top-2 -left-[29px] size-2 rounded-full"
+              ></span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span [class]="sev(c.kind)">{{ c.kind }}</span>
+                <time class="text-muted font-mono text-xs">{{ c.date }}</time>
+              </div>
+              <h3 class="font-semibold">
+                @for (pt of parts(c.title); track $index) {
+                  @if (pt.code) {
+                    <code [class]="code">{{ pt.t }}</code>
+                  } @else {
+                    {{ pt.t }}
+                  }
+                }
+              </h3>
+              <p class="muted text-sm">
+                @for (pt of parts(c.text); track $index) {
+                  @if (pt.code) {
+                    <code [class]="code">{{ pt.t }}</code>
+                  } @else {
+                    {{ pt.t }}
+                  }
+                }
+              </p>
+              @if (c.before) {
+                <pre
+                  class="bg-surface-2 rounded-theme overflow-x-auto p-3 font-mono text-xs leading-relaxed"
+                ><span class="text-danger">- {{ c.before }}</span>
+<span class="text-success">+ {{ c.after }}</span></pre>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "tour") {
+      <div class="mx-auto grid max-w-[520px] gap-4">
+        @if (tourDone) {
+          <div
+            class="card flex flex-wrap items-center justify-between gap-3 p-4"
+          >
+            <p class="text-sm">You're up to date with v4.2.</p>
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              (click)="reopen()"
+            >
+              <icon name="lucide:sparkles" class="size-4" /> Show what's new
+            </button>
+          </div>
+        } @else {
+          <div
+            class="card grid gap-0 overflow-hidden p-0 shadow-xl"
+            role="dialog"
+            [aria-labelledby]="id('cl-tour-title')"
+          >
+            <img
+              [src]="tourSteps[step].img"
+              alt=""
+              class="bg-surface-2 aspect-[2/1] w-full object-cover"
+            />
+            <div class="grid gap-2 p-5">
+              <p class="eyebrow">
+                New in 4.2 · {{ step + 1 }} of {{ tourSteps.length }}
+              </p>
+              <h2 [id]="id('cl-tour-title')" class="t-h3">
+                {{ tourSteps[step].title }}
+              </h2>
+              <p class="muted min-h-12 text-sm">{{ tourSteps[step].text }}</p>
+            </div>
+            <div class="flex items-center justify-between gap-3 px-5 pb-5">
+              <div class="flex gap-1.5">
+                @for (s of tourSteps; track s.title) {
+                  <button
+                    type="button"
+                    [class]="dotCls($index)"
+                    [aria-label]="'Step ' + ($index + 1)"
+                    [aria-current]="$index === step ? 'step' : 'false'"
+                    (click)="step = $index"
+                  ></button>
+                }
+              </div>
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  class="btn btn-ghost text-sm"
+                  [disabled]="step === 0"
+                  (click)="step = step - 1"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary text-sm"
+                  (click)="next()"
+                >
+                  {{ step === tourSteps.length - 1 ? "Got it" : "Next" }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "reactions") {
+      <div class="mx-auto grid max-w-[680px] gap-6">
+        <h2 class="t-h2">Latest updates</h2>
+        @for (r of reactable; track r.title) {
+          <article class="card grid gap-3 p-5">
+            <p class="text-muted text-xs">{{ r.date }}</p>
+            <h3 class="t-h3">{{ r.title }}</h3>
+            <p class="muted text-sm">{{ r.text }}</p>
+            <div
+              class="flex flex-wrap items-center gap-2"
+              role="group"
+              [aria-label]="'React to ' + r.title"
+            >
+              @for (e of emoji; track e) {
+                <button
+                  type="button"
+                  [class]="
+                    rCls(mine.includes(rKey(reactable.indexOf(r), $index)))
+                  "
+                  [aria-pressed]="
+                    String(mine.includes(rKey(reactable.indexOf(r), $index)))
+                  "
+                  (click)="react(rKey(reactable.indexOf(r), $index))"
+                >
+                  <span>{{ e }}</span>{{ rCount(reactable.indexOf(r), $index) }}
+                </button>
+              }
+              <a href="#" class="text-muted ml-auto text-sm hover:underline"
+                >Leave feedback</a
+              >
+            </div>
+          </article>
+        }
+      </div>
+    } @else if (variant === "archive") {
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <h2 class="t-h2">Release archive</h2>
+        <div
+          class="border-border flex gap-6 border-b"
+          role="tablist"
+          aria-label="Year"
+          (keydown)="tabKeys($event)"
+        >
+          @for (y of archiveYears; track y) {
+            <button
+              type="button"
+              role="tab"
+              [id]="id('cl-year-' + y)"
+              [aria-selected]="String(year === y)"
+              [tabindex]="year === y ? 0 : -1"
+              [class]="tab(year === y)"
+              (click)="year = y"
+            >
+              {{ y }} <span class="opacity-60">{{ yearCount(y) }}</span>
+            </button>
+          }
+        </div>
+        <div
+          role="tabpanel"
+          [aria-labelledby]="id('cl-year-' + year)"
+          class="grid gap-5"
+        >
+          @for (m of archive[year]; track m.month) {
+            <div
+              class="grid grid-cols-[120px_minmax(0,1fr)] gap-4 @max-md:grid-cols-1 @max-md:gap-1"
+            >
+              <h3 class="text-muted text-sm font-semibold">{{ m.month }}</h3>
+              <ul class="grid gap-1">
+                @for (it of m.items; track it) {
+                  <li>
+                    <a
+                      href="#"
+                      class="hover:text-accent text-sm font-medium hover:underline"
+                      >{{ it }}</a
+                    >
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "platform") {
+      <div class="mx-auto grid max-w-[680px] gap-5">
+        <h2 class="t-h2">Release notes</h2>
+        <div
+          class="bg-surface-2 rounded-theme grid grid-cols-4 gap-1 p-1"
+          role="tablist"
+          aria-label="Platform"
+          (keydown)="tabKeys($event)"
+        >
+          @for (p of platforms; track p.name) {
+            <button
+              type="button"
+              role="tab"
+              [id]="id('cl-plat-' + p.name)"
+              [aria-selected]="String(plat === $index)"
+              [tabindex]="plat === $index ? 0 : -1"
+              [class]="
+                'rounded-theme px-2 py-1.5 text-sm font-medium transition-colors ' +
+                (plat === $index
+                  ? 'bg-surface text-fg shadow-sm'
+                  : 'text-muted hover:text-fg')
+              "
+              (click)="plat = $index"
+            >
+              {{ p.name }}
+            </button>
+          }
+        </div>
+        <div
+          role="tabpanel"
+          [aria-labelledby]="id('cl-plat-' + platforms[plat].name)"
+          class="card grid gap-3 p-5"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="t-h3">Version {{ platforms[plat].v }}</h3>
+            <span class="text-muted text-sm">{{ platforms[plat].date }}</span>
+          </div>
+          <ul class="grid list-disc gap-1.5 pl-5 text-sm">
+            @for (n of platforms[plat].notes; track n) {
+              <li>{{ n }}</li>
+            }
+          </ul>
+          <a href="#" class="btn btn-ghost w-fit text-sm">
+            <icon name="lucide:download" class="size-4" /> Get the
+            {{ platforms[plat].name }} app
+          </a>
+        </div>
+      </div>
+    } @else {
+      <div class="mx-auto grid max-w-[760px] gap-5">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="t-h2">Fieldnote {{ release.tag }}</h2>
+          <span
+            class="bg-success-soft text-success rounded-full px-2.5 py-0.5 text-xs font-semibold"
+            >Latest</span
+          >
+          <span class="text-muted text-sm">{{ release.date }}</span>
+        </div>
+        <div
+          class="bg-surface-2 rounded-theme grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2 pl-4"
+        >
+          <code class="truncate font-mono text-sm">{{ release.install }}</code>
+          <button
+            type="button"
+            class="btn btn-ghost px-2.5 py-1 text-xs"
+            aria-label="Copy install command"
+            (click)="copyInstall()"
+          >
+            <icon name="lucide:copy" class="size-3.5" />
+            {{ installCopied ? "Copied" : "Copy" }}
+          </button>
+        </div>
+        <div class="grid gap-2">
+          <h3 class="font-semibold">Highlights</h3>
+          <ul class="grid list-disc gap-1.5 pl-5 text-sm">
+            @for (h of release.highlights; track h) {
+              <li>
+                @for (pt of parts(h); track $index) {
+                  @if (pt.code) {
+                    <code [class]="code">{{ pt.t }}</code>
+                  } @else {
+                    {{ pt.t }}
+                  }
+                }
+              </li>
+            }
+          </ul>
+        </div>
+        <div class="grid gap-2">
+          <h3 class="font-semibold">Contributors</h3>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex -space-x-2">
+              @for (c of contributors; track c) {
+                <span [class]="disc($index)" [title]="c">{{
+                  initials(c)
+                }}</span>
+              }
+            </div>
+            <span class="text-muted text-sm"
+              >{{ contributors.length }} people contributed to this
+              release</span
+            >
+          </div>
+        </div>
+        <div class="card grid gap-0 p-0">
+          <button
+            type="button"
+            class="flex items-center justify-between gap-3 p-4 text-left"
+            [aria-expanded]="String(assetsOpen)"
+            [aria-controls]="id('cl-assets')"
+            (click)="assetsOpen = !assetsOpen"
+          >
+            <b class="flex items-center gap-2"
+              ><icon name="lucide:package" class="size-4" />Assets
+              <span class="bg-surface-2 rounded-full px-2 text-xs">{{
+                release.assets.length
+              }}</span></b
+            >
+            <icon
+              name="lucide:chevron-down"
+              [class]="
+                'size-4 transition-transform ' +
+                (assetsOpen ? 'rotate-180' : '')
+              "
+            />
+          </button>
+          @if (assetsOpen) {
+            <ul
+              [id]="id('cl-assets')"
+              class="divide-border border-border grid divide-y border-t"
+            >
+              @for (a of release.assets; track a.name) {
+                <li
+                  class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-sm"
+                >
+                  <icon name="lucide:file-archive" class="text-muted size-4" />
+                  <a href="#" class="text-accent truncate hover:underline">{{
+                    a.name
+                  }}</a>
+                  <span class="text-muted text-xs">{{ a.size }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</section>
