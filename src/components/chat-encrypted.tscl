@@ -1,0 +1,252 @@
+<script lang="ts">
+  // End-to-end encryption details (Signal, WhatsApp): compare the safety number or its code in person, mark the
+  // contact verified, and set disappearing messages; each change lands in the chat as a system line.
+  import {
+    e2eContact,
+    safetyNumber,
+    qrCells,
+    timerOptions,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  interface Line {
+    id: number;
+    sys: boolean;
+    mine: boolean;
+    text: string;
+  }
+  let lines = state<Line[]>([
+    {
+      id: 1,
+      sys: true,
+      mine: false,
+      text: "Messages and calls are end-to-end encrypted. No one outside this chat, not even Relay, can read or listen to them.",
+    },
+    {
+      id: 2,
+      sys: false,
+      mine: false,
+      text: "New phone, who dis? 😄 Swapped devices yesterday.",
+    },
+    {
+      id: 3,
+      sys: true,
+      mine: false,
+      text: `Your safety number with ${e2eContact.first} has changed.`,
+    },
+  ]);
+  let verified = state(false);
+  let timer = state("Off");
+  let view = state<"number" | "code">("number");
+  let nextId = 10;
+  const sys = (text: string) =>
+    (lines = [...lines, { id: nextId++, sys: true, mine: false, text }]);
+  const toggleVerified = () => {
+    verified = !verified;
+    sys(
+      verified
+        ? `You marked ${e2eContact.first} as verified`
+        : `You marked ${e2eContact.first} as not verified`,
+    );
+  };
+  const setTimer = (v: string) => {
+    if (v === timer) return;
+    timer = v;
+    sys(
+      v === "Off"
+        ? "You turned off disappearing messages"
+        : `You set disappearing messages to ${v}`,
+    );
+  };
+  const QR = 21;
+  const cell = (i: number) => {
+    const x = i % QR;
+    const y = Math.floor(i / QR);
+    // finder squares in three corners, as real codes have
+    const inFinder = (fx: number, fy: number) =>
+      x >= fx && x < fx + 7 && y >= fy && y < fy + 7;
+    for (const [fx, fy] of [
+      [0, 0],
+      [QR - 7, 0],
+      [0, QR - 7],
+    ]) {
+      if (inFinder(fx, fy)) {
+        const dx = x - fx;
+        const dy = y - fy;
+        const ring = dx === 0 || dy === 0 || dx === 6 || dy === 6;
+        const core = dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4;
+        return ring || core;
+      }
+    }
+    return qrCells[i];
+  };
+  const cells = Array.from({ length: QR * QR }, (_, i) => i);
+  const cx = (i: number) => i % QR;
+  const cy = (i: number) => Math.floor(i / QR);
+  const opt = (v: string) =>
+    "rounded-full border px-3 py-1 text-xs " +
+    (timer === v
+      ? "border-accent bg-accent-soft font-semibold"
+      : "border-border");
+  const tabCls = (v: string) =>
+    "flex-1 rounded-full px-3 py-1 text-xs font-medium " +
+    (view === v ? "bg-surface shadow-sm" : "text-muted");
+</script>
+
+<div class="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_22rem]">
+  <div class="card flex h-[34rem] min-w-0 flex-col overflow-hidden p-0">
+    <header class="border-border flex items-center gap-3 border-b px-4 py-2.5">
+      <chat-avatar [name]="e2eContact.name" [tint]="e2eContact.tint" />
+      <div class="min-w-0 flex-1">
+        <p class="flex items-center gap-1 truncate font-semibold">
+          {{ e2eContact.name }}
+          @if (verified) {
+            <span
+              class="text-success"
+              role="img"
+              aria-label="Verified"
+              data-badge
+              ><icon name="lucide:badge-check" class="size-4"
+            /></span>
+          }
+        </p>
+        <p class="text-muted flex items-center gap-1 text-xs">
+          @if (timer !== "Off") {
+            <icon name="lucide:timer" class="size-3" /> {{ timer }} ·
+          }
+          <icon name="lucide:lock" class="size-3" /> Encrypted
+        </p>
+      </div>
+    </header>
+    <ol
+      class="bg-surface-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3"
+      aria-live="polite"
+      data-log
+    >
+      @for (l of lines; track l.id) {
+        @if (l.sys) {
+          <li
+            class="bg-surface text-muted rounded-theme mx-auto flex max-w-[90%] items-start gap-1.5 px-3 py-1.5 text-center text-xs"
+            data-sys
+          >
+            <icon name="lucide:shield" class="mt-0.5 size-3 flex-none" />{{
+              l.text
+            }}
+          </li>
+        } @else {
+          <li
+            class="bg-surface rounded-theme max-w-[80%] self-start px-3 py-1.5 text-sm"
+          >
+            {{ l.text }}
+          </li>
+        }
+      }
+    </ol>
+  </div>
+
+  <aside
+    class="card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4"
+    aria-label="Encryption"
+    [id]="'e2e-' + uid"
+  >
+    <div class="grid gap-2">
+      <p class="font-semibold">Verify safety number</p>
+      <p class="text-muted text-xs">
+        Compare these with {{ e2eContact.first }}'s screen, or scan the code on
+        their phone. If they match, the chat is private.
+      </p>
+      <div class="bg-surface-2 flex gap-1 rounded-full p-1" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="view === 'number'"
+          [class]="tabCls('number')"
+          (click)="view = 'number'"
+        >
+          Number
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="view === 'code'"
+          [class]="tabCls('code')"
+          (click)="view = 'code'"
+          data-code-tab
+        >
+          Code
+        </button>
+      </div>
+      @if (view === "number") {
+        <ol
+          class="num bg-surface-2 rounded-theme grid grid-cols-4 gap-x-3 gap-y-1 p-3 text-center font-mono text-sm tracking-wider"
+          aria-label="Safety number"
+          data-number
+        >
+          @for (g of safetyNumber; track $index) {
+            <li>{{ g }}</li>
+          }
+        </ol>
+      } @else {
+        <svg
+          class="bg-surface rounded-theme text-fg mx-auto size-40 p-2"
+          [viewBox]="'0 0 ' + QR + ' ' + QR"
+          role="img"
+          aria-label="Safety code"
+          data-qr
+        >
+          @for (i of cells; track i) {
+            @if (cell(i)) {
+              <rect
+                [x]="cx(i)"
+                [y]="cy(i)"
+                width="1"
+                height="1"
+                fill="currentColor"
+              />
+            }
+          }
+        </svg>
+      }
+      <button
+        type="button"
+        [class]="'btn ' + (verified ? 'btn-ghost' : 'btn-primary')"
+        [aria-pressed]="verified"
+        (click)="toggleVerified()"
+        data-verify
+      >
+        @if (verified) {
+          <icon name="lucide:badge-check" class="text-success size-4" />Verified
+          · undo
+        } @else {
+          <icon name="lucide:shield-check" class="size-4" />Mark as verified
+        }
+      </button>
+    </div>
+    <fieldset class="border-border grid gap-2 border-t pt-4">
+      <legend class="sr-only">Disappearing messages</legend>
+      <p class="flex items-center gap-2 font-semibold" aria-hidden="true">
+        <icon name="lucide:timer" class="size-4" />Disappearing messages
+      </p>
+      <p class="text-muted text-xs">
+        New messages vanish for both of you after the time you pick.
+      </p>
+      <div
+        class="flex flex-wrap gap-1.5"
+        role="radiogroup"
+        aria-label="Disappearing messages"
+      >
+        @for (o of timerOptions; track o) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="timer === o"
+            [class]="opt(o)"
+            (click)="setTimer(o)"
+            data-timer
+          >
+            {{ o }}
+          </button>
+        }
+      </div>
+    </fieldset>
+  </aside>
+</div>

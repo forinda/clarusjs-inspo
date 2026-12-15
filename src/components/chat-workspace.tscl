@@ -1,0 +1,268 @@
+<script lang="ts">
+  // Slack-style workspace: sidebar of channels and DMs (roving focus, arrow keys), one history per room.
+  import { tick } from "clarusjs/runtime";
+  import {
+    rooms,
+    roomMsgs,
+    people,
+    autoReplies,
+    nameTints,
+    type Msg,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let cur = state("general");
+  let unread = state<Record<string, number>>(
+    Object.fromEntries(rooms.map((r) => [r.id, r.unread])),
+  );
+  let msgs = state<Record<string, Msg[]>>(roomMsgs);
+  let draft = state<Record<string, string>>({});
+  // phones show one pane: the list or the open room
+  let pane = state<"list" | "room">("room");
+  let nextId = 100;
+  let replyN = 0;
+  const room = derived(() => rooms.find((r) => r.id === cur) ?? rooms[0]);
+  const list = derived(() => msgs[cur] ?? []);
+  const channels = rooms.filter((r) => r.kind === "channel");
+  const dms = rooms.filter((r) => r.kind === "dm");
+  let side: HTMLElement | null = null;
+  let log: HTMLElement | null = null;
+  const setSide = (el: HTMLElement) => {
+    side = el;
+  };
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const toEnd = async () => {
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const open = (id: string) => {
+    cur = id;
+    unread = { ...unread, [id]: 0 };
+    pane = "room";
+    toEnd();
+  };
+  const back = async () => {
+    pane = "list";
+    await tick();
+    side
+      ?.querySelector<HTMLElement>(`[data-room="${cur}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  // arrow keys move focus between rooms; Enter/Space open (native button)
+  const onKey = (e: KeyboardEvent) => {
+    if (!side || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key))
+      return;
+    const btns = [...side.querySelectorAll<HTMLElement>("[data-room]")];
+    const i = btns.indexOf(document.activeElement as HTMLElement);
+    const n =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? btns.length - 1
+          : (i + (e.key === "ArrowDown" ? 1 : -1) + btns.length) % btns.length;
+    e.preventDefault();
+    btns[n]?.focus({ preventScroll: true });
+  };
+  const who = (m: Msg) => (m.who < 0 ? "You" : people[m.who].name);
+  const tintOf = (m: Msg) => (m.who < 0 ? 0 : people[m.who].tint);
+  const send = () => {
+    const text = (draft[cur] ?? "").trim();
+    if (!text) return;
+    const at = cur;
+    msgs = {
+      ...msgs,
+      [at]: [...(msgs[at] ?? []), { id: nextId++, who: -1, text, at: "Now" }],
+    };
+    draft = { ...draft, [at]: "" };
+    toEnd();
+    const r = rooms.find((x) => x.id === at);
+    // ponytail: canned reply after a fixed delay stands in for a real counterpart
+    if (r?.kind === "dm" && r.person !== undefined) {
+      const p = r.person;
+      setTimeout(() => {
+        msgs = {
+          ...msgs,
+          [at]: [
+            ...(msgs[at] ?? []),
+            {
+              id: nextId++,
+              who: p,
+              text: autoReplies[replyN++ % autoReplies.length],
+              at: "Now",
+            },
+          ],
+        };
+        if (cur === at) toEnd();
+        else unread = { ...unread, [at]: (unread[at] ?? 0) + 1 };
+      }, 1200);
+    }
+  };
+  const onDraft = (e: Event) => {
+    draft = { ...draft, [cur]: (e.target as HTMLInputElement).value };
+  };
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  const label = (id: string) => rooms.find((r) => r.id === id)?.name ?? "";
+  const isDm = derived(() => room.kind === "dm");
+  const roomPresence = (id: string) => {
+    const r = rooms.find((x) => x.id === id);
+    return r?.person !== undefined ? people[r.person].presence : "";
+  };
+  const roomTint = (id: string) => {
+    const r = rooms.find((x) => x.id === id);
+    return r?.person !== undefined ? people[r.person].tint : 0;
+  };
+  const row = (id: string) =>
+    "flex w-full items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-left text-sm " +
+    (id === cur
+      ? "bg-accent text-on-accent"
+      : (unread[id] ? "font-semibold " : "text-muted ") + "hover:bg-surface-2");
+</script>
+
+<div
+  class="card grid h-[34rem] overflow-hidden p-0 @3xl:grid-cols-[15rem_minmax(0,1fr)]"
+  data-chat-workspace
+>
+  <nav
+    [class]="
+      'border-border bg-surface flex min-h-0 flex-col gap-3 overflow-y-auto border-r p-3 @max-3xl:border-r-0 ' +
+      (pane === 'room' ? '@max-3xl:hidden' : '')
+    "
+    aria-label="Rooms"
+    [use]="setSide"
+    (keydown)="onKey($event)"
+  >
+    <div class="flex items-center justify-between px-2">
+      <p class="font-semibold">Northwind Studio</p>
+      <icon name="lucide:square-pen" class="text-muted size-4" />
+    </div>
+    <div class="grid gap-0.5">
+      <p class="text-muted text-step-xs px-2 pb-1 font-medium">Channels</p>
+      @for (r of channels; track r.id) {
+        <button
+          type="button"
+          [class]="row(r.id)"
+          [aria-current]="r.id === cur ? 'page' : null"
+          [data-room]="r.id"
+          (click)="open(r.id)"
+        >
+          <icon name="lucide:hash" class="size-4 flex-none opacity-70" />
+          <span class="min-w-0 flex-1 truncate">{{ r.name }}</span>
+          @if (unread[r.id] && r.mention) {
+            <span
+              class="bg-danger text-bg num rounded-full px-1.5 text-xs font-semibold"
+              [aria-label]="unread[r.id] + ' unread'"
+              >{{ unread[r.id] }}</span
+            >
+          }
+        </button>
+      }
+    </div>
+    <div class="grid gap-0.5">
+      <p class="text-muted text-step-xs px-2 pb-1 font-medium">
+        Direct messages
+      </p>
+      @for (r of dms; track r.id) {
+        <button
+          type="button"
+          [class]="row(r.id)"
+          [aria-current]="r.id === cur ? 'page' : null"
+          [data-room]="r.id"
+          (click)="open(r.id)"
+        >
+          <chat-avatar
+            [name]="r.name"
+            [tint]="roomTint(r.id)"
+            size="size-5 text-[0.6rem]"
+            [presence]="roomPresence(r.id)"
+          />
+          <span class="min-w-0 flex-1 truncate">{{ r.name }}</span>
+          @if (unread[r.id]) {
+            <span
+              class="bg-danger text-bg num rounded-full px-1.5 text-xs font-semibold"
+              [aria-label]="unread[r.id] + ' unread'"
+              >{{ unread[r.id] }}</span
+            >
+          }
+        </button>
+      }
+    </div>
+  </nav>
+
+  <div
+    [class]="
+      'flex min-h-0 min-w-0 flex-col ' +
+      (pane === 'list' ? '@max-3xl:hidden' : '')
+    "
+  >
+    <header class="border-border flex items-center gap-2 border-b px-3 py-2.5">
+      <button
+        type="button"
+        class="hover:bg-surface-2 grid size-8 place-items-center rounded-full @3xl:hidden"
+        aria-label="Back to rooms"
+        (click)="back()"
+        data-back
+      >
+        <icon name="lucide:arrow-left" class="size-4" />
+      </button>
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-semibold" data-title>
+          {{ isDm ? room.name : "# " + room.name }}
+        </p>
+        <p class="text-muted truncate text-xs">{{ room.topic }}</p>
+      </div>
+      <icon name="lucide:users" class="text-muted size-4" />
+    </header>
+    <ol
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      [use]="setLog"
+      aria-live="polite"
+      [aria-label]="'Messages in ' + label(cur)"
+      data-log
+    >
+      @for (m of list; track m.id) {
+        <li class="flex gap-2.5">
+          <chat-avatar [name]="who(m)" [tint]="tintOf(m)" />
+          <div class="min-w-0">
+            <p class="text-sm">
+              <b [class]="nameTints[tintOf(m)]">{{ who(m) }}</b>
+              <span class="text-muted ml-1 text-xs">{{ m.at }}</span>
+            </p>
+            <p class="text-sm break-words">{{ m.text }}</p>
+          </div>
+        </li>
+      }
+    </ol>
+    <div class="p-3 pt-0">
+      <div
+        class="border-border focus-within:border-accent rounded-theme flex items-center gap-2 border px-3 py-2"
+      >
+        <input
+          class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+          [placeholder]="'Message ' + (isDm ? room.name : '#' + room.name)"
+          [aria-label]="'Message ' + room.name"
+          [id]="'cw-in-' + uid"
+          [value]="draft[cur] ?? ''"
+          (input)="onDraft($event)"
+          (keydown)="onEnter($event)"
+          data-input
+        />
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-8 flex-none place-items-center rounded-full disabled:opacity-40"
+          aria-label="Send"
+          [disabled]="!(draft[cur] ?? '').trim()"
+          (click)="send()"
+          data-send
+        >
+          <icon name="lucide:send-horizontal" class="size-4" />
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -59,7 +59,8 @@ export type SectionKind =
   | "wayfinding"
   | "filters"
   | "celebrate"
-  | "mail";
+  | "mail"
+  | "chat";
 
 export interface Variant {
   id: string;
@@ -5591,6 +5592,111 @@ export const catalog: Record<
       },
     ],
   },
+  chat: {
+    label: "Messaging",
+    variants: [
+      {
+        id: "workspace",
+        label: "Channel workspace",
+        note: "Slack's two-pane shell: channels and DMs in a sidebar (unread in bold, mentions as a count), arrow keys move through it, and each channel keeps its own history and composer.",
+      },
+      {
+        id: "thread",
+        label: "Thread panel",
+        note: "Slack and Teams threads: replies open in a side panel so the channel stays readable, with 'Also send to channel' for the one reply everyone should see.",
+      },
+      {
+        id: "mentions",
+        label: "Composer with @mentions",
+        note: "Typing @ opens a filtered people list (arrow keys, Enter or Tab to pick), with Slack's @here and @channel warning how many people a broadcast pings.",
+      },
+      {
+        id: "huddle",
+        label: "Huddle bar",
+        note: "Slack huddles and Discord voice: a call that lives in a bar above the composer, not a separate window, so people keep typing while they talk; leaving posts how long it ran.",
+      },
+      {
+        id: "browser",
+        label: "Channel browser and invite",
+        note: "Slack's 'Browse channels': search, joined/not joined filters and one-click join, plus an invite field that checks each address before it becomes a chip.",
+      },
+      {
+        id: "dm",
+        label: "Direct message",
+        note: "iMessage bubbles: runs from one sender sit tight with one tail, a time label only after a pause, and Delivered, then Read, then a typing indicator under your last message.",
+      },
+      {
+        id: "mobile",
+        label: "Mobile list and chat",
+        note: "WhatsApp on a phone: one pane at a time, the list with unread counts and filter chips, a chat screen with a back arrow, and opening a chat clears its badge.",
+      },
+      {
+        id: "group",
+        label: "Group chat with poll",
+        note: "Telegram groups: sender names tinted per person, avatar only on a run's last message, an admin badge, and an inline poll that shows results once you vote.",
+      },
+      {
+        id: "voice",
+        label: "Attachments and voice notes",
+        note: "WhatsApp and Messenger: tap record to capture a voice note (timer, live level, cancel or send), play it back on a waveform, and attach a file that uploads in place.",
+      },
+      {
+        id: "receipts",
+        label: "Read receipts and typing",
+        note: "Messenger seen-heads and WhatsApp's Message info: ticks move from sent to delivered to read, readers' avatars trail the last message they saw, and Info lists who read it when.",
+      },
+      {
+        id: "actions",
+        label: "Message actions",
+        note: "A hover and focus toolbar per message (Slack, Discord): reply with a quote, edit in place with an '(edited)' mark, pin to a banner, forward to another chat, and delete with a confirm.",
+      },
+      {
+        id: "reactions",
+        label: "Emoji reactions",
+        note: "Slack and Discord reactions: counts you can toggle with your own highlighted, who reacted on hover, a quick row of six and a full picker with arrow keys.",
+      },
+      {
+        id: "search",
+        label: "Search in conversation",
+        note: "Telegram and WhatsApp in-chat search: matches highlighted in place, 'n of m' with up/down (or Enter and Shift+Enter) to step between them, and a sender filter.",
+      },
+      {
+        id: "unread",
+        label: "Unread jump and date separators",
+        note: "Discord's unread model: a 'New' line where you left off, a bar with 'Jump' and 'Mark as read', day separators, and 'Jump to present' once you scroll back.",
+      },
+      {
+        id: "presence",
+        label: "Presence and status",
+        note: "Slack and Discord status: set availability and a custom status that clears itself, and the member list regroups by Online, Away, Do not disturb and Offline.",
+      },
+      {
+        id: "inbox",
+        label: "Support agent inbox",
+        note: "Intercom and Front's team side: open, snoozed and closed queues, assign to a teammate, and a composer that switches between a customer reply and an internal note.",
+      },
+      {
+        id: "encrypted",
+        label: "Encrypted chat details",
+        note: "Signal and WhatsApp safety numbers: compare 60 digits or a code, mark the contact verified, and set disappearing messages; both changes land in the chat as system lines.",
+      },
+      {
+        id: "posts",
+        label: "Channel posts",
+        note: "Microsoft Teams channels: conversations start as posts with a subject, replies stay collapsed under each post until opened, and a Files tab sits beside Posts.",
+      },
+      {
+        id: "comments",
+        label: "Issue comments",
+        note: "Linear and GitHub: comments interleaved with status events on one timeline, replies nest under a comment, and resolving a thread folds it to one line.",
+      },
+      {
+        id: "requests",
+        label: "Message requests",
+        note: "Instagram and Signal requests: messages from people you don't know wait in a separate folder, links stay inert, and Accept, Delete or Block decide before they can see you've read it.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -5643,6 +5749,7 @@ const groupList: [string, string[]][] = [
       "shop",
       "social",
       "mail",
+      "chat",
       "pm",
       "work",
       "transport",
@@ -5958,6 +6065,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "filters",
     "celebrate",
     "mail",
+    "chat",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

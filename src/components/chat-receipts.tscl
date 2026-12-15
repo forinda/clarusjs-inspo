@@ -1,0 +1,310 @@
+<script lang="ts">
+  // Read receipts in a small group: ticks go sent -> delivered -> read, each reader's avatar trails the last
+  // message they've seen (Messenger), "Info" lists who read or received a message when (WhatsApp), and typing
+  // names who is writing.
+  import {
+    receiptGroup,
+    receiptSeed,
+    receiptTimes,
+    people,
+    nameTints,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  interface RMsg {
+    id: number;
+    who: number;
+    text: string;
+    at: string;
+    delivered: number[];
+    read: Record<number, string>;
+  }
+  const all = (t: string) =>
+    Object.fromEntries(receiptGroup.map((p) => [p, t]));
+  let msgs = state<RMsg[]>(
+    receiptSeed.map((m) => ({
+      ...m,
+      delivered: receiptGroup,
+      read: all("13:06"),
+    })),
+  );
+  let typing = state<number[]>([]);
+  let info = state<number | null>(null);
+  let draft = state("");
+  let nextId = 50;
+  let minute = 10;
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const state3 = (m: RMsg) =>
+    Object.keys(m.read).length === receiptGroup.length
+      ? "read"
+      : m.delivered.length
+        ? "delivered"
+        : "sent";
+  // the newest message each person has read, for the seen-heads
+  const seenAt = derived(() => {
+    const out: Record<number, number[]> = {};
+    for (const p of receiptGroup) {
+      for (let i = msgs.length - 1; i >= 0; i--)
+        if (p in msgs[i].read || msgs[i].who === p) {
+          (out[msgs[i].id] ??= []).push(p);
+          break;
+        }
+    }
+    return out;
+  });
+  const heads = (id: number) => seenAt[id] ?? [];
+  const seenLabel = (id: number) =>
+    "Seen by " +
+    heads(id)
+      .map((p) => name(p))
+      .join(", ");
+  const patch = (id: number, f: (m: RMsg) => RMsg) =>
+    (msgs = msgs.map((m) => (m.id === id ? f(m) : m)));
+  // ponytail: receipts arrive on fixed delays per member; a real client applies them from the server
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    const id = nextId++;
+    const at = `13:${minute++}`;
+    msgs = [...msgs, { id, who: -1, text: t, at, delivered: [], read: {} }];
+    draft = "";
+    setTimeout(
+      () => patch(id, (m) => ({ ...m, delivered: receiptGroup })),
+      600,
+    );
+    receiptGroup.forEach((p, i) =>
+      setTimeout(
+        () =>
+          patch(id, (m) => ({
+            ...m,
+            read: { ...m.read, [p]: receiptTimes[i] },
+          })),
+        1300 + i * 900,
+      ),
+    );
+    setTimeout(() => (typing = [receiptGroup[0], receiptGroup[2]]), 2400);
+    setTimeout(() => {
+      typing = [];
+      msgs = [
+        ...msgs,
+        {
+          id: nextId++,
+          who: receiptGroup[0],
+          text: "Looks good to me!",
+          at: `13:${minute++}`,
+          delivered: [],
+          read: {},
+        },
+      ];
+    }, 4600);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  const typingText = derived(() =>
+    typing.length === 0
+      ? ""
+      : typing.length === 1
+        ? `${people[typing[0]].first} is typing`
+        : `${people[typing[0]].first} and ${people[typing[1]].first} are typing`,
+  );
+  const cur = derived(() => msgs.find((m) => m.id === info));
+  const readers = (m: RMsg) => receiptGroup.filter((p) => p in m.read);
+  const unread = (m: RMsg) => receiptGroup.filter((p) => !(p in m.read));
+</script>
+
+<div
+  class="card mx-auto grid max-w-3xl overflow-hidden p-0 @3xl:grid-cols-[minmax(0,1fr)_16rem]"
+>
+  <div class="flex h-[32rem] min-w-0 flex-col">
+    <header class="border-border flex items-center gap-3 border-b px-4 py-2.5">
+      <div class="flex -space-x-2">
+        @for (p of receiptGroup; track p) {
+          <chat-avatar
+            [name]="name(p)"
+            [tint]="tint(p)"
+            size="size-8 ring-2 ring-surface"
+          />
+        }
+      </div>
+      <div class="min-w-0 flex-1">
+        <p class="truncate font-semibold">Pitch deck review</p>
+        <p class="text-muted truncate text-xs" aria-live="polite" data-typing>
+          {{ typingText ? typingText + "…" : "You and 3 others" }}
+        </p>
+      </div>
+    </header>
+    <ol class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3" data-log>
+      @for (m of msgs; track m.id) {
+        <li
+          [class]="
+            'group flex flex-col ' + (m.who < 0 ? 'items-end' : 'items-start')
+          "
+        >
+          @if (m.who >= 0) {
+            <span
+              [class]="'px-1 text-xs font-semibold ' + nameTints[tint(m.who)]"
+              >{{ name(m.who) }}</span
+            >
+          }
+          <div class="flex max-w-[85%] items-center gap-1.5">
+            @if (m.who < 0) {
+              <button
+                type="button"
+                class="text-muted hover:text-fg rounded px-1 text-xs"
+                [aria-label]="'Message info: ' + m.text"
+                [aria-pressed]="info === m.id"
+                (click)="info = info === m.id ? null : m.id"
+                data-info
+              >
+                Info
+              </button>
+            }
+            <p
+              [class]="
+                'rounded-theme px-3 py-1.5 text-sm break-words ' +
+                (m.who < 0 ? 'bg-accent text-on-accent' : 'bg-surface-2') +
+                (info === m.id
+                  ? ' ring-accent ring-offset-surface ring-2 ring-offset-2'
+                  : '')
+              "
+            >
+              {{ m.text }}
+              <span
+                class="ml-1 inline-flex items-center gap-0.5 align-bottom text-[0.65rem] opacity-75"
+              >
+                {{ m.at }}
+                @if (m.who < 0) {
+                  @if (state3(m) === "sent") {
+                    <span role="img" aria-label="Sent" data-tick="sent"
+                      ><icon name="lucide:check" class="size-3.5"
+                    /></span>
+                  } @else if (state3(m) === "delivered") {
+                    <span
+                      role="img"
+                      aria-label="Delivered"
+                      data-tick="delivered"
+                      ><icon name="lucide:check-check" class="size-3.5"
+                    /></span>
+                  } @else {
+                    <span
+                      role="img"
+                      aria-label="Read by everyone"
+                      data-tick="read"
+                      ><icon
+                        name="lucide:check-check"
+                        class="text-success size-3.5"
+                    /></span>
+                  }
+                }
+              </span>
+            </p>
+          </div>
+          @if (heads(m.id).length) {
+            <span
+              class="mt-0.5 flex -space-x-1"
+              [aria-label]="seenLabel(m.id)"
+              data-seen
+            >
+              @for (p of heads(m.id); track p) {
+                <chat-avatar
+                  [name]="name(p)"
+                  [tint]="tint(p)"
+                  size="size-4 text-[0.45rem] ring-1 ring-surface"
+                />
+              }
+            </span>
+          }
+        </li>
+      }
+    </ol>
+    <div class="flex items-center gap-2 p-2">
+      <input
+        class="input text-sm"
+        placeholder="Message"
+        aria-label="Message"
+        [id]="'rc-in-' + uid"
+        [value]="draft"
+        (input)="draft = $event.target.value"
+        (keydown)="onKey($event)"
+        data-input
+      />
+      <button
+        type="button"
+        class="bg-accent text-on-accent grid size-9 flex-none place-items-center rounded-full disabled:opacity-40"
+        aria-label="Send"
+        [disabled]="!draft.trim()"
+        (click)="send()"
+        data-send
+      >
+        <icon name="lucide:send-horizontal" class="size-4" />
+      </button>
+    </div>
+  </div>
+  <aside
+    class="border-border bg-surface-2 grid content-start gap-3 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+    aria-label="Message info"
+    data-panel
+  >
+    @if (cur) {
+      <p class="text-sm font-semibold">Message info</p>
+      <p class="bg-surface text-muted rounded-theme truncate px-3 py-2 text-sm">
+        {{ cur.text }}
+      </p>
+      <div>
+        <p class="mb-1 flex items-center gap-1.5 text-xs font-semibold">
+          <icon name="lucide:check-check" class="text-success size-3.5" />Read
+          by
+        </p>
+        <ul class="grid gap-1.5" data-read-list>
+          @for (p of readers(cur); track p) {
+            <li class="flex items-center gap-2 text-sm">
+              <chat-avatar
+                [name]="name(p)"
+                [tint]="tint(p)"
+                size="size-6 text-[0.55rem]"
+              />
+              <span class="min-w-0 flex-1 truncate">{{ name(p) }}</span>
+              <span class="num text-muted text-xs">{{ cur.read[p] }}</span>
+            </li>
+          } @empty {
+            <li class="text-muted text-xs">No one yet</li>
+          }
+        </ul>
+      </div>
+      <div>
+        <p class="mb-1 flex items-center gap-1.5 text-xs font-semibold">
+          <icon
+            name="lucide:check-check"
+            class="text-muted size-3.5"
+          />Delivered to
+        </p>
+        <ul class="grid gap-1.5">
+          @for (p of unread(cur); track p) {
+            <li class="flex items-center gap-2 text-sm">
+              <chat-avatar
+                [name]="name(p)"
+                [tint]="tint(p)"
+                size="size-6 text-[0.55rem]"
+              />
+              <span class="min-w-0 flex-1 truncate">{{ name(p) }}</span>
+              <span class="text-muted text-xs">{{
+                cur.delivered.includes(p) ? cur.at : "Pending"
+              }}</span>
+            </li>
+          } @empty {
+            <li class="text-muted text-xs">Everyone has read it</li>
+          }
+        </ul>
+      </div>
+    } @else {
+      <p class="text-muted text-sm">
+        Send a message and watch the ticks, or pick <b>Info</b> on one of yours
+        to see who read it.
+      </p>
+    }
+  </aside>
+</div>

@@ -1,0 +1,300 @@
+<script lang="ts">
+  // Microsoft Teams channel posts: each conversation is a card with a subject; replies stay collapsed to
+  // "n replies from …" until opened, every card has its own reply box, and Files sits in a tab beside Posts.
+  import { tick } from "clarusjs/runtime";
+  import {
+    teamPosts,
+    teamFiles,
+    people,
+    nameTints,
+    type TeamPost,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let posts = state<TeamPost[]>(teamPosts);
+  let tab = state<"posts" | "files">("posts");
+  let expanded = state<number[]>([]);
+  let replying = state<number | null>(null);
+  let draft = state("");
+  let composing = state(false);
+  let subject = state("");
+  let body = state("");
+  let nextId = 50;
+  let root: HTMLElement | null = null;
+  const setRoot = (el: HTMLElement) => {
+    root = el;
+  };
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const isOpen = (id: number) => expanded.includes(id);
+  const toggle = (id: number) =>
+    (expanded = isOpen(id)
+      ? expanded.filter((x) => x !== id)
+      : [...expanded, id]);
+  const fromWho = (p: TeamPost) => {
+    const names = [
+      ...new Set(
+        p.replies.map((r) => (r.who < 0 ? "you" : people[r.who].first)),
+      ),
+    ];
+    return names.join(", ");
+  };
+  const startReply = async (id: number) => {
+    replying = id;
+    draft = "";
+    if (!isOpen(id)) expanded = [...expanded, id];
+    await tick();
+    root
+      ?.querySelector<HTMLElement>("[data-reply-input]")
+      ?.focus({ preventScroll: true });
+  };
+  const sendReply = () => {
+    const t = draft.trim();
+    const id = replying;
+    if (!t || id === null) return;
+    posts = posts.map((p) =>
+      p.id === id
+        ? { ...p, replies: [...p.replies, { who: -1, text: t, at: "Now" }] }
+        : p,
+    );
+    draft = "";
+    replying = null;
+  };
+  const onReplyKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendReply();
+    }
+    if (e.key === "Escape") replying = null;
+  };
+  const startPost = async () => {
+    composing = true;
+    await tick();
+    root
+      ?.querySelector<HTMLElement>("[data-subject]")
+      ?.focus({ preventScroll: true });
+  };
+  const post = () => {
+    const b = body.trim();
+    if (!b) return;
+    posts = [
+      ...posts,
+      {
+        id: nextId++,
+        who: -1,
+        subject: subject.trim(),
+        text: b,
+        at: "Now",
+        replies: [],
+      },
+    ];
+    subject = "";
+    body = "";
+    composing = false;
+  };
+  const tabCls = (v: string) =>
+    "border-b-2 px-1 py-2.5 text-sm font-medium " +
+    (tab === v ? "border-accent" : "text-muted border-transparent");
+</script>
+
+<div
+  class="card mx-auto flex max-w-3xl flex-col overflow-hidden p-0"
+  [use]="setRoot"
+>
+  <header
+    class="border-border flex flex-wrap items-center gap-x-4 border-b px-4"
+  >
+    <span
+      class="bg-accent-3/20 text-accent-3 rounded-theme grid size-8 place-items-center text-xs font-bold"
+      >OP</span
+    >
+    <p class="mr-2 py-2.5 font-semibold">Operations</p>
+    <div class="flex gap-4" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="tab === 'posts'"
+        [class]="tabCls('posts')"
+        (click)="tab = 'posts'"
+      >
+        Posts
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="tab === 'files'"
+        [class]="tabCls('files')"
+        (click)="tab = 'files'"
+        data-files-tab
+      >
+        Files
+      </button>
+    </div>
+  </header>
+
+  @if (tab === "posts") {
+    <div class="bg-surface-2 grid gap-3 p-3">
+      @for (p of posts; track p.id) {
+        <article
+          class="bg-surface border-border rounded-theme overflow-hidden border"
+          [data-post]="p.id"
+        >
+          <div class="flex gap-3 p-3">
+            <chat-avatar [name]="name(p.who)" [tint]="tint(p.who)" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs">
+                <b [class]="nameTints[tint(p.who)]">{{ name(p.who) }}</b>
+                <span class="text-muted ml-1">{{ p.at }}</span>
+              </p>
+              @if (p.subject) {
+                <h3 class="text-step-1 font-semibold">{{ p.subject }}</h3>
+              }
+              <p class="text-sm break-words">{{ p.text }}</p>
+            </div>
+          </div>
+          @if (p.replies.length) {
+            <button
+              type="button"
+              class="border-border text-accent hover:bg-surface-2 flex w-full items-center gap-2 border-t px-3 py-1.5 pl-14 text-left text-xs font-medium"
+              [aria-expanded]="isOpen(p.id)"
+              (click)="toggle(p.id)"
+              data-toggle
+            >
+              @if (isOpen(p.id)) {
+                <icon name="lucide:chevron-up" class="size-3.5" />Collapse all
+              } @else {
+                <icon name="lucide:chevron-down" class="size-3.5" />{{
+                  p.replies.length
+                }}
+                {{ p.replies.length === 1 ? "reply" : "replies" }} from
+                {{ fromWho(p) }}
+              }
+            </button>
+          }
+          @if (isOpen(p.id)) {
+            <ol
+              class="border-border grid gap-2 border-t py-2 pr-3 pl-14"
+              data-replies
+            >
+              @for (r of p.replies; track $index) {
+                <li class="flex gap-2">
+                  <chat-avatar
+                    [name]="name(r.who)"
+                    [tint]="tint(r.who)"
+                    size="size-6 text-[0.55rem]"
+                  />
+                  <div class="min-w-0">
+                    <p class="text-xs">
+                      <b>{{ name(r.who) }}</b>
+                      <span class="text-muted">{{ r.at }}</span>
+                    </p>
+                    <p class="text-sm break-words">{{ r.text }}</p>
+                  </div>
+                </li>
+              }
+            </ol>
+          }
+          <div class="border-border border-t px-3 py-1.5 pl-14">
+            @if (replying === p.id) {
+              <div class="flex items-center gap-2">
+                <input
+                  class="input text-sm"
+                  placeholder="Reply"
+                  aria-label="Reply to post"
+                  [value]="draft"
+                  (input)="draft = $event.target.value"
+                  (keydown)="onReplyKey($event)"
+                  data-reply-input
+                />
+                <button
+                  type="button"
+                  class="btn btn-primary flex-none px-3 py-1"
+                  [disabled]="!draft.trim()"
+                  (click)="sendReply()"
+                  data-reply-send
+                >
+                  Reply
+                </button>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="text-muted hover:text-fg flex items-center gap-1.5 text-xs"
+                (click)="startReply(p.id)"
+                data-reply
+              >
+                <icon name="lucide:reply" class="size-3.5" />Reply
+              </button>
+            }
+          </div>
+        </article>
+      }
+      @if (composing) {
+        <div
+          class="bg-surface border-accent rounded-theme grid gap-2 border p-3"
+          data-compose
+        >
+          <input
+            class="input text-step-1 w-full flex-none font-semibold"
+            placeholder="Add a subject"
+            aria-label="Subject"
+            [id]="'ps-sub-' + uid"
+            [value]="subject"
+            (input)="subject = $event.target.value"
+            data-subject
+          />
+          <textarea
+            class="input w-full flex-none resize-none text-sm"
+            rows="3"
+            placeholder="Start a new conversation. Type @ to mention someone."
+            aria-label="Message"
+            [value]="body"
+            (input)="body = $event.target.value"
+            data-body
+          ></textarea>
+          <div class="flex justify-end gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost px-3 py-1"
+              (click)="composing = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary px-3 py-1"
+              [disabled]="!body.trim()"
+              (click)="post()"
+              data-post-send
+            >
+              Post
+            </button>
+          </div>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-primary justify-self-start"
+          (click)="startPost()"
+          data-new
+        >
+          <icon name="lucide:square-pen" class="size-4" />New conversation
+        </button>
+      }
+    </div>
+  } @else {
+    <ul class="divide-border grid divide-y p-2" data-file-list>
+      @for (f of teamFiles; track f.name) {
+        <li class="flex items-center gap-3 px-2 py-2.5">
+          <icon name="lucide:file" class="text-accent size-5 flex-none" />
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">{{
+            f.name
+          }}</span>
+          <span class="text-muted hidden text-xs @md:inline">{{
+            name(f.by)
+          }}</span>
+          <span class="text-muted text-xs">{{ f.at }}</span>
+        </li>
+      }
+    </ul>
+  }
+</div>

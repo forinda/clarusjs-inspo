@@ -1,0 +1,239 @@
+<script lang="ts">
+  // In-conversation search (Telegram, WhatsApp): matches highlight in place, "n of m" steps newest-first with
+  // the arrows or Enter / Shift+Enter, and the log scrolls itself (never the page) to the current hit.
+  import { tick } from "clarusjs/runtime";
+  import { searchMsgs, people, nameTints, type Msg } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let open = state(false);
+  let q = state("");
+  let from = state<number | null>(null);
+  let hit = state(0);
+  let log: HTMLElement | null = null;
+  let box: HTMLInputElement | null = null;
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const setBox = (el: HTMLInputElement) => {
+    box = el;
+  };
+  const senders = [...new Set(searchMsgs.map((m) => m.who))];
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const term = derived(() => q.trim().toLowerCase());
+  // newest first, like the products: the first hit is the most recent
+  const hits = derived(() =>
+    term || from !== null
+      ? searchMsgs
+          .filter(
+            (m) =>
+              (!term || m.text.toLowerCase().includes(term)) &&
+              (from === null || m.who === from),
+          )
+          .map((m) => m.id)
+          .reverse()
+      : [],
+  );
+  const curId = derived(() => hits[hit] ?? -1);
+  const show = async () => {
+    if (!log) return;
+    await tick();
+    const el = log.querySelector<HTMLElement>(`[data-id="${curId}"]`);
+    if (el)
+      log.scrollTop = el.offsetTop - log.clientHeight / 2 + el.offsetHeight / 2;
+  };
+  const step = (d: number) => {
+    if (!hits.length) return;
+    hit = (hit + d + hits.length) % hits.length;
+    show();
+  };
+  const onInput = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    hit = 0;
+    show();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      step(e.shiftKey ? -1 : 1);
+    }
+    if (e.key === "Escape") close();
+  };
+  const toggleOpen = async () => {
+    if (open) return close();
+    open = true;
+    await tick();
+    box?.focus({ preventScroll: true });
+  };
+  const close = () => {
+    open = false;
+    q = "";
+    from = null;
+    hit = 0;
+  };
+  const setFrom = (w: number | null) => {
+    from = from === w ? null : w;
+    hit = 0;
+    show();
+  };
+  const parts = (t: string) => {
+    if (!term) return [{ s: t, on: false }];
+    const out: { s: string; on: boolean }[] = [];
+    const low = t.toLowerCase();
+    let i = 0;
+    for (;;) {
+      const j = low.indexOf(term, i);
+      if (j < 0) break;
+      if (j > i) out.push({ s: t.slice(i, j), on: false });
+      out.push({ s: t.slice(j, j + term.length), on: true });
+      i = j + term.length;
+    }
+    if (i < t.length) out.push({ s: t.slice(i), on: false });
+    return out;
+  };
+  const row = (m: Msg) =>
+    "flex gap-2.5 rounded-theme px-2 py-1.5 transition-colors " +
+    (m.id === curId
+      ? "bg-accent-soft"
+      : hits.length && !hits.includes(m.id)
+        ? "opacity-40"
+        : "");
+  const chip = (w: number | null) =>
+    "flex flex-none items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs " +
+    (from === w ? "border-accent bg-accent-soft" : "border-border bg-surface");
+  const counter = derived(() =>
+    hits.length ? `${hit + 1} of ${hits.length}` : term ? "No results" : "",
+  );
+</script>
+
+<div class="card mx-auto flex h-[34rem] max-w-2xl flex-col overflow-hidden p-0">
+  <header class="border-border flex items-center gap-2 border-b px-4 py-2.5">
+    <div class="min-w-0 flex-1">
+      <p class="truncate font-semibold">Website redesign</p>
+      <p class="text-muted text-xs">4 members</p>
+    </div>
+    <button
+      type="button"
+      class="hover:bg-surface-2 grid size-9 place-items-center rounded-full"
+      [aria-label]="open ? 'Close search' : 'Search in conversation'"
+      [aria-expanded]="open"
+      (click)="toggleOpen()"
+      data-toggle
+    >
+      @if (open) {
+        <icon name="lucide:x" class="size-5" />
+      } @else {
+        <icon name="lucide:search" class="size-5" />
+      }
+    </button>
+  </header>
+  @if (open) {
+    <div
+      class="border-border grid gap-2 border-b px-4 py-2"
+      role="search"
+      data-bar
+    >
+      <div class="flex items-center gap-2">
+        <label class="relative flex min-w-0 flex-1 items-center">
+          <icon
+            name="lucide:search"
+            class="text-muted absolute left-3 size-4"
+          />
+          <input
+            class="input w-full pl-9 text-sm"
+            type="search"
+            placeholder="Search this chat"
+            aria-label="Search this chat"
+            [id]="'sr-q-' + uid"
+            [use]="setBox"
+            [value]="q"
+            (input)="onInput($event)"
+            (keydown)="onKey($event)"
+            data-q
+          />
+        </label>
+        <span
+          class="num text-muted min-w-16 text-right text-xs"
+          aria-live="polite"
+          data-counter
+          >{{ counter }}</span
+        >
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid size-8 place-items-center rounded-full disabled:opacity-40"
+          aria-label="Newer match"
+          [disabled]="hits.length < 2"
+          (click)="step(-1)"
+          data-prev
+        >
+          <icon name="lucide:chevron-up" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid size-8 place-items-center rounded-full disabled:opacity-40"
+          aria-label="Older match"
+          [disabled]="hits.length < 2"
+          (click)="step(1)"
+          data-next
+        >
+          <icon name="lucide:chevron-down" class="size-4" />
+        </button>
+      </div>
+      <div
+        class="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5"
+        aria-label="From"
+      >
+        @for (w of senders; track w) {
+          <button
+            type="button"
+            [class]="chip(w)"
+            [aria-pressed]="from === w"
+            (click)="setFrom(w)"
+            data-from
+          >
+            <chat-avatar
+              [name]="name(w)"
+              [tint]="tint(w)"
+              size="size-5 text-[0.5rem]"
+            />{{ name(w) }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+  <ol
+    class="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2"
+    [use]="setLog"
+    data-log
+  >
+    @for (m of searchMsgs; track m.id) {
+      <li
+        [class]="row(m)"
+        [data-id]="m.id"
+        [aria-current]="m.id === curId ? 'true' : null"
+      >
+        <chat-avatar [name]="name(m.who)" [tint]="tint(m.who)" size="size-8" />
+        <div class="min-w-0">
+          <p class="text-sm">
+            <b [class]="nameTints[tint(m.who)]">{{ name(m.who) }}</b><span
+              class="text-muted ml-1 text-xs"
+              >{{ m.at }}</span
+            >
+          </p>
+          <p class="text-sm break-words">
+            @for (p of parts(m.text); track $index) {
+              @if (p.on) {
+                <mark
+                  class="bg-warning-soft text-fg rounded-sm px-0.5 font-medium"
+                  data-hit
+                  >{{ p.s }}</mark
+                >
+              } @else {
+                {{ p.s }}
+              }
+            }
+          </p>
+        </div>
+      </li>
+    }
+  </ol>
+</div>

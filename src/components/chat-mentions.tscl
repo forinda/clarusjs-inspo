@@ -1,0 +1,260 @@
+<script lang="ts">
+  // Composer with @mentions: "@" plus letters before the caret opens a filtered list (combobox pattern:
+  // arrows move, Enter/Tab pick, Esc closes). @here/@channel warn how many people they notify.
+  import { tick } from "clarusjs/runtime";
+  import {
+    people,
+    broadcast,
+    mentionSeed,
+    nameTints,
+    type Msg,
+    type Presence,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  interface Opt {
+    handle: string;
+    label: string;
+    hint: string;
+    tint: number;
+    presence: Presence | "";
+    count: number;
+  }
+  const opts: Opt[] = [
+    ...people.map((p) => ({
+      handle: p.first,
+      label: p.name,
+      hint: p.role,
+      tint: p.tint,
+      presence: p.presence,
+      count: 0,
+    })),
+    ...broadcast.map((b) => ({
+      handle: b.handle,
+      label: "@" + b.handle,
+      hint: b.hint,
+      tint: 0,
+      presence: "" as const,
+      count: b.count,
+    })),
+  ];
+  let text = state("");
+  let q = state<string | null>(null);
+  let active = state(0);
+  let sent = state<Msg[]>(mentionSeed);
+  let nextId = 10;
+  let input: HTMLInputElement | null = null;
+  let log: HTMLElement | null = null;
+  const setInput = (el: HTMLInputElement) => {
+    input = el;
+  };
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const matches = derived(() =>
+    q === null
+      ? []
+      : opts
+          .filter(
+            (o) =>
+              o.handle.toLowerCase().startsWith(q!.toLowerCase()) ||
+              o.label.toLowerCase().includes(q!.toLowerCase()),
+          )
+          .slice(0, 6),
+  );
+  const loud = derived(() => {
+    const hit = broadcast.find((b) => text.includes("@" + b.handle));
+    return hit ? hit.count : 0;
+  });
+  const sync = () => {
+    if (!input) return;
+    const before = input.value.slice(0, input.selectionStart ?? 0);
+    const m = /(?:^|\s)@(\w*)$/.exec(before);
+    q = m ? m[1] : null;
+    active = 0;
+  };
+  const onInput = (e: Event) => {
+    text = (e.target as HTMLInputElement).value;
+    sync();
+  };
+  const pick = async (o: Opt) => {
+    if (!input) return;
+    const caret = input.selectionStart ?? text.length;
+    const before = text
+      .slice(0, caret)
+      .replace(/@(\w*)$/, "@" + o.handle + " ");
+    text = before + text.slice(caret);
+    q = null;
+    await tick();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(before.length, before.length);
+  };
+  const send = async () => {
+    const t = text.trim();
+    if (!t) return;
+    sent = [...sent, { id: nextId++, who: -1, text: t, at: "Now" }];
+    text = "";
+    q = null;
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const n = matches.length;
+    if (q !== null && n) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        pick(matches[active]);
+        return;
+      }
+      if (e.key === "Escape") {
+        q = null;
+        return;
+      }
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  // split a message into plain and @mention runs for highlighting
+  const handles = opts.map((o) => o.handle);
+  const parts = (t: string) =>
+    t
+      .split(/(@\w+)/)
+      .filter(Boolean)
+      .map((s) => ({
+        s,
+        at: s.startsWith("@") && handles.includes(s.slice(1)),
+      }));
+  const name = (m: Msg) => (m.who < 0 ? "You" : people[m.who].name);
+  const tint = (m: Msg) => (m.who < 0 ? 0 : people[m.who].tint);
+  const optId = (i: number) => `mn-${uid}-${i}`;
+</script>
+
+<div class="card mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3 p-0">
+  <header class="border-border border-b px-4 py-3">
+    <p class="font-semibold"># design</p>
+    <p class="text-muted text-xs">48 members · type @ to mention someone</p>
+  </header>
+  <ol
+    class="flex max-h-64 min-h-40 flex-col gap-3 overflow-y-auto px-4"
+    [use]="setLog"
+    aria-live="polite"
+    data-log
+  >
+    @for (m of sent; track m.id) {
+      <li class="flex gap-2.5">
+        <chat-avatar [name]="name(m)" [tint]="tint(m)" />
+        <div class="min-w-0">
+          <p class="text-sm">
+            <b [class]="nameTints[tint(m)]">{{ name(m) }}</b><span
+              class="text-muted ml-1 text-xs"
+              >{{ m.at }}</span
+            >
+          </p>
+          <p class="text-sm break-words">
+            @for (p of parts(m.text); track $index) {
+              @if (p.at) {
+                <span
+                  class="bg-accent-soft text-accent rounded px-0.5 font-medium"
+                  data-mention
+                  >{{ p.s }}</span
+                >
+              } @else {
+                {{ p.s }}
+              }
+            }
+          </p>
+        </div>
+      </li>
+    }
+  </ol>
+  <div class="relative px-4 pb-4">
+    @if (q !== null && matches.length) {
+      <ul
+        class="border-border bg-surface rounded-theme absolute inset-x-4 bottom-full z-10 mb-1 grid max-h-64 overflow-y-auto border p-1 shadow-lg"
+        role="listbox"
+        [id]="'mn-list-' + uid"
+        aria-label="People"
+      >
+        @for (o of matches; track o.handle) {
+          <li
+            role="option"
+            [id]="optId($index)"
+            [aria-selected]="$index === active"
+            [class]="
+              'flex cursor-pointer items-center gap-2 rounded-[calc(var(--radius)*0.6)] px-2 py-1.5 text-sm ' +
+              ($index === active ? 'bg-accent-soft' : '')
+            "
+            (mousedown)="$event.preventDefault()"
+            (click)="pick(o)"
+          >
+            @if (o.count) {
+              <span
+                class="bg-warning-soft text-warning grid size-7 flex-none place-items-center rounded-full"
+                ><icon name="lucide:megaphone" class="size-3.5"
+              /></span>
+            } @else {
+              <chat-avatar
+                [name]="o.label"
+                [tint]="o.tint"
+                size="size-7"
+                [presence]="o.presence"
+              />
+            }
+            <span class="min-w-0 flex-1 truncate"
+              ><b>{{ o.label }}</b>
+              <span class="text-muted text-xs">{{ o.hint }}</span></span
+            >
+          </li>
+        }
+      </ul>
+    }
+    @if (loud) {
+      <p
+        class="bg-warning-soft rounded-theme mb-2 flex items-center gap-2 px-3 py-2 text-xs"
+        role="status"
+        data-loud
+      >
+        <icon name="lucide:bell-ring" class="size-3.5 flex-none" />This will
+        notify {{ loud }} people.
+      </p>
+    }
+    <div
+      class="border-border focus-within:border-accent rounded-theme flex items-center gap-2 border px-3 py-2"
+    >
+      <input
+        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        placeholder="Message #design"
+        aria-label="Message #design"
+        role="combobox"
+        aria-autocomplete="list"
+        [aria-expanded]="q !== null && matches.length > 0"
+        [aria-controls]="'mn-list-' + uid"
+        [aria-activedescendant]="
+          q !== null && matches.length ? optId(active) : null
+        "
+        [use]="setInput"
+        [value]="text"
+        (input)="onInput($event)"
+        (click)="sync()"
+        (keydown)="onKey($event)"
+        data-input
+      />
+      <button
+        type="button"
+        class="bg-accent text-on-accent grid size-8 flex-none place-items-center rounded-full disabled:opacity-40"
+        aria-label="Send"
+        [disabled]="!text.trim()"
+        (click)="send()"
+        data-send
+      >
+        <icon name="lucide:send-horizontal" class="size-4" />
+      </button>
+    </div>
+  </div>
+</div>

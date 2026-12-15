@@ -1,0 +1,229 @@
+<script lang="ts">
+  // Slack-style thread: replies open beside the channel (over it on phones), with "Also send to channel".
+  import { tick } from "clarusjs/runtime";
+  import {
+    threadPosts,
+    people,
+    nameTints,
+    type Post,
+    type Reply,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let posts = state<Post[]>(threadPosts);
+  let openId = state<number | null>(null);
+  let draft = state("");
+  let also = state(false);
+  let nextId = 100;
+  const post = derived(() => posts.find((p) => p.id === openId));
+  const name = (who: number) => (who < 0 ? "You" : people[who].name);
+  const tint = (who: number) => (who < 0 ? 0 : people[who].tint);
+  const faces = (p: Post) =>
+    [...new Set(p.replies.map((r) => r.who))].slice(0, 3);
+  let panel: HTMLElement | null = null;
+  const setPanel = (el: HTMLElement) => {
+    panel = el;
+  };
+  const open = async (id: number) => {
+    openId = id;
+    draft = "";
+    await tick();
+    panel?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+  };
+  const close = async () => {
+    const id = openId;
+    openId = null;
+    await tick();
+    document
+      .querySelector<HTMLElement>(`#th-${uid}-${id}`)
+      ?.focus({ preventScroll: true });
+  };
+  const reply = () => {
+    const text = draft.trim();
+    if (!text || openId === null) return;
+    const r: Reply = { who: -1, text, at: "Now" };
+    const id = openId;
+    posts = posts.map((p) =>
+      p.id === id ? { ...p, replies: [...p.replies, r] } : p,
+    );
+    if (also)
+      posts = [
+        ...posts,
+        { id: nextId++, who: -1, text, at: "Now", replies: [], echo: true },
+      ];
+    draft = "";
+    also = false;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      reply();
+    }
+    if (e.key === "Escape") close();
+  };
+  const isEcho = (p: Post) => !!p.echo;
+  const count = (p: Post) =>
+    p.replies.length === 1 ? "1 reply" : p.replies.length + " replies";
+</script>
+
+<div
+  [class]="
+    'card relative grid h-[32rem] overflow-hidden p-0 ' +
+    (post ? '@3xl:grid-cols-[minmax(0,1fr)_20rem]' : '')
+  "
+>
+  <div
+    [class]="
+      'flex min-h-0 min-w-0 flex-col ' +
+      (openId !== null ? '@max-3xl:hidden' : '')
+    "
+  >
+    <header class="border-border border-b px-4 py-3">
+      <p class="font-semibold"># marketing</p>
+      <p class="text-muted text-xs">Click a reply count to open its thread</p>
+    </header>
+    <ol class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+      @for (p of posts; track p.id) {
+        <li
+          [class]="
+            'rounded-theme flex gap-2.5 p-1 ' +
+            (p.id === openId ? 'bg-accent-soft' : '')
+          "
+        >
+          <chat-avatar [name]="name(p.who)" [tint]="tint(p.who)" />
+          <div class="min-w-0">
+            <p class="text-sm">
+              <b [class]="nameTints[tint(p.who)]">{{ name(p.who) }}</b>
+              <span class="text-muted ml-1 text-xs">{{ p.at }}</span>
+            </p>
+            @if (isEcho(p)) {
+              <p class="text-muted text-xs">replied to a thread</p>
+            }
+            <p class="text-sm break-words">{{ p.text }}</p>
+            @if (p.replies.length) {
+              <button
+                type="button"
+                class="hover:bg-surface-2 border-border rounded-theme mt-1 flex items-center gap-2 border px-2 py-1 text-xs"
+                [id]="'th-' + uid + '-' + p.id"
+                [aria-expanded]="p.id === openId"
+                (click)="open(p.id)"
+                data-replies
+              >
+                <span class="flex -space-x-1.5">
+                  @for (w of faces(p); track w) {
+                    <chat-avatar
+                      [name]="name(w)"
+                      [tint]="tint(w)"
+                      size="size-5 text-[0.55rem] ring-2 ring-surface"
+                    />
+                  }
+                </span>
+                <b class="text-accent">{{ count(p) }}</b>
+                <span class="text-muted"
+                  >Last reply {{ p.replies[p.replies.length - 1].at }}</span
+                >
+              </button>
+            } @else if (!isEcho(p)) {
+              <button
+                type="button"
+                class="text-muted hover:text-fg mt-1 text-xs"
+                [id]="'th-' + uid + '-' + p.id"
+                (click)="open(p.id)"
+              >
+                Reply in thread
+              </button>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+  </div>
+
+  @if (post) {
+    <aside
+      class="border-border bg-surface flex min-h-0 min-w-0 flex-col border-l @max-3xl:border-l-0"
+      aria-label="Thread"
+      [use]="setPanel"
+      data-panel
+    >
+      <header class="border-border flex items-center gap-2 border-b px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold">Thread</p>
+          <p class="text-muted text-xs"># marketing</p>
+        </div>
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+          aria-label="Close thread"
+          (click)="close()"
+          data-close
+        >
+          <icon name="lucide:x" class="size-4" />
+        </button>
+      </header>
+      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <div class="flex gap-2.5">
+          <chat-avatar [name]="name(post.who)" [tint]="tint(post.who)" />
+          <div class="min-w-0">
+            <p class="text-sm font-semibold">{{ name(post.who) }}</p>
+            <p class="text-sm break-words">{{ post.text }}</p>
+          </div>
+        </div>
+        <p
+          class="text-muted before:bg-border after:bg-border flex items-center gap-2 text-xs before:h-px before:flex-1 after:h-px after:flex-1"
+        >
+          {{ count(post) }}
+        </p>
+        <ol class="grid gap-3" data-thread-list>
+          @for (r of post.replies; track $index) {
+            <li class="flex gap-2.5">
+              <chat-avatar
+                [name]="name(r.who)"
+                [tint]="tint(r.who)"
+                size="size-7"
+              />
+              <div class="min-w-0">
+                <p class="text-sm">
+                  <b>{{ name(r.who) }}</b><span
+                    class="text-muted ml-1 text-xs"
+                    >{{ r.at }}</span
+                  >
+                </p>
+                <p class="text-sm break-words">{{ r.text }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+      <div class="grid gap-2 p-3">
+        <input
+          class="input w-full flex-none text-sm"
+          placeholder="Reply…"
+          aria-label="Reply in thread"
+          [value]="draft"
+          (input)="draft = $event.target.value"
+          (keydown)="onKey($event)"
+          data-reply
+        />
+        <div class="flex items-center justify-between gap-2">
+          <label class="relative flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              [checked]="also"
+              (change)="also = $event.target.checked"
+              data-also
+            />Also send to # marketing
+          </label>
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1"
+            [disabled]="!draft.trim()"
+            (click)="reply()"
+            data-send
+          >
+            Reply
+          </button>
+        </div>
+      </div>
+    </aside>
+  }
+</div>
