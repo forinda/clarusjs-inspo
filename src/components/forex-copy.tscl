@@ -1,0 +1,188 @@
+<script lang="ts">
+  // Copy trading: traders ranked by return, risk or popularity with drawdown beside every return (a return means little
+  // without it); pick one, set an amount and a copy stop-loss, and see what a typical trade of theirs means for you
+  // (eToro CopyTrader, ZuluTrade).
+  import { traders, copySorts, MIN_COPY } from "~/data/forex.ts";
+  import { usd, pct, noise } from "~/lib/fx.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  type T = (typeof traders)[number];
+  let sort = state<(typeof copySorts)[number]>("Return");
+  let pick = state(traders[0].name);
+  let amount = state("1000");
+  let stop = state(30);
+  let copying = state<string[]>([]);
+  const list = derived(() =>
+    [...traders].sort((a, b) =>
+      sort === "Return"
+        ? b.ret - a.ret
+        : sort === "Lowest risk"
+          ? a.risk - b.risk
+          : b.copiers - a.copiers,
+    ),
+  );
+  const sel = derived(() => traders.find((x) => x.name === pick) ?? traders[0]);
+  const amt = derived(() => Number(amount));
+  const err = derived(() =>
+    amt >= MIN_COPY ? "" : "The minimum to copy is " + usd(MIN_COPY, 0) + ".",
+  );
+  const spark = (x: T) => {
+    let v = 0;
+    const pts = Array.from(
+      { length: 12 },
+      (_, i) => (v += x.ret / 12 + noise(i, x.seed) * x.dd * 0.6),
+    );
+    const mn = Math.min(0, ...pts);
+    const mx = Math.max(...pts);
+    return pts
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          (i * 6.4).toFixed(1) +
+          " " +
+          (2 + 20 * (1 - (p - mn) / (mx - mn || 1))).toFixed(1),
+      )
+      .join(" ");
+  };
+  const riskCls = (r: number) =>
+    "rounded-full px-2 py-0.5 text-[11px] font-medium " +
+    (r <= 3
+      ? "bg-success-soft text-success"
+      : r <= 6
+        ? "bg-warning-soft text-fg"
+        : "bg-danger-soft text-danger");
+  const rowCls = (x: T) =>
+    "grid w-full grid-cols-[2.25rem_minmax(0,1fr)_4.5rem_auto] items-center gap-3 rounded-theme px-3 py-2 text-left text-sm " +
+    (x.name === pick ? "bg-accent-soft" : "hover:bg-surface-2");
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const onAmt = (e: Event) =>
+    (amount = (e.target as HTMLInputElement).value.replace(/[^0-9]/g, ""));
+  const onStop = (e: Event) =>
+    (stop = Number((e.target as HTMLInputElement).value));
+  const start = (e: Event) => {
+    e.preventDefault();
+    if (!err) copying = [...copying, sel.name];
+  };
+  const stopCopy = () => (copying = copying.filter((n) => n !== sel.name));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] overflow-hidden border @max-3xl:grid-cols-1"
+>
+  <div class="border-border border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b">
+    <div class="flex flex-wrap items-center gap-1 px-2 pb-3">
+      <h3 class="mr-auto font-semibold">Top traders, 12 months</h3>
+      @for (s of copySorts; track s) {
+        <button
+          type="button"
+          [class]="chip(sort === s)"
+          [aria-pressed]="sort === s"
+          (click)="sort = s"
+        >
+          {{ s }}
+        </button>
+      }
+    </div>
+    <ul class="grid gap-1" data-traders>
+      @for (x of list; track x.name) {
+        <li>
+          <button
+            type="button"
+            [class]="rowCls(x)"
+            [aria-pressed]="x.name === pick"
+            (click)="pick = x.name"
+          >
+            <span
+              class="bg-accent-soft text-accent grid size-9 place-items-center rounded-full text-xs font-bold"
+              >{{ initials(x.name) }}</span
+            >
+            <span class="min-w-0">
+              <span class="block truncate font-medium">{{ x.name }}</span>
+              <span class="text-muted text-xs"
+                >{{ x.copiers.toLocaleString("en-US") }} copiers ·
+                <span [class]="riskCls(x.risk)">Risk {{ x.risk }}</span></span
+              >
+            </span>
+            <svg viewBox="0 0 72 24" class="h-6 w-full" aria-hidden="true">
+              <path
+                [d]="spark(x)"
+                fill="none"
+                stroke="var(--success)"
+                stroke-width="1.5"
+              />
+            </svg>
+            <span class="text-right">
+              <span
+                class="num block font-semibold"
+                style="color: var(--success)"
+                >{{ pct(x.ret, 1) }}</span
+              >
+              <span class="text-muted num block text-xs"
+                >max dd {{ x.dd }}%</span
+              >
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+  <form
+    class="grid content-start gap-4 p-6 @max-md:p-4"
+    (submit)="start($event)"
+    novalidate
+    data-panel
+  >
+    <h3 class="font-semibold">Copy {{ sel.name }}</h3>
+    <p class="text-muted text-sm">
+      Up {{ sel.ret }}% in a year, with a worst fall of {{ sel.dd }}% along the
+      way.
+    </p>
+    @if (copying.includes(sel.name)) {
+      <p class="bg-success-soft rounded-theme p-3 text-sm" role="status">
+        You're copying {{ sel.name }} with {{ usd(amt, 0) }}. New trades open in
+        proportion.
+      </p>
+      <button type="button" class="btn justify-self-start" (click)="stopCopy()">
+        Stop copying
+      </button>
+    } @else {
+      <label class="grid gap-1 text-sm">
+        Amount (USD)
+        <input
+          class="input num flex-none"
+          inputmode="numeric"
+          [value]="amount"
+          (input)="onAmt($event)"
+          [aria-invalid]="err !== ''"
+          data-amt
+        />
+        @if (err) {
+          <span class="text-danger text-xs" role="alert">{{ err }}</span>
+        }
+      </label>
+      <label class="grid gap-1 text-sm">
+        <span class="flex justify-between"
+          >Copy stop-loss <b class="num">{{ stop }}%</b></span
+        >
+        <input
+          type="range"
+          min="5"
+          max="95"
+          step="5"
+          [value]="stop"
+          (input)="onStop($event)"
+          class="accent-[var(--accent)]"
+        />
+        <span class="text-muted text-xs"
+          >Stops copying if your copy falls to
+          {{ usd((amt || 0) * (1 - stop / 100), 0) }}.</span
+        >
+      </label>
+      <button type="submit" class="btn btn-primary justify-self-start">
+        Copy trader
+      </button>
+    }
+  </form>
+</div>

@@ -1,0 +1,109 @@
+<script lang="ts">
+  // Client sentiment: the share of traders long and short on each pair, sortable by how one-sided it is, and a plain
+  // contrarian reading for the crowded ones, since retail crowds tend to be on the wrong side (IG client sentiment,
+  // Myfxbook community outlook).
+  import { sentiment, CROWDED } from "~/data/forex.ts";
+  import { pairs, sym } from "~/lib/fx.ts";
+
+  type Row = (typeof sentiment)[number];
+  let crowdedOnly = state(false);
+  let byExtreme = state(true);
+  let pick = state<number>(sentiment[5].pair);
+  const lean = (r: Row) => Math.abs(r.long - 50);
+  const rows = derived(() => {
+    const xs = sentiment.filter(
+      (r) => !crowdedOnly || r.long >= CROWDED || r.long <= 100 - CROWDED,
+    );
+    return byExtreme ? [...xs].sort((a, b) => lean(b) - lean(a)) : xs;
+  });
+  const sel = derived(
+    () => sentiment.find((r) => r.pair === pick) ?? sentiment[0],
+  );
+  const read = (r: Row) =>
+    r.long >= CROWDED
+      ? "Most traders are long, a contrarian sell signal."
+      : r.long <= 100 - CROWDED
+        ? "Most traders are short, a contrarian buy signal."
+        : "Positioning is mixed, no signal either way.";
+  const w = (n: number) => "width:" + n + "%";
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const rowCls = (r: Row) =>
+    "grid w-full grid-cols-[5rem_minmax(0,1fr)_3.5rem] items-center gap-3 rounded-theme px-3 py-2 text-left text-sm transition-colors " +
+    (r.pair === pick ? "bg-accent-soft" : "hover:bg-surface-2");
+  const chg = (n: number) =>
+    (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n) + " pts";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] overflow-hidden border @max-3xl:grid-cols-1"
+>
+  <div class="border-border border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b">
+    <div class="flex flex-wrap items-center gap-2 px-2 pb-3">
+      <h3 class="mr-auto font-semibold">Client sentiment</h3>
+      <button
+        type="button"
+        [class]="chip(crowdedOnly)"
+        [aria-pressed]="crowdedOnly"
+        (click)="crowdedOnly = !crowdedOnly"
+        data-crowded
+      >
+        Crowded only
+      </button>
+      <button
+        type="button"
+        [class]="chip(byExtreme)"
+        [aria-pressed]="byExtreme"
+        (click)="byExtreme = !byExtreme"
+      >
+        Most one-sided first
+      </button>
+    </div>
+    <ul class="grid gap-1" data-rows>
+      @for (r of rows; track r.pair) {
+        <li>
+          <button
+            type="button"
+            [class]="rowCls(r)"
+            [aria-pressed]="r.pair === pick"
+            (click)="pick = r.pair"
+          >
+            <b class="font-mono">{{ sym(pairs[r.pair]) }}</b>
+            <span class="grid gap-1">
+              <span class="flex h-2 overflow-hidden rounded-full"
+                ><i class="bg-success" [style]="w(r.long)"></i
+                ><i class="bg-danger flex-1"></i
+              ></span>
+              <span class="text-muted flex justify-between text-xs"
+                ><span>{{ r.long }}% long</span
+                ><span>{{ 100 - r.long }}% short</span></span
+              >
+            </span>
+            <span class="text-muted num text-right text-xs">{{
+              chg(r.chg)
+            }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+  <div
+    class="grid content-start gap-3 p-6 @max-md:p-4"
+    aria-live="polite"
+    data-read
+  >
+    <h3 class="text-step-2 font-mono font-semibold">
+      {{ sym(pairs[sel.pair]) }}
+    </h3>
+    <p class="text-sm">
+      <b>{{ sel.long }}%</b> of clients long,
+      <b>{{ 100 - sel.long }}%</b> short; {{ chg(sel.chg) }} on the week.
+    </p>
+    <p class="bg-surface-2 rounded-theme p-3 text-sm">{{ read(sel) }}</p>
+    <p class="text-muted text-xs">
+      Crowded means {{ CROWDED }}% or more on one side. Sentiment is one input,
+      not a trade plan.
+    </p>
+  </div>
+</div>

@@ -1,0 +1,132 @@
+<script lang="ts">
+  // Position size calculator: balance, how much of it to risk and the stop distance give the lot size, so the stop
+  // decides the size and not the other way round (Babypips and Myfxbook calculators).
+  import { riskSteps } from "~/data/forex.ts";
+  import { pairs, sym, pipValueUsd, usd, LOT } from "~/lib/fx.ts";
+
+  let bal = state("10000");
+  let risk = state(1);
+  let stop = state("25");
+  let pi = state(0);
+  const b = derived(() => Number(bal));
+  const s = derived(() => Number(stop));
+  const err = derived(() =>
+    !(b > 0)
+      ? "Enter your account balance."
+      : !(s > 0)
+        ? "Stop-loss must be at least 0.1 pips."
+        : "",
+  );
+  const atRisk = derived(() => (b * risk) / 100);
+  const perPipPerLot = derived(() => pipValueUsd(1, pairs[pi]));
+  const lots = derived(() => (err ? 0 : atRisk / (s * perPipPerLot)));
+  const digitsOnly = (e: Event) =>
+    (e.target as HTMLInputElement).value.replace(/[^0-9.]/g, "");
+  const val = (e: Event) => Number((e.target as HTMLSelectElement).value);
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:bg-surface-2");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-2 overflow-hidden border @max-3xl:grid-cols-1"
+>
+  <form
+    class="border-border grid content-start gap-4 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+    (submit)="$event.preventDefault()"
+    novalidate
+  >
+    <h3 class="font-semibold">Position size</h3>
+    <label class="grid gap-1 text-sm">
+      Account balance (USD)
+      <input
+        class="input num flex-none"
+        inputmode="decimal"
+        [value]="bal"
+        (input)="bal = digitsOnly($event)"
+        data-bal
+      />
+    </label>
+    <div class="grid gap-1 text-sm">
+      <span>Risk per trade</span>
+      <div
+        class="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label="Risk per trade"
+      >
+        @for (r of riskSteps; track r) {
+          <button
+            type="button"
+            [class]="chip(risk === r)"
+            [aria-pressed]="risk === r"
+            (click)="risk = r"
+          >
+            {{ r }}%
+          </button>
+        }
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="grid gap-1 text-sm">
+        Stop-loss (pips)
+        <input
+          class="input num flex-none"
+          inputmode="decimal"
+          [value]="stop"
+          (input)="stop = digitsOnly($event)"
+          [aria-invalid]="!(s > 0)"
+          data-stop
+        />
+      </label>
+      <label class="grid gap-1 text-sm">
+        Pair
+        <select class="input flex-none" (change)="pi = val($event)" data-pair>
+          @for (p of pairs; track $index) {
+            <option [value]="$index" [selected]="pi === $index">
+              {{ sym(p) }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    @if (err) {
+      <p class="text-danger text-sm" role="alert">{{ err }}</p>
+    }
+  </form>
+  <div class="grid content-start gap-4 p-6 @max-md:p-4" aria-live="polite">
+    <p class="text-muted text-sm">Trade size</p>
+    <p class="text-step-4 num font-semibold" data-lots>
+      {{ lots.toFixed(2) }}
+      <span class="text-step-0 text-muted font-normal">lots</span>
+    </p>
+    <dl class="grid grid-cols-2 gap-3 text-sm">
+      <div>
+        <dt class="text-muted text-xs">Units</dt>
+        <dd class="num font-semibold">
+          {{ Math.round(lots * LOT).toLocaleString("en-US") }}
+        </dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">Mini / micro lots</dt>
+        <dd class="num font-semibold">
+          {{ (lots * 10).toFixed(1) }} / {{ (lots * 100).toFixed(0) }}
+        </dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">Money at risk</dt>
+        <dd class="num font-semibold">{{ usd(err ? 0 : atRisk) }}</dd>
+      </div>
+      <div>
+        <dt class="text-muted text-xs">Pip value at this size</dt>
+        <dd class="num font-semibold">{{ usd(lots * perPipPerLot) }}</dd>
+      </div>
+    </dl>
+    <p class="bg-surface-2 rounded-theme p-3 text-xs">
+      If {{ sym(pairs[pi]) }} hits your stop {{ s || 0 }} pips away you lose
+      {{ usd(err ? 0 : atRisk) }}, {{ risk }}% of the account. A wider stop
+      means a smaller position.
+    </p>
+  </div>
+</div>
