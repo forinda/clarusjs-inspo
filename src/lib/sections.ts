@@ -552,6 +552,71 @@ export const catalog: Record<
         label: "Directory",
         note: "Dense rows for large teams where cards get too long.",
       },
+      {
+        id: "departments",
+        label: "By department",
+        note: "Department chips with head counts filter the people grid. Shows how the company is shaped, not just who's in it.",
+      },
+      {
+        id: "bio",
+        label: "Bio panel",
+        note: "A list of names beside one large profile with photo and bio. Depth for each person without a page per person.",
+      },
+      {
+        id: "locations",
+        label: "By location",
+        note: "People grouped by region with their city. Shows a remote team's spread and the hours they overlap.",
+      },
+      {
+        id: "hiring",
+        label: "With a hiring card",
+        note: "The team grid ends in a dashed “This could be you” card linking to open roles. Turns the team page into a recruiting page.",
+      },
+      {
+        id: "advisors",
+        label: "Advisors",
+        note: "Named advisors with where they're from and what they help with. Borrowed credibility for an early-stage team.",
+      },
+      {
+        id: "org",
+        label: "Org chart",
+        note: "Founders above, team leads below, joined by a rule. Who leads what at a glance; keep it to two levels.",
+      },
+      {
+        id: "why",
+        label: "Why I joined",
+        note: "Tabs per person, each with one line on why they joined. Culture in their words, not a values list.",
+      },
+      {
+        id: "directory",
+        label: "Searchable directory",
+        note: "A compact list with search across name, role and city, plus a count. For teams too big to browse.",
+      },
+      {
+        id: "photos",
+        label: "Photo hover",
+        note: "Greyscale portraits turn to colour on hover with contact links. Uniform until you look closer.",
+      },
+      {
+        id: "leaders",
+        label: "Leaders first",
+        note: "Founders large with photo and bio, everyone else in a compact row below. Hierarchy without an org chart.",
+      },
+      {
+        id: "rituals",
+        label: "Team rituals",
+        note: "The team's week as four rituals beside a headcount. Tells candidates and customers how decisions get made.",
+      },
+      {
+        id: "contact",
+        label: "Your contact",
+        note: "One named person, their hours and reply time, with message and call buttons. A face to talk to, not a form.",
+      },
+      {
+        id: "groups",
+        label: "Team groups",
+        note: "Each team as stacked avatars that open into its members. The whole company in one compact grid.",
+      },
     ],
   },
   cases: {
