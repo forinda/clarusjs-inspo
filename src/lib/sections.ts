@@ -371,6 +371,71 @@ export const catalog: Record<
         label: "Featured story",
         note: "One quote with a concrete result plus three short quotes for breadth.",
       },
+      {
+        id: "video",
+        label: "Video stories",
+        note: "Short customer videos with a poster, length and the line they say. Faces and voices prove more than text; captions keep it readable muted.",
+      },
+      {
+        id: "wall",
+        label: "Wall of love, by source",
+        note: "Posts grouped by where they were said, with a filter per source and counts. Showing the source makes each quote checkable.",
+      },
+      {
+        id: "rating",
+        label: "Ratings summary",
+        note: "Average, star distribution and the reviews under it; a bar filters by stars, sort by recent or helpful. Mixed ratings read as honest, so 3 and 4 stars stay in.",
+      },
+      {
+        id: "logos",
+        label: "Logo switcher",
+        note: "Customer wordmarks as tabs; each opens its story with one hard number. Recognisable names first, the proof one click away.",
+      },
+      {
+        id: "metrics",
+        label: "Results first",
+        note: "Each card leads with a before → after number, then the quote that explains it. Numbers carry the claim; the person makes it believable.",
+      },
+      {
+        id: "social",
+        label: "Social posts",
+        note: "Quotes kept in the shape of the post they came from, with handle, date and likes. Feels unprompted, which is the point.",
+      },
+      {
+        id: "roles",
+        label: "By team",
+        note: "Tabs for Engineering, Product, Marketing and Founders, two quotes each. Visitors find someone in their own job.",
+      },
+      {
+        id: "portrait",
+        label: "Portrait spotlight",
+        note: "One big photo and one long quote at a time, with named chips to jump between people. Depth over breadth.",
+      },
+      {
+        id: "journey",
+        label: "Customer journey",
+        note: "One customer's first week, month, half-year and year as steps. Shows the product keeps paying off, not just the first impression.",
+      },
+      {
+        id: "switch",
+        label: "Switching stories",
+        note: "Pick what you're moving from: spreadsheets, legacy BI or a homegrown stack. Reasons, typical switch time and a quote from someone who did it.",
+      },
+      {
+        id: "badges",
+        label: "Review-site badges",
+        note: "Standings from independent review sites; each badge filters the quotes from that site. Third-party scores borrow trust the brand can't claim itself.",
+      },
+      {
+        id: "community",
+        label: "Community wall",
+        note: "A grid of customer initials with the headline count; pointing at or picking one shows that person's line. Scale first, a voice on demand.",
+      },
+      {
+        id: "highlight",
+        label: "Highlighted pull quote",
+        note: "Editorial quote with its key phrase marked, and the full story a click away. The mark tells skimmers what to take away.",
+      },
     ],
   },
   faq: {
