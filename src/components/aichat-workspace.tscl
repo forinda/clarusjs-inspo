@@ -1,14 +1,10 @@
 <script lang="ts">
+  import { project, people, LIMIT, threads, branches } from "~/data/aichat.ts";
   // Project workspace: instructions and knowledge files feed every thread (with a context meter), teammates and
   // Atlas share one thread, and an edited message keeps its earlier versions as branches (‹ 2/3 ›).
   // New turns go through <kit-composer>, keyed per thread.
-  import { fake, fakeList, initials } from "~/lib/fake.ts";
-  import { mockReply } from "~/lib/editor/provider.ts";
-  const project =
-    fake(921, (f) =>
-      f.helpers.arrayElement(["Juniper", "Northlake", "Fernway", "Calder"]),
-    ) + " site relaunch";
-  const people = fakeList(922, 4, (f) => f.person.fullName());
+  import { initials } from "~/lib/fake.ts";
+
   let instructions = state(
     "You help the web team relaunch the marketing site. Keep answers short, cite the brand guide, and write in British English.",
   );
@@ -20,7 +16,6 @@
     { name: "Competitor teardown.pdf", tokens: 11200, on: false },
     { name: "Analytics Q3.xlsx", tokens: 5300, on: false },
   ]);
-  const LIMIT = 32000;
   const used = derived(
     () =>
       Math.round(instructions.length / 4) +
@@ -56,25 +51,9 @@
   const onInstr = (e: Event) =>
     (instructions = (e.target as HTMLTextAreaElement).value);
 
-  const threads = [
-    "Homepage hero options",
-    "Pricing FAQ rewrite",
-    "Navigation audit",
-  ];
   let active = state(0);
   let panel = state(false);
   let shared = state(false);
-  // The edited message: three versions, each with its own reply (branches, not overwrites).
-  const branches = [
-    "Draft three hero headlines for the relaunch",
-    "Draft three hero headlines that mention speed",
-    "Draft three short hero headlines for developers",
-  ].map((q) => ({
-    q,
-    a: mockReply([{ role: "user", text: q }], { tools: [] }, 31),
-    // the files that answer was written with (the knowledge files switched on at the time)
-    files: 3,
-  }));
   let branch = state(1);
   const b = derived(() => branches[branch]);
   const stepBranch = (d: number) =>

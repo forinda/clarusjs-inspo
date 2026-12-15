@@ -1,8 +1,16 @@
 <script lang="ts">
+  import {
+    people,
+    presets,
+    links,
+    members,
+    lines,
+    tools,
+  } from "~/data/prims/overlays.ts";
   // Popover, Positioning, PreviewCard and Tooltip demos. Floating layers use CSS anchor positioning
   // where supported, with absolute positioning inside a relative wrapper as the fallback.
-  import { fake, fakeList, initials } from "~/lib/fake.ts";
-  import { pic } from "~/lib/img.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
+
   import { dismissable, focusIn } from "~/lib/prims/overlays.ts";
   const { name, demo = 0 } = defProps<{ name: string; demo?: number }>();
 
@@ -16,11 +24,6 @@
   let shareOpen = state(false);
   let copied = state(false);
   let access = state("Anyone at the company");
-  const people = fakeList(
-    310,
-    4,
-    (f) => `${f.person.firstName()} ${f.person.lastName()}`,
-  );
   const toggleShare = () => {
     if (!shareOpen) remember();
     shareOpen = !shareOpen;
@@ -81,13 +84,6 @@
   let rendered = state<Side>("bottom");
   let fallbackPos = state(""); // left/top for browsers without anchor positioning
   let stage: HTMLElement | null = null;
-  const presets: [string, number, number][] = [
-    ["Centre", 50, 50],
-    ["Top edge", 50, 8],
-    ["Bottom edge", 50, 90],
-    ["Left edge", 14, 50],
-    ["Right edge", 86, 50],
-  ];
   // Physical keywords; centre uses span-all + anchor-center because Chrome won't flip a plain `center` area.
   const area = derived(() => {
     const vert = side === "top" || side === "bottom";
@@ -203,62 +199,12 @@
   const seg =
     "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs capitalize aria-pressed:bg-surface aria-pressed:shadow-sm";
 
-  // ── PreviewCard: open after 500 ms; the part keeps it 300 ms after leaving so the pointer can reach it ──
-  const site = fake(312, (f) => ({
-    domain: f.internet.domainName(),
-    title: f.company.catchPhrase(),
-    desc: f.company.buzzPhrase(),
-  }));
-  const links: Record<
-    string,
-    { url: string; title: string; desc: string; img: string }
-  > = {
-    effect: {
-      url: "effect.website",
-      title: "Effect – the missing standard library for TypeScript",
-      desc: "Build robust apps with typed errors, retries, concurrency and resource safety out of the box.",
-      img: pic("prim-preview-effect", 560, 280),
-    },
-    other: {
-      url: site.domain,
-      title: site.title,
-      desc: `Guides and examples to ${site.desc}.`,
-      img: pic("prim-preview-other", 560, 280),
-    },
-  };
-  const members = fakeList(313, 3, (f) => {
-    const n = `${f.person.firstName()} ${f.person.lastName()}`;
-    return {
-      name: n,
-      handle: n.split(" ")[0].toLowerCase(),
-      role: f.person.jobTitle(),
-      company: f.company.name(),
-      city: f.location.city(),
-      text: "",
-    };
-  });
-  const lines = [
-    "can you check the copy on the pricing page before Friday?",
-    "the invoices look right now, thanks for the quick fix.",
-    "I'll run the release checklist after lunch.",
-  ];
   members.forEach((m, i) => (m.text = lines[i]));
   // The demo links go nowhere: keep the page (and its #hash router) where it is.
   const noNav = (e: MouseEvent) => {
     if ((e.target as Element).closest("a")) e.preventDefault();
   };
 
-  // ── Tooltip: 600 ms open delay, instant when moving to a neighbour within 300 ms ──
-  // ponytail: remove when https://github.com/forinda/clarusjs/issues/1255 lands
-  // ponytail: the parts open every tooltip after the same delay; no "warm" skip-delay between neighbours (upstream gap).
-  const tools = [
-    { id: "bold", label: "Bold", keys: "⌘B" },
-    { id: "italic", label: "Italic", keys: "⌘I" },
-    { id: "link", label: "Insert link", keys: "⌘K" },
-    { id: "list", label: "Bulleted list", keys: "⌘⇧8" },
-    { id: "image", label: "Add image", keys: "" },
-    { id: "undo", label: "Undo", keys: "⌘Z" },
-  ];
   let tip = state("");
   let tipTimer = 0;
   let closedAt = 0;

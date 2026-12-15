@@ -1,140 +1,29 @@
 <script lang="ts">
+  import {
+    people,
+    issues,
+    today,
+    order,
+    views,
+    listOrder,
+    boardCols,
+    weeks,
+    bars,
+    cells,
+    scopeLine,
+    doneLine,
+    breakdowns,
+    subtasks,
+    activity,
+    quarters,
+    initiatives,
+    teams,
+    titles,
+  } from "~/data/pm.ts";
   const { variant = "list" } = defProps<{ variant?: string }>();
 
   // ---- shared data ----
-  const people: Record<string, string> = {
-    MR: "Maya Reyes",
-    JP: "Jonah Park",
-    PS: "Priya Shah",
-    LV: "Leo Varga",
-    AO: "Ada Okafor",
-  };
-  // pri: 0 none, 1 urgent, 2 high, 3 medium, 4 low. d = day in December (0 = no date)
-  const issues = [
-    {
-      id: "ACM-101",
-      title: "Draft launch announcement",
-      status: "In progress",
-      pri: 2,
-      who: "MR",
-      label: "Content",
-      d: 12,
-      pts: 3,
-    },
-    {
-      id: "ACM-102",
-      title: "Redesign booking confirmation email",
-      status: "In review",
-      pri: 3,
-      who: "PS",
-      label: "Design",
-      d: 10,
-      pts: 2,
-    },
-    {
-      id: "ACM-103",
-      title: "Fix rounding on invoice totals",
-      status: "Todo",
-      pri: 1,
-      who: "JP",
-      label: "Bug",
-      d: 8,
-      pts: 1,
-    },
-    {
-      id: "ACM-104",
-      title: "Move client files to the shared drive",
-      status: "Todo",
-      pri: 3,
-      who: "LV",
-      label: "Ops",
-      d: 16,
-      pts: 2,
-    },
-    {
-      id: "ACM-105",
-      title: "Kickoff call script for Globex",
-      status: "Backlog",
-      pri: 4,
-      who: "AO",
-      label: "Sales",
-      d: 0,
-      pts: 1,
-    },
-    {
-      id: "ACM-106",
-      title: "Update privacy policy page",
-      status: "Done",
-      pri: 3,
-      who: "MR",
-      label: "Legal",
-      d: 3,
-      pts: 1,
-    },
-    {
-      id: "ACM-107",
-      title: "Intake form: add consent step",
-      status: "In progress",
-      pri: 2,
-      who: "PS",
-      label: "Design",
-      d: 14,
-      pts: 5,
-    },
-    {
-      id: "ACM-108",
-      title: "Quarterly review deck for Northwind",
-      status: "Todo",
-      pri: 2,
-      who: "JP",
-      label: "Sales",
-      d: 18,
-      pts: 3,
-    },
-    {
-      id: "ACM-109",
-      title: "Set up holiday auto-replies",
-      status: "Backlog",
-      pri: 0,
-      who: "LV",
-      label: "Ops",
-      d: 0,
-      pts: 1,
-    },
-    {
-      id: "ACM-110",
-      title: "Speed up the pricing page",
-      status: "Done",
-      pri: 3,
-      who: "JP",
-      label: "Bug",
-      d: 5,
-      pts: 2,
-    },
-    {
-      id: "ACM-111",
-      title: "Shot list for the team photo day",
-      status: "In review",
-      pri: 4,
-      who: "AO",
-      label: "Content",
-      d: 11,
-      pts: 1,
-    },
-    {
-      id: "ACM-112",
-      title: "Accessibility pass on all forms",
-      status: "Todo",
-      pri: 3,
-      who: "PS",
-      label: "Design",
-      d: 21,
-      pts: 3,
-    },
-  ];
   type Issue = (typeof issues)[number];
-  const today = 9;
-  const order = ["Backlog", "Todo", "In progress", "In review", "Done"];
   const priName = (p: number) =>
     ["No priority", "Urgent", "High", "Medium", "Low"][p];
   const due = (d: number) => (d ? "Dec " + d : "—");
@@ -165,10 +54,7 @@
     (w === "MR" || w === "LV"
       ? "bg-accent-soft text-fg"
       : "bg-surface-2 text-fg border border-border");
-  const views = ["All issues", "Active", "Backlog"];
-
   // ---- list: collapsible groups ----
-  const listOrder = ["In progress", "In review", "Todo", "Backlog", "Done"];
   let closed = state<string[]>(["Done"]);
   const toggleGroup = (g: string) =>
     (closed = closed.includes(g)
@@ -177,7 +63,6 @@
   let sel = state("ACM-107");
 
   // ---- board: click → to move a card on ----
-  const boardCols = ["Todo", "In progress", "In review", "Done"];
   let cards = state(
     issues.filter((i) => i.status !== "Backlog").map((i) => ({ ...i })),
   );
@@ -230,57 +115,16 @@
   );
 
   // ---- timeline: 8 weeks ----
-  const weeks = [
-    "Nov 23",
-    "Nov 30",
-    "Dec 7",
-    "Dec 14",
-    "Dec 21",
-    "Dec 28",
-    "Jan 4",
-    "Jan 11",
-  ];
-  const bars = [
-    { name: "Website refresh", who: "MR", s: 0, n: 4, done: 70, after: "" },
-    { name: "Client portal beta", who: "JP", s: 1, n: 4, done: 45, after: "" },
-    {
-      name: "Intake form v2",
-      who: "PS",
-      s: 4,
-      n: 3,
-      done: 0,
-      after: "Client portal beta",
-    },
-    { name: "Holiday campaign", who: "AO", s: 2, n: 3, done: 30, after: "" },
-    {
-      name: "Northwind rollout",
-      who: "LV",
-      s: 5,
-      n: 3,
-      done: 0,
-      after: "Website refresh",
-    },
-  ];
   let bar = state(1);
   // today = Dec 9 → week 2, day 2 of 7
   const todayPct = ((2 + 2 / 7) / 8) * 100;
 
   // ---- calendar: December 2026 (Dec 1 is a Tuesday) ----
-  const cells = [
-    { n: 30, out: true },
-    ...Array.from({ length: 31 }, (_, i) => ({ n: i + 1, out: false })),
-    { n: 1, out: true },
-    { n: 2, out: true },
-    { n: 3, out: true },
-  ];
   const onDay = (n: number) => issues.filter((i) => i.d === n);
   let day = state(10);
   const dayIssues = derived(() => onDay(day));
 
   // ---- sprint / cycle ----
-  // burn-up over 14 days; scope grows, completed is known up to today (day 9)
-  const scopeLine = [28, 28, 28, 30, 30, 31, 31, 34, 34, 34, 34, 34, 34, 34];
-  const doneLine = [0, 2, 3, 5, 8, 9, 12, 14, 17, 19];
   const X = (i: number) => (i / 13) * 300;
   const Y = (v: number) => 130 - (v / 40) * 120;
   const scopePath = scopeLine
@@ -294,7 +138,6 @@
   const doneEdge = doneLine
     .map((v, i) => (i ? "L" : "M") + X(i) + " " + Y(v))
     .join(" ");
-  const breakdowns = ["Assignees", "Labels", "Priority"];
   let breakdown = state("Assignees");
   const rows = derived(() =>
     breakdown === "Assignees"
@@ -324,30 +167,11 @@
   let status = state("In progress");
   const cycle = () =>
     (status = order[(order.indexOf(status) + 1) % order.length]);
-  let subs = state([
-    { t: "Write consent copy with Legal", done: true },
-    { t: "Add checkbox + link to policy", done: true },
-    { t: "Store consent timestamp", done: false },
-    { t: "Test on mobile and screen reader", done: false },
-  ]);
+  let subs = state(subtasks);
   const flipSub = (i: number) =>
     (subs = subs.map((s, j) => (j === i ? { ...s, done: !s.done } : s)));
   const subsDone = derived(() => subs.filter((s) => s.done).length);
-  let feed = state([
-    { who: "MR", what: "created the issue", when: "Dec 2", text: "" },
-    {
-      who: "PS",
-      what: "moved from Todo to In progress",
-      when: "Dec 4",
-      text: "",
-    },
-    {
-      who: "JP",
-      what: "commented",
-      when: "Dec 7",
-      text: "Can we reuse the checkbox from the booking flow? Same wording works for both.",
-    },
-  ]);
+  let feed = state(activity);
   let draft = state("");
   const onDraft = (e: Event) =>
     (draft = (e.target as HTMLTextAreaElement).value);
@@ -361,58 +185,6 @@
   };
 
   // ---- roadmap ----
-  const quarters = ["Q4 2026", "Q1 2027", "Q2 2027", "Q3 2027"];
-  const initiatives = [
-    {
-      name: "Self-serve booking",
-      team: "Product",
-      health: "On track",
-      s: 0,
-      n: 2,
-      pct: 60,
-    },
-    {
-      name: "New brand rollout",
-      team: "Marketing",
-      health: "At risk",
-      s: 0,
-      n: 3,
-      pct: 35,
-    },
-    {
-      name: "Client portal",
-      team: "Product",
-      health: "On track",
-      s: 1,
-      n: 2,
-      pct: 10,
-    },
-    {
-      name: "Second location",
-      team: "Operations",
-      health: "Off track",
-      s: 1,
-      n: 3,
-      pct: 5,
-    },
-    {
-      name: "Referral program",
-      team: "Marketing",
-      health: "On track",
-      s: 2,
-      n: 2,
-      pct: 0,
-    },
-    {
-      name: "Billing migration",
-      team: "Operations",
-      health: "On track",
-      s: 0,
-      n: 1,
-      pct: 85,
-    },
-  ];
-  const teams = ["All", "Product", "Marketing", "Operations"];
   let team = state("All");
   const shownInit = derived(() =>
     team === "All" ? initiatives : initiatives.filter((i) => i.team === team),
@@ -428,16 +200,6 @@
   const tab = (on: boolean) =>
     "rounded-theme px-2.5 py-1 text-step-s transition-colors " +
     (on ? "bg-surface-2 text-fg font-medium" : "text-muted hover:text-fg");
-  const titles: Record<string, string> = {
-    list: "Issues",
-    board: "Board",
-    table: "Tasks",
-    timeline: "Timeline",
-    calendar: "Calendar",
-    sprint: "Cycle 24",
-    detail: "ACM-107",
-    roadmap: "Roadmap",
-  };
 </script>
 
 <section class="section bg-surface-2">

@@ -35,6 +35,7 @@ Every variant on the site has to earn its place:
 
 - **Every brand is made up.** No real company names, logos or products.
 - **Demo data is seeded.** Use `fake()` / `fakeList()` from `src/lib/fake.ts`, so the server render and the browser match. Import Faker only from `@faker-js/faker/locale/en`.
+- **Demo data lives in `src/data/`, not in components.** The lists, records, copy and fixed numbers a component shows go in its kind's module, `src/data/<kind>.ts` (Components page demos: `src/data/prims/<group>.ts`), as plain typed `export const`s. The component imports them and keeps only state, handlers and derived values. A `state()` that starts from data starts from the export (`let subs = state(subtasks)`); update it with new arrays, never by mutating the export.
 - **Photos** come from `pic()` in `src/lib/img.ts`. Avatars use initials.
 - **Icons:** `<icon name="lucide:…" />`, with a static name.
 - **No new dependencies** without discussing it in an issue first.

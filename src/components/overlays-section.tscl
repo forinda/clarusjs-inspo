@@ -1,4 +1,13 @@
 <script lang="ts">
+  import {
+    commands,
+    files,
+    tasks,
+    orders,
+    tools,
+    users,
+    thread,
+  } from "~/data/overlays.ts";
   const { variant = "command" } = defProps<{ variant?: string }>();
 
   const initials = (n: string) =>
@@ -24,44 +33,6 @@
   // Every overlay lives inside .stage (position: relative), never fixed to the viewport,
   // because sections render inside scaled previews.
 
-  // ── command palette ──────────────────────────────────────────────────
-  const commands = [
-    {
-      group: "Suggestions",
-      label: "New appointment",
-      icon: "plus",
-      keys: ["N"],
-    },
-    {
-      group: "Suggestions",
-      label: "Search clients",
-      icon: "search",
-      keys: ["/"],
-    },
-    {
-      group: "Suggestions",
-      label: "Invite a teammate",
-      icon: "user-plus",
-      keys: [],
-    },
-    { group: "Go to", label: "Calendar", icon: "calendar", keys: ["G", "C"] },
-    { group: "Go to", label: "Inbox", icon: "inbox", keys: ["G", "I"] },
-    { group: "Go to", label: "Reports", icon: "chart", keys: ["G", "R"] },
-    { group: "Go to", label: "Settings", icon: "settings", keys: ["G", "S"] },
-    {
-      group: "Actions",
-      label: "Toggle dark mode",
-      icon: "moon",
-      keys: ["⌘", "⇧", "L"],
-    },
-    {
-      group: "Actions",
-      label: "Copy page link",
-      icon: "link",
-      keys: ["⌘", "⇧", "C"],
-    },
-    { group: "Actions", label: "Export as CSV", icon: "download", keys: [] },
-  ];
   let cmdOpen = state(true);
   let cmdQuery = state("");
   let cmdHi = state(0);
@@ -122,12 +93,6 @@
   ]);
   let paused = state(false);
   let seq = 0;
-  const files = [
-    "Intake form.pdf",
-    "Price list 2027.xlsx",
-    "Waiver template.docx",
-    "Team photo.jpg",
-  ];
   let archived = state<string[]>([]);
   const dismiss = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
   const later = (id: number) =>
@@ -173,12 +138,6 @@
   let showDone = state(true);
   let compact = state(false);
   let moved = state("");
-  const tasks = [
-    { t: "Confirm Friday bookings", done: false, who: "MR" },
-    { t: "Send intake forms to new clients", done: true, who: "JP" },
-    { t: "Update holiday opening hours", done: false, who: "PS" },
-    { t: "Order exam-room supplies", done: true, who: "LV" },
-  ];
   const visibleTasks = derived(() =>
     showDone ? tasks : tasks.filter((t) => !t.done),
   );
@@ -245,41 +204,6 @@
     revoking = "";
   };
 
-  // ── drawer ───────────────────────────────────────────────────────────
-  const orders = [
-    {
-      id: "#1042",
-      client: "Northwind Clinic",
-      item: "Annual plan · 12 seats",
-      total: "$2,880",
-      status: "Paid",
-      date: "Dec 8",
-    },
-    {
-      id: "#1041",
-      client: "Globex Studio",
-      item: "Monthly plan · 4 seats",
-      total: "$96",
-      status: "Pending",
-      date: "Dec 7",
-    },
-    {
-      id: "#1040",
-      client: "Stark Interiors",
-      item: "Add-on · SMS reminders",
-      total: "$29",
-      status: "Paid",
-      date: "Dec 5",
-    },
-    {
-      id: "#1039",
-      client: "Umbrella Health",
-      item: "Annual plan · 40 seats",
-      total: "$9,600",
-      status: "Refunded",
-      date: "Dec 2",
-    },
-  ];
   let drawer = state(-1);
   let lastDrawer = state(0);
   const openDrawer = (i: number) => {
@@ -294,15 +218,6 @@
         ? "bg-warning-soft text-fg"
         : "bg-surface-2 text-muted line-through");
 
-  // ── tooltip: open delay, instant when moving between neighbours ──────
-  const tools = [
-    { id: "bold", label: "Bold", keys: "⌘B" },
-    { id: "italic", label: "Italic", keys: "⌘I" },
-    { id: "link", label: "Insert link", keys: "⌘K" },
-    { id: "list", label: "Bulleted list", keys: "⌘⇧8" },
-    { id: "image", label: "Add image", keys: "" },
-    { id: "undo", label: "Undo", keys: "⌘Z" },
-  ];
   let tip = state("link"); // starts open so the resting preview shows one
   let tipTimer = 0;
   let closedAt = 0;
@@ -318,55 +233,6 @@
     tip = "";
   };
 
-  // ── hover card: open delay + close grace so the pointer can reach it ─
-  const users: Record<
-    string,
-    {
-      name: string;
-      role: string;
-      org: string;
-      bio: string;
-      time: string;
-      stats: [string, string][];
-    }
-  > = {
-    maya: {
-      name: "Maya Reyes",
-      role: "Operations lead",
-      org: "Northwind",
-      bio: "Runs scheduling for 4 clinics. Ask me about the new booking flow.",
-      time: "14:20 local",
-      stats: [
-        ["128", "Tasks"],
-        ["36", "Docs"],
-        ["4", "Teams"],
-      ],
-    },
-    jonah: {
-      name: "Jonah Park",
-      role: "Front desk",
-      org: "Northwind",
-      bio: "Mornings at the Lisbon site. Handles walk-ins and insurance questions.",
-      time: "14:20 local",
-      stats: [
-        ["64", "Tasks"],
-        ["9", "Docs"],
-        ["2", "Teams"],
-      ],
-    },
-    priya: {
-      name: "Priya Shah",
-      role: "Designer",
-      org: "Globex Studio",
-      bio: "Contractor working on signage and the patient welcome pack.",
-      time: "19:50 local",
-      stats: [
-        ["22", "Tasks"],
-        ["14", "Docs"],
-        ["1", "Team"],
-      ],
-    },
-  };
   let card = state("jonah"); // starts open for the preview; closes once the pointer moves through the thread
   let cardTimer = 0;
   const cardIn = (id: string) => {
@@ -381,23 +247,6 @@
     cardTimer = setTimeout(() => (card = ""), 300) as unknown as number;
   };
   const cardKeep = () => clearTimeout(cardTimer);
-  const thread = [
-    {
-      who: "maya",
-      text: "Moved the Friday physio slots to the afternoon so the new room is free in the mornings.",
-      when: "9:12",
-    },
-    {
-      who: "jonah",
-      text: "Great. I'll call the three clients who were booked before noon.",
-      when: "9:20",
-    },
-    {
-      who: "priya",
-      text: "Door sign for the new room is ready, attached the print file.",
-      when: "10:02",
-    },
-  ];
 </script>
 
 <section class="section bg-surface-2">
@@ -439,7 +288,9 @@
             class="rounded-theme border-border bg-surface text-muted hover:text-fg flex items-center gap-2 border px-2.5 py-1 text-sm"
             (click)="cmdOpen = true"
           >
-            <icon name="lucide:search" class="size-3.5" /><span class="@max-md:sr-only">Search</span
+            <icon name="lucide:search" class="size-3.5" /><span
+              class="@max-md:sr-only"
+              >Search</span
             ><span [class]="kbd">⌘K</span>
           </button>
         }
@@ -576,7 +427,9 @@
               <span class="flex items-center gap-1 @max-md:hidden"
                 ><kbd [class]="kbd">esc</kbd> Close</span
               >
-              <span class="ml-auto @max-md:hidden">{{ cmdList.length }} commands</span>
+              <span class="ml-auto @max-md:hidden"
+                >{{ cmdList.length }} commands</span
+              >
             </footer>
           </div>
         }

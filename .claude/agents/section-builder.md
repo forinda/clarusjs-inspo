@@ -12,6 +12,7 @@ You build the Gallery: categories ("kinds") and their variants. A kind is `src/c
 - **Live where cheap.** Tabs switch, filters filter, forms validate, drag works. A static picture belongs on a screenshot site.
 - **Themeable.** Only theme tokens: `bg-surface`, `text-muted`, `border-border`, `bg-accent`, `bg-accent-soft`, `rounded-theme`, `text-step-*`, status colours and their `-soft` forms, `.section`. It must follow every theme in light and dark.
 - **Responsive.** From 390px up, with no horizontal overflow except in areas meant to scroll. Watch for: the global `.input` sets `flex: 1`, so add `flex-none` when sizing one; `truncate` inside a grid needs `grid-cols-[minmax(0,1fr)]`.
+- **Data in `src/data/<kind>.ts`.** Lists, records, copy and fixed numbers go there as typed exports; the component keeps state, handlers and derived values only (CONTRIBUTING, Content rules).
 - **Registry edits are surgical.** Add your kind at the end of the union, the group list, `appKinds` and presets. Never reorder.
 - **Deliberate shortcuts** (simulated progress, fixed clocks) get a `// ponytail:` comment naming the limit. Use a fixed "now" so the server and browser renders match.
 

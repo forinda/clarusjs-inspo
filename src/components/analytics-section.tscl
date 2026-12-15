@@ -1,4 +1,25 @@
 <script lang="ts">
+  import {
+    W,
+    H,
+    metrics,
+    groupings,
+    exFilters,
+    chartTypes,
+    scPeriods,
+    kpis,
+    presets,
+    segments,
+    months,
+    steps,
+    funnelSegs,
+    cohortWeeks,
+    regions,
+    pivotCols,
+    latMax,
+    schema,
+    defaultSql,
+  } from "~/data/analytics.ts";
   const { variant = "explore" } = defProps<{ variant?: string }>();
   // BI / analytics patterns for a fabricated product ("Tallyline"). Charts are inline SVG from seeded numbers:
   // deterministic, so the server render and hydration agree. Status tokens carry direction: success up, danger down,
@@ -59,9 +80,6 @@
     "fill-accent-4",
   ];
   const dots = ["bg-accent", "bg-accent-2", "bg-accent-3", "bg-accent-4"];
-  // Shared chart frame: viewBox W×H, 16px top, 24px axis at the bottom, band layout so lines and bars share x.
-  const W = 640;
-  const H = 220;
   const y0 = H - 24;
   const band = (n: number) => (W - 48) / n;
   const xAt = (i: number, n: number) => 40 + (i + 0.5) * band(n);
@@ -105,42 +123,7 @@
   // ---------- explore: metric + group-by + filters rebuild one chart ----------
   const days = Array.from({ length: 14 }, (_, i) => "Dec " + (i + 1));
   const dayIdx = days.map((_, i) => i);
-  const metrics = [
-    { id: "signups", label: "Signups", base: 420, fmt: "n" },
-    { id: "active", label: "Active users", base: 5200, fmt: "n" },
-    { id: "revenue", label: "Revenue", base: 18400, fmt: "$" },
-    { id: "conv", label: "Conversion rate", base: 3.4, fmt: "%" },
-  ];
-  const groupings: Record<string, { name: string; share: number }[]> = {
-    None: [{ name: "All", share: 1 }],
-    Plan: [
-      { name: "Free", share: 0.55 },
-      { name: "Pro", share: 0.3 },
-      { name: "Team", share: 0.15 },
-    ],
-    Country: [
-      { name: "US", share: 0.38 },
-      { name: "UK", share: 0.22 },
-      { name: "DE", share: 0.18 },
-      { name: "BR", share: 0.22 },
-    ],
-    Device: [
-      { name: "Desktop", share: 0.62 },
-      { name: "Mobile", share: 0.38 },
-    ],
-  };
   const groupKeys = Object.keys(groupings);
-  const exFilters = [
-    { id: "internal", label: "Exclude internal", f: 0.96 },
-    { id: "paid", label: "Paid only", f: 0.34 },
-    { id: "new", label: "New users", f: 0.46 },
-  ];
-  const chartTypes = [
-    { id: "line", label: "Line" },
-    { id: "bar", label: "Bar" },
-    { id: "area", label: "Area" },
-    { id: "table", label: "Table" },
-  ];
   let metric = state("signups");
   let groupBy = state("Plan");
   let exOn = state<string[]>(["internal"]);
@@ -206,67 +189,6 @@
   const exKey = (e: KeyboardEvent) => (hov = stepKey(e, hov, days.length));
 
   // ---------- scorecard: value vs target, sparkline, period-over-period ----------
-  const scPeriods = [
-    { id: "7D", label: "7 days", mult: 0.24 },
-    { id: "30D", label: "30 days", mult: 1 },
-    { id: "QTD", label: "quarter to date", mult: 2.6 },
-  ];
-  const kpis = [
-    {
-      id: "rev",
-      label: "Net revenue",
-      base: 184000,
-      fmt: "$",
-      tgt: 1.02,
-      rate: false,
-      lower: false,
-    },
-    {
-      id: "mau",
-      label: "Active users",
-      base: 48200,
-      fmt: "n",
-      tgt: 0.97,
-      rate: false,
-      lower: false,
-    },
-    {
-      id: "trial",
-      label: "Trial → paid",
-      base: 14.2,
-      fmt: "%",
-      tgt: 1.04,
-      rate: true,
-      lower: false,
-    },
-    {
-      id: "churn",
-      label: "Logo churn",
-      base: 2.6,
-      fmt: "%",
-      tgt: 0.95,
-      rate: true,
-      lower: true,
-    },
-    {
-      id: "nps",
-      label: "NPS",
-      base: 41,
-      fmt: "pts",
-      tgt: 1.0,
-      rate: true,
-      lower: false,
-    },
-    {
-      id: "aov",
-      label: "Avg order value",
-      base: 86,
-      fmt: "$",
-      tgt: 0.99,
-      rate: true,
-      lower: false,
-    },
-  ];
   let scP = state("30D");
   const cards = derived(() => {
     const pi = scPeriods.findIndex((p) => p.id === scP);
@@ -322,60 +244,6 @@
   );
 
   // ---------- filterbar: date preset + compare + segment drive every tile ----------
-  const presets = [
-    {
-      id: "7d",
-      label: "Last 7 days",
-      short: "7d",
-      n: 7,
-      per: 3200,
-      unit: "day",
-    },
-    {
-      id: "30d",
-      label: "Last 30 days",
-      short: "30d",
-      n: 30,
-      per: 3200,
-      unit: "day",
-    },
-    {
-      id: "90d",
-      label: "Last 90 days",
-      short: "90d",
-      n: 13,
-      per: 22400,
-      unit: "week",
-    },
-    {
-      id: "ytd",
-      label: "Year to date",
-      short: "YTD",
-      n: 12,
-      per: 96000,
-      unit: "month",
-    },
-  ];
-  const segments = [
-    { id: "all", label: "All users", f: 1, conv: 1 },
-    { id: "new", label: "New visitors", f: 0.44, conv: 0.7 },
-    { id: "ret", label: "Returning", f: 0.56, conv: 1.25 },
-    { id: "ent", label: "Enterprise accounts", f: 0.06, conv: 2.4 },
-  ];
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
   let preset = state("30d");
   let compare = state(true);
   let segment = state("all");
@@ -463,20 +331,6 @@
   };
 
   // ---------- funnel: step bars, conversion from previous and from start ----------
-  const steps = [
-    "Viewed pricing",
-    "Started signup",
-    "Verified email",
-    "Created workspace",
-    "Invited a teammate",
-  ];
-  const funnelSegs = [
-    { id: "All", start: 24800, rates: [0.62, 0.71, 0.48, 0.66] },
-    { id: "Desktop", start: 14100, rates: [0.68, 0.76, 0.55, 0.7] },
-    { id: "Mobile", start: 10700, rates: [0.54, 0.63, 0.31, 0.58] },
-    { id: "Paid ads", start: 8200, rates: [0.57, 0.69, 0.41, 0.61] },
-    { id: "Organic", start: 16600, rates: [0.65, 0.48, 0.52, 0.69] },
-  ];
   let fSeg = state("All");
   let stepHov = state(-1);
   const fs = derived(() => funnelSegs.find((s) => s.id === fSeg)!);
@@ -501,16 +355,6 @@
     (stepHov = stepKey(e, stepHov, steps.length));
 
   // ---------- cohort: weekly retention heatmap ----------
-  const cohortWeeks = [
-    "Oct 6",
-    "Oct 13",
-    "Oct 20",
-    "Oct 27",
-    "Nov 3",
-    "Nov 10",
-    "Nov 17",
-    "Nov 24",
-  ];
   const weekCols = cohortWeeks.map((_, i) => i);
   const cohorts = cohortWeeks.map((label, r) => {
     const size = Math.round(900 + rnd(r, 61) * 600);
@@ -570,17 +414,6 @@
   const clearCell = () => (cell = null);
 
   // ---------- pivot: region → country, subtotals, totals, sort ----------
-  const regions = [
-    {
-      name: "Americas",
-      countries: ["United States", "Canada", "Brazil", "Mexico"],
-    },
-    {
-      name: "Europe",
-      countries: ["United Kingdom", "Germany", "France", "Spain"],
-    },
-    { name: "Asia Pacific", countries: ["Japan", "Australia", "Singapore"] },
-  ];
   const pivotRaw = regions.map((g, gi) => ({
     name: g.name,
     rows: g.countries.map((c, ci) => {
@@ -590,12 +423,6 @@
       return { name: c, orders, revenue, aov: revenue / orders, margin };
     }),
   }));
-  const pivotCols = [
-    { id: "orders", label: "Orders" },
-    { id: "revenue", label: "Revenue" },
-    { id: "aov", label: "Avg order" },
-    { id: "margin", label: "Margin" },
-  ];
   type PRow = {
     name: string;
     orders: number;
@@ -684,7 +511,6 @@
     );
   });
   const latIdx = latency.map((_, i) => i);
-  const latMax = 600;
   const latPath = linePath(latency, latMax);
   const latTime = (i: number) =>
     String(Math.floor(i / 2)).padStart(2, "0") + ":" + (i % 2 ? "30" : "00");
@@ -757,36 +583,6 @@
         : "bg-success-soft text-success");
 
   // ---------- sql: schema, editor, simulated run, sortable grid ----------
-  const schema = [
-    {
-      t: "users",
-      cols: [
-        ["id", "uuid"],
-        ["plan", "text"],
-        ["country", "text"],
-        ["created_at", "timestamp"],
-      ],
-    },
-    {
-      t: "orders",
-      cols: [
-        ["id", "bigint"],
-        ["user_id", "uuid"],
-        ["amount", "numeric"],
-        ["created_at", "timestamp"],
-      ],
-    },
-    {
-      t: "events",
-      cols: [
-        ["user_id", "uuid"],
-        ["name", "text"],
-        ["ts", "timestamp"],
-      ],
-    },
-  ];
-  const defaultSql =
-    "select u.plan, u.country,\n       count(distinct u.id) as users,\n       sum(o.amount) as revenue\nfrom users u\nleft join orders o on o.user_id = u.id\ngroup by 1, 2\norder by revenue desc;";
   let sql = state(defaultSql);
   let running = state(false);
   let ran = state<{
