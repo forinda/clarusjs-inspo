@@ -4377,6 +4377,76 @@ export const catalog: Record<
         label: "Email and digests",
         note: "Share-by-email with address chips, a likes digest with mute and undo, newsletter signup.",
       },
+      {
+        id: "composer",
+        label: "Post composer",
+        note: "X's composer: a ring fills toward the 280 limit, turns amber with 20 left and red with the overflow count; Post stays disabled when empty or over, and Ctrl/⌘+Enter posts into the feed below.",
+      },
+      {
+        id: "poll",
+        label: "Poll",
+        note: "X polls: options are buttons until you vote, then become bars with percentages, the leader in bold and your pick ticked. Results only after voting, so the count can't sway the vote.",
+      },
+      {
+        id: "notifications",
+        label: "Notifications",
+        note: "Instagram activity: likes grouped as 'A and 3 others', stacked avatars, unread tint and dot, All / Mentions / Follows tabs with arrow keys, Follow back inline, Mark all as read.",
+      },
+      {
+        id: "dm",
+        label: "Direct messages",
+        note: "Instagram and iMessage DMs: conversation list beside the thread, folding into a row of avatars above it on phones; sending appends a bubble, marks it Sent and updates the preview.",
+      },
+      {
+        id: "comments",
+        label: "Threaded comments",
+        note: "Reddit threads: up/down votes, Top or New sort, collapse a branch to 'Show 3 replies', and inline Reply that adds to the right branch. The tree is flattened with depth, so nesting costs no recursion.",
+      },
+      {
+        id: "reactions",
+        label: "Reactions",
+        note: "LinkedIn and Facebook reactions: one click likes, hover or the smile button opens the picker (arrow keys, Esc); the summary reads 'You and 182 others' and tabs list who reacted how.",
+      },
+      {
+        id: "trending",
+        label: "Trending",
+        note: "X Explore: topic tabs over ranked trends with context and post counts; the ⋯ menu's Not interested removes one and offers Undo, so tuning the feed is cheap.",
+      },
+      {
+        id: "feedtabs",
+        label: "Feed tabs and new posts",
+        note: "X and Threads: For you / Following tabs, and new posts wait behind a 'Show 3 new posts' pill instead of shoving the feed while you read.",
+      },
+      {
+        id: "live",
+        label: "Live stream chat",
+        note: "Twitch, YouTube Live and Instagram Live: LIVE badge and viewer count on the video, a pinned host message, chat that sends on Enter, one-tap emoji and a heart counter.",
+      },
+      {
+        id: "spaces",
+        label: "Audio room",
+        note: "X Spaces and Clubhouse: speakers with a pulsing ring on whoever is talking, Request to speak that the host approves, mute on stage, and Leave quietly.",
+      },
+      {
+        id: "mentions",
+        label: "@mention autocomplete",
+        note: "Slack and X: typing @ opens a list filtered by name or handle; arrows choose, Enter or Tab inserts, and the people who'll be notified show as chips.",
+      },
+      {
+        id: "collections",
+        label: "Save to collection",
+        note: "Instagram and Pinterest: Save keeps the post in All posts at once, then offers collections to tick and a New collection field, so filing is optional.",
+      },
+      {
+        id: "report",
+        label: "Mute, block, report",
+        note: "Instagram and X safety menu: Mute with Undo, Block in one step, and Report as a short reason → detail flow that ends with 'they won't know' and an Also block option.",
+      },
+      {
+        id: "community",
+        label: "Community",
+        note: "Reddit and Discord communities: Join shows the rules and waits for 'I'll follow these'; member count updates; flair chips filter posts and upvotes count once.",
+      },
     ],
   },
   motion: {
