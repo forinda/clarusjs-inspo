@@ -2582,6 +2582,66 @@ export const catalog: Record<
         label: "Multi-stop trip",
         note: "Reorder stops; distance and time recompute.",
       },
+      {
+        id: "pickup",
+        label: "Pickup pin",
+        note: "Move the pin anywhere; the pickup snaps to the nearest legal spot and names the walk (Gojek, Uber).",
+      },
+      {
+        id: "layers",
+        label: "Map layers",
+        note: "One base map (radio), any overlays (checkboxes), each with its own legend (Google Maps layers).",
+      },
+      {
+        id: "delivery",
+        label: "Order tracking",
+        note: "One ETA, a five-step status rail and the courier moving on the route; the map is secondary (DoorDash, Deliveroo).",
+      },
+      {
+        id: "share",
+        label: "Share location",
+        note: "Who and for how long, then a clear live state with one Stop (Google Maps, Find My).",
+      },
+      {
+        id: "saved",
+        label: "Saved lists",
+        note: "Lists act as layers: each has its own pin shape and a visibility toggle (Google Maps Saved).",
+      },
+      {
+        id: "report",
+        label: "Report a hazard",
+        note: "Big one-glance targets, an optional detail, and undo instead of a confirm dialog (Waze).",
+      },
+      {
+        id: "offline",
+        label: "Offline area",
+        note: "Frame the area and see its size before downloading; expiry stated up front (Google Maps offline).",
+      },
+      {
+        id: "parking",
+        label: "Parking prices",
+        note: "Prices on the pins recompute for the chosen stay; the cheapest is flagged in word and colour (SpotHero).",
+      },
+      {
+        id: "geofence",
+        label: "Place alert",
+        note: "Radius drawn live as you drag, arrive/leave triggers and who hears about it (Life360, Find My).",
+      },
+      {
+        id: "elevation",
+        label: "Elevation profile",
+        note: "Scrub the profile and the marker follows on the map, with grade at that point (Strava, Komoot).",
+      },
+      {
+        id: "prices",
+        label: "Price pills",
+        note: "The price is the marker; a max-price slider thins them and opened ones turn grey (Airbnb, Zillow).",
+      },
+      {
+        id: "clusters",
+        label: "Marker clusters",
+        note: "Counts merge and split with zoom; tapping a cluster zooms into it (Apple Maps, Mapbox clustering).",
+      },
     ],
   },
   finance: {
