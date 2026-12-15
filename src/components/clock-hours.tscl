@@ -1,0 +1,119 @@
+<script lang="ts">
+  // Opening hours as a maps listing shows them: "Open · closes 18:00" up top, "closes soon" inside the last
+  // hour, the week below with today marked, and a holiday exception. Pick another day and time to check.
+  import { shopHours, shop, dayNames } from "~/data/clocks.ts";
+  import { minStr, spanStr } from "~/lib/clock.ts";
+
+  // ponytail: "now" is a fixed Thursday 17:20 so every render agrees; a real listing uses the shop's zone
+  let day = state(4);
+  let t = state(17 * 60 + 20);
+  const today = 4;
+  const status = derived(() => {
+    const h = shopHours[day];
+    if (h && t >= h[0] && t < h[1]) {
+      const left = h[1] - t;
+      return left <= 60
+        ? {
+            k: "Closes soon",
+            tone: "text-warning",
+            sub: "Closes " + minStr(h[1]) + " (in " + spanStr(left) + ")",
+          }
+        : { k: "Open", tone: "text-success", sub: "Closes " + minStr(h[1]) };
+    }
+    // next opening: later today, or the next open day
+    if (h && t < h[0])
+      return {
+        k: "Closed",
+        tone: "text-danger",
+        sub: "Opens " + minStr(h[0]) + " today",
+      };
+    for (let i = 1; i <= 7; i++) {
+      const d = (day + i) % 7;
+      const n = shopHours[d];
+      if (n)
+        return {
+          k: "Closed",
+          tone: "text-danger",
+          sub:
+            "Opens " +
+            (i === 1 ? "tomorrow" : dayNames[d]) +
+            " " +
+            minStr(n[0]),
+        };
+    }
+    return { k: "Closed", tone: "text-danger", sub: "" };
+  });
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const line = (d: number) => {
+    const h = shopHours[d];
+    return h ? minStr(h[0]) + "–" + minStr(h[1]) : "Closed";
+  };
+  const rowCls = (d: number) =>
+    "flex justify-between gap-3 rounded-theme px-3 py-1.5 text-sm " +
+    (d === day ? "bg-accent-soft font-semibold" : "");
+  const onDay = (e: Event) => (day = +(e.target as HTMLSelectElement).value);
+  const onT = (e: Event) => {
+    const [hh, mm] = (e.target as HTMLInputElement).value
+      .split(":")
+      .map(Number);
+    if (!isNaN(hh) && !isNaN(mm)) t = hh * 60 + mm;
+  };
+  const isNow = derived(() => day === today && t === 17 * 60 + 20);
+  const resetNow = () => {
+    day = today;
+    t = 17 * 60 + 20;
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md gap-4 border p-5"
+>
+  <div class="flex items-start gap-3">
+    <span
+      class="bg-accent-soft text-accent grid size-11 flex-none place-items-center rounded-full"
+      ><icon name="lucide:coffee" class="size-5"
+    /></span>
+    <div class="min-w-0">
+      <h3 class="text-step-1 font-semibold">{{ shop.name }}</h3>
+      <p class="text-sm" aria-live="polite" data-status>
+        <b [class]="status.tone">{{ status.k }}</b>
+        <span class="text-muted"> · {{ status.sub }}</span>
+      </p>
+    </div>
+  </div>
+  <ul class="grid gap-0.5">
+    @for (d of order; track d) {
+      <li [class]="rowCls(d)">
+        <span>{{ dayNames[d] }}{{ d === today ? " (today)" : "" }}</span>
+        <span class="tabular-nums">{{ line(d) }}</span>
+      </li>
+    }
+  </ul>
+  <p class="bg-warning-soft rounded-theme flex items-start gap-2 p-3 text-sm">
+    <icon
+      name="lucide:calendar-clock"
+      class="text-warning mt-0.5 size-4 flex-none"
+    />{{ shop.holiday }}
+  </p>
+  <fieldset class="border-border grid gap-2 border-t pt-3">
+    <legend class="text-muted pr-2 text-xs">Check another time</legend>
+    <div class="flex flex-wrap gap-2">
+      <select class="input min-w-0" aria-label="Day" (change)="onDay($event)">
+        @for (d of order; track d) {
+          <option [value]="d" [selected]="d === day">{{ dayNames[d] }}</option>
+        }
+      </select>
+      <input
+        type="time"
+        class="input w-32 flex-none"
+        aria-label="Time"
+        [value]="minStr(t)"
+        (change)="onT($event)"
+      />
+      @if (!isNow) {
+        <button type="button" class="btn" (click)="resetNow()">Now</button>
+      }
+    </div>
+  </fieldset>
+  <p class="text-muted text-xs">{{ shop.note }}</p>
+</div>

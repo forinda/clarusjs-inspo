@@ -1,0 +1,132 @@
+<script lang="ts">
+  // Analyst ratings: buy/hold/sell split as one bar with counts, the price-target range with today's price on it, the
+  // upside in words, and how the consensus moved (Robinhood analyst ratings, TipRanks).
+  import { ratings, ratingChanges, px } from "~/data/investing.ts";
+  import { usd, pct } from "~/lib/fx.ts";
+
+  let ri = state(0);
+  const r = derived(() => ratings[ri]);
+  const n = derived(() => r.buy + r.hold + r.sell);
+  const share = (x: number) => Math.round((x / n) * 100);
+  const lo = 140;
+  const hi = 300;
+  const at = (v: number) =>
+    "left:" + (((v - lo) / (hi - lo)) * 100).toFixed(1) + "%";
+  const span = derived(
+    () =>
+      "left:" +
+      (((r.lo - lo) / (hi - lo)) * 100).toFixed(1) +
+      "%;right:" +
+      (((hi - r.hi) / (hi - lo)) * 100).toFixed(1) +
+      "%",
+  );
+  const upside = derived(() => (r.avg / px - 1) * 100);
+  const w = (x: number) => "width:" + (x / n) * 100 + "%";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @max-3xl:grid-cols-1"
+>
+  <div
+    class="border-border grid content-start gap-6 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+  >
+    <div class="flex flex-wrap items-center gap-3">
+      <h3 class="flex-1 font-semibold">Analyst ratings · NWND</h3>
+      <div
+        class="bg-surface-2 rounded-theme flex p-0.5"
+        role="group"
+        aria-label="As of"
+      >
+        @for (x of ratings; track x.id) {
+          <button
+            type="button"
+            [class]="seg(ri === $index)"
+            [aria-pressed]="ri === $index"
+            (click)="ri = $index"
+          >
+            {{ x.id }}
+          </button>
+        }
+      </div>
+    </div>
+    <div data-split>
+      <p class="text-step-2 font-semibold">
+        <span class="num">{{ share(r.buy) }}%</span> say buy
+      </p>
+      <p class="text-muted text-sm">{{ n }} analysts</p>
+      <div
+        class="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full"
+        aria-hidden="true"
+      >
+        <i class="bg-success transition-[width]" [style]="w(r.buy)"></i
+        ><i class="bg-muted/50 transition-[width]" [style]="w(r.hold)"></i
+        ><i class="bg-danger transition-[width]" [style]="w(r.sell)"></i>
+      </div>
+      <p class="mt-2 flex gap-4 text-sm">
+        <span
+          >Buy <b class="num">{{ r.buy }}</b></span
+        ><span
+          >Hold <b class="num">{{ r.hold }}</b></span
+        ><span
+          >Sell <b class="num">{{ r.sell }}</b></span
+        >
+      </p>
+    </div>
+    <div>
+      <p class="text-sm font-medium">12-month price target</p>
+      <p class="text-muted text-sm" data-upside>
+        Average {{ usd(r.avg, 0) }}, {{ pct(upside, 1) }}
+        {{ upside >= 0 ? "above" : "below" }} today's {{ usd(px) }}
+      </p>
+      <div class="relative mt-8 mb-6 h-2">
+        <i class="bg-surface-2 absolute inset-0 rounded-full"></i>
+        <i
+          class="bg-accent/40 absolute inset-y-0 rounded-full transition-all"
+          [style]="span"
+        ></i>
+        <span
+          class="absolute -top-7 -translate-x-1/2 text-xs whitespace-nowrap"
+          [style]="at(px)"
+          >Now</span
+        >
+        <i
+          class="bg-fg absolute -top-1.5 h-5 w-0.5 -translate-x-1/2"
+          [style]="at(px)"
+        ></i>
+        <i
+          class="bg-accent absolute -top-1 size-4 -translate-x-1/2 rounded-full transition-all"
+          [style]="at(r.avg)"
+        ></i>
+        <span
+          class="text-muted num absolute top-4 -translate-x-1/2 text-xs"
+          [style]="at(r.lo)"
+          >{{ usd(r.lo, 0) }}</span
+        >
+        <span
+          class="text-muted num absolute top-4 -translate-x-1/2 text-xs"
+          [style]="at(r.hi)"
+          >{{ usd(r.hi, 0) }}</span
+        >
+      </div>
+    </div>
+  </div>
+  <div class="p-6 @max-md:p-4">
+    <h3 class="font-semibold">Recent changes</h3>
+    <ul class="mt-3 grid gap-3">
+      @for (c of ratingChanges; track c.firm) {
+        <li class="text-sm">
+          <b>{{ c.firm }}</b>
+          <span class="text-muted block">
+            {{ c.from === c.to ? "Kept " + c.to : c.from + " → " + c.to }} ·
+            target {{ usd(c.target, 0) }} · {{ c.when }}
+          </span>
+        </li>
+      }
+    </ul>
+  </div>
+</div>

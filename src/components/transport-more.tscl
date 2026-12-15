@@ -1,0 +1,987 @@
+<script lang="ts">
+  import {
+    carClasses,
+    rentalDays,
+    cars,
+    fareMonth,
+    farePrices,
+    weekdays,
+    lineName,
+    lineStops,
+    lineVehicles,
+    myStop,
+    lines,
+    myLines,
+    travellers,
+    bagFees,
+    maxBags,
+    zone,
+    plate,
+    parkNow,
+    passBalance,
+    topUps,
+    capWeek,
+    capSpent,
+    passTrips,
+    carpools,
+  } from "~/data/transport.ts";
+  import { initials } from "~/lib/fake.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "rental", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (part: string) => "move-" + variant + "-" + part + "-" + uid;
+
+  const frame =
+    "rounded-theme border-border bg-bg grid min-h-[540px] content-start gap-4 overflow-hidden border p-5 text-sm @max-md:p-3";
+  const card = "rounded-theme border-border bg-surface border";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs font-medium transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+  const stepBtn =
+    "grid size-8 flex-none place-items-center rounded-full border border-border bg-surface transition-colors hover:bg-surface-2 disabled:opacity-40";
+  const money = (n: number) => "$" + (Number.isInteger(n) ? n : n.toFixed(2));
+  const clock = (m: number) =>
+    String(Math.floor(m / 60) % 24).padStart(2, "0") +
+    ":" +
+    String(m % 60).padStart(2, "0");
+  const switchCls = (on: boolean) =>
+    "relative h-6 w-10 flex-none rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "absolute top-0.5 size-5 rounded-full bg-bg shadow transition-all " +
+    (on ? "left-[1.125rem]" : "left-0.5");
+
+  // rental
+  let cls = state("All");
+  let sortBy = state("price");
+  let freeOnly = state(false);
+  let car = state("");
+  const shownCars = derived(() =>
+    cars
+      .filter(
+        (c) => (cls === "All" || c.cls === cls) && (!freeOnly || c.freeCancel),
+      )
+      .sort((a, b) =>
+        sortBy === "price" ? a.perDay - b.perDay : b.rating - a.rating,
+      ),
+  );
+  const pickedCar = derived(() => cars.find((c) => c.id === car));
+  const carCls = (c: string) =>
+    "rounded-theme grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-4 border p-3 transition-colors @max-md:grid-cols-[minmax(0,1fr)_auto] " +
+    (c === car ? "border-accent bg-accent-soft" : "border-border bg-surface");
+
+  // fares: day 1 is a Monday
+  const fareDays = farePrices.map((p, i) => ({ day: i + 1, price: p }));
+  const lowest = Math.min(...farePrices.filter((p) => p > 0));
+  let fareDay = state(0);
+  const fareCls = (d: { day: number; price: number }) =>
+    "rounded-theme grid min-h-14 content-between border p-1.5 text-left transition-colors @max-md:min-h-12 @max-md:p-1 " +
+    (d.price === 0
+      ? "border-transparent text-muted cursor-not-allowed"
+      : d.day === fareDay
+        ? "border-accent bg-accent text-on-accent"
+        : d.price === lowest
+          ? "border-success bg-success-soft hover:border-success"
+          : "border-border bg-surface hover:border-fg/30");
+  const priceCls = (d: { day: number; price: number }) =>
+    "num text-xs font-semibold " +
+    (d.day === fareDay
+      ? ""
+      : d.price === lowest
+        ? "text-success"
+        : d.price > 100
+          ? "text-muted"
+          : "");
+  const fareKeys = (e: KeyboardEvent) => {
+    const step: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowLeft: -1,
+      ArrowDown: 7,
+      ArrowUp: -7,
+    };
+    const s = step[e.key];
+    if (!s) return;
+    e.preventDefault();
+    let d = (fareDay || 1) + s;
+    while (d >= 1 && d <= farePrices.length && farePrices[d - 1] === 0) d += s;
+    if (d < 1 || d > farePrices.length) return;
+    fareDay = d;
+    (e.currentTarget as HTMLElement)
+      .querySelector<HTMLElement>(`[data-day="${d}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  const dayName = (d: number) => weekdays[(d - 1) % 7];
+
+  // line
+  let dir = state<"north" | "south">("north");
+  const stops = derived(() =>
+    dir === "north" ? lineStops : [...lineStops].reverse(),
+  );
+  const myIdx = derived(() => stops.indexOf(myStop));
+  const vehiclesAfter = (i: number) =>
+    lineVehicles[dir].filter((v) => v.after === i);
+  // ponytail: 2 min per stop, a fixed schedule; a real feed gives live ETAs
+  const etas = derived(() =>
+    lineVehicles[dir]
+      .filter((v) => v.after < myIdx)
+      .map((v) => Math.round((myIdx - v.after - v.at) * 2))
+      .sort((a, b) => a - b),
+  );
+  const stopDot = (i: number) =>
+    "relative z-10 size-3.5 flex-none rounded-full border-[3px] " +
+    (stops[i] === myStop
+      ? "border-accent bg-accent"
+      : i < myIdx
+        ? "border-accent bg-bg"
+        : "border-border bg-bg");
+
+  // status
+  let mineOnly = state(false);
+  let mine = state<string[]>([...myLines]);
+  let open = state<string[]>([]);
+  const shownLines = derived(() =>
+    mineOnly ? lines.filter((l) => mine.includes(l.id)) : lines,
+  );
+  const star = (l: string) =>
+    (mine = mine.includes(l) ? mine.filter((x) => x !== l) : [...mine, l]);
+  const openLine = (l: string) =>
+    (open = open.includes(l) ? open.filter((x) => x !== l) : [...open, l]);
+  const tone = (s: string) =>
+    s === "Good service"
+      ? "bg-success-soft text-success"
+      : s === "Minor delays"
+        ? "bg-warning-soft text-warning"
+        : "bg-danger-soft text-danger";
+  const issuesCount = lines.filter((l) => l.status !== "Good service").length;
+
+  // checkin
+  let cabin = state<number[]>(travellers.map(() => 1));
+  let checked = state<number[]>(travellers.map(() => 0));
+  const setBag = (kind: "cabin" | "checked", i: number, d: number) => {
+    const list = kind === "cabin" ? cabin : checked;
+    const max = kind === "cabin" ? 1 : maxBags;
+    const next = list.map((n, j) =>
+      j === i ? Math.max(0, Math.min(max, n + d)) : n,
+    );
+    if (kind === "cabin") cabin = next;
+    else checked = next;
+  };
+  const bagTotal = derived(
+    () =>
+      checked.reduce((t, n) => t + n, 0) * bagFees.checked +
+      cabin.reduce((t, n) => t + n, 0) * bagFees.cabin,
+  );
+  const checkedCount = derived(() => checked.reduce((t, n) => t + n, 0));
+
+  // parking
+  let mins = state(60);
+  let parked = state(false);
+  const parkCost = derived(() => (zone.perHour * mins) / 60);
+  const step = (d: number) =>
+    (mins = Math.max(15, Math.min(zone.maxMins, mins + d)));
+
+  // pass
+  let balance = state(passBalance);
+  let amount = state(topUps[1]);
+  let added = state(0);
+  let auto = state(false);
+  const topUp = () => {
+    added = amount;
+    balance = Math.round((balance + amount) * 100) / 100;
+  };
+  const toCap = capWeek - capSpent;
+
+  // carpool
+  let need = state(1);
+  let instantOnly = state(false);
+  let ride = state("");
+  const shownPools = derived(() =>
+    carpools.filter((p) => p.seats >= need && (!instantOnly || p.instant)),
+  );
+  const pool = derived(() => carpools.find((p) => p.id === ride));
+  const poolCls = (p: string) =>
+    "rounded-theme grid w-full grid-cols-[minmax(0,1fr)_auto] gap-3 border p-3 text-left transition-colors " +
+    (p === ride
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "rental") {
+    <div [class]="frame">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Cars in Lisbon Airport</h2>
+          <p class="text-muted text-xs">
+            Fri 12 – Mon 15 · {{ rentalDays }} days
+          </p>
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Sort by"
+        >
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="sortBy === 'price'"
+            [class]="seg(sortBy === 'price')"
+            (click)="sortBy = 'price'"
+          >
+            Cheapest
+          </button>
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="sortBy === 'rating'"
+            [class]="seg(sortBy === 'rating')"
+            (click)="sortBy = 'rating'"
+          >
+            Top rated
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (c of carClasses; track c) {
+          <button
+            type="button"
+            [class]="chip(c === cls)"
+            [aria-pressed]="c === cls"
+            (click)="cls = c"
+          >
+            {{ c }}
+          </button>
+        }
+        <label class="text-muted ml-auto flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            class="accent-accent"
+            [checked]="freeOnly"
+            (change)="freeOnly = !freeOnly"
+          />Free cancellation
+        </label>
+      </div>
+      <p class="text-muted text-xs" aria-live="polite">
+        {{ shownCars.length }} cars
+      </p>
+      <ul class="grid gap-2" data-cars>
+        @for (c of shownCars; track c.id) {
+          <li [class]="carCls(c.id)">
+            <span
+              class="rounded-theme bg-surface-2 grid h-14 place-items-center @max-md:hidden"
+              ><icon name="lucide:car-front" class="text-muted size-7"
+            /></span>
+            <span class="min-w-0">
+              <b class="font-semibold">{{ c.name }}</b>
+              <span class="text-muted text-xs">or similar {{ c.cls }}</span>
+              <span
+                class="text-muted mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs"
+              >
+                <span class="inline-flex items-center gap-1"
+                  ><icon name="lucide:user" class="size-3.5" />{{
+                    c.seats
+                  }}</span
+                >
+                <span class="inline-flex items-center gap-1"
+                  ><icon name="lucide:briefcase" class="size-3.5" />{{
+                    c.bags
+                  }}</span
+                >
+                <span>{{ c.auto ? "Automatic" : "Manual" }}</span>
+                <span class="inline-flex items-center gap-1"
+                  ><icon name="lucide:star" class="size-3.5" />{{
+                    c.rating
+                  }}</span
+                >
+              </span>
+              <span class="mt-1 block text-xs"
+                >{{ c.supplier }}
+                @if (c.freeCancel) {
+                  <span class="text-success"> · Free cancellation</span>
+                }
+              </span>
+            </span>
+            <span class="grid justify-items-end gap-1">
+              <span class="num text-base font-bold">{{
+                money(c.perDay * rentalDays)
+              }}</span>
+              <span class="text-muted text-xs">{{ money(c.perDay) }}/day</span>
+              <button
+                type="button"
+                class="btn btn-secondary px-3 py-1 text-xs"
+                [aria-pressed]="c.id === car"
+                (click)="car = c.id"
+              >
+                {{ c.id === car ? "Selected" : "Select" }}
+              </button>
+            </span>
+          </li>
+        } @empty {
+          <li class="text-muted py-10 text-center">
+            No cars match. Try another class.
+          </li>
+        }
+      </ul>
+      @if (pickedCar) {
+        <p class="rounded-theme bg-accent-soft px-3 py-2" role="status">
+          {{ pickedCar.name }} · {{ money(pickedCar.perDay * rentalDays) }} for
+          {{ rentalDays }} days, pay at pick-up
+        </p>
+      }
+    </div>
+  } @else if (variant === "fares") {
+    <div [class]="frame">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">Lisbon → Berlin</h2>
+          <p class="text-muted text-xs">
+            One way, {{ fareMonth }}. Cheapest day in green.
+          </p>
+        </div>
+        <p class="text-muted text-xs">
+          From <b class="num text-success">{{ money(lowest) }}</b>
+        </p>
+      </div>
+      <div
+        class="grid grid-cols-7 gap-1 @max-md:gap-0.5"
+        role="grid"
+        [aria-label]="fareMonth"
+        (keydown)="fareKeys($event)"
+      >
+        @for (w of weekdays; track w) {
+          <span
+            class="text-muted pb-1 text-center text-xs"
+            role="columnheader"
+            >{{ w }}</span
+          >
+        }
+        @for (d of fareDays; track d.day) {
+          <button
+            type="button"
+            role="gridcell"
+            [data-day]="d.day"
+            [class]="fareCls(d)"
+            [disabled]="d.price === 0"
+            [aria-selected]="d.day === fareDay"
+            [aria-label]="
+              dayName(d.day) +
+              ' ' +
+              d.day +
+              (d.price ? ', ' + money(d.price) : ', no flights')
+            "
+            [tabindex]="d.day === (fareDay || 1) ? 0 : -1"
+            (click)="fareDay = d.day"
+          >
+            <span class="text-xs">{{ d.day }}</span>
+            @if (d.price) {
+              <span [class]="priceCls(d)">{{ money(d.price) }}</span>
+            } @else {
+              <span class="text-xs">–</span>
+            }
+          </button>
+        }
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-3 border p-3"
+        aria-live="polite"
+      >
+        @if (fareDay) {
+          <span class="min-w-0 flex-1"
+            ><b>{{ dayName(fareDay) }} {{ fareDay }} March</b> · 07:40 → 11:15 ·
+            direct</span
+          >
+          <button type="button" class="btn btn-primary">
+            Continue · {{ money(farePrices[fareDay - 1]) }}
+          </button>
+        } @else {
+          <span class="text-muted"
+            >Pick a day to see times. Arrow keys move between days.</span
+          >
+        }
+      </div>
+    </div>
+  } @else if (variant === "line") {
+    <div
+      [class]="frame + ' grid-cols-[minmax(0,1fr)_16rem] @max-2xl:grid-cols-1'"
+    >
+      <div class="grid content-start gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="flex items-center gap-2 text-lg font-semibold">
+            <span class="bg-accent text-on-accent rounded px-1.5 text-sm"
+              >4</span
+            >{{ lineName }}
+          </h2>
+          <div
+            class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+            role="radiogroup"
+            aria-label="Direction"
+          >
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="dir === 'north'"
+              [class]="seg(dir === 'north')"
+              (click)="dir = 'north'"
+            >
+              To North Depot
+            </button>
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="dir === 'south'"
+              [class]="seg(dir === 'south')"
+              (click)="dir = 'south'"
+            >
+              To Harbor Gate
+            </button>
+          </div>
+        </div>
+        <ol
+          class="grid"
+          [aria-label]="'Stops towards ' + stops[stops.length - 1]"
+        >
+          @for (s of stops; track s) {
+            <li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
+              <span class="relative flex justify-center pt-1">
+                <i [class]="stopDot($index)"></i>
+                @if (!$last) {
+                  <i
+                    [class]="
+                      'absolute top-3 bottom-0 w-1 ' +
+                      ($index < myIdx ? 'bg-accent' : 'bg-border')
+                    "
+                  ></i>
+                }
+                @if (!$last) {
+                  @for (v of vehiclesAfter($index); track v.at) {
+                    <span
+                      class="bg-fg text-bg absolute left-1/2 z-20 grid size-5 -translate-x-1/2 place-items-center rounded-full"
+                      [style.top]="25 + v.at * 70 + '%'"
+                      title="Train"
+                    >
+                      <icon name="lucide:train-front" class="size-3" />
+                    </span>
+                  }
+                }
+              </span>
+              <span [class]="'pb-5 ' + (s === myStop ? 'font-semibold' : '')">
+                {{ s }}
+                @if (s === myStop) {
+                  <span
+                    class="bg-accent-soft text-accent ml-1 rounded-full px-2 py-0.5 text-xs"
+                    >Your stop</span
+                  >
+                }
+              </span>
+            </li>
+          }
+        </ol>
+      </div>
+      <aside
+        [class]="card + ' grid content-start gap-2 p-4'"
+        aria-live="polite"
+      >
+        <p class="text-muted text-xs">Next at {{ myStop }}</p>
+        @for (m of etas; track $index) {
+          <p class="flex items-baseline justify-between">
+            <span>to {{ stops[stops.length - 1] }}</span
+            ><b class="num text-xl">{{ m }} min</b>
+          </p>
+        } @empty {
+          <p class="text-muted">No trains on the way in this direction.</p>
+        }
+        <p class="text-muted mt-2 text-xs">
+          Train icons show where each train is right now.
+        </p>
+      </aside>
+    </div>
+  } @else if (variant === "status") {
+    <div [class]="frame">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Service status</h2>
+          <p class="text-muted text-xs">
+            {{ issuesCount }} lines disrupted · updated 14:05
+          </p>
+        </div>
+        <span class="flex items-center gap-2 text-xs">
+          My lines only
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="mineOnly"
+            aria-label="My lines only"
+            [class]="switchCls(mineOnly)"
+            (click)="mineOnly = !mineOnly"
+          >
+            <i [class]="knobCls(mineOnly)"></i>
+          </button>
+        </span>
+      </div>
+      <ul
+        class="divide-border border-border rounded-theme divide-y border"
+        data-lines
+      >
+        @for (l of shownLines; track l.id) {
+          <li class="grid gap-2 p-3">
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                class="text-muted hover:text-fg flex-none"
+                [aria-pressed]="mine.includes(l.id)"
+                [aria-label]="'Star ' + l.name"
+                (click)="star(l.id)"
+              >
+                @if (mine.includes(l.id)) {
+                  <icon
+                    name="lucide:star"
+                    class="text-warning size-4 fill-current"
+                  />
+                } @else {
+                  <icon name="lucide:star" class="size-4" />
+                }
+              </button>
+              <b class="min-w-0 flex-1 truncate font-medium">{{ l.name }}</b>
+              <span
+                [class]="
+                  'flex-none rounded-full px-2 py-0.5 text-xs font-medium ' +
+                  tone(l.status)
+                "
+                >{{ l.status }}</span
+              >
+              @if (l.detail) {
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg flex-none text-xs underline"
+                  [aria-expanded]="open.includes(l.id) ? 'true' : 'false'"
+                  [aria-controls]="id(l.id)"
+                  (click)="openLine(l.id)"
+                >
+                  {{ open.includes(l.id) ? "Hide" : "Details" }}
+                </button>
+              } @else {
+                <span class="w-[2.6rem] flex-none"></span>
+              }
+            </div>
+            @if (l.detail && open.includes(l.id)) {
+              <p [id]="id(l.id)" class="text-muted pl-7">{{ l.detail }}</p>
+            }
+          </li>
+        } @empty {
+          <li class="text-muted p-6 text-center">Star a line to follow it.</li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "checkin") {
+    <div [class]="frame">
+      <div>
+        <h2 class="text-lg font-semibold">Bags</h2>
+        <p class="text-muted text-xs">
+          LIS → BER · Fri 12 March. One small cabin bag each is included.
+        </p>
+      </div>
+      <ul class="grid gap-2">
+        @for (p of travellers; track p) {
+          <li
+            [class]="
+              card +
+              ' grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-6 gap-y-3 p-3 @max-2xl:grid-cols-2'
+            "
+          >
+            <span class="flex min-w-0 items-center gap-3 @max-2xl:col-span-2">
+              <span
+                class="bg-accent-soft text-accent grid size-9 flex-none place-items-center rounded-full text-xs font-bold"
+                >{{ initials(p) }}</span
+              >
+              <b class="truncate font-medium">{{ p }}</b>
+            </span>
+            <span class="grid gap-1">
+              <span class="text-muted text-xs">Cabin bag · free</span>
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  [aria-label]="'Fewer cabin bags for ' + p"
+                  [disabled]="cabin[$index] === 0"
+                  (click)="setBag('cabin', $index, -1)"
+                >
+                  <icon name="lucide:minus" class="size-3.5" />
+                </button>
+                <span class="num w-4 text-center">{{ cabin[$index] }}</span>
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  [aria-label]="'More cabin bags for ' + p"
+                  [disabled]="cabin[$index] === 1"
+                  (click)="setBag('cabin', $index, 1)"
+                >
+                  <icon name="lucide:plus" class="size-3.5" />
+                </button>
+              </span>
+            </span>
+            <span class="grid gap-1">
+              <span class="text-muted text-xs"
+                >Checked 23 kg · {{ money(bagFees.checked) }}</span
+              >
+              <span class="flex items-center gap-2">
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  [aria-label]="'Fewer checked bags for ' + p"
+                  [disabled]="checked[$index] === 0"
+                  (click)="setBag('checked', $index, -1)"
+                >
+                  <icon name="lucide:minus" class="size-3.5" />
+                </button>
+                <span class="num w-4 text-center">{{ checked[$index] }}</span>
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  [aria-label]="'More checked bags for ' + p"
+                  [disabled]="checked[$index] === maxBags"
+                  (click)="setBag('checked', $index, 1)"
+                >
+                  <icon name="lucide:plus" class="size-3.5" />
+                </button>
+              </span>
+            </span>
+          </li>
+        }
+      </ul>
+      <div
+        class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-3 border p-3"
+        aria-live="polite"
+      >
+        <span class="min-w-0 flex-1"
+          >{{ checkedCount }} checked
+          {{ checkedCount === 1 ? "bag" : "bags" }} ·
+          <b class="num">{{ money(bagTotal) }}</b></span
+        >
+        <button type="button" class="btn btn-primary @max-md:w-full">
+          {{
+            bagTotal
+              ? "Pay " + money(bagTotal) + " and continue"
+              : "Continue without checked bags"
+          }}
+        </button>
+      </div>
+    </div>
+  } @else if (variant === "parking") {
+    <div [class]="frame + ' justify-items-center'">
+      <div class="grid w-full max-w-md gap-4">
+        <div class="flex items-center gap-3">
+          <span
+            class="bg-accent text-on-accent rounded-theme grid size-11 flex-none place-items-center text-lg font-bold"
+            >P</span
+          >
+          <span class="min-w-0"
+            ><b class="block">Zone {{ zone.code }}</b
+            ><span class="text-muted text-xs"
+              >{{ zone.name }} · {{ money(zone.perHour) }}/h</span
+            ></span
+          >
+          <span
+            class="border-border rounded-theme ml-auto flex-none border px-2 py-1 font-mono text-xs"
+            >{{ plate }}</span
+          >
+        </div>
+        @if (!parked) {
+          <div [class]="card + ' grid justify-items-center gap-3 p-5'">
+            <p class="text-muted text-xs">Park until</p>
+            <div class="flex items-center gap-5">
+              <button
+                type="button"
+                [class]="stepBtn + ' size-11'"
+                aria-label="15 minutes less"
+                [disabled]="mins <= 15"
+                (click)="step(-15)"
+              >
+                <icon name="lucide:minus" class="size-4" />
+              </button>
+              <p class="num text-4xl font-bold" aria-live="polite">
+                {{ clock(parkNow + mins) }}
+              </p>
+              <button
+                type="button"
+                [class]="stepBtn + ' size-11'"
+                aria-label="15 minutes more"
+                [disabled]="mins >= zone.maxMins"
+                (click)="step(15)"
+              >
+                <icon name="lucide:plus" class="size-4" />
+              </button>
+            </div>
+            <p class="text-muted">
+              {{ mins }} min · <b class="num text-fg">{{ money(parkCost) }}</b>
+            </p>
+            <p class="text-muted text-xs">
+              Max stay {{ zone.maxMins / 60 }} h. Stop early and pay only for
+              the time used.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary w-full"
+            (click)="parked = true"
+          >
+            Start parking · {{ money(parkCost) }}
+          </button>
+        } @else {
+          <div
+            class="rounded-theme border-success bg-success-soft grid justify-items-center gap-2 border p-5"
+            role="status"
+          >
+            <p class="text-success font-semibold">Parking active</p>
+            <p class="num text-4xl font-bold">
+              until {{ clock(parkNow + mins) }}
+            </p>
+            <p class="text-muted">
+              Started {{ clock(parkNow) }} · {{ money(parkCost) }} so far
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [disabled]="mins >= zone.maxMins"
+              (click)="step(15)"
+            >
+              Extend 15 min
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="parked = false"
+            >
+              Stop
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "pass") {
+    <div
+      [class]="frame + ' grid-cols-[20rem_minmax(0,1fr)] @max-3xl:grid-cols-1'"
+    >
+      <div class="grid content-start gap-3">
+        <div
+          class="rounded-theme bg-accent text-on-accent grid aspect-[1.6] content-between p-5"
+        >
+          <span class="flex items-center justify-between font-bold"
+            >Metrocard<icon name="lucide:nfc" class="size-5"
+          /></span>
+          <span
+            ><span class="block text-xs opacity-80">Balance</span
+            ><span class="num text-3xl font-bold" aria-live="polite">{{
+              money(balance)
+            }}</span></span
+          >
+        </div>
+        <p class="text-muted text-xs">Top up</p>
+        <div class="flex gap-2" role="radiogroup" aria-label="Top-up amount">
+          @for (a of topUps; track a) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="a === amount"
+              [class]="chip(a === amount) + ' flex-1 py-2 text-sm'"
+              (click)="amount = a"
+            >
+              {{ money(a) }}
+            </button>
+          }
+        </div>
+        <button type="button" class="btn btn-primary" (click)="topUp()">
+          Top up {{ money(amount) }}
+        </button>
+        @if (added) {
+          <p class="text-success text-xs" role="status">
+            Added {{ money(added) }}. Ready to tap in.
+          </p>
+        }
+        <div class="flex items-center justify-between gap-3">
+          <span
+            ><b class="block font-medium">Auto top-up</b
+            ><span class="text-muted text-xs"
+              >Add {{ money(amount) }} when under $5</span
+            ></span
+          >
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="auto"
+            aria-label="Auto top-up"
+            [class]="switchCls(auto)"
+            (click)="auto = !auto"
+          >
+            <i [class]="knobCls(auto)"></i>
+          </button>
+        </div>
+      </div>
+      <div class="grid content-start gap-4">
+        <div [class]="card + ' grid gap-2 p-4'">
+          <div class="flex items-baseline justify-between gap-3">
+            <b>Weekly cap</b
+            ><span class="num text-muted text-xs"
+              >{{ money(capSpent) }} of {{ money(capWeek) }}</span
+            >
+          </div>
+          <div
+            class="bg-surface-2 h-2.5 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Weekly fare cap"
+            aria-valuemin="0"
+            [aria-valuemax]="capWeek"
+            [aria-valuenow]="capSpent"
+          >
+            <i
+              class="bg-success block h-full"
+              [style.width]="(capSpent / capWeek) * 100 + '%'"
+            ></i>
+          </div>
+          <p class="text-muted text-xs">
+            Spend {{ money(toCap) }} more by Sunday and the rest of this week's
+            rides are free.
+          </p>
+        </div>
+        <div>
+          <p class="mb-2 font-semibold">Recent trips</p>
+          <ul class="divide-border divide-y">
+            @for (t of passTrips; track t.when) {
+              <li class="flex items-center gap-3 py-2.5">
+                <span class="bg-surface-2 rounded px-1.5 text-xs font-medium">{{
+                  t.line
+                }}</span>
+                <span class="min-w-0 flex-1 truncate"
+                  >{{ t.from
+                  }}<span class="text-muted block text-xs">{{
+                    t.when
+                  }}</span></span
+                >
+                <span class="num">−${{ t.fare.toFixed(2) }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "carpool") {
+    <div [class]="frame">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">Porto → Lisbon</h2>
+          <p class="text-muted text-xs">Sat 13 March</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="flex items-center gap-2 text-xs">
+            Seats
+            <button
+              type="button"
+              [class]="stepBtn"
+              aria-label="Fewer seats"
+              [disabled]="need <= 1"
+              (click)="need = need - 1"
+            >
+              <icon name="lucide:minus" class="size-3.5" />
+            </button>
+            <b class="num w-3 text-center text-sm" aria-live="polite">{{
+              need
+            }}</b>
+            <button
+              type="button"
+              [class]="stepBtn"
+              aria-label="More seats"
+              [disabled]="need >= 4"
+              (click)="need = need + 1"
+            >
+              <icon name="lucide:plus" class="size-3.5" />
+            </button>
+          </span>
+          <button
+            type="button"
+            [class]="chip(instantOnly)"
+            [aria-pressed]="instantOnly"
+            (click)="instantOnly = !instantOnly"
+          >
+            <icon name="lucide:zap" class="mr-1 inline size-3.5" />Instant
+            booking
+          </button>
+        </div>
+      </div>
+      <ul class="grid gap-2" data-pools>
+        @for (p of shownPools; track p.id) {
+          <li>
+            <button
+              type="button"
+              [class]="poolCls(p.id)"
+              [aria-pressed]="p.id === ride"
+              (click)="ride = p.id"
+            >
+              <span class="grid grid-cols-[auto_1rem_minmax(0,1fr)] gap-x-3">
+                <b class="num">{{ p.dep }}</b>
+                <span class="row-span-2 flex flex-col items-center py-1"
+                  ><i class="border-fg size-2.5 rounded-full border-2"></i
+                  ><i class="bg-border w-0.5 flex-1"></i
+                  ><i class="border-fg size-2.5 rounded-full border-2"></i
+                ></span>
+                <span class="min-w-0 truncate"
+                  >Porto Campanhã
+                  <span class="text-muted text-xs"
+                    >· walk {{ p.walkFrom }}</span
+                  ></span
+                >
+                <b class="num self-end">{{ p.arr }}</b>
+                <span class="min-w-0 self-end truncate"
+                  >Lisbon Oriente
+                  <span class="text-muted text-xs"
+                    >· walk {{ p.walkTo }}</span
+                  ></span
+                >
+              </span>
+              <span class="grid content-between justify-items-end">
+                <b class="num text-base">{{ money(p.price) }}</b>
+                <span class="text-muted text-xs">{{ p.seats }} left</span>
+              </span>
+              <span
+                class="border-border col-span-2 flex items-center gap-2 border-t pt-2 text-xs"
+              >
+                <span
+                  class="bg-accent-soft text-accent grid size-7 flex-none place-items-center rounded-full font-bold"
+                  >{{ initials(p.driver) }}</span
+                >
+                <span class="min-w-0 flex-1 truncate"
+                  >{{ p.driver }} ·
+                  <icon name="lucide:star" class="inline size-3" />
+                  {{ p.rating }}</span
+                >
+                @if (p.instant) {
+                  <span
+                    class="text-accent inline-flex flex-none items-center gap-1"
+                    ><icon name="lucide:zap" class="size-3.5" />Instant</span
+                  >
+                }
+              </span>
+            </button>
+          </li>
+        } @empty {
+          <li class="text-muted py-10 text-center">
+            No rides with {{ need }} free seats. Try fewer seats or another day.
+          </li>
+        }
+      </ul>
+      @if (pool && pool.seats >= need) {
+        <button type="button" class="btn btn-primary">
+          {{ pool.instant ? "Book" : "Request" }} {{ need }}
+          {{ need === 1 ? "seat" : "seats" }} · {{ money(pool.price * need) }}
+        </button>
+      }
+    </div>
+  }
+</section>

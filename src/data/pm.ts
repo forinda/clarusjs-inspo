@@ -286,3 +286,380 @@ export const titles: Record<string, string> = {
   detail: "ACM-107",
   roadmap: "Roadmap",
 };
+
+// ---- variants in pm-more.tscl ----
+
+export const moreTitles: Record<string, string> = {
+  inbox: "Inbox",
+  workload: "Workload",
+  backlog: "Cycle planning",
+  triage: "Triage",
+  create: "New issue",
+  mywork: "My work",
+  updates: "Project updates",
+  swimlanes: "Board by person",
+  goals: "Goals",
+  hill: "Hill chart",
+  retro: "Retro",
+  poker: "Estimation",
+};
+
+// inbox: notifications about issues you follow
+export const notes = [
+  {
+    id: 1,
+    who: "JP",
+    what: "assigned you",
+    issue: "ACM-103",
+    title: "Fix rounding on invoice totals",
+    when: "12m",
+    text: "Totals are off by a cent on three-line invoices. Customer flagged it twice.",
+    unread: true,
+  },
+  {
+    id: 2,
+    who: "PS",
+    what: "mentioned you",
+    issue: "ACM-107",
+    title: "Intake form: add consent step",
+    when: "1h",
+    text: "@Maya can you sign off the consent copy today? Legal is happy with it.",
+    unread: true,
+  },
+  {
+    id: 3,
+    who: "AO",
+    what: "moved to In review",
+    issue: "ACM-111",
+    title: "Shot list for the team photo day",
+    when: "3h",
+    text: "Ready for a look. I kept it to twelve shots so we finish before lunch.",
+    unread: true,
+  },
+  {
+    id: 4,
+    who: "LV",
+    what: "commented",
+    issue: "ACM-104",
+    title: "Move client files to the shared drive",
+    when: "Yesterday",
+    text: "Drive is set up. Moving the files tonight so nobody is mid-edit.",
+    unread: false,
+  },
+  {
+    id: 5,
+    who: "PS",
+    what: "changed the due date to Dec 10",
+    issue: "ACM-102",
+    title: "Redesign booking confirmation email",
+    when: "Dec 7",
+    text: "Pulled it in a day so it ships with the new templates.",
+    unread: false,
+  },
+];
+
+// workload: points per person this cycle against their capacity
+export const capacity: Record<string, number> = {
+  MR: 8,
+  JP: 8,
+  PS: 6,
+  LV: 8,
+  AO: 5,
+};
+
+export const load = [
+  { id: "ACM-101", title: "Launch announcement", pts: 3, who: "MR" },
+  { id: "ACM-106", title: "Privacy policy page", pts: 1, who: "MR" },
+  { id: "ACM-103", title: "Invoice rounding", pts: 1, who: "JP" },
+  { id: "ACM-108", title: "Northwind review deck", pts: 3, who: "JP" },
+  { id: "ACM-110", title: "Pricing page speed", pts: 2, who: "JP" },
+  { id: "ACM-102", title: "Confirmation email", pts: 2, who: "PS" },
+  { id: "ACM-107", title: "Consent step", pts: 5, who: "PS" },
+  { id: "ACM-112", title: "Forms accessibility", pts: 3, who: "PS" },
+  { id: "ACM-104", title: "Shared drive move", pts: 2, who: "LV" },
+  { id: "ACM-111", title: "Photo day shot list", pts: 1, who: "AO" },
+];
+
+// backlog: plan the next cycle against the team's velocity
+export const velocity = 14;
+
+export const planned = [
+  {
+    id: "ACM-113",
+    title: "Reminder emails for unpaid invoices",
+    pts: 3,
+    pri: 2,
+    sprint: true,
+  },
+  {
+    id: "ACM-114",
+    title: "Export bookings as CSV",
+    pts: 2,
+    pri: 3,
+    sprint: true,
+  },
+  { id: "ACM-115", title: "Staff calendar sync", pts: 5, pri: 2, sprint: true },
+  {
+    id: "ACM-116",
+    title: "Holiday opening hours banner",
+    pts: 1,
+    pri: 4,
+    sprint: false,
+  },
+  {
+    id: "ACM-117",
+    title: "Two-step sign in for admins",
+    pts: 5,
+    pri: 1,
+    sprint: false,
+  },
+  {
+    id: "ACM-118",
+    title: "Tidy up the help centre",
+    pts: 2,
+    pri: 4,
+    sprint: false,
+  },
+  {
+    id: "ACM-119",
+    title: "Waitlist when a slot is full",
+    pts: 3,
+    pri: 3,
+    sprint: false,
+  },
+];
+
+// triage: incoming requests from outside the team
+export const incoming = [
+  {
+    title: "Booking page shows the wrong time zone",
+    from: "Support · Ines from Northwind",
+    text: "Customers in Lisbon see slots an hour early since the clocks changed.",
+    when: "8m",
+  },
+  {
+    title: "Add Apple Pay at checkout",
+    from: "Sales · deal note",
+    text: "Two prospects asked this week. Not a blocker, nice to have before spring.",
+    when: "40m",
+  },
+  {
+    title: "Invoice totals off by a cent",
+    from: "Email · billing@",
+    text: "Looks like the rounding bug we already track as ACM-103.",
+    when: "2h",
+  },
+  {
+    title: "Dark mode for the client portal",
+    from: "Feedback form",
+    text: "Would love a dark mode, the portal is very bright at night.",
+    when: "5h",
+  },
+];
+
+// create: what the quick-create box understands
+export const createHelp = [
+  { k: "#bug", v: "label" },
+  { k: "@jonah", v: "assignee" },
+  { k: "p1", v: "priority" },
+  { k: "fri", v: "due date" },
+];
+
+export const labelNames = ["Content", "Design", "Bug", "Ops", "Sales", "Legal"];
+
+// weekday -> December day, counted from today (Wed Dec 9)
+export const dueWords: Record<string, number> = {
+  today: 9,
+  tomorrow: 10,
+  thu: 10,
+  fri: 11,
+  mon: 14,
+  tue: 15,
+  wed: 16,
+};
+
+// my work: one person's tasks in time buckets
+export const buckets = ["Today", "This week", "Later"];
+
+export const mine = [
+  {
+    id: "ACM-101",
+    title: "Draft launch announcement",
+    when: "Today",
+    d: 12,
+    done: false,
+  },
+  {
+    id: "ACM-120",
+    title: "Reply to Globex about the kickoff",
+    when: "Today",
+    d: 9,
+    done: false,
+  },
+  {
+    id: "ACM-106",
+    title: "Check privacy page went live",
+    when: "Today",
+    d: 9,
+    done: true,
+  },
+  {
+    id: "ACM-121",
+    title: "Review Priya's consent copy",
+    when: "This week",
+    d: 10,
+    done: false,
+  },
+  {
+    id: "ACM-122",
+    title: "Book the photo day studio",
+    when: "This week",
+    d: 11,
+    done: false,
+  },
+  { id: "ACM-123", title: "Plan Q1 hiring", when: "Later", d: 0, done: false },
+];
+
+// updates: project health posts
+export const projects = [
+  { name: "Website refresh", lead: "MR", health: "On track", pct: 70 },
+  { name: "Client portal beta", lead: "JP", health: "At risk", pct: 45 },
+  { name: "Holiday campaign", lead: "AO", health: "On track", pct: 30 },
+];
+
+export const healths = ["On track", "At risk", "Off track"];
+
+export const posts = [
+  {
+    project: "Client portal beta",
+    who: "JP",
+    health: "At risk",
+    when: "Dec 7",
+    text: "Login is done, file sharing slipped a week: the storage vendor changed their API. Cutting comments from beta to hold the date.",
+  },
+  {
+    project: "Website refresh",
+    who: "MR",
+    health: "On track",
+    when: "Dec 4",
+    text: "Home, pricing and about are live. Blog templates next, then redirects.",
+  },
+];
+
+// goals: objectives with measurable key results
+export const goals = [
+  {
+    name: "Make booking effortless",
+    team: "Product",
+    krs: [
+      {
+        name: "Bookings finished without help",
+        unit: "%",
+        start: 62,
+        now: 71,
+        target: 85,
+        step: 1,
+      },
+      {
+        name: "Median time to book",
+        unit: " min",
+        start: 6,
+        now: 4,
+        target: 2,
+        step: 1,
+      },
+    ],
+  },
+  {
+    name: "Grow repeat clients",
+    team: "Marketing",
+    krs: [
+      {
+        name: "Clients who book again in 90 days",
+        unit: "%",
+        start: 28,
+        now: 31,
+        target: 40,
+        step: 1,
+      },
+      {
+        name: "Referral sign-ups per month",
+        unit: "",
+        start: 10,
+        now: 22,
+        target: 50,
+        step: 2,
+      },
+      {
+        name: "Newsletter open rate",
+        unit: "%",
+        start: 30,
+        now: 41,
+        target: 45,
+        step: 1,
+      },
+    ],
+  },
+];
+
+// hill: 0-50 figuring it out, 50-100 making it happen (Shape Up)
+export const scopes = [
+  { name: "Consent copy", pos: 82 },
+  { name: "Checkbox + policy link", pos: 64 },
+  { name: "Store consent timestamp", pos: 35 },
+  { name: "Mobile and screen reader test", pos: 12 },
+];
+
+// retro
+export const retroCols = ["Went well", "To improve", "Actions"];
+
+export const retroCards = [
+  {
+    id: 1,
+    col: "Went well",
+    text: "Shipped the pricing page a day early",
+    votes: 2,
+  },
+  {
+    id: 2,
+    col: "Went well",
+    text: "Design reviews on Tuesdays kept us unblocked",
+    votes: 1,
+  },
+  {
+    id: 3,
+    col: "To improve",
+    text: "Too many tickets without a clear owner",
+    votes: 3,
+  },
+  {
+    id: 4,
+    col: "To improve",
+    text: "Release notes written the night before",
+    votes: 0,
+  },
+  {
+    id: 5,
+    col: "Actions",
+    text: "Owner set in triage, not at standup",
+    votes: 1,
+  },
+];
+
+export const myVotes = 3;
+
+// poker
+export const deck = ["1", "2", "3", "5", "8", "13", "?"];
+
+export const toEstimate = [
+  { id: "ACM-117", title: "Two-step sign in for admins" },
+  { id: "ACM-119", title: "Waitlist when a slot is full" },
+  { id: "ACM-118", title: "Tidy up the help centre" },
+];
+
+// the other voters' cards per issue, hidden until reveal
+export const votes = [
+  { JP: "5", PS: "8", LV: "5", AO: "5" },
+  { JP: "3", PS: "3", LV: "5", AO: "2" },
+  { JP: "2", PS: "1", LV: "2", AO: "?" },
+];

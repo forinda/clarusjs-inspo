@@ -1,5 +1,5 @@
 // Demo data for the lms gallery section (src/components): the copy, lists and numbers its variants show.
-import { fakeList } from "~/lib/fake.ts";
+import { fake, fakeList } from "~/lib/fake.ts";
 
 export const tutors = fakeList(
   7301,
@@ -313,4 +313,337 @@ export const skills = [
   "Discriminated unions",
   "Strict mode",
   "API typing",
+];
+
+// ---------- lms-more.tscl ----------
+
+// flashcards: a small review deck
+export const deck = [
+  {
+    front: "What does a never return type mean?",
+    back: "The function never returns: it throws or loops forever.",
+  },
+  {
+    front: "unknown vs any: what's the difference?",
+    back: "unknown must be narrowed before use; any turns checking off.",
+  },
+  {
+    front: "What is a discriminated union?",
+    back: "A union whose members share a literal tag, like kind, that narrows the type.",
+  },
+  {
+    front: "What does Partial<T> do?",
+    back: "Makes every property of T optional.",
+  },
+  {
+    front: "What does as const do to a literal?",
+    back: "Freezes it to its narrowest readonly literal type.",
+  },
+];
+// Anki-style answer buttons and the interval each one schedules
+export const ratings = [
+  { id: "again", label: "Again", next: "1 min", tone: "danger" },
+  { id: "hard", label: "Hard", next: "6 min", tone: "warning" },
+  { id: "good", label: "Good", next: "1 day", tone: "success" },
+  { id: "easy", label: "Easy", next: "4 days", tone: "accent" },
+];
+
+// path: one unit's lessons, in order
+export const pathUnit = {
+  title: "Unit 3 · Narrowing",
+  lessons: [
+    "typeof guards",
+    "Truthiness",
+    "The in operator",
+    "Type predicates",
+    "Exhaustive checks",
+    "Unit review",
+  ],
+};
+export const pathDone = 2;
+
+// assignment
+export const assignment = {
+  title: "Exercise: an order state machine",
+  due: "Fri 19 Dec, 23:59",
+  points: 100,
+  brief:
+    "Model an order as a discriminated union with the states draft, paid, shipped and cancelled. Write a transition function that only allows legal moves, and a test for each illegal one.",
+  rubric: [
+    { k: "States as a union with a literal tag", pts: 30 },
+    { k: "Transition function rejects illegal moves", pts: 40 },
+    { k: "A test for every illegal move", pts: 20 },
+    { k: "Readable names and comments", pts: 10 },
+  ],
+};
+export const sampleFiles = ["order.ts", "order.test.ts", "notes.md"];
+
+// gradebook: weighted groups, scores out of 100; null = not graded yet
+export const gradeGroups = [
+  {
+    k: "Quizzes",
+    w: 20,
+    items: [
+      { n: "Quiz 1", s: 90 },
+      { n: "Quiz 2", s: 72 },
+      { n: "Quiz 3", s: null },
+    ],
+  },
+  {
+    k: "Exercises",
+    w: 40,
+    items: [
+      { n: "Exercise 1", s: 84 },
+      { n: "Exercise 2", s: null },
+    ],
+  },
+  { k: "Final project", w: 40, items: [{ n: "Project", s: null }] },
+] as { k: string; w: number; items: { n: string; s: number | null }[] }[];
+export const letters = [
+  { min: 90, l: "A" },
+  { min: 80, l: "B" },
+  { min: 70, l: "C" },
+  { min: 60, l: "D" },
+  { min: 0, l: "F" },
+];
+
+// sessions: a cohort's live calls, times in UTC hours; the first two already happened
+export const cohortSessions = fakeList(8101, 6, (f, i) => ({
+  week: i + 1,
+  title: [
+    "Kick-off and course map",
+    "Narrowing clinic",
+    "Generics live-code",
+    "Office hours",
+    "Project critiques",
+    "Demo day",
+  ][i],
+  date: [
+    "Tue 2 Dec",
+    "Tue 9 Dec",
+    "Tue 16 Dec",
+    "Thu 18 Dec",
+    "Tue 23 Dec",
+    "Tue 30 Dec",
+  ][i],
+  utc: [17, 17, 17, 14, 17, 16][i],
+  host: f.person.firstName() + " " + f.person.lastName(),
+  past: i < 2,
+}));
+export const zones = [
+  { id: "UTC", label: "London (UTC)", off: 0 },
+  { id: "EST", label: "New York (UTC−5)", off: -5 },
+  { id: "IST", label: "Bengaluru (UTC+5:30)", off: 5.5 },
+  { id: "JST", label: "Tokyo (UTC+9)", off: 9 },
+];
+
+// discussion: a course forum
+export const threads = fakeList(8201, 7, (f, i) => ({
+  id: "t" + i,
+  title: [
+    "Why does my union not narrow after an early return?",
+    "Generics: when to constrain with extends?",
+    "Exercise 2 test keeps failing on cancelled orders",
+    "Is satisfies worth it over a type annotation?",
+    "Strict null checks broke half my project",
+    "Best way to type a fetch wrapper?",
+    "Tip: never in the default branch catches new states",
+  ][i],
+  by: f.person.firstName() + " " + f.person.lastName()[0] + ".",
+  lesson: f.helpers.arrayElement([
+    "Lesson 4",
+    "Lesson 6",
+    "Exercise 2",
+    "Lesson 9",
+  ]),
+  votes: f.number.int({ min: 0, max: 42 }),
+  replies: [3, 5, 0, 8, 0, 4, 2][i],
+  staff: [true, false, false, true, false, false, true][i],
+  ago: ["2 h", "5 h", "1 d", "1 d", "2 d", "3 d", "4 d"][i],
+}));
+
+// exercise: the starter code and the checks a submission must pass
+export const exStarter = `type Shape =
+  | { kind: "circle"; r: number }
+  | { kind: "square"; side: number };
+
+function area(s: Shape): number {
+  // return the area for each kind
+}`;
+export const exChecks = [
+  {
+    k: "Handles circle",
+    re: "circle[\\s\\S]*Math\\.PI",
+    hint: "Use Math.PI * s.r ** 2 for a circle.",
+  },
+  {
+    k: "Handles square",
+    re: "square[\\s\\S]*side\\s*(\\*\\*\\s*2|\\*\\s*s\\.side)",
+    hint: "A square's area is s.side ** 2.",
+  },
+  {
+    k: "Narrows on kind",
+    re: "(switch\\s*\\(\\s*s\\.kind|s\\.kind\\s*===)",
+    hint: "Switch on s.kind so each branch knows its fields.",
+  },
+];
+export const exSolution = `type Shape =
+  | { kind: "circle"; r: number }
+  | { kind: "square"; side: number };
+
+function area(s: Shape): number {
+  switch (s.kind) {
+    case "circle":
+      return Math.PI * s.r ** 2;
+    case "square":
+      return s.side ** 2;
+  }
+}`;
+
+// enroll: buy box
+export const enrollPlans = [
+  {
+    id: "course",
+    label: "This course",
+    price: 89,
+    per: "once",
+    note: "Lifetime access to Practical TypeScript",
+  },
+  {
+    id: "pass",
+    label: "All-access",
+    price: 24,
+    per: "month",
+    note: "Every course, cancel any time",
+  },
+];
+export const coupons: Record<string, number> = { WINTER25: 25, STUDENT: 40 };
+export const includes = [
+  "11 hours of video, 38 lessons",
+  "12 graded exercises with feedback",
+  "Certificate with a verify link",
+  "Course forum with instructor answers",
+];
+
+// mastery: skills per unit with a level 0–4 (not started, attempted, familiar, proficient, mastered)
+export const masteryLevels = [
+  "Not started",
+  "Attempted",
+  "Familiar",
+  "Proficient",
+  "Mastered",
+];
+export const masteryUnits = [
+  {
+    k: "Basics",
+    skills: [
+      ["Annotations", 4],
+      ["Inference", 4],
+      ["Arrays and tuples", 3],
+      ["Functions", 3],
+    ],
+  },
+  {
+    k: "Narrowing",
+    skills: [
+      ["typeof guards", 3],
+      ["Truthiness", 2],
+      ["The in operator", 2],
+      ["Type predicates", 1],
+      ["Exhaustive checks", 0],
+    ],
+  },
+  {
+    k: "Generics",
+    skills: [
+      ["Generic functions", 1],
+      ["Constraints", 0],
+      ["Generic types", 0],
+    ],
+  },
+] as { k: string; skills: [string, number][] }[];
+
+// transcript: lines of the current lesson, start time in seconds
+export const transcript = [
+  {
+    at: 0,
+    text: "In this lesson we look at narrowing, how TypeScript works out a more specific type.",
+  },
+  { at: 9, text: "Start with a value that could be a string or a number." },
+  {
+    at: 16,
+    text: "Inside an if with typeof x equals string, the type becomes string.",
+  },
+  {
+    at: 27,
+    text: "That's a type guard. The checker follows your control flow.",
+  },
+  {
+    at: 38,
+    text: "Early returns narrow too: after the return, the string case is gone.",
+  },
+  {
+    at: 50,
+    text: "The in operator narrows objects by checking for a property.",
+  },
+  { at: 61, text: "And a custom type predicate lets you name your own guard." },
+  { at: 73, text: "Finally, a switch on a union's tag narrows every case." },
+  {
+    at: 84,
+    text: "Add a never check in the default branch, and new states can't slip through.",
+  },
+];
+
+// planner: course length and a fixed "today" so server and browser agree
+export const planHours = 11;
+export const planDone = 3.5;
+export const planToday = Date.UTC(2026, 11, 15);
+export const planDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// league: this week's XP board, 10 people; top 3 promote, bottom 2 drop
+export const league = fake(8301, (f) =>
+  Array.from({ length: 10 }, (_, i) => ({
+    name:
+      i === 6
+        ? "You"
+        : f.person.firstName() + " " + f.person.lastName()[0] + ".",
+    xp: [612, 540, 498, 455, 430, 402, 388, 301, 240, 120][i],
+  })),
+);
+export const leagueName = "Sapphire League";
+
+// placement: goals and levels that pick a starting point
+export const placeGoals = [
+  {
+    id: "job",
+    label: "Use it at work",
+    pitch: "Exercises use a real service codebase.",
+  },
+  {
+    id: "switch",
+    label: "Move from JavaScript",
+    pitch: "Each lesson starts from the JavaScript you know.",
+  },
+  {
+    id: "curious",
+    label: "Just curious",
+    pitch: "Short lessons, puzzles over projects.",
+  },
+];
+export const placeLevels = [
+  { id: 0, label: "New to programming" },
+  { id: 1, label: "I write JavaScript" },
+  { id: 2, label: "I've used TypeScript a bit" },
+  { id: 3, label: "I use it every day" },
+];
+export const placeStarts = [
+  { unit: "Unit 1 · Programming basics", skip: 0 },
+  { unit: "Unit 2 · Types for JS developers", skip: 1 },
+  { unit: "Unit 3 · Narrowing", skip: 2 },
+  { unit: "Unit 5 · Generics", skip: 4 },
+];
+export const dailyGoals = [
+  { id: 5, label: "Casual" },
+  { id: 10, label: "Regular" },
+  { id: 20, label: "Serious" },
 ];

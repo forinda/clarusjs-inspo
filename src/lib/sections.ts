@@ -59,6 +59,7 @@ export type SectionKind =
   | "wayfinding"
   | "filters"
   | "celebrate"
+  | "mail"
   | "chat";
 
 export interface Variant {
@@ -1043,6 +1044,76 @@ export const catalog: Record<
         label: "Connect cards",
         note: "Cards with a Connect button, like the in-app setup screen. Takes the most space.",
       },
+      {
+        id: "directory",
+        label: "Searchable directory",
+        note: "Search plus category checkboxes and install counts, as on the Apollo and Mixpanel marketplaces. For catalogues past a dozen apps.",
+      },
+      {
+        id: "showcase",
+        label: "List + live preview",
+        note: "Pick an app, see the message Acme posts there, like Dovetail's integrations section. Shows the outcome, not the logo.",
+      },
+      {
+        id: "featured",
+        label: "Flagship + the rest",
+        note: "One integration told in depth with a working slash command, two small cards for Hooks and the API, as Linear does with Slack.",
+      },
+      {
+        id: "usecase",
+        label: "By team",
+        note: "Pick a team and its apps light up while the rest dim, after Intercom's per-team app links. Keeps the whole catalogue in view.",
+      },
+      {
+        id: "recipes",
+        label: "Rule builder",
+        note: "When X, then Y, picked from two menus, in the style of Zapier templates. Sells what the integration does, in a sentence.",
+      },
+      {
+        id: "flow",
+        label: "Sources and destinations",
+        note: "Data comes in on the left and goes out on the right, as on Customer.io and Segment. Toggle each side to see the count change.",
+      },
+      {
+        id: "api",
+        label: "API snippet",
+        note: "Pitch beside a tabbed code sample with Copy, as on Stripe and ClickUp. For buyers whose tool is not on the list.",
+      },
+      {
+        id: "request",
+        label: "Search or request",
+        note: "Search the catalogue; a miss turns into a Request button. Turns a dead end into a lead, as Notion and Raycast do.",
+      },
+      {
+        id: "stack",
+        label: "Build your stack",
+        note: "Pick the apps you use and a side card totals setup time. Makes the setup cost concrete before sign-up.",
+      },
+      {
+        id: "status",
+        label: "Connected apps",
+        note: "The in-app settings list: sync status, account and a switch per app, like Attio and Slack settings. For product tours and docs.",
+      },
+      {
+        id: "matrix",
+        label: "Capability matrix",
+        note: "Apps by feature (two-way sync, real-time) with chips that filter to what you need. Answers the depth question a logo grid hides.",
+      },
+      {
+        id: "wizard",
+        label: "Connect wizard",
+        note: "Choose, allow, done: the OAuth consent flow in miniature, with the scopes listed. Shows how little setup takes.",
+      },
+      {
+        id: "bento",
+        label: "Bento tiles",
+        note: "A big hub tile with the logos, a webhook tile with Copy and a security tile, after Attio's tech-stack bento. Covers three objections at once.",
+      },
+      {
+        id: "spotlight",
+        label: "One at a time",
+        note: "One integration per slide with how it works and a customer quote; arrows and dots move on. Depth over breadth.",
+      },
     ],
   },
   process: {
@@ -1082,6 +1153,71 @@ export const catalog: Record<
         id: "zigzag",
         label: "Alternating blocks",
         note: "Steps alternate sides with a large visual each. Tells a story; long.",
+      },
+      {
+        id: "bignum",
+        label: "Big numerals",
+        note: "Ruled rows with an oversized 01–04 that takes the accent on hover, in the editorial style of agency sites like Trawelt. The number is the visual.",
+      },
+      {
+        id: "stacked",
+        label: "Stacking cards",
+        note: "Each step card sticks and the next slides over it as you scroll, as on Kalstore. Pure CSS sticky; the heading stays beside it.",
+      },
+      {
+        id: "checklist",
+        label: "Setup checklist",
+        note: "Tick steps off and the progress bar fills, like the setup lists in Stripe and Linear. The process as something the visitor starts.",
+      },
+      {
+        id: "duration",
+        label: "Time per step",
+        note: "Minutes per step and a total in the heading; ticking what doesn't apply takes it off. Answers 'how long will this take?' honestly.",
+      },
+      {
+        id: "media",
+        label: "Steps with a preview",
+        note: "Vertical step tabs beside a product preview that changes with them, as on Function's how-it-works. Arrow keys move between steps.",
+      },
+      {
+        id: "roles",
+        label: "Who does what",
+        note: "Each step split into your part and ours, with a switch to show only yours. For services where effort is the worry.",
+      },
+      {
+        id: "cycle",
+        label: "Loop",
+        note: "Four stages around a repeat icon; pick one to read it. For work that never ends, like Flora's ideate, iterate, scale.",
+      },
+      {
+        id: "gantt",
+        label: "Week chart",
+        note: "Phases as overlapping bars across eight weeks; click one for its deliverables. Shows parallel work a numbered list hides.",
+      },
+      {
+        id: "compare",
+        label: "Old way vs new",
+        note: "A switch between six steps today and three with the product. Makes the saving countable.",
+      },
+      {
+        id: "chat",
+        label: "As a conversation",
+        note: "The process as the questions buyers ask, revealed two at a time in chat bubbles. Reads like support, not a brochure.",
+      },
+      {
+        id: "minimal",
+        label: "Bracketed columns",
+        note: "Four ruled columns with [1]–[4] in mono and an uppercase title, as on Clay and Beside. Quietest option; sits under a busy hero.",
+      },
+      {
+        id: "tracker",
+        label: "Order tracker",
+        note: "A status bar with times per stage and a button to advance it, like a delivery tracker. For processes the customer waits on.",
+      },
+      {
+        id: "paths",
+        label: "Pick your path",
+        note: "Choose new or switching and the steps change to match. One section, two audiences, no irrelevant steps.",
       },
     ],
   },
@@ -1227,6 +1363,71 @@ export const catalog: Record<
         id: "logos",
         label: "Logo picker",
         note: "Click a company tile to read its story below. Many customers in little space.",
+      },
+      {
+        id: "directory",
+        label: "Story directory",
+        note: "Search plus industry chips over a dense bordered index with a live count, as on Retool's customer page. For a library of dozens.",
+      },
+      {
+        id: "multi-filter",
+        label: "Filter bar + load more",
+        note: "Industry, size and region dropdowns, Clear all, and Load more with a running count, like Zendesk's story library. When visitors filter on several things at once.",
+      },
+      {
+        id: "bento",
+        label: "Metric bento",
+        note: "One accent tile leads with the before/after number; smaller logo tiles fill the grid, as on Mintlify's customer page.",
+      },
+      {
+        id: "photo-overlay",
+        label: "Photo stories",
+        note: "Team photos with the company and headline laid over them, one tall and two short, like Attio's customers page. People sell a story better than logos.",
+      },
+      {
+        id: "quote-stats",
+        label: "Quote with stats",
+        note: "Alternating rows pairing a named quote with two result numbers, as Customer.io does. Voice and proof in the same glance.",
+      },
+      {
+        id: "video",
+        label: "Video story",
+        note: "A recorded customer story with clickable chapters and a progress bar, as on Zendesk's story pages. Chapters let busy buyers skip to the part they care about.",
+      },
+      {
+        id: "calculator",
+        label: "Results calculator",
+        note: "A team-size slider projects hours and money saved from the stories' averages. Turns other people's results into the visitor's own number.",
+      },
+      {
+        id: "timeline",
+        label: "Rollout timeline",
+        note: "Steps from pilot to full rollout on a filling rail, one panel per step, arrow keys to move. Answers how long the switch will take.",
+      },
+      {
+        id: "impact",
+        label: "Before / after bars",
+        note: "One number per company as bars that animate between Before and After. The change itself is the proof.",
+      },
+      {
+        id: "accordion",
+        label: "Expanding stories",
+        note: "Each row opens into challenge, solution and results, and rows stay open so the one you click never moves. Many full stories without leaving the page.",
+      },
+      {
+        id: "carousel",
+        label: "Story carousel",
+        note: "A scroll-snap row of story cards with a peek of the next and arrow buttons. Many stories in one band; swipe on phones.",
+      },
+      {
+        id: "aggregate",
+        label: "Totals first",
+        note: "Customer-wide totals in big numbers, then three single-stat stories. Leads with scale when no one story is big enough alone.",
+      },
+      {
+        id: "gated",
+        label: "Gated case study",
+        note: "The full story as a PDF behind a validated work-email field, as B2B sites like Gong do. Trades depth for a lead.",
       },
     ],
   },
@@ -1793,6 +1994,71 @@ export const catalog: Record<
         label: "Editorial index",
         note: "Year, project, client rows with a hover preview. Large archives.",
       },
+      {
+        id: "numbered",
+        label: "Numbered tiles",
+        note: "Big numbered photo tiles with the project's headline number in the corner, as on Cloudstudio. Leads with an outcome, not just a picture.",
+      },
+      {
+        id: "split",
+        label: "Split case cards",
+        note: "Stacked cards: year, title, line, tags and a Case study link beside a wide screenshot, as metic. does. One project per row reads like a short pitch.",
+      },
+      {
+        id: "filmstrip",
+        label: "Project filmstrips",
+        note: "One row per project with its tagline, feeling and industry over a scrollable strip of frames, as TinyWins does. Shows the breadth of a system, not one hero shot.",
+      },
+      {
+        id: "industry",
+        label: "Industry index",
+        note: "A plain text list of industries filters an uneven two-column grid, as MOUTHWASH Studio does. Quieter than chips for image-led work.",
+      },
+      {
+        id: "carousel",
+        label: "Work carousel",
+        note: "A point of view first, then a scroll-snap row of projects with arrows, as Wild does. Many projects in one band.",
+      },
+      {
+        id: "stack",
+        label: "Stacking cards",
+        note: "Project cards stick and stack as you scroll, each a little lower. Feels like flipping a deck without any script.",
+      },
+      {
+        id: "case-study",
+        label: "Case study page",
+        note: "Hero shot, a role/timeline/team column, brief, approach and outcome numbers. The shape of a full project page.",
+      },
+      {
+        id: "freelancer",
+        label: "Freelancer intro",
+        note: "Initials, an availability badge, a one-line pitch, copy-email and three recent projects. For a person, not a studio.",
+      },
+      {
+        id: "table",
+        label: "Sortable archive",
+        note: "Every project as a table; click a header to sort by year, client, discipline or length. For long archives and hiring managers.",
+      },
+      {
+        id: "density",
+        label: "Grid density",
+        note: "A 2/3/4 column switch, like Behance and Dribbble's view sizes, with captions dropping at the densest. Browse fast or look close.",
+      },
+      {
+        id: "device",
+        label: "Device preview",
+        note: "Switch a project between a browser frame and a phone frame. Shows responsive work on the screen it was made for.",
+      },
+      {
+        id: "awards",
+        label: "Awards list",
+        note: "Year, award, jury and project in rows, filterable by year. Recognition as proof, kept to one quiet list.",
+      },
+      {
+        id: "process",
+        label: "Process tabs",
+        note: "Four steps as tabs with arrow keys, each with its weeks, text and a picture. Answers how working together will go.",
+      },
     ],
   },
   auth: {
@@ -1832,6 +2098,71 @@ export const catalog: Record<
         id: "card",
         label: "Compact card",
         note: "Small card with remember me and forgot link, for low-emphasis sign-ins.",
+      },
+      {
+        id: "passkey",
+        label: "Passkey first",
+        note: "One button asks the device for a passkey, with a password as the quiet fallback. Nothing to type or phish (Linear, Nike, Indeed).",
+      },
+      {
+        id: "identifier",
+        label: "Identifier first",
+        note: "Email first, then the form routes: a company domain goes to its SSO provider, anyone else gets a password. One field until the system knows who you are (Google, Plain, Slack).",
+      },
+      {
+        id: "lastused",
+        label: "Last used",
+        note: "The provider you used last leads as the primary button with a Last used tag; the others follow in a fixed order. Ends the which-did-I-use guess (Linear, Plain).",
+      },
+      {
+        id: "methods",
+        label: "Second-factor methods",
+        note: "Authenticator, text or backup code switch one field's rules and hint, with Trust this device. A way out when the phone isn't at hand (GitHub, Google).",
+      },
+      {
+        id: "reset",
+        label: "Password reset",
+        note: "Email, check your inbox, then a new password with rules that tick as you type and a show toggle. The whole recovery path in one card (Atlassian, Air).",
+      },
+      {
+        id: "modal",
+        label: "Sign-in dialog",
+        note: "A gated article opens a native dialog to sign in and continue in place. Keeps the reader on the page they came for (Medium, Substack).",
+      },
+      {
+        id: "accounts",
+        label: "Account chooser",
+        note: "Saved accounts as one-tap rows, with remove mode and Use another account. Faster than typing an email for people with several (Google, Microsoft).",
+      },
+      {
+        id: "invite",
+        label: "Accept invite",
+        note: "Who invited you and to what, the email locked to the invite, then name and password to join or a quiet decline. Context before the form (Notion, Figma).",
+      },
+      {
+        id: "phone",
+        label: "Phone number",
+        note: "Country picker sets the dial code and number length, then a 6-digit code with a resend timer. For apps where the phone is the account (WhatsApp, Uber).",
+      },
+      {
+        id: "qr",
+        label: "QR sign-in",
+        note: "Scan with the app you're already signed into; the code counts down and offers a fresh one when it expires. No typing on a shared screen (WhatsApp Web, Discord).",
+      },
+      {
+        id: "errors",
+        label: "Wrong password, lockout",
+        note: "Wrong passwords count down to a short lockout with a timer and reset link, and Caps Lock is flagged. Errors that tell you what to do next (GitHub, banks).",
+      },
+      {
+        id: "tabs",
+        label: "Sign in / sign up tabs",
+        note: "One card, two tabs: switching adds the name field and changes the button. Both paths in one place for shops and marketplaces (Etsy, Booking).",
+      },
+      {
+        id: "consent",
+        label: "OAuth consent",
+        note: "An app asks for access: who it is, which account, required scopes locked and optional ones untickable, then Allow or Cancel. Permission you can read (GitHub, Google).",
       },
     ],
   },
@@ -1873,6 +2204,71 @@ export const catalog: Record<
         label: "Appearance",
         note: "Light/dark/system previews, density and accent swatches.",
       },
+      {
+        id: "search",
+        label: "Searchable settings",
+        note: "One box filters every setting and highlights the match, as in VS Code and macOS System Settings. Long settings pages stop needing a map.",
+      },
+      {
+        id: "inline",
+        label: "Edit in place",
+        note: "Values read as text; Edit opens one row as a form (QuickBooks, Remote). Nothing changes by accident, and Esc backs out.",
+      },
+      {
+        id: "preview",
+        label: "Live preview",
+        note: "Text size, highlight and background beside a sample post that follows them, like X's Display settings. People judge looks by seeing, not by reading labels.",
+      },
+      {
+        id: "sessions",
+        label: "Sessions & devices",
+        note: "Every signed-in device with place and last seen, sign out one or all others (GitHub, Google). The current device is marked and can't be revoked by mistake.",
+      },
+      {
+        id: "keys",
+        label: "API keys",
+        note: "Name a key, see the secret once with a copy button, then only its last four characters (Stripe, OpenAI). Revoke sits on every row.",
+      },
+      {
+        id: "integrations",
+        label: "Integrations",
+        note: "Category chips over connect/disconnect cards with a live connected count, as in Linear and Notion. Status sits beside the action that changes it.",
+      },
+      {
+        id: "drill",
+        label: "Drill-down list",
+        note: "iOS Settings pattern: a grouped list opens one screen at a time with Back in the header. Fits a phone width and keeps each screen short.",
+      },
+      {
+        id: "shortcuts",
+        label: "Shortcut recorder",
+        note: "Click a binding and press the new keys; clashes are flagged on the spot (VS Code, Linear). Reset brings the defaults back.",
+      },
+      {
+        id: "export",
+        label: "Export your data",
+        note: "Pick parts with their sizes, see the total, choose a format, then request (Google Takeout, Slack). Progress and a ready state follow in place.",
+      },
+      {
+        id: "locale",
+        label: "Language & region",
+        note: "Time zone, date and time format and week start beside a sample date that updates, as in Todoist and Google Calendar. Format codes alone are hard to read.",
+      },
+      {
+        id: "plans",
+        label: "Change plan",
+        note: "Cycle toggle, plan radios and the prorated amount due today before Confirm, like the Stripe customer portal. No surprise on the next invoice.",
+      },
+      {
+        id: "profile",
+        label: "Profile with checks",
+        note: "Username availability and format checked as you type, bio counter and an initials avatar (GitHub, Vercel). Save stays off until the handle is valid.",
+      },
+      {
+        id: "cards",
+        label: "Per-card save",
+        note: "Each setting is its own card with a hint footer and a Save that wakes only on change, as in Vercel's project settings. One change never drags others along.",
+      },
     ],
   },
   onboarding: {
@@ -1913,6 +2309,71 @@ export const catalog: Record<
         label: "Import data",
         note: "Drop zone, connectors and sample data so nobody hits a dead end.",
       },
+      {
+        id: "persona",
+        label: "Role & goals survey",
+        note: "Two short questions, role then goals, with the workspace they'll create building up beside them (Notion, ClickUp). Answers visibly change something.",
+      },
+      {
+        id: "invite",
+        label: "Invite teammates",
+        note: "Paste many emails at once; each becomes a chip, bad ones flagged, plus a copyable link and Skip (Slack, Linear). Collaboration is the strongest retention hook.",
+      },
+      {
+        id: "carousel",
+        label: "Intro slides",
+        note: "Three or four paged value slides with dots, arrow keys and Skip, as in Headspace and most mobile first runs. Skip goes straight to the start button.",
+      },
+      {
+        id: "hotspots",
+        label: "Hotspot beacons",
+        note: "Pulsing dots on the real UI, opened in any order with a count of what's explored (Appcues, Intercom). Less pushy than a forced tour.",
+      },
+      {
+        id: "sample",
+        label: "Sample data mode",
+        note: "Ship the dashboard full of labelled sample numbers, with one button to clear them (Stripe test mode, Amplitude demo). Nobody's first screen is empty.",
+      },
+      {
+        id: "workspace",
+        label: "Name your workspace",
+        note: "Name fills the URL, availability checked as you type, a sidebar preview shows the result (Slack, Linear). The URL can still be edited.",
+      },
+      {
+        id: "connect",
+        label: "Install & verify",
+        note: "Platform tabs, a copyable snippet and a Check that listens for the first event (PostHog, Sentry). Setup ends on proof it works, not on hope.",
+      },
+      {
+        id: "profile",
+        label: "About you",
+        note: "Name, role, time zone and avatar colour next to a message as teammates will see it (Slack). The preview explains why each field is asked.",
+      },
+      {
+        id: "goals",
+        label: "Daily goal",
+        note: "Pick a pace and see what it adds up to per week, with a reminder time (Duolingo). A small commitment people choose themselves.",
+      },
+      {
+        id: "launcher",
+        label: "Checklist launcher",
+        note: "A floating pill with a progress ring opens the setup checklist over the app (Intercom, Userpilot). Always reachable, never in the way.",
+      },
+      {
+        id: "quickstart",
+        label: "Developer quickstart",
+        note: "Numbered steps with one language switch for every code block, copy buttons and done marks (Stripe, Vercel docs). Time to first API call is the metric.",
+      },
+      {
+        id: "permissions",
+        label: "Permission pre-prompt",
+        note: "Explain what notifications are for before the browser asks, with Not now and a blocked-state fix (iOS soft ask, Slack). A denied system prompt is hard to undo.",
+      },
+      {
+        id: "success",
+        label: "All set",
+        note: "A recap of what got set up and a choice of where to start, the button following the pick (Asana, Linear). Onboarding ends on a next step, not a dead end.",
+      },
     ],
   },
   changelog: {
@@ -1952,6 +2413,71 @@ export const catalog: Record<
         id: "email",
         label: "Release email",
         note: "Highlights and one CTA for lapsed users.",
+      },
+      {
+        id: "gutter",
+        label: "Date gutter, long-form posts",
+        note: "Linear and Campsite: a sticky date column beside full posts with an image, improvements and fixes; copy a link to any post.",
+      },
+      {
+        id: "weekly",
+        label: "Fortnightly digests",
+        note: "Notion's developer changelog: one collapsible digest per period, so small fixes ship without a post each.",
+      },
+      {
+        id: "subscribe",
+        label: "Subscribe header",
+        note: "Attio and Miro: the changelog opens with an email sign-up (validated) and an RSS link, then the latest post.",
+      },
+      {
+        id: "tags",
+        label: "Category tags",
+        note: "Attio-style coloured tags (Feature, Enhancement, Design, Fix); pick several to narrow the list.",
+      },
+      {
+        id: "search",
+        label: "Searchable release notes",
+        note: "One line per change with its version; search highlights the match. For people checking if a bug is fixed.",
+      },
+      {
+        id: "since",
+        label: "Changes since your version",
+        note: "Stripe's API upgrade view: pick the version you run and see every change since, removals flagged.",
+      },
+      {
+        id: "strip",
+        label: "Home page strip",
+        note: "Cursor and Linear home pages: the last few releases as scrolling cards with arrows and a link to the full log.",
+      },
+      {
+        id: "api",
+        label: "API changelog",
+        note: "Breaking, Deprecated and Added badges with before/after snippets; filter to what needs action (Stripe, GitHub).",
+      },
+      {
+        id: "tour",
+        label: "What's new tour",
+        note: "Figma and Slack's post-update dialog: three steps with dots, Back and Next, then it folds into a reopen button.",
+      },
+      {
+        id: "reactions",
+        label: "Updates with reactions",
+        note: "Canny and GitHub releases: emoji reactions show which changes landed, at the cost of one click.",
+      },
+      {
+        id: "archive",
+        label: "Release archive by year",
+        note: "Year tabs over months: a compact index for a long history, arrow keys move between years.",
+      },
+      {
+        id: "platform",
+        label: "Release notes per platform",
+        note: "Slack and Figma: iOS, Android, Web and Desktop ship on their own clocks, so each tab has its own version and notes.",
+      },
+      {
+        id: "release",
+        label: "Open-source release",
+        note: "GitHub release page: tag, copyable install command, highlights, contributors and the downloadable assets.",
       },
     ],
   },
@@ -1997,6 +2523,66 @@ export const catalog: Record<
         id: "roadmap",
         label: "Quarterly roadmap",
         note: "Initiatives by quarter with health and progress. Planning, not scheduling.",
+      },
+      {
+        id: "inbox",
+        label: "Notification inbox",
+        note: "Linear's Inbox: unread dot plus weight, opening marks read, archive clears it. Triage your attention, not the issues.",
+      },
+      {
+        id: "workload",
+        label: "Team workload",
+        note: "Asana Workload: points against each person's capacity line; pick a task, move it to someone with room, bars rebalance.",
+      },
+      {
+        id: "backlog",
+        label: "Cycle planning",
+        note: "Jira backlog: pull issues up into the cycle against the team's velocity; over it, Start is blocked and says by how much.",
+      },
+      {
+        id: "triage",
+        label: "Triage queue",
+        note: "Linear Triage: outside requests one at a time, accept, duplicate or decline, with undo. Nothing reaches the backlog unread.",
+      },
+      {
+        id: "create",
+        label: "Quick create with tokens",
+        note: "Linear and Todoist quick add: #label, @person, p1, fri become property chips as you type; click a chip to drop it.",
+      },
+      {
+        id: "mywork",
+        label: "My work",
+        note: "Asana My Tasks: one person's work in Today, This week, Later; tick to finish, push back a bucket instead of re-dating.",
+      },
+      {
+        id: "updates",
+        label: "Project updates",
+        note: "Linear project updates: post health plus a short note; the project's pill changes with the post, so status has a reason.",
+      },
+      {
+        id: "swimlanes",
+        label: "Board with swimlanes",
+        note: "Jira swimlanes: status columns crossed with rows by person or priority; fold a lane to focus. Scrolls sideways on phones.",
+      },
+      {
+        id: "goals",
+        label: "Goals and key results",
+        note: "Lattice and Asana Goals: objectives roll up from measurable key results; check in with − / + and health follows progress.",
+      },
+      {
+        id: "hill",
+        label: "Hill chart",
+        note: "Basecamp's Shape Up hill: uphill is unknowns, downhill is execution. Slide a scope over the top; progress, not percent done.",
+      },
+      {
+        id: "retro",
+        label: "Retro board",
+        note: "Parabol and EasyRetro: three columns, add cards, 3 votes each to rank what to fix first; sort by votes to close.",
+      },
+      {
+        id: "poker",
+        label: "Planning poker",
+        note: "Jira and Parabol estimation: votes stay face down until reveal, then average, agreement and accept the most common card.",
       },
     ],
   },
@@ -2047,6 +2633,61 @@ export const catalog: Record<
         id: "onboarding",
         label: "New-hire checklist",
         note: "Phases with progress and owners; open phases start expanded.",
+      },
+      {
+        id: "profile",
+        label: "Employee profile",
+        note: "BambooHR and Rippling: one record in tabs (personal, job, time off, documents); arrow keys move tabs, documents to sign carry a count.",
+      },
+      {
+        id: "pipeline",
+        label: "Hiring pipeline",
+        note: "Ashby and Greenhouse: a column per stage with days in stage and score; advance or reject in place, rejected ones restorable.",
+      },
+      {
+        id: "review",
+        label: "Self review",
+        note: "Lattice and Culture Amp: a 5-step scale per competency as a radio group with arrow keys; submit waits for every rating and a real example.",
+      },
+      {
+        id: "kudos",
+        label: "Kudos wall",
+        note: "Bonusly: a monthly allowance, points tied to a company value, and a public feed others can cheer. Amounts over what's left are disabled.",
+      },
+      {
+        id: "pulse",
+        label: "Engagement results",
+        note: "Culture Amp: eNPS plus favourable, neutral and unfavourable per question with the change since last time; filter by team, lowest first.",
+      },
+      {
+        id: "expenses",
+        label: "Expense report",
+        note: "Expensify and Ramp: policy checks inline on the line they concern (missing receipt, meal over limit needs a reason); submit counts what's left to fix.",
+      },
+      {
+        id: "clock",
+        label: "Time clock",
+        note: "Homebase and Deputy: one big next action (clock in, break, clock out), hours worked so far, and today's punches with lateness flagged.",
+      },
+      {
+        id: "comp",
+        label: "Merit raises",
+        note: "Pave and Carta: each raise shown inside the role's pay band with compa-ratio, against a shared budget that turns red when spent.",
+      },
+      {
+        id: "oneonone",
+        label: "1:1 agenda",
+        note: "Fellow and Lattice 1:1s: a shared agenda either side adds to, tick off as discussed, promote a point to an action item; private notes stay private.",
+      },
+      {
+        id: "benefits",
+        label: "Benefits enrollment",
+        note: "Gusto and Justworks: plan cards show your monthly cost, coverage tier changes it, and the summary gives the per-paycheck number people decide on.",
+      },
+      {
+        id: "skills",
+        label: "Skills matrix",
+        note: "Team skills grid: click a cell to set a level; the footer counts who can teach each skill and flags any with fewer than two.",
       },
     ],
   },
@@ -2113,6 +2754,46 @@ export const catalog: Record<
         label: "Fleet tracking",
         note: "Status filter drives table and map together; exceptions (idle, late) sort to the top.",
       },
+      {
+        id: "rental",
+        label: "Car rental results",
+        note: "Kayak and Hertz: class chips, a free-cancellation filter and a sort; the total for the trip leads, the day rate sits under it.",
+      },
+      {
+        id: "fares",
+        label: "Low-fare calendar",
+        note: "Ryanair and Google Flights: a month of prices with the cheapest day marked in green; arrow keys move between days.",
+      },
+      {
+        id: "line",
+        label: "Live line diagram",
+        note: "Transit and Citymapper: the line as a strip of stops with trains drawn where they are; your stop pinned with next arrivals.",
+      },
+      {
+        id: "status",
+        label: "Service status",
+        note: "TfL and MTA: one status word per line, details on demand, and a star to follow your lines with a My lines filter.",
+      },
+      {
+        id: "checkin",
+        label: "Bags at check-in",
+        note: "Airline check-in: a stepper per passenger and bag type, with the running total on the button that pays it.",
+      },
+      {
+        id: "parking",
+        label: "Parking session",
+        note: "EasyPark and ParkMobile: set the end time with ±15 min, see the cost before starting; extend or stop once it runs.",
+      },
+      {
+        id: "pass",
+        label: "Transit card and fare cap",
+        note: "TfL and OMNY: balance on the card, preset top-ups, and progress to the weekly cap so riders see when rides turn free.",
+      },
+      {
+        id: "carpool",
+        label: "Carpool results",
+        note: "BlaBlaCar: pick-up and drop-off with walking distance, seats left, and a seat count that filters out rides too full.",
+      },
     ],
   },
   analytics: {
@@ -2158,6 +2839,66 @@ export const catalog: Record<
         label: "SQL editor and results",
         note: "Schema tree, editor with run, sortable results grid with row count and timing.",
       },
+      {
+        id: "paths",
+        label: "User paths",
+        note: "Columns of next steps, as in Plausible's journey explorer and Mixpanel Flows: pick a start, then a step; drop-off stays visible in every column.",
+      },
+      {
+        id: "realtime",
+        label: "Realtime overview",
+        note: "One big number for the last 30 minutes over per-minute bars, as in GA4 Realtime; top pages and sources update with it, and pause freezes the feed.",
+      },
+      {
+        id: "attribution",
+        label: "Attribution models",
+        note: "Same conversion paths, five credit rules, as in GA4 model comparison: switching the model moves credit between channels and shows the shift against last click.",
+      },
+      {
+        id: "geo",
+        label: "Geo tile map",
+        note: "Equal-size country tiles shaded by value, so small countries stay visible and clickable; a ranked list and a detail card stay in sync with the map.",
+      },
+      {
+        id: "notebook",
+        label: "Analysis notebook",
+        note: "Prose, charts and numbers in one reading order, as in Hex and Amplitude Notebooks: the argument leads, charts back it up; edit notes in place, fold charts.",
+      },
+      {
+        id: "dashgrid",
+        label: "Dashboard layout editor",
+        note: "Edit mode makes the grid's rules visible (dashed tiles, handles, S/M/L widths), as in Metabase and Looker; drag to reorder, or use arrow buttons from the keyboard.",
+      },
+      {
+        id: "metrictree",
+        label: "Metric tree",
+        note: "The north-star metric broken into the inputs that multiply or add up to it; expand a driver to find what moved, with the biggest leaf mover flagged.",
+      },
+      {
+        id: "forecast",
+        label: "Forecast with interval",
+        note: "Actuals solid, forecast dashed inside a shaded 80% or 95% band; the target line answers the real question: when do we hit it, if the trend holds?",
+      },
+      {
+        id: "ask",
+        label: "Ask in plain words",
+        note: "A question becomes chips showing how it was read, a chart, and the SQL on request, as in ThoughtSpot and Metabase's Metabot; unknown terms say so instead of guessing.",
+      },
+      {
+        id: "catalog",
+        label: "Metric catalog",
+        note: "One governed definition per metric with owner, formula, source and certified or draft status, as in dbt's semantic layer and Looker; search and filter by domain.",
+      },
+      {
+        id: "heatmap",
+        label: "Page heatmap",
+        note: "Clicks, scroll depth and rage clicks over the same page, as in Hotjar and Microsoft Clarity; each view comes with the one or two findings it shows.",
+      },
+      {
+        id: "sessions",
+        label: "Session replay",
+        note: "Replay beside a timeline of events marked by kind, as in PostHog and FullStory; click an event to jump there, rage clicks and errors stand out in colour.",
+      },
     ],
   },
   devops: {
@@ -2202,6 +2943,66 @@ export const catalog: Record<
         id: "statuspage",
         label: "Public status page",
         note: "One plain status sentence first, then components with 90-day bars and past incidents by day. Subscribe in the header.",
+      },
+      {
+        id: "oncall",
+        label: "On-call schedule",
+        note: "Who's on now up top, the week as layers below (incident.io, PagerDuty). Pick a shift to hand it over; overrides show dashed and leave the rotation intact.",
+      },
+      {
+        id: "alerts",
+        label: "Alert triage inbox",
+        note: "Firing, acknowledged and resolved as tabs with counts; select rows for bulk ack or resolve, as in PagerDuty and Grafana Alerting. Severity chip leads each row.",
+      },
+      {
+        id: "deploys",
+        label: "Deployments with instant rollback",
+        note: "Newest first with commit, author and build time; roll back confirms inline and pins production until you undo, the way Vercel's instant rollback works.",
+      },
+      {
+        id: "traces",
+        label: "Trace waterfall",
+        note: "Spans as bars on one time axis, nested by parent with collapse (Jaeger, Honeycomb). Errors read red at a glance; pick a span for its attributes.",
+      },
+      {
+        id: "slo",
+        label: "SLO error budget",
+        note: "Budget left, events used and burn rate, then the budget drawn down over 30 days (Google SRE workbook, Nobl9). Change the target and the verdict follows.",
+      },
+      {
+        id: "errors",
+        label: "Error tracking issue",
+        note: "Grouped exceptions with a 14-day sparkline and users hit, then stack trace with in-app frames first and breadcrumbs, as Sentry does. Resolve or ignore moves the issue.",
+      },
+      {
+        id: "envs",
+        label: "Environment promotion",
+        note: "Services by environment with versions side by side; amber marks what the next column lacks and Promote moves it one step right (Argo CD, Humanitec).",
+      },
+      {
+        id: "uptime",
+        label: "Synthetic check by region",
+        note: "One endpoint from six regions with DNS, connect, TLS, wait and download stacked per bar (Checkly, Pingdom). Assertions say which rule failed; run it again on demand.",
+      },
+      {
+        id: "runbook",
+        label: "Incident runbook",
+        note: "Steps as an accordion that advances on done, each with its command to copy and a progress bar on top, like FireHydrant and Rootly runbooks.",
+      },
+      {
+        id: "plan",
+        label: "Infrastructure plan review",
+        note: "Add, change and destroy counts first, then each resource's attribute diff on expand. Apply needs the workspace name typed, as Terraform Cloud asks when something gets destroyed.",
+      },
+      {
+        id: "queue",
+        label: "Background job queues",
+        note: "Queues with size, latency and failures in one table, then the failed set with its error, retry and delete, as in the Sidekiq and BullMQ dashboards. Pause a queue in place.",
+      },
+      {
+        id: "topology",
+        label: "Service dependency map",
+        note: "Services as nodes with their calls drawn between them; pick one to light up its edges and list callers and callees (Datadog service map, Kiali). Erroring nodes are ringed.",
       },
     ],
   },
@@ -2378,6 +3179,66 @@ export const catalog: Record<
         label: "Keyword tracker",
         note: "Position with signed change, volume and ranking URL; up in success, down in danger.",
       },
+      {
+        id: "journey",
+        label: "Automation flow",
+        note: "Trigger, wait, split and messages as one vertical flow, as in Klaviyo flows: select a step for its sent, open, click and revenue, and set each message Live, Manual or Draft.",
+      },
+      {
+        id: "calendar",
+        label: "Marketing calendar",
+        note: "A month of campaigns coloured by channel, as in HubSpot's and CoSchedule's calendars; toggle channels off to see gaps and clashes, and pick a day for its list.",
+      },
+      {
+        id: "popup",
+        label: "Sign-up form builder",
+        note: "Offer, trigger and frequency on the left, a live desktop or mobile preview on the right, as in Klaviyo and Shopify forms; a plain sentence says when it shows.",
+      },
+      {
+        id: "inbox",
+        label: "Social inbox",
+        note: "Every network's messages in one queue with sentiment, as in Sprout Social's Smart Inbox; saved replies fill the box and answered messages move to Done.",
+      },
+      {
+        id: "sov",
+        label: "Share of voice",
+        note: "Your share of mentions against competitors as one 100% bar, with sentiment per brand and what people talk about, as in Brandwatch and Talkwalker.",
+      },
+      {
+        id: "influencer",
+        label: "Creator discovery",
+        note: "Filter creators by audience size, engagement floor and niche, as in Modash and Upfluence; cost per engager beats follower count, and the shortlist totals reach and cost.",
+      },
+      {
+        id: "leads",
+        label: "Lead scoring",
+        note: "Scores built from visible signals, as in HubSpot lead scoring; drag the MQL threshold and watch who qualifies, and open a lead to see where its points came from.",
+      },
+      {
+        id: "sms",
+        label: "SMS composer",
+        note: "Encoding, segment count and cost update as you type, as in Attentive and Twilio's tools; one emoji switches to Unicode and the counter says why it doubled.",
+      },
+      {
+        id: "budget",
+        label: "Budget allocator",
+        note: "Sliders split a fixed budget with diminishing returns per channel, as in Google's Meridian and Recast; 'next $1k' shows the marginal gain, and Optimise balances it.",
+      },
+      {
+        id: "reviews",
+        label: "Review replies",
+        note: "Rating breakdown that filters the list, as in Birdeye and Google Business Profile; unanswered low ratings are flagged, and replies post in place.",
+      },
+      {
+        id: "preferences",
+        label: "Preference center",
+        note: "Topics, frequency and a pause before the unsubscribe-all link, as in Substack and Mailchimp; a live line says how many emails a month to expect.",
+      },
+      {
+        id: "deliverability",
+        label: "Sender health",
+        note: "Spam and bounce rates gauged against Gmail and Yahoo's bulk-sender limits, plus SPF, DKIM, DMARC and one-click unsubscribe checks with the record to copy.",
+      },
     ],
   },
   photography: {
@@ -2417,6 +3278,71 @@ export const catalog: Record<
         id: "collections",
         label: "Collections",
         note: "Stacked covers with counts; sort and new collection. Curators and agencies.",
+      },
+      {
+        id: "upload",
+        label: "Upload and describe",
+        note: "Shopify and Flickr's uploader: each file shows Ready or Needs alt, tags as chips, and Publish waits until every photo has alt text.",
+      },
+      {
+        id: "focal",
+        label: "Focal point",
+        note: "Sanity's hotspot and Shopify's focal point: set one spot, and every crop (square, 4:5, banner, story) keeps it in frame.",
+      },
+      {
+        id: "crop",
+        label: "Crop and straighten",
+        note: "Lightroom and Instagram's crop: ratio presets, a straighten slider that scales to hide corners, a thirds grid and the output size.",
+      },
+      {
+        id: "cull",
+        label: "Culling contact sheet",
+        note: "Lightroom's Library and Photo Mechanic: rate 1 to 5 and pick or reject from the keyboard, then filter to the keepers.",
+      },
+      {
+        id: "map",
+        label: "Places map",
+        note: "Apple Photos' Places and Flickr's map: pins sized by photo count; pick one for its photos beside the map.",
+      },
+      {
+        id: "timeline",
+        label: "Library by month",
+        note: "Google Photos: sticky month headings, a month scrubber that scrolls the grid, and a Select mode for batch actions.",
+      },
+      {
+        id: "challenge",
+        label: "Photo challenge",
+        note: "500px Quests and GuruShots: a weekly theme, a fixed vote budget shown up front, and a live leaderboard.",
+      },
+      {
+        id: "album",
+        label: "Shared album",
+        note: "Apple Shared Albums and Google Photos: contributor badges on each photo, likes, and an activity thread beside the grid.",
+      },
+      {
+        id: "stats",
+        label: "Photographer insights",
+        note: "Unsplash stats: views or downloads for 7, 30 or 90 days, change against the period before, and top photos re-ranked.",
+      },
+      {
+        id: "delivery",
+        label: "Client delivery",
+        note: "Pixieset and Pic-Time: choose sets and a size, see the file count and weight, then a zip with progress.",
+      },
+      {
+        id: "duplicates",
+        label: "Duplicate cleanup",
+        note: "Apple Photos' Duplicates and Google Photos: bursts grouped, the sharpest pre-kept, one tap to keep another, space freed shown.",
+      },
+      {
+        id: "search",
+        label: "Search by what's in it",
+        note: "Google Photos search: plain words match detected subjects, places and years, with suggestion chips and an honest empty state.",
+      },
+      {
+        id: "memories",
+        label: "Memories story",
+        note: "Apple Memories and Instagram stories: segmented progress, tap right for next and left for back, arrow keys and autoplay.",
       },
     ],
   },
@@ -2458,6 +3384,71 @@ export const catalog: Record<
         label: "Synced lyrics",
         note: "Current line large, past lines dim; click a line to jump there.",
       },
+      {
+        id: "artist",
+        label: "Artist page",
+        note: "Spotify's artist profile: one big play button, follow with a live count, five popular tracks with See more, discography tabs.",
+      },
+      {
+        id: "waveform",
+        label: "Waveform with timed comments",
+        note: "SoundCloud: click the waveform to seek, listener avatars pinned to moments, and a comment box stamped with the current time.",
+      },
+      {
+        id: "queue",
+        label: "Play queue",
+        note: "Spotify and Apple Music's Up Next: drag or arrow buttons to reorder, remove per row, clear, and autoplay shown after.",
+      },
+      {
+        id: "eq",
+        label: "Equalizer",
+        note: "Spotify and Apple Music's EQ: presets, six vertical band sliders, a live response curve, and Custom once you touch a band.",
+      },
+      {
+        id: "radio",
+        label: "Live radio",
+        note: "TuneIn and BBC Sounds: genre filter, stations with what's on and how many are listening, a LIVE badge and what's next.",
+      },
+      {
+        id: "wrapped",
+        label: "Year in review",
+        note: "Spotify Wrapped: one stat per card, arrow keys and dots to move, and a share card at the end.",
+      },
+      {
+        id: "releases",
+        label: "Release radar",
+        note: "Spotify's Release Radar and Apple Music pre-add: Out now to save, Upcoming with a countdown and Pre-save.",
+      },
+      {
+        id: "charts",
+        label: "Weekly chart",
+        note: "Spotify Charts and Billboard: rank with movement (up, down, new), peak and weeks on chart, switchable by region.",
+      },
+      {
+        id: "metronome",
+        label: "Metronome",
+        note: "Soundbrenner and Pro Metronome: big BPM with tempo name, tap tempo, time signature, and an accented first beat.",
+      },
+      {
+        id: "chords",
+        label: "Chord sheet",
+        note: "Ultimate Guitar: chords above the syllable they land on, transpose by semitone, capo shows shapes, hide chords to sing.",
+      },
+      {
+        id: "devices",
+        label: "Device picker",
+        note: "Spotify Connect and Sonos: where it's playing now on top, volume for that device, then the list to switch.",
+      },
+      {
+        id: "pay",
+        label: "Name your price",
+        note: "Bandcamp: format first, a minimum shown per format, quick amounts, and what the artist gets after fees.",
+      },
+      {
+        id: "blend",
+        label: "Shared taste blend",
+        note: "Spotify Blend: two listeners, a match score, and each track marked with whose taste it came from; filter by person.",
+      },
     ],
   },
   sports: {
@@ -2498,6 +3489,71 @@ export const catalog: Record<
         label: "Match preview",
         note: "Form, head-to-head and expected line-ups. No odds.",
       },
+      {
+        id: "bracket",
+        label: "Knockout bracket",
+        note: "Pick-your-bracket, as in ESPN Tournament Challenge: a winner moves on, and changing a pick clears the rounds it fed.",
+      },
+      {
+        id: "boxscore",
+        label: "Line score and box score",
+        note: "Points by period first, as Apple Sports and ESPN show, then a sortable player table per team.",
+      },
+      {
+        id: "leaderboard",
+        label: "Club leaderboard",
+        note: "Strava-style club board: the period switch re-ranks, your row is tinted and the gap to the next place is spelled out.",
+      },
+      {
+        id: "splits",
+        label: "Run splits",
+        note: "Per-km pace bars with the fastest in green; picking a split highlights it on the elevation profile, as Strava does.",
+      },
+      {
+        id: "formation",
+        label: "Formation picker",
+        note: "Players move to the new shape when the formation changes, as in FotMob line-ups; click to set the captain.",
+      },
+      {
+        id: "plan",
+        label: "Training week",
+        note: "A coached week as Runna and Garmin plans lay it out: session type by colour and word, ticked days fill the weekly km.",
+      },
+      {
+        id: "classes",
+        label: "Class booking",
+        note: "Day tabs and type chips over a timetable, as ClassPass does; full classes offer a waitlist instead of a dead button.",
+      },
+      {
+        id: "shotmap",
+        label: "Shot map",
+        note: "Dot size is xG and a filled dot is a goal, the FotMob convention; filter by team and read any shot.",
+      },
+      {
+        id: "race",
+        label: "Race countdown and pacer",
+        note: "Countdown to the event, as Garmin Connect shows it, plus a goal-time pace calculator with checkpoint splits.",
+      },
+      {
+        id: "tickets",
+        label: "Stand picker",
+        note: "Pick a stand on a schematic of the ground, sold-out stands disabled, then quantity and a running total.",
+      },
+      {
+        id: "records",
+        label: "Personal bests",
+        note: "Best efforts by distance with every attempt's gap to the PB, as Strava and Nike Run Club list them.",
+      },
+      {
+        id: "predictor",
+        label: "Score predictor",
+        note: "Steppers per fixture and clear scoring rules; locking in reveals results and points. A free-to-play game, no odds.",
+      },
+      {
+        id: "zones",
+        label: "Heart-rate zones",
+        note: "Time in zone as one stacked bar, as WHOOP and Apple Fitness show it; edit max HR and every bpm range follows.",
+      },
     ],
   },
   lms: {
@@ -2537,6 +3593,71 @@ export const catalog: Record<
         id: "certificate",
         label: "Certificate",
         note: "Name, course, date and a verify ID; share and download beside it.",
+      },
+      {
+        id: "flashcards",
+        label: "Flashcard review",
+        note: "Anki's loop: flip with Space, then rate Again to Easy with the next interval on each button; Again re-queues the card.",
+      },
+      {
+        id: "path",
+        label: "Learning path",
+        note: "Duolingo's winding unit path: done, next and locked nodes; the next one opens a start card and unlocks the one after.",
+      },
+      {
+        id: "assignment",
+        label: "Assignment hand-in",
+        note: "Google Classroom's layout: brief and rubric on the left, a Your work card with files, Turn in and Unsubmit on the right.",
+      },
+      {
+        id: "gradebook",
+        label: "What-if grades",
+        note: "Canvas What-If scores: type a score, weighted groups recompute the final grade and letter; edits are marked and revertable.",
+      },
+      {
+        id: "sessions",
+        label: "Cohort live sessions",
+        note: "Maven-style cohort schedule shown in your time zone, with day rollover; past calls offer the recording.",
+      },
+      {
+        id: "discussion",
+        label: "Course forum",
+        note: "Threads tagged by lesson with votes, as Coursera and Ed Discussion do; filter to unanswered or instructor-answered.",
+      },
+      {
+        id: "exercise",
+        label: "Coding exercise",
+        note: "Codecademy's split: task on the left, editor with its checks on the right; Run ticks each check, hints only for the failing ones.",
+      },
+      {
+        id: "enroll",
+        label: "Enrol box",
+        note: "Udemy-style buy box: one course or all-access, coupon validated in place, struck-through price when it applies.",
+      },
+      {
+        id: "mastery",
+        label: "Skill mastery grid",
+        note: "Khan Academy's mastery squares: five levels by fill, a legend under the grid, practise to move a skill up.",
+      },
+      {
+        id: "transcript",
+        label: "Searchable transcript",
+        note: "Coursera's interactive transcript: search highlights matches and counts lines, click a line to jump there.",
+      },
+      {
+        id: "planner",
+        label: "Study pace planner",
+        note: "Hours a week and study days in, finish date and minutes per session out, as Coursera's learning plan sets goals.",
+      },
+      {
+        id: "league",
+        label: "Weekly league",
+        note: "Duolingo leagues: XP board with promotion and demotion zones marked by rule and colour, and the gap to promotion.",
+      },
+      {
+        id: "placement",
+        label: "Placement picker",
+        note: "Goal, self-rated level and daily goal pick the starting unit, as Duolingo and Brilliant onboarding do, with a test as the alternative.",
       },
     ],
   },
@@ -2583,6 +3704,66 @@ export const catalog: Record<
         label: "Multi-stop trip",
         note: "Reorder stops; distance and time recompute.",
       },
+      {
+        id: "pickup",
+        label: "Pickup pin",
+        note: "Move the pin anywhere; the pickup snaps to the nearest legal spot and names the walk (Gojek, Uber).",
+      },
+      {
+        id: "layers",
+        label: "Map layers",
+        note: "One base map (radio), any overlays (checkboxes), each with its own legend (Google Maps layers).",
+      },
+      {
+        id: "delivery",
+        label: "Order tracking",
+        note: "One ETA, a five-step status rail and the courier moving on the route; the map is secondary (DoorDash, Deliveroo).",
+      },
+      {
+        id: "share",
+        label: "Share location",
+        note: "Who and for how long, then a clear live state with one Stop (Google Maps, Find My).",
+      },
+      {
+        id: "saved",
+        label: "Saved lists",
+        note: "Lists act as layers: each has its own pin shape and a visibility toggle (Google Maps Saved).",
+      },
+      {
+        id: "report",
+        label: "Report a hazard",
+        note: "Big one-glance targets, an optional detail, and undo instead of a confirm dialog (Waze).",
+      },
+      {
+        id: "offline",
+        label: "Offline area",
+        note: "Frame the area and see its size before downloading; expiry stated up front (Google Maps offline).",
+      },
+      {
+        id: "parking",
+        label: "Parking prices",
+        note: "Prices on the pins recompute for the chosen stay; the cheapest is flagged in word and colour (SpotHero).",
+      },
+      {
+        id: "geofence",
+        label: "Place alert",
+        note: "Radius drawn live as you drag, arrive/leave triggers and who hears about it (Life360, Find My).",
+      },
+      {
+        id: "elevation",
+        label: "Elevation profile",
+        note: "Scrub the profile and the marker follows on the map, with grade at that point (Strava, Komoot).",
+      },
+      {
+        id: "prices",
+        label: "Price pills",
+        note: "The price is the marker; a max-price slider thins them and opened ones turn grey (Airbnb, Zillow).",
+      },
+      {
+        id: "clusters",
+        label: "Marker clusters",
+        note: "Counts merge and split with zoom; tapping a cluster zooms into it (Apple Maps, Mapbox clustering).",
+      },
     ],
   },
   finance: {
@@ -2628,6 +3809,66 @@ export const catalog: Record<
         label: "Cash-flow insights",
         note: "Money in vs out by month plus notable changes. Business banking.",
       },
+      {
+        id: "split",
+        label: "Split a bill",
+        note: "Evenly, by amount or by shares on one list; the remainder is written out until it hits zero (Splitwise, Venmo).",
+      },
+      {
+        id: "goals",
+        label: "Savings goals",
+        note: "Progress against a target and date, the monthly amount to get there, one-tap top-ups (Monzo Pots, Qapital).",
+      },
+      {
+        id: "subscriptions",
+        label: "Subscriptions",
+        note: "Monthly total up top; cancelling shows the yearly saving and stays undoable (Rocket Money).",
+      },
+      {
+        id: "request",
+        label: "Request money",
+        note: "The amount is the screen: keypad or typed digits, then who and what for, then a link to share (Cash App, Venmo).",
+      },
+      {
+        id: "bills",
+        label: "Bill calendar",
+        note: "Month grid for when, list for what; autopay vs manual and the next-7-days total (Monarch, Copilot).",
+      },
+      {
+        id: "networth",
+        label: "Net worth",
+        note: "One number, its change over the chosen range, then assets and liabilities that make it up (Monarch, Empower).",
+      },
+      {
+        id: "approvals",
+        label: "Spend approvals",
+        note: "Policy flags beside the amount; approve the clean ones in bulk, undo from the other tabs (Ramp, Brex).",
+      },
+      {
+        id: "receipt",
+        label: "Payment detail",
+        note: "One payment and everything you can do to it: recategorise, note, exclude, dispute (Monzo, Copilot).",
+      },
+      {
+        id: "loan",
+        label: "Loan calculator",
+        note: "Monthly payment answers first; a term table shows what a longer loan costs in interest (NerdWallet, SoFi).",
+      },
+      {
+        id: "portfolio",
+        label: "Holdings",
+        note: "Allocation bar sums the whole; one toggle swaps returns between dollars and percent (Wealthfront, Robinhood).",
+      },
+      {
+        id: "credit",
+        label: "Credit score",
+        note: "Score on a banded gauge, then factors by impact, each with what to do about it (Credit Karma, Experian).",
+      },
+      {
+        id: "paycheck",
+        label: "Paycheck split",
+        note: "Percentages per account with a remainder account, so the split always sums to 100 (N26 Spaces, Ally).",
+      },
     ],
   },
   forex: {
@@ -2663,6 +3904,76 @@ export const catalog: Record<
         label: "Currency converter",
         note: "Amount, swap and live mid-market rate with its inverse, then what the recipient gets through a bank, a card and a transfer service once markups and fees are in; the cheapest is marked.",
       },
+      {
+        id: "account",
+        label: "Account and margin",
+        note: "Balance, live equity, floating P/L, used and free margin, and the margin level on a meter with the margin-call and stop-out lines; closing a position books its P/L into the balance (MetaTrader, cTrader).",
+      },
+      {
+        id: "sizer",
+        label: "Position size calculator",
+        note: "Balance, risk per trade and stop distance give the lot size, units and pip value, with the loss at the stop said in one sentence; the stop sets the size, not the other way round (Babypips, Myfxbook).",
+      },
+      {
+        id: "sessions",
+        label: "Market sessions",
+        note: "Sydney, Tokyo, London and New York on one 24-hour line in the zone you pick, the London–New York overlap marked, which are open now and what opens next; scrub the time to explore (Forex Factory).",
+      },
+      {
+        id: "depth",
+        label: "Depth of market",
+        note: "A price ladder with resting size per level as bars, spread and the bid/ask totals, a cumulative switch, and a click on a level stages a limit order there (cTrader DoM).",
+      },
+      {
+        id: "sentiment",
+        label: "Client sentiment",
+        note: "Share of traders long and short per pair with the weekly change, sorted by how one-sided it is, and a plain contrarian reading for crowded pairs (IG client sentiment).",
+      },
+      {
+        id: "alerts",
+        label: "Price alerts",
+        note: "Pair, crosses above or below, and a price checked against the live quote; active alerts count pips left and move to Triggered when price crosses (TradingView).",
+      },
+      {
+        id: "journal",
+        label: "Trade journal",
+        note: "Closed trades with net, win rate, profit factor and average win against loss, an equity curve, and pair and side filters that recompute everything (Myfxbook, Edgewonk).",
+      },
+      {
+        id: "copy",
+        label: "Copy trading",
+        note: "Traders sorted by return, risk or popularity with drawdown beside every return; pick one, set an amount and a copy stop-loss, then copy or stop (eToro CopyTrader).",
+      },
+      {
+        id: "correlation",
+        label: "Pair correlation",
+        note: "Pick a pair and see the others ranked from moves-together to moves-opposite as diverging bars and in words, per period, with a note when two trades are one bet (Myfxbook, OANDA).",
+      },
+      {
+        id: "swaps",
+        label: "Swap and rollover",
+        note: "Overnight swap per pair for long or short, scaled to your size and nights held, with Wednesday's triple charge and the weekend counted and pairs that pay you marked (MetaTrader specs).",
+      },
+      {
+        id: "wallet",
+        label: "Multi-currency balances",
+        note: "Balances per currency, the total in the one you pick, and a convert step with the fee stated, a rate lock that counts down, and a balance check before money moves (Wise, Revolut).",
+      },
+      {
+        id: "pivots",
+        label: "Pivot points",
+        note: "Classic, Fibonacci, Camarilla or Woodie levels from yesterday's bar, drawn on one scale with the live price and a sentence on which levels it sits between (Investing.com).",
+      },
+      {
+        id: "technicals",
+        label: "Technical summary",
+        note: "Oscillators and moving averages vote buy, neutral or sell per timeframe; a gauge shows the verdict and the table shows every vote behind it (TradingView ratings).",
+      },
+      {
+        id: "news",
+        label: "FX news wire",
+        note: "Time-stamped headlines tagged by currency and impact, filtered to the currencies you trade; each opens its summary in place and read items fade (Forex Factory, FXStreet).",
+      },
     ],
   },
   filters: {
@@ -2688,6 +3999,86 @@ export const catalog: Record<
         label: "Shadows and SVG filters",
         note: "drop-shadow follows a shape's alpha where box-shadow traces its box; duotone through an SVG colour table and a gooey merge from blur plus alpha contrast, via filter: url().",
       },
+      {
+        id: "reveal",
+        label: "Spoilers and sensitive media",
+        note: "Spoiler text and a graphic photo stay blurred until asked for, each a button that blurs back on a second press; the blur keeps the shape of what is hidden so the reader can choose (Discord, Reddit, X).",
+      },
+      {
+        id: "display",
+        label: "Display modes",
+        note: "Smart invert, night shift, grayscale and dim applied to a whole screen as one filter, with the photo inverted back under smart invert so it still looks right (iOS display accommodations, Dark Reader).",
+      },
+      {
+        id: "colorblind",
+        label: "Colour-vision simulation",
+        note: "A red and green uptime strip seen through protanopia, deuteranopia, tritanopia and achromatopsia matrices in an SVG feColorMatrix, then fixed by adding a shape (Chrome DevTools rendering emulation, Atlassian status pages).",
+      },
+      {
+        id: "focus",
+        label: "Focus mode",
+        note: "The paragraph you are on stays sharp while the rest fades and softens with opacity and a small blur; arrow keys move it and a switch turns it off (iA Writer, Ulysses typewriter mode).",
+      },
+      {
+        id: "ambient",
+        label: "Ambient glow",
+        note: "A blurred, oversaturated copy of the cover sits behind the player so the room takes its colour, with a slider for how much; the glow is decoration, hidden from screen readers (YouTube ambient mode, Apple Music).",
+      },
+      {
+        id: "colorway",
+        label: "Colourway preview",
+        note: "One product render turned into every colourway with hue-rotate, swatches drawn through the same filter so they match exactly; a stand-in until the real photos load (Nike By You, Allbirds).",
+      },
+      {
+        id: "states",
+        label: "Button states by filter",
+        note: "brightness() for hover and press and grayscale plus opacity for disabled: three rules that fit every colour a theme adds later, next to the CSS (GitHub Primer fallback states, Bootstrap).",
+      },
+      {
+        id: "maptiles",
+        label: "Map tile styles",
+        note: "One light raster map turned dark, muted or vintage by filtering only the tile layer, so pins and their labels keep their real colours (Leaflet dark-mode recipes, Strava, Komoot).",
+      },
+      {
+        id: "sticker",
+        label: "Sticker outlines",
+        note: "Four hard drop-shadows trace any cut-out's alpha into a die-cut white border, a soft fifth lifts it off the board; add stickers from a sheet, press one to peel it off (iMessage, Telegram, Notion).",
+      },
+      {
+        id: "unavailable",
+        label: "Sold out, still shown",
+        note: "Sold-out items stay in the grid drained by grayscale and opacity, with a label in words and a Notify me, low stock flagged, and a switch to hide them (Zalando, Nike, Everlane).",
+      },
+      {
+        id: "blend",
+        label: "Blend modes",
+        note: "An accent block and a headline over a photo through eight mix-blend-modes, from multiply tints to color hue swaps: a design tool's layer panel in CSS, with the value to copy (Figma, Spotify campaign art).",
+      },
+      {
+        id: "strength",
+        label: "Look and strength",
+        note: "Pick a look, then scale it from none to full with one slider instead of nine, and hold a button (pointer or Space) to see the original (Instagram, VSCO, Lightroom).",
+      },
+      {
+        id: "legend",
+        label: "Chart series focus",
+        note: "Hover or focus a legend entry to light its line while the others drain to grey, press to keep it; context stays visible where hiding series would lose it (Stripe Dashboard, Datawrapper).",
+      },
+      {
+        id: "lens",
+        label: "Lens reveal",
+        note: "A sharp, true-colour circle follows the pointer over a blurred grey photo, clip-path on a second copy; arrow keys move it, a slider sizes it and an X-ray mode inverts inside (product teardown and before/after pages).",
+      },
+      {
+        id: "svglab",
+        label: "SVG filter recipes",
+        note: "Posterize, emboss, wave, film grain and threshold, each a few SVG filter primitives applied through filter: url(), with an amount slider where it has one (Codrops, SVG filter collections).",
+      },
+      {
+        id: "stale",
+        label: "Stale data while refreshing",
+        note: "Refresh keeps the old numbers on screen, dimmed and softened with aria-busy, until the new ones land: nothing blanks or jumps and a stale figure isn't easy to copy (Vercel, Linear, Stripe).",
+      },
     ],
   },
   celebrate: {
@@ -2712,6 +4103,86 @@ export const catalog: Record<
         id: "inbox",
         label: "Inbox zero",
         note: "Ticking the last task turns the list into an all-done state with a small soft burst, while an Undo toast stays a few seconds in case the tick was a slip (Fresha, Things).",
+      },
+      {
+        id: "checkout",
+        label: "Payment received",
+        note: "Pay turns into a short processing state, then a drawn check, the order number and where the receipt went, with one small burst from the check and the next step beside it (Stripe Checkout, Shopify).",
+      },
+      {
+        id: "levelup",
+        label: "Level up",
+        note: "Each lesson fills an XP bar; crossing the line bumps the level badge, bursts from the button and lists what the new level unlocks, so the reward is concrete (Duolingo, Habitica).",
+      },
+      {
+        id: "sale",
+        label: "First sale",
+        note: "The first order gets cannons and a card of its own; every order after it just joins the list, because a party for every sale stops meaning anything (Shopify, Gumroad).",
+      },
+      {
+        id: "wrapped",
+        label: "Year in review",
+        note: "Story cards with progress segments, tap right or press the arrow for the next stat, building to a personality and a share; confetti waits for the last card (Spotify Wrapped, Strava Year in Sport).",
+      },
+      {
+        id: "kudos",
+        label: "Kudos and reactions",
+        note: "Reactions under an activity toggle with their counts, and adding one floats a few of the emoji up from the bar; the second press takes it back (Strava kudos, Slack, LinkedIn).",
+      },
+      {
+        id: "scratch",
+        label: "Scratch card",
+        note: "Scratch a canvas layer off with the pointer; past about 45% it clears itself, bursts and hands over a code to copy, and a Reveal button does it all from the keyboard (Google Pay rewards, Revolut).",
+      },
+      {
+        id: "certificate",
+        label: "Certificate",
+        note: "The certificate fills in as you type your name, is checked before it's issued, then celebrates once and offers a link to share (Coursera, Canva Design School, LinkedIn Learning).",
+      },
+      {
+        id: "launch",
+        label: "Launch countdown",
+        note: "A countdown from a fixed start that turns, at zero or on Skip, into the launch itself: cannons, a live dot and an upvote count that keeps climbing (Product Hunt launch day, Kickstarter).",
+      },
+      {
+        id: "fireworks",
+        label: "Fireworks",
+        note: "Click the night sky for a round, one-colour burst where you clicked, or play a finale of seven; the sky is the theme's accent mixed with black so it stays dark in any theme (New Year moments in Google, X).",
+      },
+      {
+        id: "emojirain",
+        label: "Emoji rain in chat",
+        note: "Send a message with congrats, happy birthday, thanks or snow and its emoji rains over the chat for a few seconds; suggestions send in one press and reduced motion keeps the message only (Microsoft Teams, iMessage, Google Chat).",
+      },
+      {
+        id: "record",
+        label: "Personal record",
+        note: "Log a set and it's judged by estimated one-rep max: a PR gets a burst, a trophy and a PR tag in the history, anything else an honest gap to your best (Strong, Hevy, Strava PRs).",
+      },
+      {
+        id: "deploy",
+        label: "Deploy is live",
+        note: "Deploy streams a build log line by line, then swaps it for the live site's preview, its URL to copy and cannons; Redeploy starts again (Vercel, Netlify).",
+      },
+      {
+        id: "referral",
+        label: "Referral reward",
+        note: "Three slots fill with each friend who joins, the count left is in words, and the third swaps the pitch for the reward under confetti rain (Dropbox, Revolut, Notion referrals).",
+      },
+      {
+        id: "league",
+        label: "League promotion",
+        note: "Each lesson adds XP and the leaderboard re-sorts with rows sliding to their new place; entering the dashed promotion zone fires once from your row (Duolingo leagues).",
+      },
+      {
+        id: "upgrade",
+        label: "Welcome to Pro",
+        note: "After upgrading, the plan card turns into a thank you and what just switched on, cards fading in one by one under confetti rain, with the first thing to do next (WeTransfer, Voicenotes, Monarch).",
+      },
+      {
+        id: "share",
+        label: "Shareable result",
+        note: "A solved puzzle's grid, stats and guess distribution with today's bar lit, and Share copies the result as emoji text anyone can paste, with a select-it fallback if copy is blocked (Wordle, NYT Games).",
       },
     ],
   },
@@ -2742,6 +4213,81 @@ export const catalog: Record<
         id: "switcher",
         label: "Path switcher",
         note: "Team / project / environment where each crumb is also a filterable menu of its siblings; switching a level resets the levels below to their defaults.",
+      },
+      {
+        id: "range",
+        label: "Range and arrows",
+        note: 'No page numbers at all: "51–100 of 389" and two arrows in the list toolbar, with a page size that keeps your first row; Gmail and Google Drive page this way because mail is read from the top, not by page.',
+      },
+      {
+        id: "alpha",
+        label: "A–Z index",
+        note: "Every letter shown, empty letters dimmed and inert so the alphabet never reflows; jumping by first letter suits glossaries and directories where people know the name (BBC A–Z, contact lists).",
+      },
+      {
+        id: "docnav",
+        label: "Previous / next pages",
+        note: "Docs footer pager as two cards naming the page and its section, plus how far you are in the guide, so the end of a page is a way on rather than a dead end (Stripe, MDN, Vercel docs).",
+      },
+      {
+        id: "toc",
+        label: "On this page",
+        note: 'A table of contents that follows your reading position (scroll spy) and jumps on click inside the article; on narrow screens it folds into an "On this page" menu above the text (Stripe docs, MDN, GitHub READMEs).',
+      },
+      {
+        id: "scrubber",
+        label: "Timeline scrubber",
+        note: "A slider over months with a bubble naming where you'll land before you let go; years of photos are too long to page, so you jump by date instead (Google Photos, Apple Photos).",
+      },
+      {
+        id: "dots",
+        label: "Page dots",
+        note: "One dot per screen on a swipeable track: the dots follow the swipe, a tap jumps, and the last screen swaps Next for the real action (iOS page control, onboarding carousels).",
+      },
+      {
+        id: "pathbar",
+        label: "Editable path bar",
+        note: "Crumbs to click, and a click on the bar's end turns it into a text field to paste or type a path; a wrong path says so in place (Windows File Explorer, macOS Go to Folder).",
+      },
+      {
+        id: "facets",
+        label: "Trail and filter chips",
+        note: "Category crumbs say where you are, removable chips say how you narrowed it, and the count updates as either widens the results; the retail pattern at Zalando, REI and ASOS.",
+      },
+      {
+        id: "recent",
+        label: "History trail",
+        note: "On a wiki of cross-links the path you took beats the hierarchy: back, forward and the last few pages you visited sit above the page, and following a link drops forward history like a browser (Notion).",
+      },
+      {
+        id: "archive",
+        label: "Date archive",
+        note: "Years as tabs and a month grid with post counts, empty months dimmed; when readers remember a post by when it came out, browsing by date beats page 7 of 12 (blog and changelog archives).",
+      },
+      {
+        id: "checkout",
+        label: "Checkout trail",
+        note: "Cart › Information › Shipping › Payment as breadcrumbs: done steps link back, steps ahead are plain text, and Continue validates before moving on, so the trail doubles as progress (Shopify checkout).",
+      },
+      {
+        id: "drill",
+        label: "Drill-down list",
+        note: "One level at a time with the back button labelled with the parent's name, so on a phone the header is the breadcrumb (iOS and Android Settings).",
+      },
+      {
+        id: "tree",
+        label: "Docs sidebar tree",
+        note: "The current page highlighted with its ancestors already open, folders that open on click, and a filter that opens whatever matches (Stripe docs, MDN).",
+      },
+      {
+        id: "filmstrip",
+        label: "Counter and filmstrip",
+        note: '"3 / 12" says how far you are, a thumbnail strip shows what\'s next and keeps the current one centred, and arrow keys page when the viewer has focus (Airbnb photo tour, Google Photos).',
+      },
+      {
+        id: "series",
+        label: "Article series",
+        note: '"Part 2 of 5" above the article, every part listed with the read ones ticked and a progress bar, and the next part as the obvious way on (Smashing Magazine, dev.to series).',
       },
     ],
   },
@@ -2777,6 +4323,76 @@ export const catalog: Record<
         id: "digital",
         label: "Digital styles",
         note: "Seven-segment LCD, flip tiles, a word clock to the nearest five minutes, a binary BCD clock and a 24-hour day dial, with a 12/24-hour switch.",
+      },
+      {
+        id: "alarm",
+        label: "Alarm list",
+        note: "Alarms with switches, repeat-day chips and a header saying when the next one rings (iOS and Android Clock); rows expand to edit time, label and days in place.",
+      },
+      {
+        id: "sleep",
+        label: "Bedtime dial",
+        note: "A 24-hour ring with draggable bedtime and wake handles (arrow keys too); the arc is time in bed, checked against a sleep goal, as iOS Sleep and Fitbit schedules do.",
+      },
+      {
+        id: "chess",
+        label: "Chess clock",
+        note: "Two halves, tap your side to end your turn (Space works), blitz and rapid controls with increment, amber under 20 s and a flag instead of 0:00, like Chess.com's clock.",
+      },
+      {
+        id: "interval",
+        label: "Interval timer",
+        note: "Work, rest, rounds and warm-up steppers turn into a strip of segments with the total; running it lights the segment with a big countdown and what's next (Seconds, Strava intervals).",
+      },
+      {
+        id: "relative",
+        label: "Relative timestamps",
+        note: "One feed, three formats: relative, smart (relative today, weekday this week, date beyond, as Slack and GitHub do) and absolute; hover for the full date, new items age live.",
+      },
+      {
+        id: "daylight",
+        label: "Daylight arc",
+        note: "The sun's path from sunrise to sunset with blue-hour bands and night shading, a time scrubber naming the light and the daylight left, per city (weather apps' sun card).",
+      },
+      {
+        id: "progress",
+        label: "Day and year progress",
+        note: "How much of today, the week, the month and the year is gone as labelled bars; switch to work hours or a Sunday week. Glanceable time-left without date maths.",
+      },
+      {
+        id: "multi",
+        label: "Multiple timers",
+        note: "Kitchen-style concurrent timers from presets or a custom length, sorted by what finishes first, each with pause, +1 min and a done state that waits to be cleared (smart speakers, Google Clock).",
+      },
+      {
+        id: "visual",
+        label: "Visual timer",
+        note: "A red wedge on a 60-minute dial that shrinks as time passes, the classroom Time Timer: drag the dial or use arrow keys to set it, read what's left without numbers.",
+      },
+      {
+        id: "picker",
+        label: "Dial time picker",
+        note: "Material's clock-face picker: pick the hour, it hands over to minutes, AM/PM beside; tap the readout to go back, or swap the dial for typed fields.",
+      },
+      {
+        id: "hours",
+        label: "Opening hours",
+        note: "Open now · closes 18:00 as maps listings show it, 'closes soon' in the last hour, the week with today marked, a holiday exception, and a day-and-time check.",
+      },
+      {
+        id: "agenda",
+        label: "Day timeline with now line",
+        note: "Calendar day with a red now line: past events fade, the current one is tinted, the header counts down to the next, and Join appears five minutes before a call (Google Calendar, Fantastical).",
+      },
+      {
+        id: "timeout",
+        label: "Session timeout",
+        note: "Banking-style idle warning: a ring counts down the last minute, turns red near the end, Stay signed in restarts and running out lands on a signed-out state that kept your draft.",
+      },
+      {
+        id: "breathe",
+        label: "Breathing pacer",
+        note: "A circle that grows, holds and shrinks with the step and its count inside, as Apple Breathe and Calm pace it; box, 4-7-8 and coherent patterns, cycles counted.",
       },
     ],
   },
@@ -2822,6 +4438,66 @@ export const catalog: Record<
         id: "goals",
         label: "Goals and projection",
         note: "Progress, projection with likely-range band, contribution slider.",
+      },
+      {
+        id: "dividends",
+        label: "Dividend income",
+        note: "Twelve monthly bars you can pick to see who pays that month, the yearly total and monthly average, and a reinvest switch that changes next year's estimate (M1, Snowball, Trading 212).",
+      },
+      {
+        id: "earnings",
+        label: "Earnings calendar",
+        note: "A week strip with how many companies report each day, then who, before open or after close, the EPS estimate and their beat record; one switch narrows it to what you own (Perplexity Finance, Robinhood).",
+      },
+      {
+        id: "screener",
+        label: "Stock screener",
+        note: "Sector, P/E ceiling and yield floor with presets that set them, a live match count, sortable columns and an empty state that says what to loosen (Finviz, Yahoo Finance).",
+      },
+      {
+        id: "heatmap",
+        label: "Market heatmap",
+        note: "Tiles sized by index weight and shaded by the move, grouped by sector with each sector's weighted change; 1D/1W, and every tile says its move in text (Finviz map).",
+      },
+      {
+        id: "recurring",
+        label: "Recurring investment",
+        note: "Amount, cadence and asset with the next four buy dates, fractional shares and the yearly total spelled out, then a set-up state you can pause or edit (Robinhood, Acorns).",
+      },
+      {
+        id: "roundups",
+        label: "Round-ups",
+        note: "Card purchases rounded up to the next dollar with a 1–10× multiplier, purchases you can leave out, and a progress bar to the amount that triggers an investment (Acorns).",
+      },
+      {
+        id: "compare",
+        label: "Compare performance",
+        note: "Up to four tickers and the index rebased to 0% at the start so different prices compare fairly, range switch, and each return in the legend as text (Google Finance).",
+      },
+      {
+        id: "options",
+        label: "Options chain",
+        note: "Expiry tabs, calls or puts, in-the-money rows shaded around a share-price divider; the picked contract restated as cost, breakeven, the move it needs and max loss (Robinhood).",
+      },
+      {
+        id: "orders",
+        label: "Order history",
+        note: "Open, filled and cancelled in tabs with counts; open orders cancel in place and move tabs, and each order opens a timeline of fills (Robinhood, Schwab).",
+      },
+      {
+        id: "lots",
+        label: "Tax lots",
+        note: "First in, highest cost or pick lots by hand; the sale splits into short- and long-term gain with an estimated tax, and recent buys raise a wash-sale note (Fidelity, Wealthfront).",
+      },
+      {
+        id: "risk",
+        label: "Risk profile",
+        note: "Two questions suggest a risk level, a slider overrides it with a way back, and the stock/bond mix and a bad/typical/good 10-year outcome update live (Betterment, Wealthfront).",
+      },
+      {
+        id: "analyst",
+        label: "Analyst ratings",
+        note: "Buy/hold/sell as one bar with counts, the price-target range with today's price and the average on it, upside in words, and how the consensus moved (TipRanks, Robinhood).",
       },
     ],
   },
@@ -3023,6 +4699,91 @@ export const catalog: Record<
         label: "Top tabs",
         note: "Few destinations (Deel, Plausible); breaks past 5–6 tabs.",
       },
+      {
+        id: "collapsible",
+        label: "Collapsible sidebar",
+        note: "Linear and Notion fold the sidebar to an icon rail on demand; the toggle keeps its place and says which way it goes.",
+      },
+      {
+        id: "command",
+        label: "Command-first home",
+        note: "Linear, Raycast and Vercel lead with ⌘K: a filterable palette with arrow keys and Enter beats hunting the nav.",
+      },
+      {
+        id: "workspaces",
+        label: "Workspace switcher",
+        note: "Slack and Discord: a contrasting column of workspaces, then that workspace's channels; unread counts sit on the others.",
+      },
+      {
+        id: "onboarding",
+        label: "Setup checklist",
+        note: "Attio, Wix and Expensify make the first-run home a short checklist with a progress bar; done items strike through.",
+      },
+      {
+        id: "drill",
+        label: "KPI drill-down",
+        note: "Stripe's home: each KPI card is a tab that swaps the one big chart, so four numbers share one chart.",
+      },
+      {
+        id: "range",
+        label: "Period picker",
+        note: "Plausible and Google Analytics: one period control at the top drives every tile and chart below it.",
+      },
+      {
+        id: "customize",
+        label: "Customizable widgets",
+        note: "Shopify Home and Jira dashboards: a Customize panel shows or hides widgets, with an empty state when none are left.",
+      },
+      {
+        id: "inbox",
+        label: "Inbox list and detail",
+        note: "Front and Intercom: list beside the open conversation; on phones the detail opens under the row you tapped.",
+      },
+      {
+        id: "mobile",
+        label: "Bottom tab bar",
+        note: "Revolut and Monzo: four bottom tabs within thumb reach; the balance leads Home and actions sit under it.",
+      },
+      {
+        id: "groups",
+        label: "Grouped sidebar",
+        note: "Linear and Supabase group the sidebar into collapsible sections with counts, so long navs stay scannable.",
+      },
+      {
+        id: "feed",
+        label: "Activity feed",
+        note: "GitHub and Vercel dashboards open on a timeline of what changed, with type filters and colour-coded dots.",
+      },
+      {
+        id: "empty",
+        label: "Empty state with sample data",
+        note: "Mixpanel and Amplitude: an empty home offers to connect a source or explore with sample data, clearly badged.",
+      },
+      {
+        id: "alerts",
+        label: "Alerts first",
+        note: "Datadog and PagerDuty put open alerts above charts; Acknowledge updates the count, uptime tiles sit below.",
+      },
+      {
+        id: "goals",
+        label: "Goals and pace",
+        note: "HubSpot and Stripe goals: bar to target with a tick for where you should be by now, so Behind shows early.",
+      },
+      {
+        id: "panes",
+        label: "Resizable panes",
+        note: "Supabase and Retool: tables, rows and inspector in panes; drag the divider or use arrow keys to resize.",
+      },
+      {
+        id: "menus",
+        label: "Top menus",
+        note: "The AWS console and Vercel keep the full width for content: top-level menus open a mega panel; Escape closes.",
+      },
+      {
+        id: "settings",
+        label: "Settings with save bar",
+        note: "Stripe and GitHub settings: secondary nav, and a save bar that only appears once something has changed.",
+      },
     ],
   },
   table: {
@@ -3052,6 +4813,81 @@ export const catalog: Record<
         id: "enrol",
         label: "Subject enrolment",
         note: "A student list whose Subjects action opens a dropdown table of Taking boxes: core subjects locked, electives capped with the reason shown, and the same panel edits a selection with mixed states left alone.",
+      },
+      {
+        id: "sortable",
+        label: "Sortable columns",
+        note: "Header buttons sort, a second click flips, and aria-sort says which way. Text sorts A to Z first, numbers largest first (Stripe, Linear).",
+      },
+      {
+        id: "columns",
+        label: "Column picker",
+        note: "A Columns menu shows or hides fields and keeps their order, with a count of what's showing. Let people trim a wide table to the job (Expensify, Airtable).",
+      },
+      {
+        id: "density",
+        label: "Row density",
+        note: "Compact, Default and Relaxed restyle every row's padding. Scanners want more rows, readers want air; let them choose (Gmail, Jasper grids).",
+      },
+      {
+        id: "search",
+        label: "Search with highlight",
+        note: "Search across account, owner and plan, with the match marked in each cell, a live count and an empty state that clears. Shows why a row matched (GitHub, Stripe).",
+      },
+      {
+        id: "faceted",
+        label: "Faceted filters",
+        note: "Dashed Status and Plan buttons open checkbox lists with counts; the count badge and Reset show what's applied. Filters that preview their result (Linear, shadcn tasks).",
+      },
+      {
+        id: "grouped",
+        label: "Group by",
+        note: "Pick a field to group by; each group folds and carries its count and MRR subtotal. The table becomes its own summary (Airtable, Notion).",
+      },
+      {
+        id: "range",
+        label: "Shift-click range",
+        note: "Tick one row, Shift-click another to take the run between, and a status bar sums the selection. The spreadsheet habit people already have (Gmail, Google Sheets).",
+      },
+      {
+        id: "bars",
+        label: "In-cell bars",
+        note: "Each row carries a bar scaled to the top value, re-ranked by the metric you pick; negative growth turns red. Read magnitude before digits (Google Analytics, Plausible).",
+      },
+      {
+        id: "inline",
+        label: "Inline editing",
+        note: "Click a cell to turn it into a field; Enter saves, Escape cancels and focus returns to the cell. Fixes a typo without a form (Airtable, Notion).",
+      },
+      {
+        id: "add",
+        label: "Add row",
+        note: "A form above the rows adds an account in place, checking for a name, duplicates and a seat count; the new row lights up. Data entry where the data lives (n8n tables, Airtable).",
+      },
+      {
+        id: "reorder",
+        label: "Drag to reorder",
+        note: "Rows drag by their handle, or move with arrow buttons and Alt+Arrow from the keyboard; rank numbers follow. For lists where order is the data (Linear backlog, Jira).",
+      },
+      {
+        id: "grid",
+        label: "Keyboard grid",
+        note: "A budget sheet with one focused cell: arrows and Home/End move, Enter edits, totals recompute. A role=grid that works like a spreadsheet (Google Sheets, Excel).",
+      },
+      {
+        id: "detail",
+        label: "Row detail panel",
+        note: "A row opens a side panel with details and activity; up and down step through rows without closing it. Keeps the list in view while you inspect (Stripe, Figma CMS).",
+      },
+      {
+        id: "tree",
+        label: "Tree with roll-ups",
+        note: "Accounts nest under parents that sum their children; groups fold and Expand all opens them. Hierarchy without a second table (Xero chart of accounts, Finder list).",
+      },
+      {
+        id: "pinned",
+        label: "Frozen first column",
+        note: "A twelve-month sheet scrolls sideways under a pinned name column and header; pick a month to total it. Wide data that keeps its labels (Google Sheets freeze).",
       },
     ],
   },
@@ -3103,6 +4939,61 @@ export const catalog: Record<
         label: "Wishlist",
         note: "Saved items with stock state, price-drop note, move to bag and remove.",
       },
+      {
+        id: "bundle",
+        label: "Frequently bought together",
+        note: "Amazon's bundle row: tick items in or out, the photos dim to match and the total recounts; the 10% saving only shows when all three are in, so the reason to keep them is on screen.",
+      },
+      {
+        id: "compare",
+        label: "Compare table",
+        note: "Best Buy and Apple-style spec table: Only show differences hides identical rows, differing values are bold, and one column is picked as the choice. Scrolls sideways on phones instead of squeezing.",
+      },
+      {
+        id: "quickview",
+        label: "Quick view",
+        note: "Zara and Uniqlo grids: Quick view opens a native modal with price, rating and sizes, so browsing never leaves the grid. Add without a size says so instead of failing silently.",
+      },
+      {
+        id: "reviews",
+        label: "Reviews with filters",
+        note: "Amazon and Sephora: the star histogram doubles as a filter, With photos and sort narrow further, Helpful counts once per shopper, and Verified buyer marks trust.",
+      },
+      {
+        id: "sizeguide",
+        label: "Size finder",
+        note: "ASOS Fit Assistant and Uniqlo's size help: height, chest and preferred fit give one recommended size, highlighted in the chart, which flips between cm and inches.",
+      },
+      {
+        id: "subscribe",
+        label: "Subscribe and save",
+        note: "Amazon Subscribe & Save and Grove: one-time or subscription as two radio cards with the saving shown as a struck price; the frequency appears only when subscribing and the next two ship dates follow it.",
+      },
+      {
+        id: "search",
+        label: "Predictive search",
+        note: "Shopify predictive search and Target: empty shows recent and trending, typing offers term completions then product rows, and arrows move through them as a combobox.",
+      },
+      {
+        id: "returns",
+        label: "Returns",
+        note: "Zalando and Amazon returns: pick items, each asks its own reason, store credit shows its 10% bonus next to the card refund, and the button waits until every item has a reason.",
+      },
+      {
+        id: "pickup",
+        label: "Ship or pick up",
+        note: "IKEA and Target: Ship or Pick up as a segmented control, stores listed with distance, hours and stock; an out-of-stock store disables Reserve and says what to do.",
+      },
+      {
+        id: "giftcard",
+        label: "Gift card builder",
+        note: "Apple and Etsy gift cards: preset amounts or a validated custom one, design swatches, name and message, all drawn live on the card preview.",
+      },
+      {
+        id: "buildbox",
+        label: "Build your box",
+        note: "Graze and Lush-style mix boxes: steppers fill the box slots and a progress bar, plus stops at the limit, and the button counts down what's left to pick.",
+      },
     ],
   },
   profile: {
@@ -3143,6 +5034,71 @@ export const catalog: Record<
         label: "Activity timeline",
         note: "Day-grouped actions with icons, filters by type and relative times.",
       },
+      {
+        id: "contrib",
+        label: "Developer profile with heatmap",
+        note: "GitHub-style: identity column, a year of contributions as a heatmap (switch year, click a day) and pinned work.",
+      },
+      {
+        id: "stats",
+        label: "Gamified stats profile",
+        note: "Duolingo-style: streak, XP and league tiles, a week of XP against a friend, follow-back list.",
+      },
+      {
+        id: "sidebar",
+        label: "Sidebar identity, tabbed content",
+        note: "Skillshare and Codecademy: who they are stays in the left column; courses and certificates switch on the right.",
+      },
+      {
+        id: "fields",
+        label: "Editable property list",
+        note: "Notion and Fibery records: every value edits in place; Enter saves, Escape cancels, no separate form.",
+      },
+      {
+        id: "settings",
+        label: "Row-by-row account settings",
+        note: "One Update per row with its own validation, plus signed-in devices you can sign out. Small, safe edits.",
+      },
+      {
+        id: "employee",
+        label: "Employee profile",
+        note: "HR 'Me' page (Rippling, Aboard): role, local time, department and manager, time-off balances and a request.",
+      },
+      {
+        id: "vcard",
+        label: "Contact card",
+        note: "Digital business card: copy any detail in one tap and add to contacts as a .vcf download.",
+      },
+      {
+        id: "badges",
+        label: "Achievements",
+        note: "Reddit trophies and Duolingo badges: locked badges show the goal and progress, so they pull people forward.",
+      },
+      {
+        id: "complete",
+        label: "Profile strength meter",
+        note: "LinkedIn's completeness meter: each step adds points and the level label updates as you tick them off.",
+      },
+      {
+        id: "links",
+        label: "Link in bio",
+        note: "Linktree-style stacked links for a mobile audience; the owner toggles click insights and copies the page link.",
+      },
+      {
+        id: "reviews",
+        label: "Host profile with reviews",
+        note: "Airbnb host page: trust stats and verifications beside guest reviews you can filter by rating.",
+      },
+      {
+        id: "switcher",
+        label: "Account switcher",
+        note: "Google and Instagram: the active account on top, others one tap away with unread counts, add or sign out.",
+      },
+      {
+        id: "privacy",
+        label: "Visibility and view as",
+        note: "Facebook's 'View as': set who sees each field, then preview the profile as a connection or the public.",
+      },
     ],
   },
   social: {
@@ -3177,6 +5133,76 @@ export const catalog: Record<
         id: "email",
         label: "Email and digests",
         note: "Share-by-email with address chips, a likes digest with mute and undo, newsletter signup.",
+      },
+      {
+        id: "composer",
+        label: "Post composer",
+        note: "X's composer: a ring fills toward the 280 limit, turns amber with 20 left and red with the overflow count; Post stays disabled when empty or over, and Ctrl/⌘+Enter posts into the feed below.",
+      },
+      {
+        id: "poll",
+        label: "Poll",
+        note: "X polls: options are buttons until you vote, then become bars with percentages, the leader in bold and your pick ticked. Results only after voting, so the count can't sway the vote.",
+      },
+      {
+        id: "notifications",
+        label: "Notifications",
+        note: "Instagram activity: likes grouped as 'A and 3 others', stacked avatars, unread tint and dot, All / Mentions / Follows tabs with arrow keys, Follow back inline, Mark all as read.",
+      },
+      {
+        id: "dm",
+        label: "Direct messages",
+        note: "Instagram and iMessage DMs: conversation list beside the thread, folding into a row of avatars above it on phones; sending appends a bubble, marks it Sent and updates the preview.",
+      },
+      {
+        id: "comments",
+        label: "Threaded comments",
+        note: "Reddit threads: up/down votes, Top or New sort, collapse a branch to 'Show 3 replies', and inline Reply that adds to the right branch. The tree is flattened with depth, so nesting costs no recursion.",
+      },
+      {
+        id: "reactions",
+        label: "Reactions",
+        note: "LinkedIn and Facebook reactions: one click likes, hover or the smile button opens the picker (arrow keys, Esc); the summary reads 'You and 182 others' and tabs list who reacted how.",
+      },
+      {
+        id: "trending",
+        label: "Trending",
+        note: "X Explore: topic tabs over ranked trends with context and post counts; the ⋯ menu's Not interested removes one and offers Undo, so tuning the feed is cheap.",
+      },
+      {
+        id: "feedtabs",
+        label: "Feed tabs and new posts",
+        note: "X and Threads: For you / Following tabs, and new posts wait behind a 'Show 3 new posts' pill instead of shoving the feed while you read.",
+      },
+      {
+        id: "live",
+        label: "Live stream chat",
+        note: "Twitch, YouTube Live and Instagram Live: LIVE badge and viewer count on the video, a pinned host message, chat that sends on Enter, one-tap emoji and a heart counter.",
+      },
+      {
+        id: "spaces",
+        label: "Audio room",
+        note: "X Spaces and Clubhouse: speakers with a pulsing ring on whoever is talking, Request to speak that the host approves, mute on stage, and Leave quietly.",
+      },
+      {
+        id: "mentions",
+        label: "@mention autocomplete",
+        note: "Slack and X: typing @ opens a list filtered by name or handle; arrows choose, Enter or Tab inserts, and the people who'll be notified show as chips.",
+      },
+      {
+        id: "collections",
+        label: "Save to collection",
+        note: "Instagram and Pinterest: Save keeps the post in All posts at once, then offers collections to tick and a New collection field, so filing is optional.",
+      },
+      {
+        id: "report",
+        label: "Mute, block, report",
+        note: "Instagram and X safety menu: Mute with Undo, Block in one step, and Report as a short reason → detail flow that ends with 'they won't know' and an Also block option.",
+      },
+      {
+        id: "community",
+        label: "Community",
+        note: "Reddit and Discord communities: Join shows the rules and waits for 'I'll follow these'; member count updates; flair chips filter posts and upvotes count once.",
       },
     ],
   },
@@ -3414,6 +5440,156 @@ export const catalog: Record<
         label: "Side-by-side compare",
         note: "One prompt, two models streaming at once, then a vote; comparing answers blind is how teams pick a model on their own tasks rather than on benchmarks.",
       },
+      {
+        id: "actions",
+        label: "Reply actions and feedback",
+        note: 'Copy, thumbs and regenerate under each reply; regenerating keeps every version behind a "‹ 2 / 3 ›" pager instead of overwriting, and a thumbs-down asks why with one-tap reasons (ChatGPT, Claude, Slack AI).',
+      },
+      {
+        id: "thinking",
+        label: "Visible reasoning",
+        note: 'Reasoning streams in a quiet box while the model works, with Stop always in reach, then folds to "Thought for 6s" so the answer leads and the working stays one click away (Claude extended thinking, Dovetail).',
+      },
+      {
+        id: "clarify",
+        label: "Clarify first",
+        note: "For a vague, long request the assistant asks two or three tappable questions before spending minutes on it, and Skip still answers on defaults (ChatGPT deep research, Claude research).",
+      },
+      {
+        id: "memory",
+        label: "Memory",
+        note: '"Remember…" saves a fact with a visible "Memory updated" note, and a panel lists everything kept, each deletable, with a switch to stop using memory at all; people trust what they can see and erase (ChatGPT, Claude).',
+      },
+      {
+        id: "inline",
+        label: "Inline edit in a doc",
+        note: "The assistant rewrites a paragraph in place from one-tap actions; the suggestion shows against the struck-through original and nothing changes until you Keep it (Notion AI, Superhuman Docs, Google Docs).",
+      },
+      {
+        id: "palette",
+        label: "Ask from the command bar",
+        note: 'Typing in ⌘K filters commands as usual and the last row is always "Ask Atlas"; Tab answers in the same box, so a quick question never needs a new screen (Raycast AI, Linear, Notion).',
+      },
+      {
+        id: "files",
+        label: "Files in, table out",
+        note: "Attach a CSV (yours, read in the browser, or the sample) and the reply reads it back as a table and chart before any prose, so you can check it understood the file (ChatGPT data analysis, Julius).",
+      },
+      {
+        id: "slash",
+        label: "Slash commands",
+        note: '"/" at the start of the composer opens saved prompts, filtered as you type and picked with the arrow keys; the prompt lands in the box for you to finish (GitHub Copilot, Raycast AI commands, Slack).',
+      },
+      {
+        id: "genui",
+        label: "Answer as cards",
+        note: "When the answer is a set of options, one sentence plus sortable cards and a compare table beats a paragraph listing them (Perplexity shopping, Google AI Mode, Gemini).",
+      },
+    ],
+  },
+  mail: {
+    label: "Mail",
+    variants: [
+      {
+        id: "threepane",
+        label: "Three-pane client",
+        note: "Folders, list and reading pane side by side as Outlook and Apple Mail lay them out; arrow keys walk the list, and on a phone the panes stack with a back button instead of squeezing.",
+      },
+      {
+        id: "split",
+        label: "Split inbox",
+        note: "Important, Calendar and Other as tabs with unread counts, the split Superhuman and Spark use; each row is marked done in place and a whole tab can be cleared at once, so low-value mail never mixes with people.",
+      },
+      {
+        id: "bulk",
+        label: "Bulk select and triage",
+        note: "Gmail's checkbox column with a tri-state select-all, shift-click ranges and Read, Unread or Starred presets; actions apply to the selection and every one can be undone from the toast.",
+      },
+      {
+        id: "swipe",
+        label: "Swipe actions",
+        note: "Phone rows swipe right to toggle read and left to archive, as in Apple Mail and Spark; the action colour and icon appear under the row as you drag, past a threshold it commits, and arrow keys do the same.",
+      },
+      {
+        id: "unified",
+        label: "Unified inbox",
+        note: "Every account in one list with a colour bar per account and filter chips with counts, like Apple Mail's All Inboxes; replies default to the address the mail was sent to, so you never answer a client from a personal account.",
+      },
+      {
+        id: "thread",
+        label: "Conversation thread",
+        note: "Gmail's stacked thread: read messages collapse to one line, the middle of a long thread folds into a count, quoted text hides behind a toggle, and the newest message is open.",
+      },
+      {
+        id: "invite",
+        label: "Calendar invite",
+        note: "The invite card Gmail and Outlook put in the message: RSVP in place, attendee replies, and the rest of your day beside it with the overlap flagged and a new time to propose.",
+      },
+      {
+        id: "receipts",
+        label: "Read status",
+        note: "Sent mail with open tracking, as Superhuman and Front show it: a status per message and a timeline of opens by device, plus a follow-up reminder if nobody replies.",
+      },
+      {
+        id: "digest",
+        label: "Newsletter feed",
+        note: "Hey's Feed: newsletters read as one scrolling page instead of separate unread mails, filtered by publication, with one-tap unsubscribe and mark-all-seen.",
+      },
+      {
+        id: "screener",
+        label: "Screener",
+        note: "Hey's Screener: a first-time sender waits for a yes or no before reaching the inbox, and a yes picks where their mail goes; decisions can be changed later.",
+      },
+      {
+        id: "compose",
+        label: "Compose window",
+        note: "Full compose: recipients as chips that validate, Cc and Bcc on demand, attachments, Gmail's forgotten-attachment check and a five-second undo send.",
+      },
+      {
+        id: "reply",
+        label: "Inline reply",
+        note: "Reply under the last message instead of in a new window, as Gmail and Missive do; smart-reply chips start the draft, Reply, Reply all and Forward change the recipients, and the sent reply joins the thread.",
+      },
+      {
+        id: "schedule",
+        label: "Send later",
+        note: "A split Send button with tomorrow-morning presets and a custom time, as Gmail and Spark offer, plus the scheduled queue to send now, reschedule or cancel.",
+      },
+      {
+        id: "keyboard",
+        label: "Keyboard-first triage",
+        note: "Superhuman's model: j and k move, e archives, s stars, u toggles read and Enter opens, with a command palette on Ctrl K; the legend shows every key so they're learned by use.",
+      },
+      {
+        id: "snooze",
+        label: "Snooze",
+        note: "Gmail's snooze menu with named times (later today, tomorrow, this weekend) and a Snoozed list; advance the clock and mail returns to the top of the inbox when it's due.",
+      },
+      {
+        id: "search",
+        label: "Search with operators",
+        note: "Gmail and Fastmail search operators (from:, has:attachment, is:unread, label:) turn into removable chips as you type, with sender suggestions and matches highlighted.",
+      },
+      {
+        id: "labels",
+        label: "Labels and folders",
+        note: "A nested folder tree with label colours and counts, as Fastmail and Outlook draw it; filter by a label, add labels to a message from a checklist, and create a new one inline.",
+      },
+      {
+        id: "zero",
+        label: "Inbox zero",
+        note: "The last few messages with a progress count, then the reward Superhuman and Spark show at zero: a calm photo, a line of praise and an undo for the last archive.",
+      },
+      {
+        id: "signature",
+        label: "Signatures",
+        note: "Several signatures with a default per new mail and per reply, edited in fields rather than raw HTML and previewed inside a message, as Gmail and Outlook settings do.",
+      },
+      {
+        id: "vacation",
+        label: "Vacation responder",
+        note: "The out-of-office setting from Gmail and Proton Mail: first and last day with validation, templates, contacts-only and a preview of the auto-reply, with an on banner once saved.",
+      },
     ],
   },
   chat: {
@@ -3572,6 +5748,7 @@ const groupList: [string, string[]][] = [
     [
       "shop",
       "social",
+      "mail",
       "chat",
       "pm",
       "work",
@@ -3887,6 +6064,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "wayfinding",
     "filters",
     "celebrate",
+    "mail",
     "chat",
   ];
   if (content.every((k) => appKinds.includes(k))) {

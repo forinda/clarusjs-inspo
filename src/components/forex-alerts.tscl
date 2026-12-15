@@ -1,0 +1,221 @@
+<script lang="ts">
+  // Price alerts: pair, crosses above or below, a price checked against the live quote so an "above" alert can't be set
+  // under the market; active alerts show how many pips are left and move to Triggered when price crosses (TradingView,
+  // MetaTrader alerts).
+  import { browser } from "clarusjs/runtime";
+  import { alertSeeds } from "~/data/forex.ts";
+  import { pairs, sym, liveRate, rate, price, pip, offset } from "~/lib/fx.ts";
+
+  type Alert = {
+    id: string;
+    pair: number;
+    above: boolean;
+    at: number;
+    note: string;
+    hit: string;
+  };
+  let t = state(0);
+  let list = state<Alert[]>(
+    alertSeeds.map((a) => {
+      const p = pairs[a.pair];
+      return {
+        id: a.id,
+        pair: a.pair,
+        above: a.above,
+        at: offset(rate(p.base, p.quote), a.above ? a.pips : -a.pips, p.quote),
+        note: a.note,
+        hit: "",
+      };
+    }),
+  );
+  let pi = state(0);
+  let above = state(true);
+  let target = state("");
+  let note = state("");
+  let err = state("");
+  let seq = state(0);
+  const mid = (i: number) => liveRate(pairs[i].base, pairs[i].quote, t);
+  const left = (a: Alert) =>
+    (
+      (a.above ? a.at - mid(a.pair) : mid(a.pair) - a.at) /
+      pip(pairs[a.pair].quote)
+    ).toFixed(1);
+  const active = derived(() => list.filter((a) => !a.hit));
+  const fired = derived(() => list.filter((a) => a.hit));
+  const add = (e: Event) => {
+    e.preventDefault();
+    const n = Number(target);
+    const m = mid(pi);
+    if (!(n > 0)) err = "Enter a price.";
+    else if (above && n <= m)
+      err =
+        "That's below the current " +
+        price(m, pairs[pi].quote) +
+        "; pick a higher price or switch to below.";
+    else if (!above && n >= m)
+      err =
+        "That's above the current " +
+        price(m, pairs[pi].quote) +
+        "; pick a lower price or switch to above.";
+    else {
+      err = "";
+      seq = seq + 1;
+      list = [
+        { id: "n" + seq, pair: pi, above, at: n, note, hit: "" },
+        ...list,
+      ];
+      target = "";
+      note = "";
+    }
+  };
+  const remove = (id: string) => (list = list.filter((a) => a.id !== id));
+  effect(() => {
+    if (!browser) return;
+    const id = setInterval(() => {
+      t = t + 1;
+      list = list.map((a) =>
+        !a.hit && (a.above ? mid(a.pair) >= a.at : mid(a.pair) <= a.at)
+          ? { ...a, hit: "at tick " + t }
+          : a,
+      );
+    }, 1200);
+    return () => clearInterval(id);
+  });
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const idx = (e: Event) => Number(val(e));
+  const fill = () =>
+    (target = price(
+      offset(mid(pi), above ? 10 : -10, pairs[pi].quote),
+      pairs[pi].quote,
+    ));
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] overflow-hidden border @max-3xl:grid-cols-1"
+>
+  <form
+    class="border-border grid grid-cols-[minmax(0,1fr)] content-start gap-3 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+    (submit)="add($event)"
+    novalidate
+  >
+    <h3 class="font-semibold">New alert</h3>
+    <label class="grid grid-cols-[minmax(0,1fr)] gap-1 text-sm">
+      Pair
+      <select class="input flex-none" (change)="pi = idx($event)" data-pair>
+        @for (p of pairs; track $index) {
+          <option [value]="$index" [selected]="pi === $index">
+            {{ sym(p) }}
+          </option>
+        }
+      </select>
+    </label>
+    <div
+      class="bg-surface-2 rounded-theme flex self-start p-0.5"
+      role="group"
+      aria-label="Condition"
+    >
+      <button
+        type="button"
+        [class]="seg(above)"
+        [aria-pressed]="above"
+        (click)="above = true"
+      >
+        Crosses above
+      </button>
+      <button
+        type="button"
+        [class]="seg(!above)"
+        [aria-pressed]="!above"
+        (click)="above = false"
+        data-below
+      >
+        Crosses below
+      </button>
+    </div>
+    <label class="grid grid-cols-[minmax(0,1fr)] gap-1 text-sm">
+      <span class="flex justify-between"
+        >Price
+        <span class="text-muted num"
+          >now {{ price(mid(pi), pairs[pi].quote) }}</span
+        ></span
+      >
+      <span class="flex gap-2">
+        <input
+          class="input num min-w-0"
+          inputmode="decimal"
+          [value]="target"
+          (input)="target = val($event)"
+          [aria-invalid]="err !== ''"
+          data-target
+        />
+        <button type="button" class="btn flex-none text-xs" (click)="fill()">
+          10 pips away
+        </button>
+      </span>
+    </label>
+    <label class="grid grid-cols-[minmax(0,1fr)] gap-1 text-sm">
+      Note <span class="text-muted text-xs">optional</span>
+      <input
+        class="input flex-none"
+        [value]="note"
+        (input)="note = val($event)"
+      />
+    </label>
+    <button type="submit" class="btn btn-primary justify-self-start">
+      Create alert
+    </button>
+    <p class="text-danger min-h-10 text-sm" role="alert">{{ err }}</p>
+  </form>
+  <div class="p-6 @max-md:p-4">
+    <h3 class="font-semibold">
+      Active <span class="text-muted num">{{ active.length }}</span>
+    </h3>
+    <ul class="mt-2 grid gap-1" data-active>
+      @for (a of active; track a.id) {
+        <li
+          class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 py-2 text-sm"
+        >
+          <span class="min-w-0">
+            <b class="font-mono">{{ sym(pairs[a.pair]) }}</b>
+            {{ a.above ? "above" : "below" }}
+            <span class="num">{{ price(a.at, pairs[a.pair].quote) }}</span>
+            @if (a.note) {
+              <span class="text-muted block truncate text-xs">{{
+                a.note
+              }}</span>
+            }
+          </span>
+          <span class="text-muted num text-xs">{{ left(a) }} pips</span>
+          <button
+            type="button"
+            class="text-muted hover:text-fg p-1"
+            [aria-label]="'Delete alert on ' + sym(pairs[a.pair])"
+            (click)="remove(a.id)"
+          >
+            <icon name="lucide:x" />
+          </button>
+        </li>
+      } @empty {
+        <li class="text-muted py-4 text-sm">No active alerts.</li>
+      }
+    </ul>
+    @if (fired.length) {
+      <h3 class="mt-4 font-semibold">Triggered</h3>
+      <ul class="mt-2 grid gap-1" data-fired>
+        @for (a of fired; track a.id) {
+          <li class="flex items-center gap-2 py-1 text-sm">
+            <icon name="lucide:bell-ring" class="text-warning" />
+            <b class="font-mono">{{ sym(pairs[a.pair]) }}</b> crossed
+            {{ a.above ? "above" : "below" }}
+            <span class="num">{{ price(a.at, pairs[a.pair].quote) }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</div>

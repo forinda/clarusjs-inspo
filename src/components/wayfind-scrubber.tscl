@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { months } from "~/data/wayfinding.ts";
+  import { pic } from "~/lib/img.ts";
+  // Timeline scrubber (Google Photos, Apple Photos): years of photos are too long to page, so a slider over the
+  // months jumps by date and a bubble names where you'll land before you let go.
+  let at = state(0);
+  const m = derived(() => months[at]);
+  const onMove = (e: Event) =>
+    (at = Number((e.target as HTMLInputElement).value));
+  const tiles = derived(() =>
+    Array.from({ length: 8 }, (_, i) => pic("wf-" + at + "-" + i, 240, 240)),
+  );
+  const pos = derived(() => (at / (months.length - 1)) * 100);
+  const bubble = derived(
+    () => "left:clamp(4.5rem," + pos + "%,calc(100% - 4.5rem))",
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5"
+>
+  <div class="flex items-baseline justify-between gap-2">
+    <h3 class="t-h3" aria-live="polite" data-month>{{ m.label }}</h3>
+    <span class="num text-muted text-sm">{{ m.n }} photos</span>
+  </div>
+  <ul class="grid grid-cols-4 gap-1.5 @max-md:grid-cols-3">
+    @for (src of tiles; track src) {
+      <li class="bg-surface-2 aspect-square overflow-hidden rounded">
+        <img [src]="src" alt="" class="size-full object-cover" loading="lazy" />
+      </li>
+    }
+  </ul>
+  <div class="relative pt-8">
+    <span
+      class="bg-fg text-bg pointer-events-none absolute top-0 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap"
+      [style]="bubble"
+      >{{ m.label }}</span
+    >
+    <input
+      type="range"
+      class="w-full"
+      min="0"
+      [max]="String(months.length - 1)"
+      [value]="String(at)"
+      (input)="onMove($event)"
+      aria-label="Jump to month"
+      [aria-valuetext]="m.label"
+    />
+    <div class="text-muted flex justify-between text-xs">
+      <span>Newest</span><span>{{ months[months.length - 1].label }}</span>
+    </div>
+  </div>
+</div>

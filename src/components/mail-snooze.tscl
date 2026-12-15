@@ -1,0 +1,181 @@
+<script lang="ts">
+  import {
+    mails,
+    snoozeOptions,
+    clockSteps,
+    frame,
+    iconBtn,
+  } from "~/data/mail.ts";
+  // Gmail / Spark snooze: named times instead of a date picker first, a Snoozed list with when each comes back,
+  // and returning mail lands on top of the inbox marked as back.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // ponytail: a simulated clock stepped by a button (clockSteps); a real client wakes mail on the server
+  let clock = state(0);
+  let rows = state(
+    mails.slice(0, 7).map((m) => ({ ...m, until: 0, back: false })),
+  );
+  let open = state(0);
+  let view = state("inbox");
+
+  const inbox = derived(() =>
+    rows
+      .filter((r) => r.until <= clock)
+      .sort((a, b) => Number(b.back) - Number(a.back)),
+  );
+  const snoozed = derived(() =>
+    rows.filter((r) => r.until > clock).sort((a, b) => a.until - b.until),
+  );
+  const whenOf = (at: number) =>
+    snoozeOptions.find((o) => o.at === at)?.when ?? "";
+  const snooze = (id: number, at: number) => {
+    rows = rows.map((r) =>
+      r.id === id ? { ...r, until: at, back: false } : r,
+    );
+    open = 0;
+  };
+  const wake = (id: number) =>
+    (rows = rows.map((r) =>
+      r.id === id ? { ...r, until: 0, back: true } : r,
+    ));
+  const advance = () => {
+    const next = Math.min(clock + 1, clockSteps.length - 1);
+    rows = rows.map((r) =>
+      r.until > clock && r.until <= next ? { ...r, back: true } : r,
+    );
+    clock = next;
+  };
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") open = 0;
+  };
+  const tab = (v: string) =>
+    "flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm " +
+    (view === v
+      ? "border-accent font-semibold"
+      : "border-transparent text-muted hover:text-fg");
+  const list = derived(() => (view === "inbox" ? inbox : snoozed));
+</script>
+
+<div [class]="frame + ' grid h-[34rem] grid-rows-[auto_minmax(0,1fr)]'">
+  <div
+    class="border-border flex flex-wrap items-center gap-x-2 border-b pr-3 pl-1"
+  >
+    <div class="flex" role="tablist" aria-label="Mailbox">
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="view === 'inbox'"
+        [aria-controls]="uid + '-panel'"
+        [class]="tab('inbox')"
+        (click)="view = 'inbox'"
+      >
+        <icon name="lucide:inbox" class="size-4" />Inbox
+        <span class="text-muted text-xs font-normal">{{ inbox.length }}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="view === 'snoozed'"
+        [aria-controls]="uid + '-panel'"
+        [class]="tab('snoozed')"
+        (click)="view = 'snoozed'"
+      >
+        <icon name="lucide:alarm-clock" class="size-4" />Snoozed
+        <span class="text-muted text-xs font-normal">{{ snoozed.length }}</span>
+      </button>
+    </div>
+    <span class="flex-1"></span>
+    <span class="text-muted flex items-center gap-2 py-2 text-xs">
+      <icon name="lucide:clock" class="size-3.5" /><span aria-live="polite"
+        >Now {{ clockSteps[clock] }}</span
+      >
+      <button
+        type="button"
+        class="btn btn-ghost px-2 py-0.5 text-xs"
+        [disabled]="clock === clockSteps.length - 1"
+        (click)="advance()"
+      >
+        Skip ahead
+      </button>
+    </span>
+  </div>
+  <ul
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto"
+    role="tabpanel"
+    [id]="uid + '-panel'"
+  >
+    @for (r of list; track r.id) {
+      <li
+        class="border-border relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-4 py-2.5 text-sm"
+      >
+        <span class="min-w-0">
+          <span class="flex items-center gap-2">
+            <span class="truncate font-medium">{{ r.from }}</span>
+            @if (r.back && view === "inbox") {
+              <span class="bg-warning-soft flex-none rounded-full px-2 text-xs"
+                >Back</span
+              >
+            }
+          </span>
+          <span class="text-muted block truncate">{{ r.subject }}</span>
+        </span>
+        @if (view === "snoozed") {
+          <span class="flex items-center gap-2">
+            <span class="text-accent text-xs whitespace-nowrap">{{
+              whenOf(r.until)
+            }}</span>
+            <button
+              type="button"
+              class="btn btn-ghost px-2 py-1 text-xs"
+              (click)="wake(r.id)"
+            >
+              Unsnooze
+            </button>
+          </span>
+        } @else {
+          <span class="relative" (keydown)="onMenuKey($event)">
+            <button
+              type="button"
+              [class]="iconBtn"
+              [aria-label]="'Snooze ' + r.subject"
+              aria-haspopup="menu"
+              [aria-expanded]="open === r.id"
+              (click)="open = open === r.id ? 0 : r.id"
+            >
+              <icon name="lucide:alarm-clock" class="size-4" />
+            </button>
+            @if (open === r.id) {
+              <div
+                class="border-border bg-surface rounded-theme absolute top-full right-0 z-10 mt-1 grid w-60 border p-1 shadow-lg"
+                role="menu"
+                aria-label="Snooze until"
+              >
+                <p class="text-muted px-2 py-1 text-xs">Snooze until…</p>
+                @for (o of snoozeOptions; track o.at) {
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="hover:bg-surface-2 rounded-theme flex justify-between gap-3 px-2 py-1.5 text-left disabled:opacity-40"
+                    [disabled]="o.at <= clock"
+                    (click)="snooze(r.id, o.at)"
+                  >
+                    <span>{{ o.label }}</span><span class="text-muted">{{
+                      o.when
+                    }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </span>
+        }
+      </li>
+    } @empty {
+      <li class="text-muted p-10 text-center text-sm">
+        {{
+          view === "inbox"
+            ? "Everything's snoozed. Enjoy the quiet."
+            : "Nothing snoozed."
+        }}
+      </li>
+    }
+  </ul>
+</div>

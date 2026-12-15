@@ -1,0 +1,150 @@
+<script lang="ts">
+  // Risk profile: two questions suggest a score, a slider lets you override it, and the mix and a range of 10-year
+  // outcomes update as you move, so "risk" reads as money, not a number (Betterment, Wealthfront onboarding).
+  import { horizons, reactions, riskStart } from "~/data/investing.ts";
+  import { usd } from "~/lib/fx.ts";
+
+  let hz = state(2);
+  let re = state(1);
+  let score = state(10);
+  let touched = state(false);
+  const suggested = derived(() =>
+    Math.max(1, Math.min(10, horizons[hz].score + reactions[re].score)),
+  );
+  const risk = derived(() => (touched ? score : suggested));
+  const stocks = derived(() => 10 + risk * 9);
+  // ponytail: fixed return and volatility per stock share; a real tool runs Monte Carlo on capital-market assumptions
+  const mu = derived(() => 0.03 + (stocks / 100) * 0.045);
+  const sd = derived(() => 0.04 + (stocks / 100) * 0.12);
+  const at = (z: number) =>
+    riskStart * Math.exp(10 * mu + z * sd * Math.sqrt(10));
+  const slide = (e: Event) => {
+    score = Number((e.target as HTMLInputElement).value);
+    touched = true;
+  };
+  const setHz = (i: number) => {
+    hz = i;
+    touched = false;
+  };
+  const setRe = (i: number) => {
+    re = i;
+    touched = false;
+  };
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:bg-surface-2");
+  const label = derived(() =>
+    risk <= 3
+      ? "Conservative"
+      : risk <= 6
+        ? "Balanced"
+        : risk <= 8
+          ? "Growth"
+          : "Aggressive",
+  );
+  const w = (n: number) => "width:" + n + "%";
+</script>
+
+<div class="grid grid-cols-2 @max-3xl:grid-cols-1">
+  <div
+    class="border-border grid content-start gap-5 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b @max-md:p-4"
+  >
+    <fieldset class="min-w-0">
+      <legend class="mb-2 text-sm font-medium">
+        When will you need this money?
+      </legend>
+      <div class="flex flex-wrap gap-2">
+        @for (h of horizons; track h.id) {
+          <button
+            type="button"
+            [class]="chip(hz === $index)"
+            [aria-pressed]="hz === $index"
+            (click)="setHz($index)"
+          >
+            {{ h.id }}
+          </button>
+        }
+      </div>
+    </fieldset>
+    <fieldset class="min-w-0">
+      <legend class="mb-2 text-sm font-medium">
+        If your investments fell 20% in a month, you would…
+      </legend>
+      <div class="flex flex-wrap gap-2">
+        @for (r of reactions; track r.id) {
+          <button
+            type="button"
+            [class]="chip(re === $index)"
+            [aria-pressed]="re === $index"
+            (click)="setRe($index)"
+          >
+            {{ r.id }}
+          </button>
+        }
+      </div>
+    </fieldset>
+    <label class="grid gap-2 text-sm">
+      <span class="flex justify-between"
+        >Risk level <b data-score>{{ risk }} · {{ label }}</b></span
+      >
+      <input
+        type="range"
+        min="1"
+        max="10"
+        [value]="risk"
+        (input)="slide($event)"
+        class="accent-[var(--accent)]"
+        data-risk
+      />
+      <span class="text-muted text-xs">
+        @if (touched && score !== suggested) {
+          We suggested {{ suggested }}.
+          <button type="button" class="underline" (click)="touched = false">
+            Use {{ suggested }}
+          </button>
+        } @else {
+          Suggested from your answers.
+        }
+      </span>
+    </label>
+  </div>
+  <div class="grid content-start gap-5 p-6 @max-md:p-4" aria-live="polite">
+    <div>
+      <p class="mb-2 text-sm font-medium">Your mix</p>
+      <div class="flex h-3 overflow-hidden rounded-full">
+        <i class="bg-accent transition-[width]" [style]="w(stocks)"></i
+        ><i class="bg-accent-3 flex-1"></i>
+      </div>
+      <p class="mt-2 flex justify-between text-sm" data-mix>
+        <span
+          ><b class="num">{{ stocks }}%</b> stocks</span
+        ><span
+          ><b class="num">{{ 100 - stocks }}%</b> bonds</span
+        >
+      </p>
+    </div>
+    <div>
+      <p class="text-sm font-medium">{{ usd(riskStart, 0) }} after 10 years</p>
+      <dl class="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
+        <div class="bg-surface-2 rounded-theme p-3">
+          <dt class="text-muted text-xs">Bad market</dt>
+          <dd class="num font-semibold">{{ usd(at(-1.28), 0) }}</dd>
+        </div>
+        <div class="bg-accent-soft rounded-theme p-3">
+          <dt class="text-muted text-xs">Typical</dt>
+          <dd class="num font-semibold" data-typical>{{ usd(at(0), 0) }}</dd>
+        </div>
+        <div class="bg-surface-2 rounded-theme p-3">
+          <dt class="text-muted text-xs">Good market</dt>
+          <dd class="num font-semibold">{{ usd(at(1.28), 0) }}</dd>
+        </div>
+      </dl>
+      <p class="text-muted mt-2 text-xs">
+        One in ten outcomes falls below "bad" and one in ten above "good".
+        Estimates, not promises.
+      </p>
+    </div>
+  </div>
+</div>

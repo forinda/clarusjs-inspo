@@ -1,0 +1,103 @@
+<script lang="ts">
+  import { mails, zeroIds, zeroPhoto, frame, avatar } from "~/data/mail.ts";
+  import { pic } from "~/lib/img.ts";
+  // Superhuman / Spark inbox zero: the last few messages with a running count, then a reward instead of a blank
+  // list: a calm photo, a line of praise and an undo for the last one archived.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let left = state(mails.filter((m) => zeroIds.includes(m.id)));
+  let last = state<(typeof mails)[number] | null>(null);
+  const total = zeroIds.length;
+
+  const done = (id: number) => {
+    last = left.find((m) => m.id === id) ?? null;
+    left = left.filter((m) => m.id !== id);
+  };
+  const undo = () => {
+    if (!last) return;
+    const back = last;
+    left = mails.filter(
+      (m) =>
+        zeroIds.includes(m.id) &&
+        (m.id === back.id || left.some((x) => x.id === m.id)),
+    );
+    last = null;
+  };
+  const pct = derived(
+    () => "width: " + ((total - left.length) / total) * 100 + "%",
+  );
+</script>
+
+<div [class]="frame + ' grid min-h-[30rem] grid-rows-[auto_minmax(0,1fr)]'">
+  <div class="border-border grid gap-2 border-b px-4 py-3">
+    <div class="flex items-center justify-between text-sm">
+      <h3 class="font-semibold">Inbox</h3>
+      <span class="text-muted" aria-live="polite">{{
+        left.length ? left.length + " left" : "Zero"
+      }}</span>
+    </div>
+    <div
+      class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+      role="progressbar"
+      aria-label="Inbox cleared"
+      [aria-valuenow]="total - left.length"
+      aria-valuemin="0"
+      [aria-valuemax]="total"
+    >
+      <div
+        class="bg-success h-full rounded-full transition-all"
+        [style]="pct"
+      ></div>
+    </div>
+  </div>
+  @if (left.length) {
+    <ul class="grid grid-cols-[minmax(0,1fr)] content-start">
+      @for (m of left; track m.id) {
+        <li
+          class="border-border flex items-center gap-3 border-b px-4 py-3 text-sm"
+        >
+          <span [class]="avatar">{{ m.ini }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate font-medium">{{ m.from }}</span>
+            <span class="text-muted block truncate">{{ m.subject }}</span>
+          </span>
+          <button
+            type="button"
+            class="btn btn-ghost flex-none px-3 py-1"
+            [aria-label]="'Done: ' + m.subject"
+            (click)="done(m.id)"
+          >
+            <icon name="lucide:check" class="size-4" />Done
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <div
+      class="relative grid min-h-80 place-items-end overflow-hidden"
+      [id]="uid + '-zero'"
+    >
+      <img
+        [src]="pic(zeroPhoto, 1200, 700)"
+        alt=""
+        class="bg-surface-2 absolute inset-0 size-full object-cover"
+      />
+      <div
+        class="rounded-theme bg-surface/90 relative m-4 grid gap-1 p-4 shadow-lg backdrop-blur"
+      >
+        <p class="t-h3">You're all done</p>
+        <p class="text-muted text-sm">
+          Inbox zero at 09:30 on a Tuesday. Go do the real work.
+        </p>
+        @if (last) {
+          <button
+            type="button"
+            class="text-accent mt-1 w-fit text-sm font-medium"
+            (click)="undo()"
+          >
+            Undo “{{ last.subject }}”
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>

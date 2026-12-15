@@ -1,0 +1,738 @@
+<script lang="ts">
+  import {
+    steps,
+    checklist,
+    timed,
+    shots,
+    duties,
+    loop,
+    weeks,
+    phases,
+    oldWay,
+    newWay,
+    chat,
+    track,
+    paths,
+  } from "~/data/process.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "bignum", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const nid = (s: string) => s + (uid ? "-" + uid : "");
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const sw = (on: boolean) =>
+    "relative inline-flex h-6 w-11 flex-none items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-surface-2 border border-border");
+  const knob = (on: boolean) =>
+    "bg-surface absolute size-5 rounded-full shadow transition-transform " +
+    (on ? "translate-x-[22px]" : "translate-x-0.5");
+  function roveTabs(e: KeyboardEvent) {
+    const keys = ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+    const next = list[(at + d + list.length) % list.length];
+    next?.focus();
+    next?.click();
+  }
+
+  // stacked: each card sticks a little lower than the last
+  const stickTop = (i: number) => "top:" + (6 + i * 1.25) + "rem";
+
+  // checklist
+  let done = state([0]);
+  const flipDone = (i: number) =>
+    (done = done.includes(i) ? done.filter((x) => x !== i) : [...done, i]);
+  const pct = derived(() => Math.round((done.length / checklist.length) * 100));
+
+  // duration
+  let skipped = state<number[]>([]);
+  const flipSkip = (i: number) =>
+    (skipped = skipped.includes(i)
+      ? skipped.filter((x) => x !== i)
+      : [...skipped, i]);
+  const totalMins = derived(() =>
+    timed.reduce((s, t, i) => s + (skipped.includes(i) ? 0 : t.mins), 0),
+  );
+
+  // media
+  let shot = state(0);
+
+  // roles
+  let mine = state(false);
+
+  // cycle
+  let stage = state(0);
+  const nodeCls = (i: number) =>
+    "card grid content-center justify-items-center gap-1 p-4 text-center transition-colors " +
+    (stage === i ? "border-accent bg-accent-soft" : "hover:bg-surface-2");
+
+  // gantt
+  let ph = state(0);
+  const bar = (p: { start: number; len: number }) =>
+    "margin-left:" +
+    (p.start / weeks) * 100 +
+    "%;width:" +
+    (p.len / weeks) * 100 +
+    "%";
+  const weekNums = Array.from({ length: weeks }, (_, i) => i + 1);
+
+  // compare
+  let isNew = state(true);
+
+  // chat: reveal one message at a time
+  let shownMsgs = state(2);
+  function more(e: Event) {
+    shownMsgs = Math.min(chat.length, shownMsgs + 2);
+    const log = (e.currentTarget as HTMLElement)
+      .closest("section")
+      ?.querySelector<HTMLElement>("[data-log]");
+    setTimeout(() => log?.scrollTo({ top: log.scrollHeight }), 0);
+  }
+
+  // tracker
+  // ponytail: fixed timestamps and a manual Advance button stand in for a live order feed
+  let at = state(2);
+  const dotCls = (i: number) =>
+    "relative z-10 grid size-8 flex-none place-items-center rounded-full text-xs font-bold " +
+    (i < at
+      ? "bg-accent text-on-accent"
+      : i === at
+        ? "bg-accent text-on-accent ring-4 ring-accent-soft"
+        : "border border-border bg-surface text-muted");
+
+  // paths
+  let path = state(0);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "bignum") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <div class="grid content-start gap-3">
+          <p class="eyebrow">How we work</p>
+          <h2 class="t-h2">Four steps, no surprises</h2>
+          <p class="muted">
+            Every project runs the same way, so you always know what's next.
+          </p>
+        </div>
+        <ol class="border-border grid border-t">
+          @for (s of steps; track s.title) {
+            <li
+              class="group border-border grid grid-cols-[minmax(0,1fr)_auto] items-end gap-6 border-b py-6"
+            >
+              <div class="grid gap-1">
+                <h3 class="t-h3">{{ s.title }}</h3>
+                <p class="muted">{{ s.desc }}</p>
+              </div>
+              <span
+                class="text-muted group-hover:text-accent num text-[clamp(3rem,10cqi,6.5rem)] leading-[0.8] font-bold tracking-tight transition-colors"
+                aria-hidden="true"
+                >{{ pad($index + 1) }}</span
+              >
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "stacked") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <div class="grid content-start gap-3 self-start lg:sticky lg:top-24">
+          <p class="eyebrow">The process</p>
+          <h2 class="t-h2">The whole thing in four steps</h2>
+          <p class="muted">Scroll: each step slides over the last.</p>
+          <a href="#" class="btn btn-primary justify-self-start">Book a call</a>
+        </div>
+        <ol class="grid gap-6">
+          @for (s of steps; track s.title) {
+            <li
+              class="card bg-surface sticky grid min-h-56 content-between gap-6 p-6 shadow-lg"
+              [style]="stickTop($index)"
+            >
+              <span
+                class="border-border grid size-9 place-items-center rounded-full border text-sm font-bold"
+                >{{ $index + 1 }}</span
+              >
+              <div class="grid gap-1">
+                <h3 class="t-h3">{{ s.title }}</h3>
+                <p class="muted">{{ s.desc }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "checklist") {
+      <div class="mx-auto grid max-w-[640px] gap-5">
+        <div class="grid gap-2">
+          <p class="eyebrow">Getting started</p>
+          <h2 class="t-h2">Set up in five steps</h2>
+        </div>
+        <div class="grid gap-2" aria-live="polite">
+          <div class="flex justify-between text-sm">
+            <span class="font-semibold"
+              >{{ done.length }} of {{ checklist.length }} done</span
+            >
+            <span class="muted num">{{ pct }}%</span>
+          </div>
+          <div
+            class="bg-surface-2 h-2 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Setup progress"
+            [aria-valuenow]="String(pct)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <div
+              class="bg-accent h-full rounded-full transition-all duration-300"
+              [style]="'width:' + pct + '%'"
+            ></div>
+          </div>
+        </div>
+        <ul class="card divide-border grid divide-y p-0">
+          @for (c of checklist; track c.title) {
+            <li>
+              <label
+                class="hover:bg-surface-2 relative flex cursor-pointer items-start gap-3 p-4"
+              >
+                <input
+                  type="checkbox"
+                  class="peer sr-only"
+                  [checked]="done.includes($index)"
+                  (change)="flipDone($index)"
+                />
+                <span
+                  [class]="
+                    'peer-focus-visible:ring-accent grid size-6 flex-none place-items-center rounded-full border-2 transition-colors peer-focus-visible:ring-2 ' +
+                    (done.includes($index)
+                      ? 'border-success bg-success text-on-accent'
+                      : 'border-border')
+                  "
+                >
+                  @if (done.includes($index)) {
+                    <icon name="lucide:check" class="size-3.5" />
+                  }
+                </span>
+                <span class="grid gap-0.5">
+                  <b
+                    [class]="
+                      done.includes($index) ? 'text-muted line-through' : ''
+                    "
+                    >{{ c.title }}</b
+                  >
+                  <span class="t-small muted">{{ c.desc }}</span>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+        @if (done.length === checklist.length) {
+          <p class="text-success flex items-center gap-2 font-semibold">
+            <icon name="lucide:party-popper" class="size-5" /> All set. You're
+            live.
+          </p>
+        }
+      </div>
+    } @else if (variant === "duration") {
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="grid gap-2">
+            <p class="eyebrow">How long it takes</p>
+            <h2 class="t-h2">Live in about {{ totalMins }} minutes</h2>
+          </div>
+          <p class="t-small muted">Skip what doesn't apply.</p>
+        </div>
+        <ol class="grid gap-3">
+          @for (t of timed; track t.title) {
+            <li
+              [class]="
+                'card flex flex-wrap items-center gap-x-4 gap-y-2 p-4 transition-opacity ' +
+                (skipped.includes($index) ? 'opacity-50' : '')
+              "
+            >
+              <span
+                class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-sm font-bold"
+                >{{ $index + 1 }}</span
+              >
+              <b
+                [class]="
+                  'min-w-0 flex-1 ' +
+                  (skipped.includes($index) ? 'line-through' : '')
+                "
+                >{{ t.title }}</b
+              >
+              @if (t.skip) {
+                <label class="t-small flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    class="accent-[var(--color-accent)]"
+                    [checked]="skipped.includes($index)"
+                    (change)="flipSkip($index)"
+                  />
+                  {{ t.skip }}
+                </label>
+              }
+              <span class="chip num">{{ t.mins }} min</span>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "media") {
+      <div class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2 class="t-h2">From template to bookings in three steps</h2>
+      </div>
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-start gap-8 @max-3xl:grid-cols-1"
+      >
+        <div
+          class="grid gap-2"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label="Steps"
+          (keydown)="roveTabs($event)"
+        >
+          @for (s of shots; track s.title) {
+            <button
+              type="button"
+              role="tab"
+              [id]="nid('md-' + $index)"
+              [aria-selected]="String(shot === $index)"
+              [aria-controls]="nid('md-panel')"
+              [tabindex]="shot === $index ? 0 : -1"
+              [class]="
+                'rounded-theme grid gap-1 border-l-4 p-4 text-left transition-colors ' +
+                (shot === $index
+                  ? 'border-accent bg-surface-2'
+                  : 'hover:bg-surface-2 border-transparent')
+              "
+              (click)="shot = $index"
+            >
+              <span class="eyebrow">Step {{ pad($index + 1) }}</span>
+              <b>{{ s.title }}</b>
+              <span class="t-small muted">{{ s.desc }}</span>
+            </button>
+          }
+        </div>
+        <div
+          class="card bg-surface-2 grid min-h-72 content-center gap-3 p-8"
+          role="tabpanel"
+          [id]="nid('md-panel')"
+          [aria-labelledby]="nid('md-' + shot)"
+        >
+          @for (l of shots[shot].lines; track l) {
+            <div class="card animate-fade-up flex items-center gap-3 p-3">
+              <span class="bg-accent size-2 flex-none rounded-full"></span
+              >{{ l }}
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "roles") {
+      <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div class="grid gap-2">
+          <p class="eyebrow">Onboarding</p>
+          <h2 class="t-h2">Who does what</h2>
+        </div>
+        <div class="flex items-center gap-3 text-sm font-medium">
+          <span aria-hidden="true">Only my part</span>
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="String(mine)"
+            aria-label="Only my part"
+            [class]="sw(mine)"
+            (click)="mine = !mine"
+          >
+            <span [class]="knob(mine)"></span>
+          </button>
+        </div>
+      </div>
+      <div class="card overflow-hidden p-0">
+        <div
+          [class]="
+            'border-border bg-surface-2 grid gap-4 border-b p-4 text-sm font-semibold @max-md:hidden ' +
+            (mine ? 'grid-cols-[140px_1fr]' : 'grid-cols-[140px_1fr_1fr]')
+          "
+        >
+          <span>Step</span><span>You</span>
+          @if (!mine) {
+            <span>Us</span>
+          }
+        </div>
+        <ol class="divide-border grid divide-y">
+          @for (d of duties; track d.step) {
+            <li
+              [class]="
+                'grid gap-4 p-4 @max-md:grid-cols-1 @max-md:gap-2 ' +
+                (mine ? 'grid-cols-[140px_1fr]' : 'grid-cols-[140px_1fr_1fr]')
+              "
+            >
+              <b>{{ $index + 1 }}. {{ d.step }}</b>
+              <span class="flex items-start gap-2"
+                ><icon
+                  name="lucide:user"
+                  class="text-accent mt-1 size-4 flex-none"
+                /><span
+                  ><span class="sr-only">You: </span>{{ d.you }}</span
+                ></span
+              >
+              @if (!mine) {
+                <span class="muted flex items-start gap-2"
+                  ><icon
+                    name="lucide:building-2"
+                    class="mt-1 size-4 flex-none"
+                  /><span
+                    ><span class="sr-only">Us: </span>{{ d.us }}</span
+                  ></span
+                >
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "cycle") {
+      <div
+        class="grid grid-cols-2 items-center gap-12 @max-3xl:grid-cols-1 @max-3xl:gap-8"
+      >
+        <div class="grid gap-3">
+          <p class="eyebrow">Our method</p>
+          <h2 class="t-h2">A loop, not a launch</h2>
+          <p class="muted">
+            There is no last step. Each month starts where the last one left
+            off.
+          </p>
+        </div>
+        <div class="grid gap-4">
+          <div
+            class="relative mx-auto grid w-full max-w-[420px] grid-cols-2 gap-4"
+            role="group"
+            aria-label="Stages"
+          >
+            @for (l of loop; track l.title) {
+              <button
+                type="button"
+                [class]="
+                  nodeCls($index) +
+                  ($index === 2 ? ' order-4' : $index === 3 ? ' order-3' : '')
+                "
+                [aria-pressed]="String(stage === $index)"
+                (click)="stage = $index"
+              >
+                <span class="text-accent text-sm font-bold">{{
+                  pad($index + 1)
+                }}</span>
+                <b>{{ l.title }}</b>
+              </button>
+            }
+            <span
+              class="bg-bg border-border text-accent pointer-events-none absolute top-1/2 left-1/2 z-10 grid size-14 -translate-1/2 place-items-center rounded-full border"
+              aria-hidden="true"
+              ><icon name="lucide:refresh-cw" class="size-6"
+            /></span>
+          </div>
+          <div
+            class="card animate-fade-up mx-auto grid w-full max-w-[420px] gap-1 p-5"
+            aria-live="polite"
+          >
+            <b>{{ stage + 1 }}. {{ loop[stage].title }}</b>
+            <p class="muted">{{ loop[stage].desc }}</p>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "gantt") {
+      <div class="section-head">
+        <p class="eyebrow">Timeline</p>
+        <h2 class="t-h2">Eight weeks, start to launch</h2>
+      </div>
+      <div class="card grid gap-4 overflow-x-auto p-5">
+        <div class="grid min-w-[560px] gap-2">
+          <div class="grid grid-cols-[110px_1fr] gap-3">
+            <span></span>
+            <div class="t-small muted num grid grid-cols-8">
+              @for (w of weekNums; track w) {
+                <span>W{{ w }}</span>
+              }
+            </div>
+          </div>
+          @for (p of phases; track p.title) {
+            <div class="grid grid-cols-[110px_1fr] items-center gap-3">
+              <span class="text-sm font-semibold">{{ p.title }}</span>
+              <div class="bg-surface-2 rounded-theme h-9">
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme h-full px-2 text-left text-xs font-semibold transition-colors ' +
+                    (ph === $index
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-accent-soft text-accent hover:bg-accent/30')
+                  "
+                  [style]="bar(p)"
+                  [aria-pressed]="String(ph === $index)"
+                  [aria-label]="
+                    p.title +
+                    ', weeks ' +
+                    (p.start + 1) +
+                    ' to ' +
+                    (p.start + p.len)
+                  "
+                  (click)="ph = $index"
+                >
+                  {{ p.len }}w
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="mt-4 grid gap-2" aria-live="polite">
+        <p class="font-semibold">
+          {{ phases[ph].title }}: weeks {{ phases[ph].start + 1 }} to
+          {{ phases[ph].start + phases[ph].len }}. You get:
+        </p>
+        <ul class="flex flex-wrap gap-2">
+          @for (g of phases[ph].gets; track g) {
+            <li class="chip inline-flex items-center gap-1">
+              <icon
+                name="lucide:package-check"
+                class="text-accent size-3.5"
+              />{{ g }}
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "compare") {
+      <div class="section-head">
+        <p class="eyebrow">Before and after</p>
+        <h2 class="t-h2">
+          {{ isNew ? newWay.length : oldWay.length }} steps to a booked client
+        </h2>
+      </div>
+      <div class="mb-6 flex justify-center">
+        <div
+          class="bg-surface-2 border-border inline-flex gap-1 rounded-full border p-1"
+          role="group"
+          aria-label="Way of working"
+        >
+          <button
+            type="button"
+            [class]="chip(!isNew)"
+            [aria-pressed]="String(!isNew)"
+            (click)="isNew = false"
+          >
+            The old way
+          </button>
+          <button
+            type="button"
+            [class]="chip(isNew)"
+            [aria-pressed]="String(isNew)"
+            (click)="isNew = true"
+          >
+            With Acme
+          </button>
+        </div>
+      </div>
+      <ol class="mx-auto grid max-w-[560px] gap-2" aria-live="polite">
+        @if (isNew) {
+          @for (s of newWay; track s) {
+            <li class="card animate-fade-up flex items-center gap-3 p-4">
+              <span
+                class="bg-success-soft text-success grid size-7 flex-none place-items-center rounded-full text-xs font-bold"
+                >{{ $index + 1 }}</span>{{ s }}
+            </li>
+          }
+        } @else {
+          @for (s of oldWay; track s) {
+            <li class="card animate-fade-up flex items-center gap-3 p-4">
+              <span
+                class="bg-danger-soft text-danger grid size-7 flex-none place-items-center rounded-full text-xs font-bold"
+                >{{ $index + 1 }}</span><span class="muted">{{ s }}</span>
+            </li>
+          }
+        }
+      </ol>
+    } @else if (variant === "chat") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-3">
+          <p class="eyebrow">How switching works</p>
+          <h2 class="t-h2">The questions everyone asks, in order</h2>
+          <p class="muted">
+            Read it like a chat with our team, because that's how it goes.
+          </p>
+        </div>
+        <div class="card grid gap-3 p-4">
+          <ol
+            class="grid h-80 content-start gap-3 overflow-y-auto pr-1"
+            data-log
+            aria-live="polite"
+          >
+            @for (m of chat.slice(0, shownMsgs); track m.text) {
+              <li
+                [class]="
+                  'animate-fade-up max-w-[85%] rounded-2xl px-4 py-2 ' +
+                  (m.from === 'you'
+                    ? 'bg-accent text-on-accent justify-self-end rounded-br-sm'
+                    : 'bg-surface-2 justify-self-start rounded-bl-sm')
+                "
+              >
+                <span class="sr-only"
+                  >{{ m.from === "you" ? "You" : "Acme" }}: </span
+                >{{ m.text }}
+              </li>
+            }
+          </ol>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="shownMsgs >= chat.length"
+            (click)="more($event)"
+          >
+            {{
+              shownMsgs >= chat.length
+                ? "That's the whole process"
+                : "Next question"
+            }}
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "minimal") {
+      <div class="grid gap-8">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <h2 class="t-h2">How it works</h2>
+          <a href="#" class="btn btn-primary"
+            >Get started <icon name="lucide:arrow-right" class="size-4"
+          /></a>
+        </div>
+        <ol
+          class="grid grid-cols-4 gap-6 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (s of steps; track s.title) {
+            <li class="border-border grid content-start gap-2 border-t pt-4">
+              <span class="t-small muted font-mono">[{{ $index + 1 }}]</span>
+              <b class="text-sm tracking-wide uppercase">{{ s.title }}</b>
+              <p class="t-small muted">{{ s.desc }}</p>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "tracker") {
+      <div class="mx-auto grid max-w-[880px] gap-8">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="grid gap-2">
+            <p class="eyebrow">Tracking</p>
+            <h2 class="t-h2">Order #4821</h2>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            [disabled]="at === track.length - 1"
+            (click)="at = at + 1"
+          >
+            Simulate next update
+          </button>
+        </div>
+        <p class="t-small muted -mt-4" aria-live="polite">
+          Latest: <b class="text-fg">{{ track[at].title }}</b>,
+          {{ track[at].at }}
+        </p>
+        <ol
+          class="relative grid grid-cols-5 gap-2 @max-md:grid-cols-1 @max-md:gap-4"
+        >
+          @for (s of track; track s.title) {
+            <li
+              class="relative grid justify-items-center gap-2 text-center @max-md:grid-cols-[auto_1fr] @max-md:justify-items-start @max-md:text-left"
+              [aria-current]="at === $index ? 'step' : 'false'"
+            >
+              @if ($index > 0) {
+                <span
+                  [class]="
+                    'absolute top-4 right-1/2 h-0.5 w-full @max-md:hidden ' +
+                    ($index <= at ? 'bg-accent' : 'bg-border')
+                  "
+                  aria-hidden="true"
+                ></span>
+              }
+              <span [class]="dotCls($index)">
+                @if ($index < at) {
+                  <icon name="lucide:check" class="size-4" />
+                } @else {
+                  {{ $index + 1 }}
+                }
+              </span>
+              <span class="grid gap-0.5">
+                <b class="text-sm">{{ s.title }}</b>
+                <span class="t-small muted num">{{
+                  $index <= at ? s.at : "Pending"
+                }}</span>
+              </span>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else {
+      <div class="section-head">
+        <p class="eyebrow">Getting started</p>
+        <h2 class="t-h2">Your path depends on where you're coming from</h2>
+      </div>
+      <div class="mx-auto grid max-w-[720px] gap-6">
+        <div
+          class="grid grid-cols-2 gap-3 @max-md:grid-cols-1"
+          role="radiogroup"
+          aria-label="Your situation"
+        >
+          @for (p of paths; track p.label) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(path === $index)"
+              [class]="
+                'card flex items-center gap-3 p-4 text-left font-semibold transition-colors ' +
+                (path === $index
+                  ? 'border-accent bg-accent-soft'
+                  : 'hover:bg-surface-2')
+              "
+              (click)="path = $index"
+            >
+              <span
+                [class]="
+                  'grid size-5 flex-none place-items-center rounded-full border-2 ' +
+                  (path === $index ? 'border-accent' : 'border-border')
+                "
+              >
+                @if (path === $index) {
+                  <span class="bg-accent size-2.5 rounded-full"></span>
+                }
+              </span>
+              {{ p.label }}
+            </button>
+          }
+        </div>
+        <ol class="grid gap-3" aria-live="polite">
+          @for (s of paths[path].steps; track s) {
+            <li class="card animate-fade-up flex items-center gap-4 p-4">
+              <span
+                class="bg-accent text-on-accent grid size-8 flex-none place-items-center rounded-full text-sm font-bold"
+                >{{ $index + 1 }}</span>{{ s }}
+            </li>
+          }
+        </ol>
+      </div>
+    }
+  </div>
+</section>

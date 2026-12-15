@@ -1,0 +1,1292 @@
+<script lang="ts">
+  import {
+    roles,
+    goals,
+    inviteLink,
+    inviteSeed,
+    slides,
+    spots,
+    sampleStats,
+    sampleBars,
+    takenSlugs,
+    installTabs,
+    titles,
+    zones,
+    paces,
+    reminderTimes,
+    launchTasks,
+    quickLangs,
+    quickSteps,
+    notifyReasons,
+    recap,
+    nextUp,
+  } from "~/data/onboarding.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  const { variant = "persona" } = defProps<{ variant?: string }>();
+
+  const frame =
+    "rounded-theme border-border bg-bg relative overflow-hidden border text-sm shadow-sm";
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const pickCls = (on: boolean) =>
+    "rounded-theme border bg-surface p-3 text-left transition-colors " +
+    (on
+      ? "border-accent ring-1 ring-accent"
+      : "border-border hover:border-muted");
+  const tabCls = (on: boolean) =>
+    "shrink-0 px-1 pb-2 text-sm transition-colors " +
+    (on
+      ? "text-fg font-medium shadow-[inset_0_-2px_0_var(--accent)]"
+      : "text-muted hover:text-fg");
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    next?.focus();
+    next?.click();
+  }
+
+  // persona: role, then goals; the preview lists the spaces we'd create
+  let pStep = state(0);
+  let role = state("");
+  let picks = state<string[]>([]);
+  const flipGoal = (id: string) =>
+    (picks = picks.includes(id)
+      ? picks.filter((x) => x !== id)
+      : [...picks, id]);
+  const spaces = derived(() =>
+    goals.filter((g) => picks.includes(g.id)).map((g) => g.space),
+  );
+
+  // invite: type or paste emails; Enter or comma makes chips
+  const emailOk = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+  let emails = state<string[]>([...inviteSeed]);
+  let typing = state("");
+  let sent = state(0);
+  let linkCopied = state(false);
+  const addEmails = () => {
+    const fresh = typing
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter((s) => s && !emails.includes(s));
+    emails = [...emails, ...fresh];
+    typing = "";
+    sent = 0;
+  };
+  const onInviteKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addEmails();
+    } else if (e.key === "Backspace" && !typing && emails.length) {
+      emails = emails.slice(0, -1);
+    }
+  };
+  const dropEmail = (s: string) => (emails = emails.filter((x) => x !== s));
+  const goodEmails = derived(() => emails.filter(emailOk));
+  const badCount = derived(() => emails.length - goodEmails.length);
+  const emailCls = (s: string) =>
+    "inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs " +
+    (emailOk(s) ? "bg-accent-soft text-fg" : "bg-danger-soft text-danger");
+  const copyLink = async () => (linkCopied = await copyText(inviteLink));
+
+  // carousel: paged slides, arrows on the keyboard
+  let slide = state(0);
+  let started = state(false);
+  const go = (i: number) =>
+    (slide = Math.max(0, Math.min(slides.length - 1, i)));
+  const slideKeys = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") go(slide + 1);
+    if (e.key === "ArrowLeft") go(slide - 1);
+  };
+  const dotCls = (i: number) =>
+    "h-2 rounded-full transition-all " +
+    (i === slide ? "bg-accent w-6" : "bg-border w-2 hover:bg-muted");
+
+  // hotspots: beacons opened in any order
+  let spot = state("");
+  let seen = state<string[]>([]);
+  const openSpot = (id: string) => {
+    spot = spot === id ? "" : id;
+    if (!seen.includes(id)) seen = [...seen, id];
+  };
+  const spotNow = derived(() => spots.find((s) => s.id === spot));
+  const beaconCls = (id: string) =>
+    "relative grid size-6 place-items-center rounded-full " +
+    (seen.includes(id)
+      ? "bg-surface border border-accent text-accent"
+      : "bg-accent");
+
+  // sample: sample data until you clear it
+  let hasSample = state(true);
+  const barH = (n: number) => "height:" + n + "%";
+
+  // workspace: name to URL, checked as you type
+  let wsName = state("");
+  let wsSlug = state("");
+  let slugTouched = state(false);
+  let wsDone = state(false);
+  const slugify = (s: string) =>
+    s
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  const onWsName = (e: Event) => {
+    wsName = val(e);
+    if (!slugTouched) wsSlug = slugify(wsName);
+    wsDone = false;
+  };
+  const onWsSlug = (e: Event) => {
+    wsSlug = slugify(val(e));
+    slugTouched = true;
+    wsDone = false;
+  };
+  const slugMsg = derived(() => {
+    if (!wsSlug) return { ok: false, text: "Pick a name to get a URL." };
+    if (wsSlug.length < 3) return { ok: false, text: "At least 3 characters." };
+    if (takenSlugs.includes(wsSlug))
+      return { ok: false, text: "acme.app/" + wsSlug + " is taken." };
+    return { ok: true, text: "acme.app/" + wsSlug + " is available." };
+  });
+
+  // connect: copy the snippet, then wait for the first event (simulated)
+  let inst = state("web");
+  let instCopied = state(false);
+  let listen = state("idle");
+  const instCode = derived(
+    () => installTabs.find((t) => t.id === inst)?.code ?? "",
+  );
+  const copyInst = async () => (instCopied = await copyText(instCode));
+  // ponytail: a timer stands in for polling the ingest API for the first event
+  const checkInstall = () => {
+    listen = "waiting";
+    setTimeout(() => (listen = "ok"), 1000);
+  };
+
+  // profile: what teammates will see
+  let you = state("Maya Reyes");
+  let title = state(titles[0]);
+  let zone = state(zones[0]);
+  let hue = state(0);
+  const hues = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/22 text-accent-3",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const hueBtn = (i: number) =>
+    "size-7 rounded-full " +
+    hues[i] +
+    (i === hue ? " ring-2 ring-fg ring-offset-2 ring-offset-bg" : "");
+
+  // goals: a daily pace and what it adds up to
+  let pace = state("regular");
+  let remind = state(reminderTimes[2]);
+  let committed = state(false);
+  const paceNow = derived(() => paces.find((p) => p.id === pace) ?? paces[0]);
+  const weekly = derived(() => {
+    const m = paceNow.mins * 7;
+    return (m >= 60 ? Math.floor(m / 60) + "h " : "") + (m % 60) + "m";
+  });
+
+  // launcher: a floating checklist with a progress ring
+  let lOpen = state(false);
+  let lDone = state([true, true, false, false, false]);
+  const lCount = derived(() => lDone.filter(Boolean).length);
+  const flipL = (i: number) =>
+    (lDone = lDone.map((d, j) => (j === i ? !d : d)));
+  const ringC = 2 * Math.PI * 14;
+  const ringStyle = derived(
+    () =>
+      "stroke-dasharray:" +
+      ringC +
+      ";stroke-dashoffset:" +
+      ringC * (1 - lCount / launchTasks.length),
+  );
+
+  // quickstart: one language across every step
+  let qLang = state(quickLangs[0]);
+  let qDone = state<number[]>([]);
+  let qCopied = state(-1);
+  const flipQ = (i: number) =>
+    (qDone = qDone.includes(i) ? qDone.filter((x) => x !== i) : [...qDone, i]);
+  const copyQ = async (i: number) => {
+    if (await copyText(quickSteps[i].code[qLang])) qCopied = i;
+  };
+  const qNum = (i: number) =>
+    "grid size-7 flex-none place-items-center rounded-full text-xs font-semibold " +
+    (qDone.includes(i) ? "bg-accent text-on-accent" : "border-border border-2");
+
+  const replay = () => {
+    started = false;
+    slide = 0;
+  };
+  const pickInst = (id: string) => {
+    inst = id;
+    instCopied = false;
+  };
+  const pickLang = (l: string) => {
+    qLang = l;
+    qCopied = -1;
+  };
+  const pickPace = (id: string) => {
+    pace = id;
+    committed = false;
+  };
+
+  // success: pick where to start; the button follows
+  let start = state(nextUp[0].id);
+  const startCta = derived(() => nextUp.find((n) => n.id === start)?.cta ?? "");
+
+  // permissions: explain first, then the (simulated) browser prompt
+  let perm = state("ask");
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    @if (variant === "persona") {
+      <div
+        [class]="
+          frame +
+          ' grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @max-3xl:grid-cols-1'
+        "
+      >
+        <div class="grid content-start gap-5 p-6">
+          <p class="text-muted text-xs">Step {{ pStep + 1 }} of 2</p>
+          @if (pStep === 0) {
+            <h3 class="text-step-1 font-semibold">What do you work on?</h3>
+            <div
+              class="grid grid-cols-3 gap-2 @max-md:grid-cols-2"
+              role="radiogroup"
+              aria-label="Your role"
+            >
+              @for (r of roles; track r) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(role === r)"
+                  [class]="pickCls(role === r)"
+                  (click)="role = r"
+                >
+                  {{ r }}
+                </button>
+              }
+            </div>
+            <div class="flex justify-end">
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="!role"
+                (click)="pStep = 1"
+              >
+                Continue
+              </button>
+            </div>
+          } @else {
+            <h3 class="text-step-1 font-semibold">
+              What will you use it for?
+              <span class="text-muted">Pick any.</span>
+            </h3>
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Goals">
+              @for (g of goals; track g.id) {
+                <button
+                  type="button"
+                  [class]="chip(picks.includes(g.id))"
+                  [aria-pressed]="String(picks.includes(g.id))"
+                  (click)="flipGoal(g.id)"
+                >
+                  {{ g.label }}
+                </button>
+              }
+            </div>
+            <div class="flex justify-between gap-2">
+              <button type="button" class="btn btn-ghost" (click)="pStep = 0">
+                Back
+              </button>
+              <button type="button" class="btn btn-primary">
+                {{ picks.length ? "Create workspace" : "Skip for now" }}
+              </button>
+            </div>
+          }
+        </div>
+        <aside
+          class="bg-surface-2 border-border grid content-start gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-live="polite"
+        >
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            Your workspace
+          </p>
+          <p class="font-medium">
+            {{ role ? role + " team" : "Your team" }}
+            <span class="text-muted font-normal"
+              >· {{ spaces.length }} space{{
+                spaces.length === 1 ? "" : "s"
+              }}</span
+            >
+          </p>
+          <ul class="grid gap-1.5">
+            <li
+              class="bg-bg rounded-theme border-border flex items-center gap-2 border px-3 py-2"
+            >
+              <icon name="lucide:house" class="text-muted size-4" /> Home
+            </li>
+            @for (s of spaces; track s) {
+              <li
+                class="bg-bg rounded-theme border-accent flex items-center gap-2 border px-3 py-2"
+              >
+                <icon name="lucide:hash" class="text-accent size-4" />
+                {{ s }}
+              </li>
+            }
+          </ul>
+          @if (!spaces.length) {
+            <p class="text-muted text-xs">
+              Spaces appear here as you pick goals.
+            </p>
+          }
+        </aside>
+      </div>
+    } @else if (variant === "invite") {
+      <div [class]="frame + ' mx-auto grid max-w-xl gap-5 p-6'">
+        <div>
+          <h3 class="text-step-1 font-semibold">Invite your team</h3>
+          <p class="text-muted">
+            Paste several addresses at once. You can skip this.
+          </p>
+        </div>
+        <label class="grid gap-1.5">
+          <span class="font-medium">Email addresses</span>
+          <span
+            class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-1.5 border p-2"
+          >
+            <ul class="contents" aria-label="Invites">
+              @for (m of emails; track m) {
+                <li [class]="emailCls(m)">
+                  <span class="max-w-[14rem] truncate">{{ m }}</span>
+                  <button
+                    type="button"
+                    class="hover:bg-bg grid size-5 place-items-center rounded-full"
+                    [aria-label]="'Remove ' + m"
+                    (click)="dropEmail(m)"
+                  >
+                    <icon name="lucide:x" class="size-3" />
+                  </button>
+                </li>
+              }
+            </ul>
+            <input
+              class="min-w-[10rem] flex-1 bg-transparent px-1 py-1 outline-none"
+              placeholder="name@company.com"
+              [value]="typing"
+              (input)="typing = val($event)"
+              (keydown)="onInviteKey($event)"
+              (blur)="addEmails()"
+            />
+          </span>
+          <span class="text-muted text-xs" aria-live="polite">
+            @if (badCount) {
+              <span class="text-danger"
+                >{{ badCount }} invalid, fix or remove it.</span
+              >
+            } @else {
+              Press Enter or comma after each address.
+            }
+          </span>
+        </label>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            class="text-accent inline-flex items-center gap-1.5 text-sm font-medium"
+            (click)="copyLink()"
+          >
+            @if (linkCopied) {
+              <icon name="lucide:check" class="size-4" /> Link copied
+            } @else {
+              <icon name="lucide:link" class="size-4" /> Copy invite link
+            }
+          </button>
+          <div class="flex gap-2">
+            <button type="button" class="btn btn-ghost">Skip</button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!goodEmails.length || badCount > 0"
+              (click)="sent = goodEmails.length"
+            >
+              Send {{ goodEmails.length }} invite{{
+                goodEmails.length === 1 ? "" : "s"
+              }}
+            </button>
+          </div>
+        </div>
+        @if (sent) {
+          <p
+            class="bg-success-soft text-success rounded-theme px-3 py-2"
+            role="status"
+          >
+            Invites sent to {{ sent }} people.
+          </p>
+        }
+      </div>
+    } @else if (variant === "carousel") {
+      <div
+        [class]="frame + ' mx-auto grid max-w-md gap-6 p-8 text-center'"
+        (keydown)="slideKeys($event)"
+        role="group"
+        aria-roledescription="carousel"
+        aria-label="Welcome"
+      >
+        @if (started) {
+          <div class="grid min-h-[260px] place-items-center gap-3">
+            <icon name="lucide:party-popper" class="text-accent size-10" />
+            <p class="text-step-1 font-semibold">Welcome aboard</p>
+            <button type="button" class="btn btn-ghost" (click)="replay()">
+              Replay intro
+            </button>
+          </div>
+        } @else {
+          <div class="flex justify-end">
+            @if (slide < slides.length - 1) {
+              <button
+                type="button"
+                class="text-muted hover:text-fg text-sm"
+                (click)="slide = slides.length - 1"
+              >
+                Skip
+              </button>
+            } @else {
+              <span class="h-5"></span>
+            }
+          </div>
+          <div
+            class="grid min-h-[170px] justify-items-center gap-3"
+            aria-live="polite"
+          >
+            <span
+              class="bg-accent-soft text-accent grid size-16 place-items-center rounded-2xl"
+            >
+              @if (slides[slide].icon === "inbox") {
+                <icon name="lucide:inbox" class="size-8" />
+              } @else if (slides[slide].icon === "zap") {
+                <icon name="lucide:zap" class="size-8" />
+              } @else if (slides[slide].icon === "users") {
+                <icon name="lucide:users" class="size-8" />
+              } @else {
+                <icon name="lucide:rocket" class="size-8" />
+              }
+            </span>
+            <h3 class="text-step-1 font-semibold">{{ slides[slide].title }}</h3>
+            <p class="text-muted max-w-xs">{{ slides[slide].body }}</p>
+          </div>
+          <div class="flex justify-center gap-2">
+            @for (s of slides; track s.title) {
+              <button
+                type="button"
+                [class]="dotCls($index)"
+                [aria-label]="'Slide ' + ($index + 1)"
+                [aria-current]="slide === $index ? 'step' : null"
+                (click)="slide = $index"
+              ></button>
+            }
+          </div>
+          <div class="flex justify-between gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost"
+              [disabled]="slide === 0"
+              (click)="go(slide - 1)"
+            >
+              Back
+            </button>
+            @if (slide < slides.length - 1) {
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="go(slide + 1)"
+              >
+                Next
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="started = true"
+              >
+                Get started
+              </button>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "hotspots") {
+      <div [class]="frame + ' mx-auto max-w-3xl'">
+        <div class="relative h-[300px] overflow-hidden">
+          {{-- a sketch of the app behind the beacons --}}
+          <div class="border-border flex items-center gap-3 border-b px-4 py-3">
+            <span class="bg-accent size-6 flex-none rounded-md"></span>
+            <span
+              class="bg-surface-2 rounded-theme h-7 w-1/3 min-w-0 flex-none"
+            ></span>
+            <span class="flex-1"></span>
+            <span class="bg-accent rounded-theme h-7 w-16 flex-none"></span>
+          </div>
+          <div class="flex h-full">
+            <div
+              class="border-border grid w-32 flex-none content-start gap-2 border-r p-3 @max-md:w-20"
+            >
+              <span class="bg-surface-2 h-3 rounded"></span>
+              <span class="bg-surface-2 h-3 w-3/4 rounded"></span>
+              <span class="bg-surface-2 h-3 w-2/3 rounded"></span>
+            </div>
+            <div class="grid flex-1 grid-cols-3 gap-2 p-3">
+              @for (c of [0, 1, 2]; track c) {
+                <div
+                  class="bg-surface-2 rounded-theme grid content-start gap-2 p-2"
+                >
+                  <span class="bg-bg h-10 rounded"></span>
+                  <span class="bg-bg h-10 rounded"></span>
+                </div>
+              }
+            </div>
+          </div>
+          @for (s of spots; track s.id) {
+            <span class="absolute" [style]="s.pos">
+              <button
+                type="button"
+                [class]="beaconCls(s.id)"
+                [aria-label]="s.title"
+                [aria-expanded]="String(spot === s.id)"
+                (click)="openSpot(s.id)"
+              >
+                @if (!seen.includes(s.id)) {
+                  <span
+                    class="bg-accent absolute inset-0 animate-ping rounded-full opacity-60"
+                  ></span>
+                  <span
+                    class="bg-on-accent relative size-2 rounded-full"
+                  ></span>
+                } @else {
+                  <icon name="lucide:check" class="size-3" />
+                }
+              </button>
+            </span>
+          }
+        </div>
+        <div
+          class="border-border bg-surface flex min-h-[76px] items-center justify-between gap-4 border-t px-4 py-3"
+          aria-live="polite"
+        >
+          @if (spotNow) {
+            <div class="min-w-0">
+              <p class="font-medium">{{ spotNow.title }}</p>
+              <p class="text-muted">{{ spotNow.body }}</p>
+            </div>
+            <button type="button" class="btn btn-ghost" (click)="spot = ''">
+              Got it
+            </button>
+          } @else {
+            <p class="text-muted">
+              Tap a glowing dot to learn that part. {{ seen.length }} of
+              {{ spots.length }} explored.
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "sample") {
+      <div [class]="frame + ' mx-auto max-w-3xl'">
+        @if (hasSample) {
+          <div
+            class="bg-accent-soft flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+            role="status"
+          >
+            <p class="flex items-center gap-2">
+              <icon name="lucide:flask-conical" class="text-accent size-4" />
+              You're exploring sample data. Nothing here is real.
+            </p>
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              (click)="hasSample = false"
+            >
+              Clear sample data
+            </button>
+          </div>
+          <div class="grid gap-4 p-5">
+            <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
+              @for (s of sampleStats; track s.label) {
+                <div class="card p-4">
+                  <p class="text-muted text-xs">{{ s.label }}</p>
+                  <p class="num text-step-1 font-semibold">{{ s.value }}</p>
+                  <p class="text-success text-xs">{{ s.delta }}</p>
+                </div>
+              }
+            </div>
+            <div class="card flex h-40 items-end gap-2 p-4" aria-hidden="true">
+              @for (b of sampleBars; track $index) {
+                <span
+                  class="bg-accent flex-1 rounded-t opacity-80"
+                  [style]="barH(b)"
+                ></span>
+              }
+            </div>
+          </div>
+        } @else {
+          <div
+            class="grid min-h-[320px] place-items-center content-center gap-3 p-8 text-center"
+          >
+            <icon name="lucide:database" class="text-muted size-8" />
+            <p class="text-step-1 font-semibold">No data yet</p>
+            <p class="text-muted max-w-sm">
+              Connect a store or import a CSV and your numbers show up here.
+            </p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button type="button" class="btn btn-primary">
+                Connect a source
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="hasSample = true"
+              >
+                Restore sample data
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "workspace") {
+      <div
+        [class]="
+          frame +
+          ' grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @max-3xl:grid-cols-1'
+        "
+      >
+        <form
+          class="grid content-start gap-4 p-6"
+          (submit.prevent)="wsDone = slugMsg.ok"
+        >
+          <h3 class="text-step-1 font-semibold">Name your workspace</h3>
+          <label class="grid gap-1.5"
+            ><span class="font-medium">Workspace name</span
+            ><input
+              class="input"
+              placeholder="e.g. Northwind Studio"
+              [value]="wsName"
+              (input)="onWsName($event)"
+          /></label>
+          <label class="grid gap-1.5">
+            <span class="font-medium">URL</span>
+            <span
+              class="rounded-theme border-border bg-surface flex overflow-hidden border"
+            >
+              <span
+                class="bg-surface-2 text-muted border-border border-r px-3 py-2"
+                >acme.app/</span
+              >
+              <input
+                class="min-w-0 flex-1 bg-transparent px-3 outline-none"
+                [value]="wsSlug"
+                [aria-invalid]="String(!slugMsg.ok)"
+                (input)="onWsSlug($event)"
+              />
+            </span>
+            <span
+              [class]="
+                'text-xs ' +
+                (slugMsg.ok
+                  ? 'text-success'
+                  : wsSlug
+                    ? 'text-danger'
+                    : 'text-muted')
+              "
+              aria-live="polite"
+              >{{ slugMsg.text }}</span
+            >
+          </label>
+          <div class="flex items-center gap-3">
+            <button
+              type="submit"
+              class="btn btn-primary"
+              [disabled]="!slugMsg.ok"
+            >
+              Create workspace
+            </button>
+            @if (wsDone) {
+              <span class="text-success" role="status">Created.</span>
+            }
+          </div>
+        </form>
+        <aside
+          class="bg-surface-2 border-border grid place-items-center border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-hidden="true"
+        >
+          <div
+            class="bg-bg rounded-theme border-border w-full max-w-[220px] border p-3"
+          >
+            <div class="mb-3 flex items-center gap-2">
+              <span
+                class="bg-accent text-on-accent grid size-8 flex-none place-items-center rounded-md text-xs font-bold"
+                >{{ initials(wsName || "?") }}</span
+              >
+              <span class="grid min-w-0 leading-tight">
+                <b class="truncate">{{ wsName || "Your workspace" }}</b>
+                <span class="text-muted truncate text-xs"
+                  >acme.app/{{ wsSlug || "…" }}</span
+                >
+              </span>
+            </div>
+            <span class="bg-surface-2 mb-2 block h-2.5 rounded"></span>
+            <span class="bg-surface-2 mb-2 block h-2.5 w-3/4 rounded"></span>
+            <span class="bg-surface-2 block h-2.5 w-1/2 rounded"></span>
+          </div>
+        </aside>
+      </div>
+    } @else if (variant === "connect") {
+      <div
+        [class]="
+          frame + ' mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5 p-6'
+        "
+      >
+        <div>
+          <h3 class="text-step-1 font-semibold">Install the tracker</h3>
+          <p class="text-muted">
+            Add the snippet, then check it. We'll wait for your first event.
+          </p>
+        </div>
+        <div
+          class="border-border flex gap-5 overflow-x-auto border-b"
+          role="tablist"
+          aria-label="Platform"
+          (keydown)="tabKeys($event)"
+        >
+          @for (t of installTabs; track t.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(inst === t.id)"
+              [tabindex]="inst === t.id ? 0 : -1"
+              [class]="tabCls(inst === t.id)"
+              (click)="pickInst(t.id)"
+            >
+              {{ t.label }}
+            </button>
+          }
+        </div>
+        <div class="relative" role="tabpanel">
+          <pre
+            class="rounded-theme bg-surface-2 border-border overflow-x-auto border p-4 pr-20 text-xs leading-relaxed"
+          ><code>{{ instCode }}</code></pre>
+          <button
+            type="button"
+            class="btn btn-ghost absolute top-2 right-2 px-2 py-1 text-xs"
+            (click)="copyInst()"
+          >
+            {{ instCopied ? "Copied" : "Copy" }}
+          </button>
+        </div>
+        <div
+          class="rounded-theme border-border flex min-h-[64px] flex-wrap items-center justify-between gap-3 border p-4"
+          aria-live="polite"
+        >
+          @if (listen === "idle") {
+            <p class="text-muted">Not checked yet.</p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="checkInstall()"
+            >
+              Check installation
+            </button>
+          } @else if (listen === "waiting") {
+            <p class="flex items-center gap-2">
+              <icon
+                name="lucide:loader-circle"
+                class="text-accent size-4 animate-spin"
+              />
+              Listening for your first event…
+            </p>
+          } @else {
+            <p class="text-success flex items-center gap-2">
+              <icon name="lucide:circle-check" class="size-4" /> First event
+              received: <code class="text-fg">page_view /pricing</code>
+            </p>
+            <button type="button" class="btn btn-primary">Continue</button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "profile") {
+      <div
+        [class]="
+          frame +
+          ' grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @max-3xl:grid-cols-1'
+        "
+      >
+        <div class="grid content-start gap-4 p-6">
+          <h3 class="text-step-1 font-semibold">Tell your team about you</h3>
+          <label class="grid gap-1.5"
+            ><span class="font-medium">Full name</span
+            ><input class="input" [value]="you" (input)="you = val($event)"
+          /></label>
+          <label class="grid gap-1.5"
+            ><span class="font-medium">What you do</span
+            ><select
+              class="input flex-none"
+              [value]="title"
+              (change)="title = val($event)"
+            >
+              @for (t of titles; track t) {
+                <option [value]="t">{{ t }}</option>
+              }
+            </select></label
+          >
+          <label class="grid gap-1.5"
+            ><span class="font-medium">Time zone</span
+            ><select
+              class="input flex-none"
+              [value]="zone"
+              (change)="zone = val($event)"
+            >
+              @for (z of zones; track z) {
+                <option [value]="z">{{ z }}</option>
+              }
+            </select></label
+          >
+          <div class="grid gap-1.5">
+            <span class="font-medium">Avatar colour</span>
+            <div
+              class="flex gap-2"
+              role="radiogroup"
+              aria-label="Avatar colour"
+            >
+              @for (h of hues; track h) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(hue === $index)"
+                  [aria-label]="'Colour ' + ($index + 1)"
+                  [class]="hueBtn($index)"
+                  (click)="hue = $index"
+                ></button>
+              }
+            </div>
+          </div>
+        </div>
+        <aside
+          class="bg-surface-2 border-border grid content-center gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-live="polite"
+        >
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            How you'll appear
+          </p>
+          <div class="bg-bg rounded-theme border-border flex gap-3 border p-3">
+            <span
+              [class]="
+                'grid size-10 flex-none place-items-center rounded-full font-bold ' +
+                hues[hue]
+              "
+              >{{ initials(you || "?") }}</span
+            >
+            <div class="min-w-0">
+              <p class="truncate">
+                <b>{{ you || "Your name" }}</b>
+                <span class="text-muted text-xs"> · {{ title }}</span>
+              </p>
+              <p>Hi all, glad to be here.</p>
+            </div>
+          </div>
+          <p class="text-muted text-xs">Local time shown as {{ zone }}.</p>
+        </aside>
+      </div>
+    } @else if (variant === "goals") {
+      <div [class]="frame + ' mx-auto grid max-w-xl gap-5 p-6'">
+        <div>
+          <h3 class="text-step-1 font-semibold">Pick a daily goal</h3>
+          <p class="text-muted">Small and steady beats big and rare.</p>
+        </div>
+        <div class="grid gap-2" role="radiogroup" aria-label="Daily goal">
+          @for (p of paces; track p.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(pace === p.id)"
+              [class]="
+                pickCls(pace === p.id) + ' flex items-center justify-between'
+              "
+              (click)="pickPace(p.id)"
+            >
+              <b>{{ p.label }}</b>
+              <span class="text-muted num">{{ p.mins }} min a day</span>
+            </button>
+          }
+        </div>
+        <label class="flex items-center justify-between gap-3">
+          <span class="font-medium">Remind me at</span>
+          <select
+            class="input flex-none"
+            [value]="remind"
+            (change)="remind = val($event)"
+          >
+            @for (r of reminderTimes; track r) {
+              <option [value]="r">{{ r }}</option>
+            }
+          </select>
+        </label>
+        <p class="bg-surface-2 rounded-theme p-3" aria-live="polite">
+          {{ paceNow.mins }} min a day adds up to <b>{{ weekly }} a week</b>.
+          We'll nudge you at {{ remind }}.
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="committed = true"
+        >
+          {{ committed ? "Goal set" : "Commit to my goal" }}
+        </button>
+      </div>
+    } @else if (variant === "launcher") {
+      <div [class]="frame + ' h-[460px]'">
+        {{-- the app behind the launcher --}}
+        <div class="grid gap-3 p-5" aria-hidden="true">
+          <span class="bg-surface-2 h-6 w-1/3 rounded"></span>
+          <div class="grid grid-cols-3 gap-3">
+            <span class="bg-surface-2 rounded-theme h-24"></span>
+            <span class="bg-surface-2 rounded-theme h-24"></span>
+            <span class="bg-surface-2 rounded-theme h-24"></span>
+          </div>
+          <span class="bg-surface-2 rounded-theme h-32"></span>
+        </div>
+        @if (lOpen) {
+          <div
+            class="bg-surface rounded-theme border-border absolute right-4 bottom-20 w-72 max-w-[calc(100%-2rem)] border p-4 shadow-lg"
+            role="dialog"
+            aria-label="Get started"
+          >
+            <div class="mb-2 flex items-center justify-between">
+              <b>Get started</b>
+              <span class="text-muted num text-xs"
+                >{{ lCount }} of {{ launchTasks.length }}</span
+              >
+            </div>
+            <ul class="grid gap-0.5">
+              @for (t of launchTasks; track t) {
+                <li>
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 rounded-theme flex w-full items-center gap-2 px-2 py-2 text-left"
+                    [aria-pressed]="String(lDone[$index])"
+                    (click)="flipL($index)"
+                  >
+                    <span
+                      [class]="
+                        'grid size-5 flex-none place-items-center rounded-full ' +
+                        (lDone[$index]
+                          ? 'bg-accent text-on-accent'
+                          : 'border-border border-2')
+                      "
+                    >
+                      @if (lDone[$index]) {
+                        <icon name="lucide:check" class="size-3" />
+                      }
+                    </span>
+                    <span
+                      [class]="lDone[$index] ? 'text-muted line-through' : ''"
+                      >{{ t }}</span
+                    >
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        <button
+          type="button"
+          class="bg-fg text-bg absolute right-4 bottom-4 flex items-center gap-2 rounded-full py-2 pr-4 pl-2 font-medium shadow-lg"
+          [aria-expanded]="String(lOpen)"
+          (click)="lOpen = !lOpen"
+        >
+          <svg
+            class="size-8 -rotate-90"
+            [viewBox]="'0 0 32 32'"
+            aria-hidden="true"
+          >
+            <circle
+              cx="16"
+              cy="16"
+              r="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-opacity="0.25"
+              stroke-width="3"
+            />
+            <circle
+              cx="16"
+              cy="16"
+              r="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              [style]="ringStyle"
+              class="transition-[stroke-dashoffset] duration-500"
+            />
+          </svg>
+          Get started
+          <span class="num opacity-70"
+            >{{ lCount }}/{{ launchTasks.length }}</span
+          >
+        </button>
+      </div>
+    } @else if (variant === "quickstart") {
+      <div
+        [class]="
+          frame + ' mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5 p-6'
+        "
+      >
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 class="text-step-1 font-semibold">Quickstart</h3>
+            <p class="text-muted">Your first API call in three steps.</p>
+          </div>
+          <span class="text-muted num text-xs" aria-live="polite"
+            >{{ qDone.length }}/{{ quickSteps.length }} done</span
+          >
+        </div>
+        <div
+          class="border-border flex gap-5 overflow-x-auto border-b"
+          role="tablist"
+          aria-label="Language"
+          (keydown)="tabKeys($event)"
+        >
+          @for (l of quickLangs; track l) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(qLang === l)"
+              [tabindex]="qLang === l ? 0 : -1"
+              [class]="tabCls(qLang === l)"
+              (click)="pickLang(l)"
+            >
+              {{ l }}
+            </button>
+          }
+        </div>
+        <ol class="grid grid-cols-[minmax(0,1fr)] gap-4" role="tabpanel">
+          @for (s of quickSteps; track s.title) {
+            <li class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+              <button
+                type="button"
+                [class]="qNum($index)"
+                [aria-pressed]="String(qDone.includes($index))"
+                [aria-label]="'Mark step ' + ($index + 1) + ' done'"
+                (click)="flipQ($index)"
+              >
+                @if (qDone.includes($index)) {
+                  <icon name="lucide:check" class="size-3.5" />
+                } @else {
+                  {{ $index + 1 }}
+                }
+              </button>
+              <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
+                <p class="pt-1 font-medium">{{ s.title }}</p>
+                <div
+                  class="rounded-theme bg-surface-2 border-border flex items-start gap-2 border p-3"
+                >
+                  <code
+                    class="min-w-0 flex-1 overflow-x-auto text-xs whitespace-pre"
+                    >{{ s.code[qLang] }}</code
+                  >
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg flex-none text-xs"
+                    [aria-label]="'Copy step ' + ($index + 1)"
+                    (click)="copyQ($index)"
+                  >
+                    {{ qCopied === $index ? "Copied" : "Copy" }}
+                  </button>
+                </div>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "permissions") {
+      <div
+        [class]="
+          frame + ' mx-auto grid min-h-[380px] max-w-md content-start gap-5 p-8'
+        "
+      >
+        @if (perm === "on") {
+          <div
+            class="grid justify-items-center gap-3 text-center"
+            role="status"
+          >
+            <icon name="lucide:bell-ring" class="text-success size-10" />
+            <p class="text-step-1 font-semibold">Notifications are on</p>
+            <p class="text-muted">Change what you get any time in Settings.</p>
+          </div>
+        } @else if (perm === "blocked") {
+          <div
+            class="grid justify-items-center gap-3 text-center"
+            role="status"
+          >
+            <icon name="lucide:bell-off" class="text-warning size-10" />
+            <p class="text-step-1 font-semibold">Notifications are blocked</p>
+            <p class="text-muted">
+              To turn them on later, click the lock icon in the address bar and
+              allow notifications.
+            </p>
+            <button type="button" class="btn btn-ghost" (click)="perm = 'ask'">
+              Start over
+            </button>
+          </div>
+        } @else {
+          <div class="grid justify-items-center gap-2 text-center">
+            <span
+              class="bg-accent-soft text-accent grid size-14 place-items-center rounded-2xl"
+              ><icon name="lucide:bell" class="size-7"
+            /></span>
+            <h3 class="text-step-1 font-semibold">Never miss what matters</h3>
+          </div>
+          <ul class="grid gap-2">
+            @for (r of notifyReasons; track r.text) {
+              <li class="flex items-center gap-3">
+                @if (r.icon === "at-sign") {
+                  <icon name="lucide:at-sign" class="text-accent size-4" />
+                } @else if (r.icon === "calendar-clock") {
+                  <icon
+                    name="lucide:calendar-clock"
+                    class="text-accent size-4"
+                  />
+                } @else {
+                  <icon name="lucide:circle-check" class="text-accent size-4" />
+                }
+                {{ r.text }}
+              </li>
+            }
+          </ul>
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="perm = 'system'"
+            >
+              Turn on notifications
+            </button>
+            {{-- the note takes the button's place so nothing above moves --}}
+            @if (perm === "later") {
+              <p class="text-muted py-1 text-center text-xs" role="status">
+                No problem. We'll ask again when you're first mentioned.
+              </p>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="perm = 'later'"
+              >
+                Not now
+              </button>
+            }
+          </div>
+        }
+        @if (perm === "system") {
+          {{-- a stand-in for the browser's own prompt --}}
+          <div
+            class="bg-fg/30 absolute inset-0 grid place-items-start justify-center p-4"
+          >
+            <div
+              class="bg-surface rounded-theme border-border w-72 max-w-full border p-4 shadow-lg"
+              role="dialog"
+              aria-label="Browser permission"
+            >
+              <p class="mb-3">
+                <b>northwind.acme.app</b> wants to show notifications
+              </p>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  (click)="perm = 'blocked'"
+                >
+                  Block
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="perm = 'on'"
+                >
+                  Allow
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (variant === "success") {
+      <div [class]="frame + ' mx-auto grid max-w-2xl gap-6 p-8'">
+        <div class="grid justify-items-center gap-2 text-center">
+          <span
+            class="bg-success-soft text-success grid size-14 place-items-center rounded-full"
+            ><icon name="lucide:check" class="size-7"
+          /></span>
+          <h3 class="text-step-2 font-semibold">You're all set</h3>
+          <ul class="text-muted grid gap-1">
+            @for (r of recap; track r) {
+              <li class="flex items-center justify-center gap-1.5">
+                <icon name="lucide:check" class="text-success size-3.5" />{{
+                  r
+                }}
+              </li>
+            }
+          </ul>
+        </div>
+        <div>
+          <p class="mb-2 font-medium">Where do you want to start?</p>
+          <div
+            class="grid grid-cols-3 gap-3 @max-xl:grid-cols-1"
+            role="radiogroup"
+            aria-label="Where to start"
+          >
+            @for (n of nextUp; track n.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(start === n.id)"
+                [class]="pickCls(start === n.id) + ' grid gap-1'"
+                (click)="start = n.id"
+              >
+                @if (n.icon === "inbox") {
+                  <icon name="lucide:inbox" class="text-accent size-5" />
+                } @else if (n.icon === "folder-kanban") {
+                  <icon
+                    name="lucide:folder-kanban"
+                    class="text-accent size-5"
+                  />
+                } @else {
+                  <icon name="lucide:file-text" class="text-accent size-5" />
+                }
+                <b>{{ n.title }}</b>
+                <span class="text-muted text-xs">{{ n.body }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary justify-self-center">
+          {{ startCta }} <icon name="lucide:arrow-right" class="size-4" />
+        </button>
+      </div>
+    }
+  </div>
+</section>

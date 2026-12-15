@@ -1,0 +1,317 @@
+<script lang="ts">
+  import { tick } from "clarusjs/runtime";
+  import { contacts, frame, iconBtn, UNDO_SECONDS } from "~/data/mail.ts";
+  // Full compose: recipients become chips that validate, Cc/Bcc on demand, attachments, Gmail's "did you forget the
+  // attachment?" check, and a few seconds to undo after Send.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  type Chip = { text: string; ok: boolean };
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  let to = state<Chip[]>([{ text: "theo@larkspur.example", ok: true }]);
+  let cc = state<Chip[]>([]);
+  let showCc = state(false);
+  let typing = state<Record<string, string>>({ to: "", cc: "" });
+  let subject = state("Final logo files");
+  let body = state(
+    "Hi Theo,\n\nThe final logo files are attached, plus the invoice for phase one.\n\nMara",
+  );
+  let files = state([{ name: "larkspur-logo-final.zip", size: "4.2 MB" }]);
+  let error = state("");
+  let warnAttach = state(false);
+  let left = state(0);
+  let sentOk = state(false);
+  let timer = 0;
+
+  const chipsOf = (f: string) => (f === "to" ? to : cc);
+  const setChips = (f: string, v: Chip[]) => (f === "to" ? (to = v) : (cc = v));
+  const addChip = (f: string) => {
+    const t = (typing[f] ?? "").trim().replace(/,$/, "");
+    if (!t) return false;
+    const known = contacts.find(
+      (c) => c.name.toLowerCase() === t.toLowerCase(),
+    );
+    const text = known ? known.email : t;
+    setChips(f, [...chipsOf(f), { text, ok: EMAIL.test(text) }]);
+    typing = { ...typing, [f]: "" };
+    error = "";
+    return true;
+  };
+  const onType = (e: Event, f: string) => {
+    const v = (e.target as HTMLInputElement).value;
+    typing = { ...typing, [f]: v };
+    if (v.endsWith(",")) addChip(f);
+  };
+  const onKey = (e: KeyboardEvent, f: string) => {
+    if ((e.key === "Enter" || e.key === "Tab") && addChip(f))
+      e.preventDefault();
+    else if (e.key === "Backspace" && !typing[f] && chipsOf(f).length)
+      setChips(f, chipsOf(f).slice(0, -1));
+  };
+  const drop = (f: string, i: number) =>
+    setChips(
+      f,
+      chipsOf(f).filter((_, j) => j !== i),
+    );
+  const openCc = async () => {
+    showCc = true;
+    await tick();
+    document.getElementById(uid + "-cc")?.focus();
+  };
+  const onFiles = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const add = [...(input.files ?? [])].map((f) => ({
+      name: f.name,
+      size:
+        f.size > 1e6
+          ? (f.size / 1e6).toFixed(1) + " MB"
+          : Math.max(1, Math.round(f.size / 1e3)) + " KB",
+    }));
+    files = [...files, ...add];
+    warnAttach = false;
+    input.value = "";
+  };
+  const removeFile = (i: number) => (files = files.filter((_, j) => j !== i));
+  const onSubject = (e: Event) =>
+    (subject = (e.target as HTMLInputElement).value);
+  const onBody = (e: Event) => (body = (e.target as HTMLTextAreaElement).value);
+
+  const send = (force = false) => {
+    addChip("to");
+    if (!to.length) return (error = "Add at least one recipient.");
+    const bad = [...to, ...cc].find((c) => !c.ok);
+    if (bad) return (error = "“" + bad.text + "” isn't an email address.");
+    if (!force && !files.length && /attach/i.test(body))
+      return (warnAttach = true);
+    warnAttach = false;
+    error = "";
+    // ponytail: the send is simulated; a real client queues it server-side and cancels on Undo
+    left = UNDO_SECONDS;
+    timer = window.setInterval(() => {
+      left = left - 1;
+      if (left <= 0) {
+        clearInterval(timer);
+        sentOk = true;
+      }
+    }, 1000);
+  };
+  const undo = () => {
+    clearInterval(timer);
+    left = 0;
+  };
+  const reset = () => {
+    sentOk = false;
+    left = 0;
+    to = [];
+    cc = [];
+    subject = "";
+    body = "";
+    files = [];
+  };
+  const chipCls = (ok: boolean) =>
+    "flex max-w-full items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-sm " +
+    (ok ? "bg-accent-soft" : "bg-danger-soft text-danger");
+  const sending = derived(() => left > 0);
+  const fields = derived(() => (showCc ? ["to", "cc"] : ["to"]));
+  // contacts matching what's typed, as suggestions under the field
+  const matches = (f: string) => {
+    const q = (typing[f] ?? "").trim().toLowerCase();
+    return q
+      ? contacts.filter(
+          (c) =>
+            (c.name.toLowerCase().includes(q) || c.email.includes(q)) &&
+            !chipsOf(f).some((x) => x.text === c.email),
+        )
+      : [];
+  };
+  const suggest = (f: string, email: string) => {
+    typing = { ...typing, [f]: email };
+    addChip(f);
+    document.getElementById(uid + "-" + f)?.focus();
+  };
+</script>
+
+<div [class]="frame + ' relative mx-auto grid max-w-2xl shadow-lg'">
+  <header class="bg-surface-2 flex items-center gap-2 px-4 py-2">
+    <h3 class="flex-1 text-sm font-semibold">New message</h3>
+    <icon name="lucide:minus" class="text-muted size-4" />
+    <icon name="lucide:maximize-2" class="text-muted size-4" />
+  </header>
+  @if (sentOk) {
+    <div class="grid place-items-center gap-3 p-12 text-center" role="status">
+      <icon name="lucide:send" class="text-success size-8" />
+      <p class="font-medium">Message sent</p>
+      <button type="button" class="btn btn-ghost" (click)="reset()">
+        New message
+      </button>
+    </div>
+  } @else {
+    <form class="grid" [inert]="sending" (submit)="$event.preventDefault()">
+      @for (f of fields; track f) {
+        <div
+          class="border-border relative flex items-start gap-2 border-b px-4 py-2"
+        >
+          <label
+            class="text-muted w-6 flex-none pt-1 text-sm capitalize"
+            [for]="uid + '-' + f"
+            >{{ f }}</label
+          >
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            @for (c of chipsOf(f); track c.text) {
+              <span [class]="chipCls(c.ok)">
+                <span class="truncate">{{ c.text }}</span>
+                <button
+                  type="button"
+                  class="hover:bg-surface grid size-5 flex-none place-items-center rounded-full"
+                  [aria-label]="'Remove ' + c.text"
+                  (click)="drop(f, $index)"
+                >
+                  <icon name="lucide:x" class="size-3" />
+                </button>
+              </span>
+            }
+            <input
+              [id]="uid + '-' + f"
+              class="min-w-32 flex-1 bg-transparent py-1 text-sm outline-none"
+              placeholder="Name or email, then Enter"
+              autocomplete="off"
+              [value]="typing[f]"
+              (input)="onType($event, f)"
+              (keydown)="onKey($event, f)"
+              (blur)="addChip(f)"
+            />
+          </div>
+          @if (matches(f).length) {
+            <ul
+              class="border-border bg-surface rounded-theme absolute top-full left-12 z-10 grid w-64 max-w-[calc(100%-4rem)] border p-1 shadow-lg"
+            >
+              @for (c of matches(f); track c.email) {
+                <li>
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 rounded-theme grid w-full px-2 py-1.5 text-left text-sm"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="suggest(f, c.email)"
+                  >
+                    <span class="truncate font-medium">{{ c.name }}</span>
+                    <span class="text-muted truncate text-xs">{{
+                      c.email
+                    }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          @if (!showCc && f === "to") {
+            <button
+              type="button"
+              class="text-muted hover:text-fg pt-1 text-sm"
+              (click)="openCc()"
+            >
+              Cc
+            </button>
+          }
+        </div>
+      }
+      <input
+        class="border-border border-b bg-transparent px-4 py-2.5 text-sm outline-none"
+        placeholder="Subject"
+        aria-label="Subject"
+        [value]="subject"
+        (input)="onSubject($event)"
+      />
+      <textarea
+        class="min-h-48 resize-y bg-transparent px-4 py-3 text-sm leading-relaxed outline-none"
+        aria-label="Message"
+        [value]="body"
+        (input)="onBody($event)"
+      ></textarea>
+      @if (files.length) {
+        <ul class="flex flex-wrap gap-2 px-4 pb-3">
+          @for (f of files; track f.name) {
+            <li
+              class="rounded-theme border-border flex max-w-full items-center gap-2 border py-1 pr-1 pl-2.5 text-sm"
+            >
+              <icon
+                name="lucide:paperclip"
+                class="text-muted size-3.5 flex-none"
+              />
+              <span class="truncate">{{ f.name }}</span>
+              <span class="text-muted flex-none text-xs">{{ f.size }}</span>
+              <button
+                type="button"
+                [class]="iconBtn + ' size-6'"
+                [aria-label]="'Remove ' + f.name"
+                (click)="removeFile($index)"
+              >
+                <icon name="lucide:x" class="size-3.5" />
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <div class="border-border flex items-center gap-2 border-t px-4 py-2.5">
+        <button type="button" class="btn btn-primary" (click)="send()">
+          <icon name="lucide:send" class="size-4" />Send
+        </button>
+        <label class="relative">
+          <input
+            type="file"
+            multiple
+            class="peer sr-only"
+            (change)="onFiles($event)"
+          />
+          <span
+            [class]="
+              iconBtn +
+              ' cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]'
+            "
+            title="Attach files"
+          >
+            <icon name="lucide:paperclip" class="size-4" />
+          </span>
+          <span class="sr-only">Attach files</span>
+        </label>
+        <span class="flex-1"></span>
+        <button
+          type="button"
+          [class]="iconBtn"
+          aria-label="Discard draft"
+          (click)="reset()"
+        >
+          <icon name="lucide:trash-2" class="size-4" />
+        </button>
+      </div>
+      @if (error) {
+        <p class="text-danger px-4 pb-3 text-sm" role="alert">{{ error }}</p>
+      }
+      @if (warnAttach) {
+        <div
+          class="bg-warning-soft rounded-theme mx-4 mb-3 flex flex-wrap items-center gap-3 p-3 text-sm"
+          role="alert"
+        >
+          <icon name="lucide:paperclip" class="text-warning size-4 flex-none" />
+          <span class="min-w-0 flex-1"
+            >You wrote “attached” but there's no attachment.</span
+          >
+          <button
+            type="button"
+            class="font-semibold underline"
+            (click)="send(true)"
+          >
+            Send anyway
+          </button>
+        </div>
+      }
+    </form>
+  }
+  @if (sending) {
+    <div
+      class="bg-fg text-bg rounded-theme absolute bottom-3 left-3 flex items-center gap-3 px-4 py-2.5 text-sm shadow-lg"
+      role="status"
+    >
+      Sending in {{ left }}s…
+      <button type="button" class="font-semibold underline" (click)="undo()">
+        Undo
+      </button>
+    </div>
+  }
+</div>

@@ -536,3 +536,187 @@ export const fleetRaw = fakeList(7301, 9, (f, i) => ({
 export const fleet = [...fleetRaw].sort(
   (a, b) => statusRank[a.status] - statusRank[b.status],
 );
+
+// ---- variants in transport-more.tscl ----
+
+// rental: car classes filter, sort, free-cancellation toggle (Kayak, Turo, Hertz)
+export const carClasses = ["All", "Compact", "SUV", "Van", "Electric"];
+export const rentalDays = 3;
+export const cars = [
+  {
+    id: "c1",
+    name: "Kestrel City",
+    cls: "Compact",
+    seats: 4,
+    bags: 1,
+    auto: false,
+    perDay: 34,
+    rating: 4.4,
+    freeCancel: true,
+    supplier: "Northline Rent",
+  },
+  {
+    id: "c2",
+    name: "Arden Cross",
+    cls: "SUV",
+    seats: 5,
+    bags: 3,
+    auto: true,
+    perDay: 61,
+    rating: 4.7,
+    freeCancel: true,
+    supplier: "Fernhill Cars",
+  },
+  {
+    id: "c3",
+    name: "Volta E5",
+    cls: "Electric",
+    seats: 5,
+    bags: 2,
+    auto: true,
+    perDay: 58,
+    rating: 4.8,
+    freeCancel: false,
+    supplier: "Brightline Drive",
+  },
+  {
+    id: "c4",
+    name: "Harbor Nine",
+    cls: "Van",
+    seats: 9,
+    bags: 5,
+    auto: false,
+    perDay: 89,
+    rating: 4.2,
+    freeCancel: true,
+    supplier: "Northline Rent",
+  },
+  {
+    id: "c5",
+    name: "Kestrel Plus",
+    cls: "Compact",
+    seats: 5,
+    bags: 2,
+    auto: true,
+    perDay: 41,
+    rating: 4.5,
+    freeCancel: false,
+    supplier: "Fernhill Cars",
+  },
+  {
+    id: "c6",
+    name: "Ridge Trail",
+    cls: "SUV",
+    seats: 7,
+    bags: 4,
+    auto: true,
+    perDay: 74,
+    rating: 4.6,
+    freeCancel: true,
+    supplier: "Brightline Drive",
+  },
+];
+
+// fares: low-fare calendar for one month (Ryanair, Google Flights). Day 1 is a Monday; 0 = no flight.
+export const fareMonth = "March 2027";
+export const farePrices = [
+  62, 48, 0, 55, 91, 112, 84, 59, 41, 39, 0, 72, 104, 96, 58, 45, 44, 51, 77,
+  118, 101, 63, 38, 42, 0, 81, 125, 99, 66, 52, 49,
+];
+export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// line: one line drawn as a strip of stops with live vehicles between them (Transit, Citymapper)
+export const lineName = "Line 4";
+export const lineStops = [
+  "Harbor Gate",
+  "Mill Street",
+  "Central Station",
+  "Old Market",
+  "University",
+  "Riverside",
+  "Fernhill",
+  "North Depot",
+];
+// vehicles sit between stop i and i+1 at `at` (0..1), per direction
+export const lineVehicles = {
+  north: [
+    { after: 0, at: 0.6 },
+    { after: 3, at: 0.2 },
+    { after: 5, at: 0.8 },
+  ],
+  south: [
+    { after: 1, at: 0.4 },
+    { after: 4, at: 0.7 },
+  ],
+};
+export const myStop = "University";
+
+// status: network status board with a "my lines" filter (TfL, MTA)
+export const lines = [
+  { id: "l1", name: "Line 1", status: "Good service", detail: "" },
+  {
+    id: "l2",
+    name: "Line 2",
+    status: "Minor delays",
+    detail:
+      "Signal failure at Old Market. Trains run every 8 minutes instead of 4.",
+  },
+  { id: "l3", name: "Line 3", status: "Good service", detail: "" },
+  {
+    id: "l4",
+    name: "Line 4",
+    status: "Part closure",
+    detail:
+      "No trains between Riverside and North Depot until 18:00. Rail replacement buses run every 10 minutes.",
+  },
+  { id: "l5", name: "Harbor Tram", status: "Good service", detail: "" },
+  {
+    id: "l6",
+    name: "Airport Express",
+    status: "Severe delays",
+    detail:
+      "A broken-down train at Fernhill. Tickets are accepted on Line 4 and buses 12 and 31.",
+  },
+];
+export const myLines = ["l2", "l4"];
+
+// checkin: bags per passenger, total updates as you go (airline online check-in)
+export const travellers = fakeList(7310, 3, (f) => f.person.fullName());
+export const bagFees = { cabin: 0, checked: 35 };
+export const maxBags = 3;
+
+// parking: pay-by-phone session with a duration stepper (EasyPark, ParkMobile)
+export const zone = {
+  code: "4120",
+  name: "Old Market, zone B",
+  perHour: 2.8,
+  maxMins: 240,
+};
+export const plate = "KX24 RWN";
+// ponytail: fixed clock (14:05) so server and browser renders match; a real app reads the device time
+export const parkNow = 14 * 60 + 5;
+
+// pass: stored-value card with a weekly fare cap (TfL, OMNY)
+export const passBalance = 12.4;
+export const topUps = [10, 20, 40];
+export const capWeek = 34;
+export const capSpent = 22.5;
+export const passTrips = [
+  { line: "Line 4", from: "Central Station", fare: 2.5, when: "Today 08:12" },
+  { line: "Bus 12", from: "University", fare: 2.0, when: "Yesterday 18:40" },
+  { line: "Line 2", from: "Old Market", fare: 2.5, when: "Yesterday 08:05" },
+];
+
+// carpool: shared rides with seats left, walking distance at both ends and instant booking (BlaBlaCar)
+export const carpools = fakeList(7320, 5, (f, i) => ({
+  id: "p" + i,
+  driver: f.person.fullName(),
+  rating: [4.9, 4.7, 4.8, 4.6, 5.0][i],
+  dep: ["07:10", "08:30", "09:45", "12:20", "17:05"][i],
+  arr: ["09:25", "10:50", "11:55", "14:40", "19:15"][i],
+  walkFrom: ["300 m", "1.2 km", "150 m", "800 m", "450 m"][i],
+  walkTo: ["500 m", "200 m", "2.1 km", "350 m", "600 m"][i],
+  seats: [1, 3, 2, 4, 2][i],
+  price: [18, 15, 21, 14, 19][i],
+  instant: [true, false, true, true, false][i],
+}));

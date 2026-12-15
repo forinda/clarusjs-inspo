@@ -1,0 +1,1653 @@
+<script lang="ts">
+  import {
+    pickupSpots,
+    pickupStart,
+    bases,
+    overlays,
+    traffic,
+    transitLine,
+    stations,
+    bikeLanes,
+    contours,
+    deliveryRoute,
+    deliveryStages,
+    courier,
+    restaurant,
+    shareDurations,
+    shareContacts,
+    savedLists,
+    savedPins,
+    shortcuts,
+    reportTypes,
+    reportsNearby,
+    reportHere,
+    offlineSizes,
+    freeSpace,
+    stays,
+    lots,
+    parkingDest,
+    fenceCenter,
+    fencePlaces,
+    fenceWho,
+    climb,
+    climbName,
+    homes,
+    priceMax,
+    chargers,
+  } from "~/data/maps.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  // Rendered inside maps-section, after the shared #move-map-m drawing.
+  const { variant = "pickup" } = defProps<{ variant?: string }>();
+
+  const frame =
+    "rounded-theme border-border bg-bg grid overflow-hidden border text-sm";
+  const side =
+    "border-border grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg"
+      : "border-border bg-surface text-fg hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "rounded-theme flex-1 border px-2 py-2 text-xs font-medium transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft text-fg"
+      : "border-border text-muted hover:bg-surface-2");
+  const sw = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "bg-bg absolute left-0.5 size-4 rounded-full shadow transition-transform " +
+    (on ? "translate-x-4" : "translate-x-0");
+  // HTML markers over an aspect-[8/5] map: percent of the 800x500 drawing
+  const at = (x: number, y: number) => "left:" + x / 8 + "%;top:" + y / 5 + "%";
+  const move = (x: number, y: number) =>
+    "transform:translate(" + x + "px," + y + "px)";
+  // map-space point under a click on an <svg>
+  const svgPoint = (e: MouseEvent) => {
+    const svg = e.currentTarget as SVGSVGElement;
+    const m = svg.getScreenCTM();
+    if (!m) return null;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  };
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, v));
+
+  // pickup: the pin moves, the pickup snaps to the nearest legal spot
+  let pin = state({ ...pickupStart });
+  let confirmed = state(false);
+  const gap = (s: { x: number; y: number }) =>
+    Math.hypot(s.x - pin.x, s.y - pin.y);
+  const nearest = derived(() =>
+    pickupSpots.reduce((a, b) => (gap(b) < gap(a) ? b : a)),
+  );
+  const walkM = derived(() => Math.max(10, Math.round(gap(nearest) * 1.6)));
+  const walkPath = derived(
+    () => "M" + pin.x + " " + pin.y + " L" + nearest.x + " " + nearest.y,
+  );
+  const setPin = (x: number, y: number) => {
+    pin = { x: clamp(x, 120, 680), y: clamp(y, 60, 450) };
+    confirmed = false;
+  };
+  const pinAt = (e: MouseEvent) => {
+    const p = svgPoint(e);
+    if (p) setPin(p.x, p.y);
+  };
+  const pinKey = (e: KeyboardEvent) => {
+    const d: Record<string, number[]> = {
+      ArrowLeft: [-20, 0],
+      ArrowRight: [20, 0],
+      ArrowUp: [0, -20],
+      ArrowDown: [0, 20],
+    };
+    const v = d[e.key];
+    if (!v) return;
+    e.preventDefault();
+    setPin(pin.x + v[0], pin.y + v[1]);
+  };
+  const spotCls = (id: string) =>
+    "rounded-theme flex w-full items-center gap-3 border px-3 py-2 text-left transition-colors " +
+    (id === nearest.id
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:bg-surface-2");
+
+  // layers: one base (radio), any overlays (checkboxes)
+  let base = state("Default");
+  let shown = state<string[]>(["traffic"]);
+  const flipLayer = (id: string) =>
+    (shown = shown.includes(id)
+      ? shown.filter((x) => x !== id)
+      : [...shown, id]);
+  const overlayNote = derived(() =>
+    shown.length
+      ? " · " + shown.length + (shown.length === 1 ? " overlay" : " overlays")
+      : "",
+  );
+  const trafficCls = (s: string) =>
+    s === "ok"
+      ? "stroke-success"
+      : s === "slow"
+        ? "stroke-warning"
+        : "stroke-danger";
+
+  // delivery: one ETA, a status rail, the courier on the route
+  let stage = state(1);
+  const now = derived(() => deliveryStages[stage]);
+  const delivered = derived(() => stage === deliveryStages.length - 1);
+  const stepDot = (i: number) =>
+    "grid size-6 shrink-0 place-items-center rounded-full border-2 " +
+    (i < stage || (i === stage && delivered)
+      ? "border-accent bg-accent text-on-accent"
+      : i === stage
+        ? "border-accent bg-bg"
+        : "border-border bg-bg");
+  // ponytail: simulated courier updates on a button, a real one streams positions
+  const nextStage = () =>
+    (stage = stage >= deliveryStages.length - 1 ? 0 : stage + 1);
+
+  // share: who and for how long, then one Stop
+  let dur = state("1h");
+  let picked = state<string[]>([shareContacts[0]]);
+  let sharing = state(false);
+  const pickPerson = (n: string) =>
+    (picked = picked.includes(n)
+      ? picked.filter((x) => x !== n)
+      : [...picked, n]);
+  const durNow = derived(
+    () => shareDurations.find((d) => d.id === dur) ?? shareDurations[0],
+  );
+  const withWhom = derived(() =>
+    picked.length === 1
+      ? picked[0]
+      : picked[0] +
+        " and " +
+        (picked.length - 1) +
+        (picked.length === 2 ? " other" : " others"),
+  );
+  const personCls = (on: boolean) =>
+    "grid size-12 place-items-center rounded-full border-2 text-sm font-bold transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface text-fg");
+
+  // saved: lists as layers
+  let hiddenLists = state<string[]>([]);
+  let savedSel = state("");
+  const flipList = (id: string) => {
+    hiddenLists = hiddenLists.includes(id)
+      ? hiddenLists.filter((x) => x !== id)
+      : [...hiddenLists, id];
+    savedSel = "";
+  };
+  const listCount = (id: string) =>
+    savedPins.filter((p) => p.list === id).length;
+  const visiblePins = derived(() =>
+    savedPins.filter((p) => !hiddenLists.includes(p.list)),
+  );
+  const glyphOf = (list: string) =>
+    savedLists.find((l) => l.id === list)?.glyph ?? "circle";
+  const listName = (list: string) =>
+    savedLists.find((l) => l.id === list)?.name ?? "";
+  const fillOf = (list: string) =>
+    list === "fav"
+      ? "fill-accent stroke-bg"
+      : list === "want"
+        ? "fill-accent-2 stroke-bg"
+        : "fill-accent-3 stroke-bg";
+  const tintOf = (list: string) =>
+    "grid size-9 shrink-0 place-items-center rounded-full " +
+    (list === "fav"
+      ? "bg-accent-soft text-accent"
+      : list === "want"
+        ? "bg-accent-2/20 text-accent-2"
+        : "bg-accent-3/20 text-accent-3");
+  const selPin = derived(() => savedPins.find((p) => p.name === savedSel));
+
+  // report: big targets, optional detail, undo instead of confirm
+  let rtype = state("");
+  let rsub = state("");
+  let mine = state<{ label: string; icon: string; x: number; y: number }[]>([]);
+  let thanks = state("");
+  const rDef = derived(() => reportTypes.find((r) => r.id === rtype));
+  const pickType = (id: string) => {
+    rtype = id;
+    rsub = "";
+    thanks = "";
+  };
+  const sendReport = () => {
+    const t = rDef;
+    if (!t) return;
+    const label = t.label + (rsub ? " · " + rsub : "");
+    mine = [
+      ...mine,
+      {
+        label,
+        icon: t.icon,
+        x: reportHere.x + mine.length * 40,
+        y: reportHere.y,
+      },
+    ];
+    thanks = label;
+  };
+  const undoReport = () => {
+    mine = mine.slice(0, -1);
+    thanks = "";
+  };
+  const typeCls = (id: string) =>
+    "rounded-theme grid place-items-center gap-1.5 border px-2 py-3 text-xs font-medium transition-colors " +
+    (id === rtype
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // offline: frame the area, size before download
+  let osize = state(1);
+  let prog = state(-1);
+  const area = derived(() => offlineSizes[osize]);
+  const frameX = derived(() => 400 - area.w / 2);
+  const frameY = derived(() => 250 - area.h / 2);
+  const dimPath = derived(
+    () =>
+      "M0 0H800V500H0Z M" +
+      frameX +
+      " " +
+      frameY +
+      "h" +
+      area.w +
+      "v" +
+      area.h +
+      "h-" +
+      area.w +
+      "Z",
+  );
+  // ponytail: simulated download progress, a real one reports bytes
+  const download = () => {
+    prog = 0;
+    const t = setInterval(() => {
+      prog = Math.min(100, prog + 20);
+      if (prog >= 100) clearInterval(t);
+    }, 100);
+  };
+  const progW = derived(() => "width:" + Math.max(0, prog) + "%");
+
+  // parking: price for the chosen stay on every pin
+  let stay = state(1);
+  let lot = state("");
+  const priceOf = (l: { rate: number; max: number }) =>
+    Math.min(l.rate * stays[stay].h, l.max);
+  const money = (n: number) => "$" + (n % 1 ? n.toFixed(2) : n);
+  const byPrice = derived(() =>
+    [...lots].sort((a, b) => priceOf(a) - priceOf(b)),
+  );
+  const cheapest = derived(() => byPrice[0].id);
+  const lotNow = derived(() => lots.find((l) => l.id === lot));
+  const pillCls = (id: string) =>
+    "absolute -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 text-xs font-bold whitespace-nowrap shadow transition-colors " +
+    (id === lot
+      ? "border-fg bg-fg text-bg z-10"
+      : id === cheapest
+        ? "border-accent bg-accent text-on-accent"
+        : "border-border bg-bg text-fg hover:bg-surface-2");
+  const rowCls = (id: string) =>
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-1 py-2.5 text-left transition-colors " +
+    (id === lot ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // geofence: radius drawn as you drag
+  let radius = state(400);
+  let onArrive = state(true);
+  let onLeave = state(false);
+  let notify = state<string[]>([fenceWho[0]]);
+  let fenceSaved = state(false);
+  const inside = derived(() => fencePlaces.filter((p) => p.m <= radius));
+  const onRadius = (e: Event) => {
+    radius = Number((e.target as HTMLInputElement).value);
+    fenceSaved = false;
+  };
+  const flipWho = (n: string) => {
+    notify = notify.includes(n)
+      ? notify.filter((x) => x !== n)
+      : [...notify, n];
+    fenceSaved = false;
+  };
+  const flipArrive = () => {
+    onArrive = !onArrive;
+    fenceSaved = false;
+  };
+  const flipLeave = () => {
+    onLeave = !onLeave;
+    fenceSaved = false;
+  };
+  const canSave = derived(() => (onArrive || onLeave) && notify.length > 0);
+
+  // elevation: scrub the profile, the marker follows on the map
+  let ci = state(12);
+  const eles = climb.map((p) => p.ele);
+  const lo = Math.min(...eles) - 20;
+  const hi = Math.max(...eles) + 20;
+  const py = (ele: number) => 140 - ((ele - lo) / (hi - lo)) * 130;
+  const px = (i: number) => (i * 600) / (climb.length - 1);
+  const profile =
+    climb.map((p, i) => (i ? "L" : "M") + px(i) + " " + py(p.ele)).join(" ") +
+    " L600 140 L0 140 Z";
+  const routeLine = "M" + climb.map((p) => p.x + " " + p.y).join(" L");
+  const gain = climb
+    .slice(1)
+    .reduce((s, p, i) => s + Math.max(0, p.ele - climb[i].ele), 0);
+  const peak = Math.max(...eles);
+  const cur = derived(() => climb[ci]);
+  const grade = derived(() => {
+    const a = climb[Math.max(0, ci - 1)];
+    const b = climb[Math.max(1, ci)];
+    return Math.round(((b.ele - a.ele) / 500) * 1000) / 10;
+  });
+  const onScrub = (e: Event) =>
+    (ci = Number((e.target as HTMLInputElement).value));
+  const cursorX = derived(
+    () => "left:" + (ci / (climb.length - 1)) * 100 + "%",
+  );
+
+  // prices: price pills; opened ones dim
+  let pmax = state(priceMax);
+  let home = state("");
+  let seen = state<string[]>([]);
+  const shownHomes = derived(() => homes.filter((h) => h.price <= pmax));
+  const homeNow = derived(() => homes.find((h) => h.id === home));
+  const openHome = (id: string) => {
+    if (home && !seen.includes(home)) seen = [...seen, home];
+    home = id;
+  };
+  const onMax = (e: Event) => {
+    pmax = Number((e.target as HTMLInputElement).value);
+    if (homeNow && homeNow.price > pmax) home = "";
+  };
+  const homePill = (id: string) =>
+    "absolute -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-1 text-xs font-bold whitespace-nowrap shadow transition-colors " +
+    (id === home
+      ? "border-fg bg-fg text-bg z-10"
+      : seen.includes(id)
+        ? "border-border bg-surface-2 text-muted"
+        : "border-border bg-bg text-fg hover:bg-surface-2");
+
+  // clusters: grid clustering per zoom level; tap a cluster to zoom into it
+  let zoom = state(0);
+  let cx = state(400);
+  let cy = state(250);
+  const scale = derived(() => 2 ** zoom);
+  const vw = derived(() => 800 / scale);
+  const vh = derived(() => 500 / scale);
+  const vx = derived(() => clamp(cx - vw / 2, 0, 800 - vw));
+  const vy = derived(() => clamp(cy - vh / 2, 0, 500 - vh));
+  const viewBox = derived(() => vx + " " + vy + " " + vw + " " + vh);
+  const clusters = derived(() => {
+    if (zoom >= 3) return chargers.map((c) => ({ ...c, n: 1 }));
+    const cell = 210 / scale;
+    const groups: Record<string, { sx: number; sy: number; n: number }> = {};
+    for (const c of chargers) {
+      const k = Math.floor(c.x / cell) + ":" + Math.floor(c.y / cell);
+      const g = (groups[k] ??= { sx: 0, sy: 0, n: 0 });
+      g.sx += c.x;
+      g.sy += c.y;
+      g.n += 1;
+    }
+    return Object.values(groups).map((g) => ({
+      x: Math.round(g.sx / g.n),
+      y: Math.round(g.sy / g.n),
+      n: g.n,
+    }));
+  });
+  // only markers inside the current view; off-view ones would make the map scrollable
+  const visibleClusters = derived(() =>
+    clusters.filter(
+      (c) => c.x >= vx && c.x <= vx + vw && c.y >= vy && c.y <= vy + vh,
+    ),
+  );
+  const inView = derived(
+    () =>
+      chargers.filter(
+        (c) => c.x >= vx && c.x <= vx + vw && c.y >= vy && c.y <= vy + vh,
+      ).length,
+  );
+  // HTML markers keep their pixel size while the drawing zooms
+  const clusterAt = (c: { x: number; y: number }) =>
+    "left:" +
+    ((c.x - vx) / vw) * 100 +
+    "%;top:" +
+    ((c.y - vy) / vh) * 100 +
+    "%";
+  const clusterCls = (n: number) =>
+    "bg-accent text-on-accent border-bg absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 text-xs font-bold shadow ring-4 ring-accent/25 " +
+    (n >= 8 ? "size-10" : n >= 4 ? "size-9" : "size-8");
+  const zoomTo = (c: { x: number; y: number; n: number }) => {
+    if (c.n === 1 || zoom >= 3) return;
+    cx = c.x;
+    cy = c.y;
+    zoom += 1;
+  };
+  const zoomBy = (d: number) => (zoom = clamp(zoom + d, 0, 3));
+</script>
+
+@if (variant === "pickup") {
+  <div [class]="frame + ' grid-cols-[1fr_20rem] @max-3xl:grid-cols-1'">
+    <div
+      class="focus-visible:ring-accent relative min-h-80 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+      tabindex="0"
+      role="application"
+      aria-label="Map. Arrow keys move the pickup pin"
+      (keydown)="pinKey($event)"
+    >
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full cursor-crosshair overflow-x-hidden"
+        (click)="pinAt($event)"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        <path
+          [d]="walkPath"
+          fill="none"
+          stroke-width="3"
+          stroke-dasharray="2 8"
+          stroke-linecap="round"
+          class="stroke-fg"
+        />
+        @for (s of pickupSpots; track s.id) {
+          <g [transform]="'translate(' + s.x + ' ' + s.y + ')'">
+            <circle
+              r="13"
+              stroke-width="3"
+              [class]="
+                s.id === nearest.id
+                  ? 'fill-accent stroke-bg'
+                  : 'fill-bg stroke-fg'
+              "
+            />
+            <text
+              y="5"
+              text-anchor="middle"
+              [class]="
+                'text-step-s font-bold ' +
+                (s.id === nearest.id ? 'fill-on-accent' : 'fill-fg')
+              "
+            >
+              {{ s.id }}
+            </text>
+          </g>
+        }
+        <g
+          class="transition-transform duration-200"
+          [style]="move(pin.x, pin.y)"
+        >
+          <ellipse cx="0" cy="2" rx="7" ry="3" class="fill-fg opacity-30" />
+          <path d="M0 0 L0 -18" stroke-width="3" class="stroke-fg" />
+          <circle cy="-28" r="11" stroke-width="3" class="fill-fg stroke-bg" />
+          <circle cy="-28" r="4" class="fill-bg" />
+        </g>
+      </svg>
+      <p
+        class="rounded-theme bg-bg absolute top-3 left-3 max-w-[16rem] px-3 py-1.5 text-xs shadow"
+      >
+        Tap the map or use the arrow keys to move the pin.
+      </p>
+    </div>
+    <div [class]="side">
+      <div>
+        <p class="text-muted text-xs">Pickup point</p>
+        <p class="text-step-1 mt-1 font-semibold" aria-live="polite">
+          {{ nearest.id }} · {{ nearest.name }}
+        </p>
+        <p class="text-muted">{{ nearest.addr }} · {{ walkM }} m walk</p>
+      </div>
+      <ul class="grid gap-2" aria-label="Pickup points">
+        @for (s of pickupSpots; track s.id) {
+          <li>
+            <button
+              type="button"
+              [class]="spotCls(s.id)"
+              [aria-pressed]="s.id === nearest.id"
+              (click)="setPin(s.x, s.y)"
+            >
+              <span
+                class="bg-surface-2 grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold"
+                >{{ s.id }}</span
+              >
+              <span class="min-w-0 flex-1">
+                <b class="block font-medium">{{ s.name }}</b>
+                <span class="text-muted block truncate text-xs">{{
+                  s.addr
+                }}</span>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+      <button type="button" class="btn btn-primary" (click)="confirmed = true">
+        Confirm pickup
+      </button>
+      @if (confirmed) {
+        <p
+          role="status"
+          class="rounded-theme bg-success-soft px-3 py-2 text-xs"
+        >
+          Your driver will meet you at {{ nearest.name }}, {{ nearest.addr }}.
+        </p>
+      }
+    </div>
+  </div>
+} @else if (variant === "layers") {
+  <div [class]="frame + ' grid-cols-[1fr_18rem] @max-3xl:grid-cols-1'">
+    <div class="relative min-h-80">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+        aria-label="Map"
+        role="img"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        @if (base === "Satellite") {
+          <rect width="800" height="500" class="fill-accent-3 opacity-40" />
+          <g class="fill-fg opacity-15">
+            <rect x="150" y="100" width="70" height="60" />
+            <rect x="270" y="200" width="60" height="50" />
+            <rect x="460" y="100" width="40" height="60" />
+            <rect x="370" y="300" width="50" height="60" />
+            <rect x="150" y="300" width="80" height="60" />
+            <rect x="550" y="200" width="60" height="50" />
+          </g>
+        } @else if (base === "Terrain") {
+          @for (c of contours; track $index) {
+            <path
+              [d]="c"
+              stroke-width="2"
+              class="fill-accent-3/15 stroke-accent-3"
+            />
+          }
+        }
+        @if (shown.includes("traffic")) {
+          <g fill="none" stroke-width="7" stroke-linecap="round">
+            @for (t of traffic; track $index) {
+              <path [d]="t.d" [class]="trafficCls(t.s)" />
+            }
+          </g>
+        }
+        @if (shown.includes("transit")) {
+          <path
+            [d]="transitLine"
+            fill="none"
+            stroke-width="6"
+            stroke-linejoin="round"
+            class="stroke-accent-2"
+          />
+          @for (s of stations; track $index) {
+            <circle
+              [cx]="s.x"
+              [cy]="s.y"
+              r="7"
+              stroke-width="4"
+              class="fill-bg stroke-accent-2"
+            />
+          }
+        }
+        @if (shown.includes("bike")) {
+          <g
+            fill="none"
+            stroke-width="4"
+            stroke-dasharray="1 9"
+            stroke-linecap="round"
+            class="stroke-accent-3"
+          >
+            @for (b of bikeLanes; track $index) {
+              <path [d]="b" />
+            }
+          </g>
+        }
+      </svg>
+      <span
+        class="rounded-theme bg-bg absolute bottom-3 left-3 px-2.5 py-1 text-xs shadow"
+        >{{ base }} map{{ overlayNote }}</span
+      >
+    </div>
+    <div [class]="side">
+      <div class="grid gap-2">
+        <p class="text-muted text-xs font-medium uppercase">Map type</p>
+        <div class="flex gap-2" role="radiogroup" aria-label="Map type">
+          @for (b of bases; track b) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="b === base"
+              [class]="seg(b === base)"
+              (click)="base = b"
+            >
+              {{ b }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="grid gap-2">
+        <p class="text-muted text-xs font-medium uppercase">Overlays</p>
+        @for (o of overlays; track o.id) {
+          <label
+            class="rounded-theme border-border relative grid cursor-pointer gap-2 border p-3"
+          >
+            <span class="flex items-center gap-2">
+              <maps-icon [name]="o.icon" cls="text-muted size-4" />
+              <span class="flex-1 font-medium">{{ o.label }}</span>
+              <input
+                type="checkbox"
+                class="size-4 accent-[var(--accent)]"
+                [checked]="shown.includes(o.id)"
+                (change)="flipLayer(o.id)"
+              />
+            </span>
+            @if (shown.includes(o.id)) {
+              @if (o.id === "traffic") {
+                <span class="text-muted flex gap-3 text-xs">
+                  <span class="flex items-center gap-1"
+                    ><span class="bg-success h-1.5 w-4 rounded-full"></span
+                    >Fast</span
+                  >
+                  <span class="flex items-center gap-1"
+                    ><span class="bg-warning h-1.5 w-4 rounded-full"></span
+                    >Slow</span
+                  >
+                  <span class="flex items-center gap-1"
+                    ><span class="bg-danger h-1.5 w-4 rounded-full"></span
+                    >Jammed</span
+                  >
+                </span>
+              } @else if (o.id === "transit") {
+                <span class="text-muted flex items-center gap-1 text-xs"
+                  ><span class="bg-accent-2 h-1.5 w-4 rounded-full"></span>Line
+                  U2 · {{ stations.length }} stations</span
+                >
+              } @else {
+                <span class="text-muted flex items-center gap-1 text-xs"
+                  ><span
+                    class="border-accent-3 h-0 w-4 border-t-2 border-dotted"
+                  ></span
+                  >Protected lanes and paths</span
+                >
+              }
+            }
+          </label>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "delivery") {
+  <div [class]="frame + ' grid-cols-[1fr_22rem] @max-3xl:grid-cols-1'">
+    <div class="relative min-h-80">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+        role="img"
+        aria-label="Courier route"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        <path
+          [d]="deliveryRoute"
+          fill="none"
+          stroke-width="7"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          class="stroke-accent"
+        />
+        <rect
+          x="511"
+          y="286"
+          width="28"
+          height="28"
+          rx="6"
+          stroke-width="3"
+          class="fill-fg stroke-bg"
+        />
+        <circle
+          cx="258"
+          cy="378"
+          r="14"
+          stroke-width="3"
+          class="fill-fg stroke-bg"
+        />
+        <circle cx="258" cy="378" r="5" class="fill-bg" />
+        <g
+          class="transition-transform duration-700"
+          [style]="move(now.x, now.y)"
+        >
+          <circle r="20" class="fill-accent/25" />
+          <circle r="11" stroke-width="3" class="fill-accent stroke-bg" />
+        </g>
+      </svg>
+    </div>
+    <div [class]="side">
+      <div aria-live="polite">
+        @if (delivered) {
+          <p class="text-muted text-xs">Delivered at {{ now.time }}</p>
+          <p class="text-step-3 font-semibold">Enjoy your meal</p>
+        } @else {
+          <p class="text-muted text-xs">Estimated arrival</p>
+          <p class="num text-step-3 font-semibold">{{ now.eta }}</p>
+        }
+        <p class="text-muted mt-1">{{ now.label }} · {{ restaurant }}</p>
+      </div>
+      <ol class="grid gap-0">
+        @for (s of deliveryStages; track s.label) {
+          <li class="flex gap-3">
+            <span class="flex flex-col items-center">
+              <span [class]="stepDot($index)">
+                @if ($index < stage || ($index === stage && delivered)) {
+                  <icon name="lucide:check" class="size-3.5" />
+                } @else if ($index === stage) {
+                  <span class="bg-accent size-2 rounded-full"></span>
+                }
+              </span>
+              @if (!$last) {
+                <span
+                  [class]="
+                    'h-5 w-0.5 ' + ($index < stage ? 'bg-accent' : 'bg-border')
+                  "
+                ></span>
+              }
+            </span>
+            <span
+              [class]="
+                'flex flex-1 justify-between gap-2 text-sm ' +
+                ($index > stage ? 'text-muted' : 'text-fg font-medium')
+              "
+            >
+              {{ s.label }}
+              @if ($index <= stage) {
+                <span class="num text-muted text-xs font-normal">{{
+                  s.time
+                }}</span>
+              }
+            </span>
+          </li>
+        }
+      </ol>
+      <div
+        class="rounded-theme border-border flex items-center gap-3 border p-3"
+      >
+        <span
+          class="bg-accent-soft text-accent grid size-10 shrink-0 place-items-center rounded-full font-bold"
+          >{{ initials(courier.name) }}</span
+        >
+        <span class="min-w-0 flex-1">
+          <b class="block font-medium">{{ courier.name }}</b>
+          <span class="text-muted text-xs"
+            >{{ courier.vehicle }} · ★ {{ courier.rating }}</span
+          >
+        </span>
+        <button
+          type="button"
+          class="btn btn-ghost size-9 p-0"
+          aria-label="Message courier"
+        >
+          <icon name="lucide:message-circle" class="size-4" />
+        </button>
+      </div>
+      <button type="button" class="btn btn-ghost" (click)="nextStage()">
+        <icon name="lucide:refresh-cw" class="size-4" />{{
+          delivered ? "Track a new order" : "Next update"
+        }}
+      </button>
+    </div>
+  </div>
+} @else if (variant === "share") {
+  <div [class]="frame + ' grid-cols-[1fr_24rem] @max-3xl:grid-cols-1'">
+    <div class="relative min-h-72">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+        role="img"
+        aria-label="Your location"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        @if (sharing) {
+          <circle
+            cx="400"
+            cy="250"
+            r="60"
+            class="fill-accent/20 origin-center animate-ping [transform-box:fill-box]"
+          />
+        }
+        <circle cx="400" cy="250" r="34" class="fill-accent/20" />
+        <circle
+          cx="400"
+          cy="250"
+          r="12"
+          stroke-width="4"
+          class="fill-accent stroke-bg"
+        />
+      </svg>
+      @if (sharing) {
+        <span
+          class="bg-accent text-on-accent absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium shadow"
+          ><icon name="lucide:radio" class="size-3.5" />Live</span
+        >
+      }
+    </div>
+    <div [class]="side">
+      @if (sharing) {
+        <div role="status">
+          <p class="text-step-1 font-semibold">Sharing with {{ withWhom }}</p>
+          <p class="text-muted">
+            Real-time location, {{ durNow.until }}. They can see your battery
+            level too.
+          </p>
+        </div>
+        <ul class="grid gap-2">
+          @for (n of picked; track n) {
+            <li class="flex items-center gap-3">
+              <span
+                class="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold"
+                >{{ initials(n) }}</span
+              >
+              <span class="flex-1">{{ n }}</span>
+              <span class="text-muted text-xs">Can see you</span>
+            </li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="btn btn-ghost text-danger"
+          (click)="sharing = false"
+        >
+          Stop sharing
+        </button>
+      } @else {
+        <div>
+          <p class="text-step-1 font-semibold">Share your real-time location</p>
+          <p class="text-muted">Pick who can see you and for how long.</p>
+        </div>
+        <div class="flex flex-wrap gap-3" role="group" aria-label="Contacts">
+          @for (n of shareContacts; track n) {
+            <button
+              type="button"
+              class="grid w-14 justify-items-center gap-1 text-xs"
+              [aria-pressed]="picked.includes(n)"
+              (click)="pickPerson(n)"
+            >
+              <span [class]="personCls(picked.includes(n))">{{
+                initials(n)
+              }}</span>
+              <span class="w-full truncate text-center">{{
+                n.split(" ")[0]
+              }}</span>
+            </button>
+          }
+        </div>
+        <div class="grid gap-2" role="radiogroup" aria-label="For how long">
+          @for (d of shareDurations; track d.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="d.id === dur"
+              [class]="seg(d.id === dur) + ' text-left'"
+              (click)="dur = d.id"
+            >
+              {{ d.label }}
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!picked.length"
+          (click)="sharing = true"
+        >
+          Share with {{ picked.length }}
+        </button>
+      }
+    </div>
+  </div>
+} @else if (variant === "saved") {
+  <div [class]="frame + ' grid-cols-[20rem_1fr] @max-3xl:grid-cols-1'">
+    <div
+      class="border-border grid content-start gap-4 border-r p-4 @max-3xl:order-2 @max-3xl:border-t @max-3xl:border-r-0"
+    >
+      <div class="grid grid-cols-2 gap-2">
+        @for (s of shortcuts; track s.name) {
+          <button
+            type="button"
+            class="rounded-theme border-border bg-surface hover:bg-surface-2 grid gap-1 border p-3 text-left"
+          >
+            <maps-icon [name]="s.icon" cls="text-accent size-4" />
+            <b class="font-medium">{{ s.name }}</b>
+            <span class="text-muted truncate text-xs">{{ s.addr }}</span>
+          </button>
+        }
+      </div>
+      <p class="text-muted text-xs font-medium uppercase">Your lists</p>
+      <ul class="grid gap-1">
+        @for (l of savedLists; track l.id) {
+          <li class="flex items-center gap-3 py-1">
+            <span [class]="tintOf(l.id)"
+              ><maps-icon [name]="l.icon" cls="size-4"
+            /></span>
+            <span class="min-w-0 flex-1">
+              <b class="block font-medium">{{ l.name }}</b>
+              <span class="text-muted text-xs"
+                >{{ listCount(l.id) }} places</span
+              >
+            </span>
+            <button
+              type="button"
+              class="btn btn-ghost size-9 p-0"
+              [aria-pressed]="!hiddenLists.includes(l.id)"
+              [aria-label]="'Show ' + l.name + ' on map'"
+              (click)="flipList(l.id)"
+            >
+              @if (hiddenLists.includes(l.id)) {
+                <icon name="lucide:eye-off" class="text-muted size-4" />
+              } @else {
+                <icon name="lucide:eye" class="size-4" />
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+    <div class="relative min-h-80">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        @for (p of visiblePins; track p.name) {
+          <g
+            [transform]="
+              'translate(' +
+              p.x +
+              ' ' +
+              p.y +
+              ')' +
+              (p.name === savedSel ? ' scale(1.4)' : '')
+            "
+            class="cursor-pointer"
+            tabindex="0"
+            role="button"
+            [aria-label]="p.name"
+            (click)="savedSel = p.name"
+          >
+            @if (glyphOf(p.list) === "circle") {
+              <circle r="10" stroke-width="3" [class]="fillOf(p.list)" />
+            } @else if (glyphOf(p.list) === "square") {
+              <rect
+                x="-9"
+                y="-9"
+                width="18"
+                height="18"
+                rx="3"
+                stroke-width="3"
+                [class]="fillOf(p.list)"
+              />
+            } @else {
+              <rect
+                x="-8"
+                y="-8"
+                width="16"
+                height="16"
+                rx="2"
+                transform="rotate(45)"
+                stroke-width="3"
+                [class]="fillOf(p.list)"
+              />
+            }
+          </g>
+        }
+      </svg>
+      <p
+        class="rounded-theme bg-bg absolute top-3 left-3 px-2.5 py-1 text-xs shadow"
+        aria-live="polite"
+      >
+        {{ visiblePins.length }} saved places shown
+      </p>
+      @if (selPin) {
+        <div
+          class="rounded-theme bg-bg absolute right-3 bottom-3 left-3 flex items-center gap-3 p-3 shadow"
+        >
+          <span [class]="tintOf(selPin.list)"
+            ><icon name="lucide:map-pin" class="size-4"
+          /></span>
+          <span class="min-w-0 flex-1">
+            <b class="block font-medium">{{ selPin.name }}</b>
+            <span class="text-muted text-xs"
+              >In {{ listName(selPin.list) }}</span
+            >
+          </span>
+          <button
+            type="button"
+            class="btn btn-ghost size-9 p-0"
+            aria-label="Close"
+            (click)="savedSel = ''"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+} @else if (variant === "report") {
+  <div [class]="frame + ' grid-cols-[1fr_22rem] @max-3xl:grid-cols-1'">
+    <div class="relative aspect-[8/5] self-start">
+      <svg viewBox="0 0 800 500" class="absolute inset-0 size-full">
+        <use href="#move-map-m" width="800" height="500" />
+        <circle
+          [cx]="reportHere.x"
+          [cy]="reportHere.y"
+          r="12"
+          stroke-width="4"
+          class="fill-accent stroke-bg"
+        />
+      </svg>
+      @for (r of reportsNearby; track r.type) {
+        <span
+          class="bg-warning-soft text-warning border-warning absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 shadow"
+          [style]="at(r.x, r.y)"
+          [title]="r.type + ', ' + r.ago"
+          ><maps-icon [name]="r.icon" cls="size-4"
+        /></span>
+      }
+      @for (r of mine; track $index) {
+        <span
+          class="bg-fg text-bg absolute grid size-8 -translate-x-1/2 -translate-y-[130%] place-items-center rounded-full shadow"
+          [style]="at(r.x, r.y)"
+          [title]="r.label"
+          ><maps-icon [name]="r.icon" cls="size-4"
+        /></span>
+      }
+    </div>
+    <div [class]="side">
+      <p class="text-step-1 font-semibold">What do you see?</p>
+      <div class="grid grid-cols-3 gap-2">
+        @for (r of reportTypes; track r.id) {
+          <button
+            type="button"
+            [class]="typeCls(r.id)"
+            [aria-pressed]="r.id === rtype"
+            (click)="pickType(r.id)"
+          >
+            <maps-icon [name]="r.icon" cls="size-6" />{{ r.label }}
+          </button>
+        }
+      </div>
+      @if (rDef) {
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Details">
+          @for (s of rDef.subs; track s) {
+            <button
+              type="button"
+              [class]="chip(s === rsub)"
+              [aria-pressed]="s === rsub"
+              (click)="rsub = s"
+            >
+              {{ s }}
+            </button>
+          }
+        </div>
+      }
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!rtype"
+        (click)="sendReport()"
+      >
+        Report
+      </button>
+      @if (thanks) {
+        <p
+          role="status"
+          class="rounded-theme bg-surface-2 flex items-center gap-2 px-3 py-2 text-xs"
+        >
+          <icon name="lucide:circle-check" class="text-success size-4" />
+          <span class="flex-1"
+            >Thanks! Drivers nearby will see “{{ thanks }}”.</span
+          >
+          <button
+            type="button"
+            class="font-medium underline"
+            (click)="undoReport()"
+          >
+            Undo
+          </button>
+        </p>
+      }
+    </div>
+  </div>
+} @else if (variant === "offline") {
+  <div [class]="frame + ' grid-cols-[1fr_20rem] @max-3xl:grid-cols-1'">
+    <div class="relative aspect-[8/5] self-start">
+      <svg viewBox="0 0 800 500" class="absolute inset-0 size-full">
+        <use href="#move-map-m" width="800" height="500" />
+        <path [d]="dimPath" fill-rule="evenodd" class="fill-bg opacity-60" />
+        <rect
+          [x]="frameX"
+          [y]="frameY"
+          [width]="area.w"
+          [height]="area.h"
+          fill="none"
+          stroke-width="4"
+          class="stroke-accent transition-all duration-300"
+        />
+      </svg>
+    </div>
+    <div [class]="side">
+      <div>
+        <p class="text-step-1 font-semibold">Download this area?</p>
+        <p class="text-muted">
+          Search and directions work offline inside the frame.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-ghost size-9 p-0"
+          aria-label="Smaller area"
+          [disabled]="osize === 0 || prog >= 0"
+          (click)="osize = osize - 1"
+        >
+          <icon name="lucide:minus" class="size-4" />
+        </button>
+        <span class="flex-1 text-center font-medium" aria-live="polite">{{
+          area.label
+        }}</span>
+        <button
+          type="button"
+          class="btn btn-ghost size-9 p-0"
+          aria-label="Larger area"
+          [disabled]="osize === offlineSizes.length - 1 || prog >= 0"
+          (click)="osize = osize + 1"
+        >
+          <icon name="lucide:plus" class="size-4" />
+        </button>
+      </div>
+      <dl class="grid grid-cols-2 gap-2 text-xs">
+        <div class="rounded-theme bg-surface p-3">
+          <dt class="text-muted">Download size</dt>
+          <dd class="num text-step-1 font-semibold">{{ area.mb }} MB</dd>
+        </div>
+        <div class="rounded-theme bg-surface p-3">
+          <dt class="text-muted">Storage</dt>
+          <dd class="font-medium">{{ freeSpace }}</dd>
+        </div>
+      </dl>
+      @if (prog < 0) {
+        <button type="button" class="btn btn-primary" (click)="download()">
+          <icon name="lucide:download" class="size-4" />Download
+        </button>
+      } @else if (prog < 100) {
+        <div class="grid gap-1.5">
+          <div
+            class="bg-surface-2 h-2 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Downloading"
+            [aria-valuenow]="prog"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <div
+              class="bg-accent h-full transition-[width]"
+              [style]="progW"
+            ></div>
+          </div>
+          <p class="text-muted text-xs">Downloading… {{ prog }}%</p>
+        </div>
+      } @else {
+        <div
+          role="status"
+          class="rounded-theme bg-success-soft flex items-center gap-2 px-3 py-2 text-xs"
+        >
+          <icon name="lucide:circle-check" class="text-success size-4" />
+          <span class="flex-1"
+            >Downloaded · {{ area.label }} · {{ area.mb }} MB. Updates
+            automatically on Wi-Fi; expires 14 Jan 2027.</span
+          >
+          <button
+            type="button"
+            class="font-medium underline"
+            (click)="prog = -1"
+          >
+            Delete
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+} @else if (variant === "parking") {
+  <div [class]="frame + ' grid-cols-[1fr_22rem] @max-3xl:grid-cols-1'">
+    <div class="relative aspect-[8/5] self-start">
+      <svg viewBox="0 0 800 500" class="absolute inset-0 size-full">
+        <use href="#move-map-m" width="800" height="500" />
+        <circle
+          [cx]="parkingDest.x"
+          [cy]="parkingDest.y"
+          r="14"
+          stroke-width="3"
+          class="fill-fg stroke-bg"
+        />
+        <circle
+          [cx]="parkingDest.x"
+          [cy]="parkingDest.y"
+          r="5"
+          class="fill-bg"
+        />
+      </svg>
+      @for (l of lots; track l.id) {
+        <button
+          type="button"
+          [class]="pillCls(l.id)"
+          [style]="at(l.x, l.y)"
+          [aria-pressed]="l.id === lot"
+          [aria-label]="l.name + ', ' + money(priceOf(l))"
+          (click)="lot = l.id"
+        >
+          {{ money(priceOf(l)) }}
+        </button>
+      }
+    </div>
+    <div [class]="side">
+      <div class="grid gap-2">
+        <p class="text-muted text-xs">
+          Parking near {{ parkingDest.name }} for
+        </p>
+        <div class="flex gap-2" role="radiogroup" aria-label="How long">
+          @for (s of stays; track s.label) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="$index === stay"
+              [class]="seg($index === stay)"
+              (click)="stay = $index"
+            >
+              {{ s.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <ul class="grid grid-cols-[minmax(0,1fr)]">
+        @for (l of byPrice; track l.id) {
+          <li>
+            <button type="button" [class]="rowCls(l.id)" (click)="lot = l.id">
+              <span class="min-w-0">
+                <b class="block truncate font-medium">{{ l.name }}</b>
+                <span class="text-muted text-xs"
+                  >{{ l.walk }} walk{{ l.covered ? " · covered" : "" }} ·
+                  <span [class]="l.left < 10 ? 'text-danger' : ''"
+                    >{{ l.left < 10 ? "only " : "" }}{{ l.left }} left</span
+                  ></span
+                >
+              </span>
+              <span class="num text-right font-semibold">
+                {{ money(priceOf(l)) }}
+                @if (l.id === cheapest) {
+                  <span class="text-accent block text-xs font-medium"
+                    >Cheapest</span
+                  >
+                }
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (lotNow) {
+        <button type="button" class="btn btn-primary">
+          Reserve {{ lotNow.name }} · {{ money(priceOf(lotNow)) }}
+        </button>
+      } @else {
+        <p class="text-muted text-xs">Pick a lot on the map or in the list.</p>
+      }
+    </div>
+  </div>
+} @else if (variant === "geofence") {
+  <div [class]="frame + ' grid-cols-[1fr_22rem] @max-3xl:grid-cols-1'">
+    <div class="relative min-h-80">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+        role="img"
+        [aria-label]="'Alert zone, ' + radius + ' metres'"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        <circle
+          [cx]="fenceCenter.x"
+          [cy]="fenceCenter.y"
+          [r]="radius * 0.22"
+          stroke-width="3"
+          stroke-dasharray="10 6"
+          class="fill-accent/15 stroke-accent"
+        />
+        @for (p of fencePlaces; track p.name) {
+          <circle
+            [cx]="p.x"
+            [cy]="p.y"
+            r="7"
+            stroke-width="3"
+            [class]="
+              p.m <= radius ? 'fill-accent stroke-bg' : 'fill-muted stroke-bg'
+            "
+          />
+        }
+        <circle
+          [cx]="fenceCenter.x"
+          [cy]="fenceCenter.y"
+          r="13"
+          stroke-width="3"
+          class="fill-fg stroke-bg"
+        />
+      </svg>
+    </div>
+    <div [class]="side">
+      <p class="text-step-1 font-semibold">
+        Alert around {{ fenceCenter.name }}
+      </p>
+      <label class="relative grid gap-2">
+        <span class="flex justify-between text-xs">
+          <span class="text-muted">Radius</span>
+          <b class="num">{{ radius }} m</b>
+        </span>
+        <input
+          type="range"
+          min="100"
+          max="1000"
+          step="50"
+          [value]="radius"
+          class="w-full accent-[var(--accent)]"
+          (input)="onRadius($event)"
+        />
+      </label>
+      <div class="grid gap-2">
+        <button
+          type="button"
+          role="switch"
+          class="flex items-center justify-between gap-3 text-left"
+          [aria-checked]="onArrive"
+          (click)="flipArrive()"
+        >
+          When someone arrives
+          <span [class]="sw(onArrive)"
+            ><span [class]="knob(onArrive)"></span
+          ></span>
+        </button>
+        <button
+          type="button"
+          role="switch"
+          class="flex items-center justify-between gap-3 text-left"
+          [aria-checked]="onLeave"
+          (click)="flipLeave()"
+        >
+          When someone leaves
+          <span [class]="sw(onLeave)"
+            ><span [class]="knob(onLeave)"></span
+          ></span>
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Notify about">
+        @for (n of fenceWho; track n) {
+          <button
+            type="button"
+            [class]="chip(notify.includes(n))"
+            [aria-pressed]="notify.includes(n)"
+            (click)="flipWho(n)"
+          >
+            {{ n }}
+          </button>
+        }
+      </div>
+      <div>
+        <p class="text-muted text-xs" aria-live="polite">
+          {{ inside.length }} of {{ fencePlaces.length }} places inside the zone
+        </p>
+        <p class="text-xs">
+          @for (p of inside; track p.name) {
+            <span
+              class="bg-surface-2 mt-1 mr-1 inline-block rounded-full px-2 py-0.5"
+              >{{ p.name }}</span
+            >
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!canSave"
+        (click)="fenceSaved = true"
+      >
+        Save alert
+      </button>
+      @if (!canSave) {
+        <p class="text-danger text-xs">
+          Pick at least one trigger and one person.
+        </p>
+      } @else if (fenceSaved) {
+        <p role="status" class="text-success text-xs">
+          Saved. {{ notify.join(", ") }} will be notified.
+        </p>
+      }
+    </div>
+  </div>
+} @else if (variant === "elevation") {
+  <div [class]="frame">
+    <div class="relative min-h-64">
+      <svg
+        viewBox="0 0 800 500"
+        preserveAspectRatio="xMidYMid slice"
+        class="absolute inset-0 size-full overflow-x-hidden"
+        role="img"
+        [aria-label]="climbName"
+      >
+        <use href="#move-map-m" width="800" height="500" />
+        <path
+          [d]="routeLine"
+          fill="none"
+          stroke-width="6"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          class="stroke-accent"
+        />
+        <g
+          class="transition-transform duration-150"
+          [style]="move(cur.x, cur.y)"
+        >
+          <circle r="13" stroke-width="4" class="fill-bg stroke-accent" />
+        </g>
+      </svg>
+      <p
+        class="rounded-theme bg-bg absolute top-3 left-3 px-3 py-1.5 text-xs font-medium shadow"
+      >
+        {{ climbName }}
+      </p>
+    </div>
+    <div class="border-border grid gap-3 border-t p-4">
+      <dl
+        class="grid grid-cols-4 gap-2 text-xs @max-md:grid-cols-2"
+        aria-live="polite"
+      >
+        <div>
+          <dt class="text-muted">Distance</dt>
+          <dd class="num text-step-1 font-semibold">{{ cur.km }} km</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Elevation</dt>
+          <dd class="num text-step-1 font-semibold">{{ cur.ele }} m</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Grade</dt>
+          <dd
+            [class]="
+              'num text-step-1 font-semibold ' +
+              (grade >= 8 ? 'text-danger' : '')
+            "
+          >
+            {{ grade > 0 ? "+" : "" }}{{ grade }}%
+          </dd>
+        </div>
+        <div>
+          <dt class="text-muted">Total climb · peak</dt>
+          <dd class="num text-step-1 font-semibold">
+            {{ gain }} m · {{ peak }} m
+          </dd>
+        </div>
+      </dl>
+      <div class="relative h-32">
+        <svg
+          viewBox="0 0 600 140"
+          preserveAspectRatio="none"
+          class="absolute inset-0 size-full"
+          aria-hidden="true"
+        >
+          <path [d]="profile" class="fill-accent/20" />
+        </svg>
+        <span
+          class="bg-fg pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2"
+          [style]="cursorX"
+        ></span>
+        <input
+          type="range"
+          min="0"
+          [max]="climb.length - 1"
+          [value]="ci"
+          aria-label="Position along the route"
+          class="absolute inset-0 size-full cursor-ew-resize opacity-0"
+          (input)="onScrub($event)"
+        />
+      </div>
+      <p class="text-muted flex justify-between text-xs">
+        <span>0 km</span><span>Drag or use arrow keys</span
+        ><span>{{ climb[climb.length - 1].km }} km</span>
+      </p>
+    </div>
+  </div>
+} @else if (variant === "prices") {
+  <div [class]="frame">
+    <div
+      class="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3"
+    >
+      <label class="relative flex min-w-0 flex-1 items-center gap-3">
+        <span class="text-muted shrink-0 text-xs">Max per night</span>
+        <input
+          type="range"
+          min="80"
+          [max]="priceMax"
+          step="10"
+          [value]="pmax"
+          class="min-w-0 flex-1 accent-[var(--accent)]"
+          (input)="onMax($event)"
+        />
+        <b class="num w-12 shrink-0 text-right">${{ pmax }}</b>
+      </label>
+      <span class="text-muted text-xs" aria-live="polite"
+        >{{ shownHomes.length }} of {{ homes.length }} stays</span
+      >
+    </div>
+    <div class="relative aspect-[8/5]">
+      <svg viewBox="0 0 800 500" class="absolute inset-0 size-full">
+        <use href="#move-map-m" width="800" height="500" />
+      </svg>
+      @for (h of shownHomes; track h.id) {
+        <button
+          type="button"
+          [class]="homePill(h.id)"
+          [style]="at(h.x, h.y)"
+          [aria-pressed]="h.id === home"
+          [aria-label]="h.name + ', $' + h.price + ' a night'"
+          (click)="openHome(h.id)"
+        >
+          ${{ h.price }}
+        </button>
+      }
+    </div>
+    @if (homeNow) {
+      <div class="border-border flex items-center gap-3 border-t p-3">
+        <img
+          [src]="pic('stay-' + homeNow.id, 160, 160)"
+          alt=""
+          loading="lazy"
+          class="rounded-theme bg-surface-2 size-16 shrink-0 object-cover"
+        />
+        <span class="min-w-0 flex-1">
+          <b class="block truncate font-medium">{{ homeNow.name }}</b>
+          <span class="text-muted text-xs"
+            >★ {{ homeNow.rating }} · {{ homeNow.beds }} beds</span
+          >
+          <span class="num block font-semibold"
+            >${{ homeNow.price }}
+            <span class="text-muted font-normal">night</span></span
+          >
+        </span>
+        <button
+          type="button"
+          class="btn btn-ghost size-9 p-0"
+          aria-label="Close"
+          (click)="openHome('')"
+        >
+          <icon name="lucide:x" class="size-4" />
+        </button>
+      </div>
+    } @else {
+      <p class="border-border text-muted border-t p-3 text-xs">
+        Tap a price to preview the stay. Ones you have opened turn grey.
+      </p>
+    }
+  </div>
+} @else if (variant === "clusters") {
+  <div [class]="frame">
+    <div class="relative aspect-[8/5] overflow-clip">
+      <svg [viewBox]="viewBox" class="absolute inset-0 size-full">
+        <use href="#move-map-m" width="800" height="500" />
+      </svg>
+      @for (c of clusters; track zoom + "-" + $index) {
+        @if (c.n > 1) {
+          <button
+            type="button"
+            [class]="clusterCls(c.n)"
+            [style]="clusterAt(c)"
+            [aria-label]="c.n + ' chargers, zoom in'"
+            (click)="zoomTo(c)"
+          >
+            {{ c.n }}
+          </button>
+        } @else {
+          <span
+            class="bg-accent border-bg absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+            [style]="clusterAt(c)"
+          ></span>
+        }
+      }
+      <div class="rounded-theme bg-bg absolute right-3 bottom-3 grid shadow">
+        <button
+          type="button"
+          class="grid size-9 place-items-center disabled:opacity-40"
+          aria-label="Zoom in"
+          [disabled]="zoom >= 3"
+          (click)="zoomBy(1)"
+        >
+          <icon name="lucide:plus" class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="border-border grid size-9 place-items-center border-t disabled:opacity-40"
+          aria-label="Zoom out"
+          [disabled]="zoom <= 0"
+          (click)="zoomBy(-1)"
+        >
+          <icon name="lucide:minus" class="size-4" />
+        </button>
+      </div>
+    </div>
+    <p
+      class="border-border text-muted flex flex-wrap justify-between gap-2 border-t px-4 py-3 text-xs"
+      aria-live="polite"
+    >
+      <span
+        ><b class="text-fg">{{ inView }}</b> chargers in view ·
+        {{ visibleClusters.length }} markers</span
+      >
+      <span>Zoom {{ zoom + 1 }} of 4 · tap a cluster to zoom in</span>
+    </p>
+  </div>
+}

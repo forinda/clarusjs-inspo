@@ -1,0 +1,79 @@
+<script lang="ts">
+  import { slides } from "~/data/wayfinding.ts";
+  // Page dots (iOS page control, onboarding carousels): a swipeable track with one dot per screen; the dots
+  // follow the swipe, a tap on a dot jumps, and the last screen swaps Next for the real action.
+  let at = state(0);
+  const track = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest("[data-dots-root]")
+      ?.querySelector<HTMLElement>("[data-track]");
+  const go = (e: Event, i: number) => {
+    const t = track(e);
+    at = Math.max(0, Math.min(slides.length - 1, i));
+    t?.scrollTo({ left: at * t.clientWidth, behavior: "smooth" });
+  };
+  const onScroll = (e: Event) => {
+    const t = e.currentTarget as HTMLElement;
+    at = Math.round(t.scrollLeft / t.clientWidth);
+  };
+  const dot = (i: number) =>
+    "h-2 rounded-full transition-all " +
+    (i === at ? "bg-accent w-6" : "bg-muted/40 w-2 hover:bg-muted");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md gap-4 overflow-hidden border pb-5"
+  data-dots-root
+>
+  <ul
+    class="flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto"
+    (scroll)="onScroll($event)"
+    data-track
+  >
+    @for (s of slides; track s.title) {
+      <li class="grid w-full flex-none snap-start gap-2 p-6 text-center">
+        <span
+          class="bg-accent-soft text-accent mx-auto mb-2 grid size-24 place-items-center rounded-full text-3xl font-bold"
+          >{{ $index + 1 }}</span
+        >
+        <h3 class="t-h3">{{ s.title }}</h3>
+        <p class="text-muted text-sm">{{ s.body }}</p>
+      </li>
+    }
+  </ul>
+  <div class="flex items-center justify-between gap-2 px-5">
+    <button
+      type="button"
+      class="btn btn-ghost px-3 py-1"
+      [disabled]="at === 0"
+      (click)="go($event, at - 1)"
+    >
+      Back
+    </button>
+    <div class="flex items-center gap-1.5" role="group" aria-label="Screens">
+      @for (s of slides; track s.title) {
+        <button
+          type="button"
+          [class]="dot($index)"
+          [aria-label]="'Screen ' + ($index + 1) + ': ' + s.title"
+          [aria-current]="$index === at ? 'step' : null"
+          (click)="go($event, $index)"
+        ></button>
+      }
+    </div>
+    @if (at < slides.length - 1) {
+      <button
+        type="button"
+        class="btn btn-primary px-3 py-1"
+        (click)="go($event, at + 1)"
+        data-next
+      >
+        Next
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary px-3 py-1" data-done>
+        Start
+      </button>
+    }
+  </div>
+</div>

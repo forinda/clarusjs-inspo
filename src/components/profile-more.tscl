@@ -1,0 +1,1395 @@
+<script lang="ts">
+  import {
+    years,
+    contribs,
+    pinned,
+    learner,
+    weekXp,
+    friends,
+    courses,
+    certs,
+    fields,
+    devices,
+    employee,
+    deptMates,
+    timeOff,
+    contact,
+    badges,
+    steps,
+    links,
+    host,
+    reviews,
+    accounts,
+    audiences,
+    privFields,
+  } from "~/data/profile.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "contrib", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => s + (uid ? "-" + uid : "");
+
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/22 text-accent-3",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const disc = (i: number, size = "size-10 text-sm") =>
+    "grid flex-none place-items-center rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % tints.length];
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tab = (on: boolean) =>
+    "border-b-2 px-1 pb-2 text-sm font-medium transition-colors " +
+    (on
+      ? "border-accent text-fg"
+      : "border-transparent text-muted hover:text-fg");
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const pct = (n: number) => "width:" + n + "%";
+
+  // contrib: a year heatmap; click a day to read it
+  let year = state(years[0]);
+  const days = derived(() => contribs(year));
+  const total = derived(() => days.reduce((a, b) => a + b, 0));
+  let day = state(-1);
+  const level = (n: number) =>
+    "size-[11px] rounded-[2px] " +
+    (n === 0
+      ? "bg-surface-2"
+      : n < 4
+        ? "bg-accent/30"
+        : n < 8
+          ? "bg-accent/60"
+          : "bg-accent");
+  const dayName = (i: number) =>
+    new Date(Date.UTC(year, 0, 1 + i)).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  const pickDay = (e: Event) => {
+    const i = (e.target as HTMLElement).dataset.i;
+    if (i !== undefined) day = Number(i);
+  };
+  const pickYear = (y: number) => {
+    year = y;
+    day = -1;
+  };
+
+  // stats: learning profile with a week of XP and friends to follow
+  let compare = state(true);
+  const maxXp = Math.max(...weekXp.flatMap((w) => [w.you, w.friend]));
+  const bar = (n: number) => "height:" + (n / maxXp) * 100 + "%";
+  const weekTotal = weekXp.reduce((a, w) => a + w.you, 0);
+  let follows = state(friends.map((f) => f.following));
+  const toggleFriend = (i: number) =>
+    (follows = follows.map((v, j) => (j === i ? !v : v)));
+
+  // sidebar: identity column, tabs on the right
+  let sideTab = state("Courses");
+
+  // fields: click a value to edit it in place
+  let values = state(fields.map((f) => f.value));
+  let editing = state(-1);
+  let draft = state("");
+  const startEdit = (i: number) => {
+    editing = i;
+    draft = values[i];
+    setTimeout(() => document.getElementById(id("pf-field-" + i))?.focus());
+  };
+  const commit = () => {
+    if (editing < 0) return;
+    const v = draft.trim();
+    if (v) values = values.map((x, j) => (j === editing ? v : x));
+    editing = -1;
+  };
+  const fieldKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") commit();
+    if (e.key === "Escape") editing = -1;
+  };
+
+  // settings: row-by-row update, sign out other devices
+  let rows = state([
+    { k: "Display name", v: "Mara Lopes" },
+    { k: "Email", v: "mara@northwind.test" },
+    { k: "Job title", v: "Design lead" },
+  ]);
+  let openRow = state(-1);
+  let rowDraft = state("");
+  let rowErr = state("");
+  const openUpdate = (i: number) => {
+    openRow = i;
+    rowDraft = rows[i].v;
+    rowErr = "";
+  };
+  const saveRow = (e: Event) => {
+    e.preventDefault();
+    const v = rowDraft.trim();
+    if (!v) return (rowErr = "Can't be empty");
+    if (rows[openRow].k === "Email" && !/^\S+@\S+\.\S+$/.test(v))
+      return (rowErr = "Enter a valid email");
+    rows = rows.map((r, j) => (j === openRow ? { ...r, v } : r));
+    openRow = -1;
+  };
+  let devs = state(devices);
+  const signOut = (n: string) => (devs = devs.filter((d) => d.name !== n));
+
+  // employee: overview / time off
+  let empTab = state("Overview");
+  let requested = state(false);
+
+  // vcard: copy a detail, download a .vcf
+  let copied = state("");
+  const copy = async (label: string, v: string) => {
+    copied = (await copyText(v)) ? label : "!" + label;
+    setTimeout(() => (copied = ""), 1600);
+  };
+  // href bindings drop data: URLs, so the .vcf is built as a Blob on click
+  let saved = state(false);
+  const saveVcf = () => {
+    const card = [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      "FN:Mara Lopes",
+      "TITLE:Design lead",
+      "EMAIL:" + contact[0].value,
+      "TEL:" + contact[1].value,
+      "URL:https://" + contact[2].value,
+      "END:VCARD",
+    ].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([card], { type: "text/vcard" }));
+    a.download = "mara-lopes.vcf";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href));
+    saved = true;
+  };
+  const copyLabel = (label: string) =>
+    copied === label
+      ? "Copied"
+      : copied === "!" + label
+        ? "Copy failed"
+        : "Copy";
+
+  // badges: filter earned / locked, open one
+  let badgeFilter = state("All");
+  const shownBadges = derived(() =>
+    badgeFilter === "All"
+      ? badges
+      : badges.filter((b) => (badgeFilter === "Earned") === !!b.got),
+  );
+  let badge = state(badges[0].name);
+  const current = derived(
+    () => badges.find((b) => b.name === badge) ?? badges[0],
+  );
+  const earned = badges.filter((b) => b.got).length;
+
+  // complete: checklist drives a strength meter
+  let done = state(steps.map((s) => s.done));
+  const score = derived(() =>
+    steps.reduce((a, s, i) => a + (done[i] ? s.pts : 0), 0),
+  );
+  const strength = derived(() =>
+    score >= 100
+      ? "All-star"
+      : score >= 70
+        ? "Advanced"
+        : score >= 40
+          ? "Intermediate"
+          : "Beginner",
+  );
+  const toggleStep = (i: number) =>
+    (done = done.map((v, j) => (j === i ? !v : v)));
+
+  // links: link-in-bio, owner can show click insights
+  let insights = state(false);
+  let clicks = state(links.map((l) => l.clicks));
+  const hit = (e: Event, i: number) => {
+    e.preventDefault();
+    clicks = clicks.map((c, j) => (j === i ? c + 1 : c));
+  };
+  let linkCopied = state(false);
+  const copyProfile = async () => {
+    linkCopied = await copyText("https://links.test/mara");
+    setTimeout(() => (linkCopied = false), 1600);
+  };
+
+  // reviews: filter by stars
+  let stars = state(0);
+  const shownReviews = derived(() =>
+    stars ? reviews.filter((r) => r.stars === stars) : reviews,
+  );
+  const starCount = (n: number) => reviews.filter((r) => r.stars === n).length;
+  const starIcons = [1, 2, 3, 4, 5];
+
+  // switcher: active account on this device
+  let active = state(0);
+  let menuOpen = state(true);
+  let signedOut = state<number[]>([]);
+  const others = derived(() =>
+    accounts
+      .map((a, i) => ({ ...a, i }))
+      .filter((a) => !signedOut.includes(a.i)),
+  );
+  const switchTo = (i: number) => (active = i);
+  const signOutOthers = () =>
+    (signedOut = accounts.map((_, i) => i).filter((i) => i !== active));
+
+  // privacy: who sees each field, preview as someone else
+  let who = state(privFields.map((f) => f.who));
+  let viewAs = state("You");
+  const viewers = ["You", "Connection", "Public"];
+  const visible = (i: number) =>
+    viewAs === "You" ||
+    who[i] === "Everyone" ||
+    (viewAs === "Connection" && who[i] === "Connections");
+  const setWho = (i: number, e: Event) =>
+    (who = who.map((w, j) => (j === i ? val(e) : w)));
+  const hiddenNote = derived(() => {
+    const n = privFields.filter((_, i) => !visible(i)).length;
+    if (viewAs === "You") return "You see everything on your own profile";
+    return n
+      ? n +
+          " hidden from " +
+          (viewAs === "Public" ? "the public" : "connections")
+      : "Nothing hidden";
+  });
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "contrib") {
+      <div
+        class="grid grid-cols-[240px_minmax(0,1fr)] gap-8 @max-3xl:grid-cols-1"
+      >
+        <aside class="grid content-start gap-3">
+          <span [class]="disc(0, 'size-24 text-2xl')">ML</span>
+          <div>
+            <h2 class="t-h3">Mara Lopes</h2>
+            <p class="muted">maralopes</p>
+          </div>
+          <p class="text-sm">Design engineer. Tokens, type and tooling.</p>
+          <p class="text-muted flex items-center gap-1.5 text-sm">
+            <icon name="lucide:users" class="size-4" /><b class="text-fg"
+              >412</b
+            >
+            followers · <b class="text-fg">88</b> following
+          </p>
+          <button type="button" class="btn btn-ghost">Edit profile</button>
+        </aside>
+        <div class="grid min-w-0 content-start gap-6">
+          <div class="grid gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-semibold" aria-live="polite">
+                {{ fmt(total) }} contributions in {{ year }}
+              </h3>
+              <div class="flex gap-1" role="group" aria-label="Year">
+                @for (y of years; track y) {
+                  <button
+                    type="button"
+                    [class]="chip(year === y)"
+                    [aria-pressed]="String(year === y)"
+                    (click)="pickYear(y)"
+                  >
+                    {{ y }}
+                  </button>
+                }
+              </div>
+            </div>
+            <div class="card grid gap-3 p-4">
+              <div class="overflow-x-auto pb-1">
+                <div
+                  class="grid w-max grid-flow-col grid-rows-7 gap-[3px]"
+                  (click)="pickDay($event)"
+                >
+                  @for (n of days; track $index) {
+                    <span
+                      [class]="
+                        level(n) + (day === $index ? ' ring-fg ring-2' : '')
+                      "
+                      [data-i]="$index"
+                      [title]="n + ' contributions'"
+                    ></span>
+                  }
+                </div>
+              </div>
+              <div
+                class="text-muted flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <span aria-live="polite">
+                  @if (day >= 0) {
+                    <b class="text-fg">{{ days[day] }} contributions</b> on
+                    {{ dayName(day) }}
+                  } @else {
+                    Click a day for its count
+                  }
+                </span>
+                <span class="flex items-center gap-1"
+                  >Less <span [class]="level(0)"></span
+                  ><span [class]="level(2)"></span
+                  ><span [class]="level(5)"></span
+                  ><span [class]="level(9)"></span> More</span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="grid gap-3">
+            <h3 class="font-semibold">Pinned</h3>
+            <ul class="grid grid-cols-2 gap-3 @max-2xl:grid-cols-1">
+              @for (r of pinned; track r.name) {
+                <li class="card grid gap-2 p-4">
+                  <a
+                    href="#"
+                    class="text-accent flex items-center gap-2 font-semibold hover:underline"
+                    ><icon name="lucide:book-marked" class="size-4" />{{
+                      r.name
+                    }}</a
+                  >
+                  <p class="text-muted text-sm">{{ r.about }}</p>
+                  <p class="text-muted flex gap-4 text-xs">
+                    <span class="flex items-center gap-1"
+                      ><span class="bg-accent-3 size-2.5 rounded-full"></span
+                      >{{ r.lang }}</span
+                    >
+                    <span class="flex items-center gap-1"
+                      ><icon name="lucide:star" class="size-3.5" />{{
+                        fmt(r.stars)
+                      }}</span
+                    >
+                  </p>
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "stats") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_300px] gap-8 @max-3xl:grid-cols-1"
+      >
+        <div class="grid content-start gap-6">
+          <div class="flex flex-wrap items-center gap-4">
+            <span [class]="disc(1, 'size-20 text-2xl')">ML</span>
+            <div>
+              <h2 class="t-h3">Mara</h2>
+              <p class="muted text-sm">
+                Joined March 2023 · Learning Spanish, Japanese
+              </p>
+            </div>
+          </div>
+          <div>
+            <h3 class="mb-3 font-semibold">Statistics</h3>
+            <ul class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+              <li class="card bg-warning-soft flex items-center gap-3 p-4">
+                <icon name="lucide:flame" class="text-warning size-7" />
+                <span class="grid leading-tight"
+                  ><b class="text-step-1">{{ learner.streak }}</b
+                  ><span class="t-small muted">Day streak</span></span
+                >
+              </li>
+              <li class="card flex items-center gap-3 p-4">
+                <icon name="lucide:zap" class="text-accent size-7" />
+                <span class="grid leading-tight"
+                  ><b class="text-step-1">{{ fmt(learner.xp) }}</b
+                  ><span class="t-small muted">Total XP</span></span
+                >
+              </li>
+              <li class="card flex items-center gap-3 p-4">
+                <icon name="lucide:gem" class="text-accent-2 size-7" />
+                <span class="grid leading-tight"
+                  ><b class="text-step-1">{{ learner.league }}</b
+                  ><span class="t-small muted">Current league</span></span
+                >
+              </li>
+              <li class="card flex items-center gap-3 p-4">
+                <icon name="lucide:medal" class="text-accent-3 size-7" />
+                <span class="grid leading-tight"
+                  ><b class="text-step-1">{{ learner.top3 }}</b
+                  ><span class="t-small muted">Top 3 finishes</span></span
+                >
+              </li>
+            </ul>
+          </div>
+          <div class="card grid gap-4 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-semibold">{{ weekTotal }} XP this week</h3>
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  class="accent-[var(--accent)]"
+                  [checked]="compare"
+                  (change)="compare = !compare"
+                />
+                Compare with {{ friends[0].name.split(" ")[0] }}
+              </label>
+            </div>
+            <div
+              class="grid h-36 grid-cols-7 items-end gap-2"
+              role="img"
+              aria-label="XP per day"
+            >
+              @for (w of weekXp; track w.d) {
+                <div class="grid h-full grid-rows-[1fr_auto] gap-1">
+                  <div class="flex items-end justify-center gap-1">
+                    <span
+                      class="bg-accent w-3 rounded-t-sm"
+                      [style]="bar(w.you)"
+                    ></span>
+                    @if (compare) {
+                      <span
+                        class="bg-accent-2/50 w-3 rounded-t-sm"
+                        [style]="bar(w.friend)"
+                      ></span>
+                    }
+                  </div>
+                  <span class="text-muted text-center text-xs">{{ w.d }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+        <aside class="card grid content-start gap-1 p-3">
+          <h3 class="px-2 pt-1 pb-2 font-semibold">Friends</h3>
+          @for (f of friends; track f.name) {
+            <div
+              class="rounded-theme grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-2"
+            >
+              <span [class]="disc($index, 'size-9 text-xs')">{{
+                initials(f.name)
+              }}</span>
+              <span class="grid leading-tight"
+                ><b class="truncate text-sm">{{ f.name }}</b
+                ><span class="t-small muted">{{ fmt(f.xp) }} XP</span></span
+              >
+              <button
+                type="button"
+                [class]="
+                  'btn px-2.5 py-1 text-xs ' +
+                  (follows[$index] ? 'btn-ghost' : 'btn-primary')
+                "
+                [aria-pressed]="String(follows[$index])"
+                [aria-label]="
+                  (follows[$index] ? 'Unfollow ' : 'Follow ') + f.name
+                "
+                (click)="toggleFriend($index)"
+              >
+                {{ follows[$index] ? "Following" : "Follow" }}
+              </button>
+            </div>
+          }
+        </aside>
+      </div>
+    } @else if (variant === "sidebar") {
+      <div
+        class="grid grid-cols-[260px_minmax(0,1fr)] gap-10 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <aside
+          class="card grid content-start justify-items-center gap-3 p-6 text-center"
+        >
+          <span [class]="disc(2, 'size-24 text-2xl')">ML</span>
+          <div>
+            <h2 class="t-h3">Mara Lopes</h2>
+            <p class="muted text-sm">@maralopes</p>
+          </div>
+          <p class="text-sm">
+            Designer learning to code. Documenting the journey.
+          </p>
+          <div class="border-border grid w-full grid-cols-2 border-y py-3">
+            <span class="grid"
+              ><b>128</b><span class="t-small muted">Followers</span></span
+            >
+            <span class="grid"
+              ><b>64</b><span class="t-small muted">Following</span></span
+            >
+          </div>
+          <p class="text-muted grid gap-1 text-xs">
+            <span>Lisbon, Portugal</span><span>Last active 5 minutes ago</span
+            ><span>Joined Oct 1, 2025</span>
+          </p>
+          <button type="button" class="btn btn-ghost w-full">
+            Edit profile
+          </button>
+        </aside>
+        <div class="grid min-w-0 content-start gap-5">
+          <div
+            class="border-border flex gap-6 border-b"
+            role="tablist"
+            aria-label="Profile"
+          >
+            @for (t of ["Courses", "Certificates"]; track t) {
+              <button
+                type="button"
+                role="tab"
+                [id]="id('pf-side-' + t)"
+                [aria-selected]="String(sideTab === t)"
+                [class]="tab(sideTab === t)"
+                (click)="sideTab = t"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+          <div
+            role="tabpanel"
+            [aria-labelledby]="id('pf-side-' + sideTab)"
+            class="grid gap-3"
+          >
+            @if (sideTab === "Courses") {
+              @for (c of courses; track c.title) {
+                <a
+                  href="#"
+                  class="card hover:bg-surface-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4"
+                >
+                  <span class="grid gap-1">
+                    <span class="text-muted font-mono text-xs">{{
+                      c.kind
+                    }}</span>
+                    <b class="truncate">{{ c.title }}</b>
+                    <span
+                      class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+                      ><span
+                        class="bg-accent block h-full rounded-full"
+                        [style]="pct(c.pct)"
+                      ></span
+                    ></span>
+                  </span>
+                  <span class="text-sm font-semibold">{{ c.pct }}%</span>
+                </a>
+              }
+            } @else {
+              @for (c of certs; track c.title) {
+                <div class="card flex items-center gap-3 p-4">
+                  <icon
+                    name="lucide:award"
+                    class="text-accent size-6 flex-none"
+                  />
+                  <span class="grid min-w-0 flex-1"
+                    ><b class="truncate">{{ c.title }}</b
+                    ><span class="t-small muted"
+                      >Earned {{ c.date }}</span
+                    ></span
+                  >
+                  <a
+                    href="#"
+                    class="text-accent text-sm font-medium hover:underline"
+                    >View</a
+                  >
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "fields") {
+      <div class="mx-auto grid max-w-[640px] gap-6">
+        <div class="flex items-center gap-4">
+          <span [class]="disc(0, 'size-16 text-xl')">ML</span>
+          <div>
+            <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+              Person
+            </p>
+            <h2 class="t-h2">Mara Lopes</h2>
+          </div>
+        </div>
+        <dl class="grid gap-1">
+          @for (f of fields; track f.key) {
+            <div
+              class="grid grid-cols-[150px_minmax(0,1fr)] items-center gap-3 @max-md:grid-cols-[110px_minmax(0,1fr)]"
+            >
+              <dt class="text-muted flex items-center gap-2 text-sm">
+                <profile-icon [name]="f.icon" cls="size-4" />{{ f.key }}
+              </dt>
+              <dd>
+                @if (editing === $index) {
+                  <input
+                    class="input w-full py-1.5 text-sm"
+                    [id]="id('pf-field-' + $index)"
+                    [value]="draft"
+                    [aria-label]="f.key"
+                    (input)="draft = val($event)"
+                    (keydown)="fieldKey($event)"
+                    (blur)="commit()"
+                  />
+                } @else {
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 rounded-theme w-full truncate px-2 py-1.5 text-left text-sm"
+                    [aria-label]="'Edit ' + f.key + ': ' + values[$index]"
+                    (click)="startEdit($index)"
+                  >
+                    {{ values[$index] }}
+                  </button>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+        <p class="text-muted text-xs">
+          Click a value to edit. Enter saves, Escape cancels.
+        </p>
+      </div>
+    } @else if (variant === "settings") {
+      <div class="mx-auto grid max-w-[680px] gap-8">
+        <div
+          class="card divide-border grid grid-cols-3 divide-x p-0 @max-md:grid-cols-1 @max-md:divide-x-0 @max-md:divide-y"
+        >
+          <div class="p-4">
+            <p class="t-small muted">Organisation</p>
+            <b>Northwind</b>
+          </div>
+          <div class="p-4">
+            <p class="t-small muted">Role</p>
+            <b>Admin</b>
+          </div>
+          <div class="p-4">
+            <p class="t-small muted">Joined</p>
+            <b>Oct 2, 2025</b>
+          </div>
+        </div>
+        <div class="card divide-border grid divide-y p-0">
+          @for (r of rows; track r.k) {
+            <div class="grid gap-3 p-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="grid min-w-0"
+                  ><span class="t-small muted">{{ r.k }}</span
+                  ><b class="truncate">{{ r.v }}</b></span
+                >
+                @if (openRow !== $index) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost py-1 text-sm"
+                    (click)="openUpdate($index)"
+                  >
+                    Update
+                  </button>
+                }
+              </div>
+              @if (openRow === $index) {
+                <form class="grid gap-2" (submit)="saveRow($event)">
+                  <input
+                    class="input w-full"
+                    [value]="rowDraft"
+                    [aria-label]="'New ' + r.k.toLowerCase()"
+                    [aria-invalid]="rowErr ? 'true' : 'false'"
+                    (input)="rowDraft = val($event)"
+                  />
+                  <div class="flex flex-wrap items-center justify-end gap-2">
+                    <p class="text-danger mr-auto text-sm" aria-live="polite">
+                      {{ rowErr }}
+                    </p>
+                    <button
+                      type="button"
+                      class="btn btn-ghost py-1 text-sm"
+                      (click)="openRow = -1"
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary py-1 text-sm">
+                      Save
+                    </button>
+                  </div>
+                </form>
+              }
+            </div>
+          }
+        </div>
+        <div class="grid gap-3">
+          <h3 class="font-semibold">Signed-in devices</h3>
+          <ul class="card divide-border grid divide-y p-0">
+            @for (d of devs; track d.name) {
+              <li class="flex items-center gap-3 p-4">
+                @if (d.name.includes("iPhone")) {
+                  <icon
+                    name="lucide:smartphone"
+                    class="text-muted size-5 flex-none"
+                  />
+                } @else {
+                  <icon
+                    name="lucide:monitor"
+                    class="text-muted size-5 flex-none"
+                  />
+                }
+                <span class="grid min-w-0 flex-1"
+                  ><b class="truncate text-sm">{{ d.name }}</b
+                  ><span class="t-small muted"
+                    >{{ d.where }} · {{ d.when }}</span
+                  ></span
+                >
+                @if (d.current) {
+                  <span
+                    class="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-semibold"
+                    >This device</span
+                  >
+                } @else {
+                  <button
+                    type="button"
+                    class="text-danger text-sm font-medium hover:underline"
+                    (click)="signOut(d.name)"
+                  >
+                    Sign out
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "employee") {
+      <div class="mx-auto grid max-w-[820px] gap-6">
+        <div class="card flex flex-wrap items-center gap-5 p-6">
+          <span [class]="disc(3, 'size-20 text-2xl')">ML</span>
+          <div class="min-w-0 flex-1">
+            <h2 class="t-h3">Mara Lopes</h2>
+            <p class="muted">{{ employee.role }}</p>
+            <p class="text-muted mt-1 flex items-center gap-1.5 text-sm">
+              <icon name="lucide:clock" class="size-4" />{{
+                employee.local
+              }}
+              local time · {{ employee.tz }}
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="btn btn-ghost">View profile</button>
+            <button type="button" class="btn btn-primary">Edit</button>
+          </div>
+        </div>
+        <div
+          class="border-border flex gap-6 border-b"
+          role="tablist"
+          aria-label="Employee"
+        >
+          @for (t of ["Overview", "Time off"]; track t) {
+            <button
+              type="button"
+              role="tab"
+              [id]="id('pf-emp-' + t.replace(' ', '-'))"
+              [aria-selected]="String(empTab === t)"
+              [class]="tab(empTab === t)"
+              (click)="empTab = t"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+        <div
+          role="tabpanel"
+          [aria-labelledby]="id('pf-emp-' + empTab.replace(' ', '-'))"
+        >
+          @if (empTab === "Overview") {
+            <div class="grid grid-cols-2 gap-4 @max-2xl:grid-cols-1">
+              <div class="card grid gap-3 p-5">
+                <h3 class="font-semibold">Department</h3>
+                <div class="flex -space-x-2">
+                  @for (m of deptMates; track m) {
+                    <span
+                      [class]="
+                        disc(
+                          $index,
+                          'size-9 text-xs ring-2 ring-[var(--surface)]'
+                        )
+                      "
+                      [title]="m"
+                      >{{ initials(m) }}</span
+                    >
+                  }
+                </div>
+                <p class="text-sm">
+                  <b>{{ employee.dept }}</b> · {{ deptMates.length + 1 }} people
+                </p>
+                <p class="text-muted text-sm">
+                  Reports to <b class="text-fg">{{ employee.manager }}</b>
+                </p>
+              </div>
+              <div class="card grid gap-3 p-5">
+                <h3 class="font-semibold">Workplace</h3>
+                <div
+                  class="bg-surface-2 rounded-theme grid h-24 place-items-center"
+                >
+                  <icon name="lucide:map-pin" class="text-accent size-7" />
+                </div>
+                <p class="text-sm">
+                  <b>{{ employee.office }}</b>
+                </p>
+                <p class="text-muted text-sm">{{ employee.address }}</p>
+              </div>
+            </div>
+          } @else {
+            <div class="grid gap-4">
+              @for (t of timeOff; track t.kind) {
+                <div class="card grid gap-2 p-4">
+                  <div class="flex justify-between text-sm">
+                    <b>{{ t.kind }}</b><span class="muted"
+                      >{{ t.left }} of {{ t.total }} days left</span
+                    >
+                  </div>
+                  <span class="bg-surface-2 h-2 overflow-hidden rounded-full"
+                    ><span
+                      class="bg-accent block h-full rounded-full"
+                      [style]="pct((t.left / t.total) * 100)"
+                    ></span
+                  ></span>
+                </div>
+              }
+              <div class="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="requested"
+                  (click)="requested = true"
+                >
+                  Request time off
+                </button>
+                @if (requested) {
+                  <p class="text-success text-sm" role="status">
+                    Request sent to {{ employee.manager }}
+                  </p>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "vcard") {
+      <div class="card mx-auto grid max-w-[480px] gap-5 p-6">
+        <div class="flex items-center gap-4">
+          <span [class]="disc(0, 'size-16 text-xl')">ML</span>
+          <div class="min-w-0">
+            <h2 class="t-h3">Mara Lopes</h2>
+            <p class="muted text-sm">Design lead · Northwind Health</p>
+          </div>
+        </div>
+        <ul class="divide-border grid divide-y">
+          @for (c of contact; track c.label) {
+            <li
+              class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-3"
+            >
+              <profile-icon [name]="c.icon" cls="text-muted size-4" />
+              <span class="grid min-w-0"
+                ><span class="t-small muted">{{ c.label }}</span
+                ><span class="truncate text-sm">{{ c.value }}</span></span
+              >
+              <button
+                type="button"
+                class="btn btn-ghost px-2.5 py-1 text-xs"
+                [aria-label]="'Copy ' + c.label.toLowerCase()"
+                (click)="copy(c.label, c.value)"
+              >
+                {{ copyLabel(c.label) }}
+              </button>
+            </li>
+          }
+        </ul>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-primary flex-1"
+            (click)="saveVcf()"
+          >
+            <icon name="lucide:contact" class="size-4" />
+            {{ saved ? "Saved to downloads" : "Add to contacts" }}
+          </button>
+          <a class="btn btn-ghost" href="#"
+            ><icon name="lucide:qr-code" class="size-4" /> QR</a
+          >
+        </div>
+      </div>
+    } @else if (variant === "badges") {
+      <div class="mx-auto grid max-w-[860px] gap-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="t-h2">Achievements</h2>
+            <p class="muted">{{ earned }} of {{ badges.length }} unlocked</p>
+          </div>
+          <div class="flex gap-2" role="group" aria-label="Show">
+            @for (f of ["All", "Earned", "Locked"]; track f) {
+              <button
+                type="button"
+                [class]="chip(badgeFilter === f)"
+                [aria-pressed]="String(badgeFilter === f)"
+                (click)="badgeFilter = f"
+              >
+                {{ f }}
+              </button>
+            }
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_260px] gap-6 @max-2xl:grid-cols-1"
+        >
+          <ul class="grid grid-cols-4 gap-3 @max-md:grid-cols-3">
+            @for (b of shownBadges; track b.name) {
+              <li>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme grid w-full justify-items-center gap-2 border p-3 text-center transition-colors ' +
+                    (badge === b.name
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border hover:bg-surface-2')
+                  "
+                  [aria-pressed]="String(badge === b.name)"
+                  (click)="badge = b.name"
+                >
+                  <span
+                    [class]="
+                      'grid size-12 place-items-center rounded-full ' +
+                      (b.got
+                        ? 'bg-accent text-on-accent'
+                        : 'bg-surface-2 text-muted')
+                    "
+                  >
+                    <profile-icon
+                      [name]="b.got ? b.icon : 'lucide:lock'"
+                      cls="size-5"
+                    />
+                  </span>
+                  <span class="text-xs font-medium">{{ b.name }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+          <div class="card grid content-start gap-3 p-5" aria-live="polite">
+            <span
+              [class]="
+                'grid size-16 place-items-center rounded-full ' +
+                (current.got
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-surface-2 text-muted')
+              "
+            >
+              <profile-icon [name]="current.icon" cls="size-7" />
+            </span>
+            <h3 class="t-h3">{{ current.name }}</h3>
+            @if (current.got) {
+              <p class="text-success text-sm">Unlocked {{ current.got }}</p>
+            } @else {
+              <p class="text-muted text-sm">{{ current.need }}</p>
+              <span class="bg-surface-2 h-2 overflow-hidden rounded-full"
+                ><span
+                  class="bg-accent block h-full rounded-full"
+                  [style]="pct(current.pct)"
+                ></span
+              ></span>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "complete") {
+      <div class="mx-auto grid max-w-[560px] gap-5">
+        <div class="card grid gap-4 p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="t-h3">Profile strength</h2>
+            <b class="text-accent" aria-live="polite">{{ strength }}</b>
+          </div>
+          <div
+            class="bg-surface-2 h-2.5 overflow-hidden rounded-full"
+            role="progressbar"
+            aria-label="Profile strength"
+            [aria-valuenow]="score"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span
+              class="bg-accent block h-full rounded-full transition-[width]"
+              [style]="pct(score)"
+            ></span>
+          </div>
+          <p class="text-muted text-sm">
+            {{ score }}% complete.
+            @if (score < 100) {
+              Profiles marked All-star get found more often in search.
+            } @else {
+              You're all set.
+            }
+          </p>
+          <ul class="grid gap-1">
+            @for (s of steps; track s.t) {
+              <li>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded-theme flex w-full items-center gap-3 p-2 text-left text-sm"
+                  [aria-pressed]="String(done[$index])"
+                  (click)="toggleStep($index)"
+                >
+                  <span
+                    [class]="
+                      'grid size-5 flex-none place-items-center rounded-full border ' +
+                      (done[$index]
+                        ? 'border-accent bg-accent text-on-accent'
+                        : 'border-border')
+                    "
+                  >
+                    @if (done[$index]) {
+                      <icon name="lucide:check" class="size-3.5" />
+                    }
+                  </span>
+                  <span
+                    [class]="
+                      'flex-1 ' +
+                      (done[$index] ? 'text-muted line-through' : '')
+                    "
+                    >{{ s.t }}</span
+                  >
+                  <span class="text-muted text-xs">+{{ s.pts }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "links") {
+      <div
+        class="mx-auto grid max-w-[440px] justify-items-center gap-5 text-center"
+      >
+        <span [class]="disc(1, 'size-24 text-2xl')">ML</span>
+        <div>
+          <h2 class="t-h3">@maralopes</h2>
+          <p class="muted text-sm">Type, tokens and the occasional print.</p>
+        </div>
+        <ul class="grid w-full gap-3">
+          @for (l of links; track l.t) {
+            <li>
+              <a
+                href="#"
+                class="card hover:bg-surface-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 text-left transition-colors"
+                (click)="hit($event, $index)"
+              >
+                <profile-icon [name]="l.icon" cls="text-accent size-5" />
+                <span class="truncate font-medium">{{ l.t }}</span>
+                @if (insights) {
+                  <span class="text-muted text-xs"
+                    >{{ fmt(clicks[$index]) }} clicks</span
+                  >
+                } @else {
+                  <icon
+                    name="lucide:arrow-up-right"
+                    class="text-muted size-4"
+                  />
+                }
+              </a>
+            </li>
+          }
+        </ul>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            [class]="chip(insights)"
+            [aria-pressed]="String(insights)"
+            (click)="insights = !insights"
+          >
+            <icon
+              name="lucide:bar-chart-3"
+              class="mr-1 inline size-4"
+            />Insights
+          </button>
+          <button
+            type="button"
+            [class]="chip(linkCopied)"
+            (click)="copyProfile()"
+          >
+            <icon name="lucide:link" class="mr-1 inline size-4" />{{
+              linkCopied ? "Link copied" : "Copy link"
+            }}
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "reviews") {
+      <div
+        class="grid grid-cols-[300px_minmax(0,1fr)] gap-10 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+      >
+        <aside class="grid content-start gap-4">
+          <div class="card grid grid-cols-[1fr_auto] items-center gap-4 p-6">
+            <div class="grid justify-items-center gap-2 text-center">
+              <span [class]="disc(2, 'size-20 text-2xl')">ML</span>
+              <b class="t-h3">Mara</b>
+              <span class="t-small muted flex items-center gap-1"
+                ><icon
+                  name="lucide:badge-check"
+                  class="text-accent size-4"
+                />Superhost</span
+              >
+            </div>
+            <dl class="divide-border grid divide-y text-left">
+              <div class="pb-2">
+                <dt class="text-step-1 font-bold">{{ host.reviews }}</dt>
+                <dd class="t-small muted">Reviews</dd>
+              </div>
+              <div class="py-2">
+                <dt class="text-step-1 font-bold">{{ host.rating }}★</dt>
+                <dd class="t-small muted">Rating</dd>
+              </div>
+              <div class="pt-2">
+                <dt class="text-step-1 font-bold">{{ host.years }}</dt>
+                <dd class="t-small muted">Years hosting</dd>
+              </div>
+            </dl>
+          </div>
+          <ul class="grid gap-2 text-sm">
+            <li class="flex items-center gap-2">
+              <icon name="lucide:shield-check" class="size-4" />Identity
+              verified
+            </li>
+            <li class="flex items-center gap-2">
+              <icon name="lucide:message-circle" class="size-4" />Response rate
+              {{ host.rate }}
+            </li>
+            <li class="flex items-center gap-2">
+              <icon name="lucide:timer" class="size-4" />Responds
+              {{ host.reply }}
+            </li>
+          </ul>
+        </aside>
+        <div class="grid min-w-0 content-start gap-4">
+          <h2 class="t-h3">What guests say</h2>
+          <div
+            class="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Filter by rating"
+          >
+            <button
+              type="button"
+              [class]="chip(stars === 0)"
+              [aria-pressed]="String(stars === 0)"
+              (click)="stars = 0"
+            >
+              All
+            </button>
+            @for (n of [5, 4, 3]; track n) {
+              <button
+                type="button"
+                [class]="chip(stars === n)"
+                [aria-pressed]="String(stars === n)"
+                (click)="stars = n"
+              >
+                {{ n }}★ <span class="opacity-70">{{ starCount(n) }}</span>
+              </button>
+            }
+          </div>
+          <ul
+            class="grid grid-cols-2 gap-4 @max-2xl:grid-cols-1"
+            aria-live="polite"
+          >
+            @for (r of shownReviews; track r.name + r.when) {
+              <li class="card grid content-start gap-2 p-4">
+                <div class="flex items-center gap-3">
+                  <span [class]="disc($index, 'size-9 text-xs')">{{
+                    initials(r.name)
+                  }}</span>
+                  <span class="grid leading-tight"
+                    ><b class="text-sm">{{ r.name }}</b
+                    ><span class="t-small muted">{{ r.from }}</span></span
+                  >
+                </div>
+                <p class="flex items-center gap-1 text-xs">
+                  @for (s of starIcons; track s) {
+                    <icon
+                      name="lucide:star"
+                      [class]="
+                        'size-3 ' +
+                        (s <= r.stars
+                          ? 'text-warning fill-current'
+                          : 'text-border')
+                      "
+                    />
+                  }
+                  <span class="text-muted ml-1">{{ r.when }}</span>
+                </p>
+                <p class="text-sm">{{ r.text }}</p>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "switcher") {
+      <div class="mx-auto grid max-w-[400px] gap-3">
+        <div class="card grid gap-4 p-5">
+          <div class="flex items-center gap-3">
+            <span [class]="disc(active, 'size-12 text-base')">{{
+              initials(accounts[active].name)
+            }}</span>
+            <span class="grid min-w-0 flex-1 leading-tight">
+              <b class="truncate">{{ accounts[active].name }}</b>
+              <span class="t-small muted truncate" aria-live="polite">{{
+                accounts[active].mail
+              }}</span>
+            </span>
+            <span
+              class="bg-accent-soft text-accent rounded-full px-2 py-0.5 text-xs font-semibold"
+              >{{ accounts[active].kind }}</span
+            >
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost justify-between"
+              [aria-expanded]="String(menuOpen)"
+              [aria-controls]="id('pf-switch')"
+              (click)="menuOpen = !menuOpen"
+            >
+              Switch account
+              <icon
+                name="lucide:chevron-down"
+                [class]="
+                  'size-4 transition-transform ' +
+                  (menuOpen ? 'rotate-180' : '')
+                "
+              />
+            </button>
+            <button
+              type="button"
+              class="text-muted text-sm hover:underline"
+              (click)="signOutOthers()"
+            >
+              Sign out of others
+            </button>
+          </div>
+          @if (menuOpen) {
+            <ul [id]="id('pf-switch')" class="grid gap-1">
+              @for (a of others; track a.i) {
+                <li>
+                  <button
+                    type="button"
+                    [class]="
+                      'rounded-theme grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-2 text-left ' +
+                      (a.i === active ? 'bg-accent-soft' : 'hover:bg-surface-2')
+                    "
+                    [aria-current]="a.i === active ? 'true' : 'false'"
+                    (click)="switchTo(a.i)"
+                  >
+                    <span [class]="disc(a.i, 'size-9 text-xs')">{{
+                      initials(a.name)
+                    }}</span>
+                    <span class="grid leading-tight"
+                      ><b class="truncate text-sm">{{ a.name }}</b
+                      ><span class="t-small muted truncate">{{
+                        a.mail
+                      }}</span></span
+                    >
+                    @if (a.i === active) {
+                      <icon name="lucide:check" class="text-accent size-4" />
+                    } @else if (a.unread) {
+                      <span
+                        class="bg-accent text-on-accent rounded-full px-1.5 text-xs font-semibold"
+                        >{{ a.unread }}</span
+                      >
+                    }
+                  </button>
+                </li>
+              }
+              <li>
+                <a
+                  href="#"
+                  class="hover:bg-surface-2 rounded-theme flex items-center gap-3 p-2 text-sm"
+                >
+                  <span
+                    class="border-border grid size-9 place-items-center rounded-full border border-dashed"
+                    ><icon name="lucide:plus" class="size-4"
+                  /></span>
+                  Add another account
+                </a>
+              </li>
+            </ul>
+          }
+        </div>
+      </div>
+    } @else {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-8 @max-3xl:grid-cols-1"
+      >
+        <div class="grid content-start gap-4">
+          <div>
+            <h2 class="t-h3">Who can see your details</h2>
+            <p class="muted text-sm">
+              Set each field, then preview your profile as someone else.
+            </p>
+          </div>
+          <ul class="card divide-border grid divide-y p-0">
+            @for (f of privFields; track f.key) {
+              <li
+                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3"
+              >
+                <span class="grid min-w-0"
+                  ><b class="text-sm">{{ f.key }}</b
+                  ><span class="t-small muted truncate">{{
+                    f.value
+                  }}</span></span
+                >
+                <select
+                  class="input flex-none py-1 text-sm"
+                  [aria-label]="f.key + ' visible to'"
+                  (change)="setWho($index, $event)"
+                >
+                  @for (a of audiences; track a) {
+                    <option
+                      [value]="a"
+                      [selected]="who[privFields.indexOf(f)] === a"
+                    >
+                      {{ a }}
+                    </option>
+                  }
+                </select>
+              </li>
+            }
+          </ul>
+        </div>
+        <div class="grid content-start gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-semibold">Preview</h3>
+            <div class="flex gap-1" role="group" aria-label="View as">
+              @for (v of viewers; track v) {
+                <button
+                  type="button"
+                  [class]="chip(viewAs === v)"
+                  [aria-pressed]="String(viewAs === v)"
+                  (click)="viewAs = v"
+                >
+                  {{ v }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="card grid gap-4 p-5">
+            <div class="flex items-center gap-3">
+              <span [class]="disc(0, 'size-12 text-base')">ML</span>
+              <span class="grid leading-tight"
+                ><b>Mara Lopes</b
+                ><span class="t-small muted">Design lead</span></span
+              >
+            </div>
+            <dl class="grid gap-2 text-sm">
+              @for (f of privFields; track f.key) {
+                <div class="grid grid-cols-[90px_minmax(0,1fr)] gap-2">
+                  <dt class="muted">{{ f.key }}</dt>
+                  @if (visible($index)) {
+                    <dd class="truncate">{{ f.value }}</dd>
+                  } @else {
+                    <dd class="text-muted flex items-center gap-1.5 italic">
+                      <icon name="lucide:lock" class="size-3.5" />Hidden
+                    </dd>
+                  }
+                </div>
+              }
+            </dl>
+            <p
+              class="text-muted flex items-center gap-1.5 text-xs"
+              aria-live="polite"
+            >
+              <icon name="lucide:eye-off" class="size-3.5" />{{ hiddenNote }}
+            </p>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

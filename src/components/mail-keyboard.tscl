@@ -1,0 +1,234 @@
+<script lang="ts">
+  import { tick } from "clarusjs/runtime";
+  import { mails, frame, commands, kbd } from "~/data/mail.ts";
+  // Superhuman's keyboard model: j/k (or arrows) move, e archives, s stars, u toggles read, Enter opens, Esc goes
+  // back, Ctrl/Cmd+K opens a command palette. The legend stays on screen so the keys are learned by using them.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let rows = state(mails.slice(0, 9).map((m) => ({ ...m, gone: false })));
+  let cur = state(0);
+  let reading = state(false);
+  let palette = state(false);
+  let q = state("");
+  let hi = state(0);
+  let flash = state("Click the list, then try j, k, e, s, u or Enter");
+
+  const live = derived(() => rows.filter((r) => !r.gone));
+  const at = derived(() => live[Math.min(cur, live.length - 1)]);
+  const found = derived(() =>
+    commands.filter((c) =>
+      c.label.toLowerCase().includes(q.trim().toLowerCase()),
+    ),
+  );
+  const patch = (id: number, p: object) =>
+    (rows = rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const run = async (k: string) => {
+    const r = at;
+    if (k === "j") cur = Math.min(live.length - 1, cur + 1);
+    else if (k === "k") cur = Math.max(0, cur - 1);
+    else if (!r) return;
+    else if (k === "e") {
+      const left = live.length - 1;
+      patch(r.id, { gone: true });
+      reading = false;
+      flash = "Archived “" + r.subject + "”";
+      cur = Math.max(0, Math.min(cur, left - 1));
+    } else if (k === "s") {
+      patch(r.id, { starred: !r.starred });
+      flash = r.starred ? "Unstarred" : "Starred";
+    } else if (k === "u") {
+      patch(r.id, { unread: !r.unread });
+      flash = r.unread ? "Marked read" : "Marked unread";
+    } else if (k === "enter") {
+      reading = true;
+      patch(r.id, { unread: false });
+    } else if (k === "esc") reading = false;
+    if (k === "j" || k === "k")
+      flash = (k === "j" ? "Next" : "Previous") + " conversation";
+    await tick();
+    document.getElementById(uid + "-list")?.focus();
+  };
+  const keyOf = (e: KeyboardEvent) =>
+    e.key === "ArrowDown"
+      ? "j"
+      : e.key === "ArrowUp"
+        ? "k"
+        : e.key === "Enter"
+          ? "enter"
+          : e.key === "Escape"
+            ? "esc"
+            : e.key.toLowerCase();
+  const onKey = async (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      return openPalette();
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = keyOf(e);
+    if (!["j", "k", "e", "s", "u", "enter", "esc"].includes(k)) return;
+    e.preventDefault();
+    run(k);
+  };
+  const openPalette = async () => {
+    palette = true;
+    q = "";
+    hi = 0;
+    await tick();
+    document.getElementById(uid + "-q")?.focus();
+  };
+  const closePalette = async () => {
+    palette = false;
+    await tick();
+    document.getElementById(uid + "-list")?.focus();
+  };
+  const pick = async (k: string) => {
+    palette = false;
+    await run(k);
+  };
+  const onQ = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    hi = 0;
+  };
+  const onPalKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown") hi = Math.min(found.length - 1, hi + 1);
+    else if (e.key === "ArrowUp") hi = Math.max(0, hi - 1);
+    else if (e.key === "Enter" && found[hi]) pick(found[hi].key);
+    else if (e.key === "Escape") closePalette();
+    else return;
+    e.preventDefault();
+  };
+  const rowCls = (i: number, unread: boolean) =>
+    "relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-2 text-sm @3xl:grid-cols-[10rem_minmax(0,1fr)_auto] " +
+    (i === cur ? "bg-accent-soft " : "") +
+    (unread ? "font-semibold" : "");
+</script>
+
+<div
+  [class]="frame + ' relative grid h-[34rem] grid-rows-[minmax(0,1fr)_auto]'"
+>
+  @if (reading && at) {
+    <article class="grid content-start gap-3 overflow-y-auto p-5">
+      <p class="text-muted text-xs">
+        <kbd [class]="kbd">Esc</kbd> back to inbox
+      </p>
+      <h3 class="t-h3">{{ at.subject }}</h3>
+      <p class="text-sm font-medium">
+        {{ at.from }} <span class="text-muted font-normal">{{ at.email }}</span>
+      </p>
+      <p class="text-sm leading-relaxed">{{ at.preview }}</p>
+      <button type="button" class="btn btn-ghost w-fit" (click)="run('esc')">
+        Back
+      </button>
+    </article>
+  }
+  <ul
+    [id]="uid + '-list'"
+    [hidden]="reading"
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto py-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-inset"
+    tabindex="0"
+    role="listbox"
+    aria-label="Inbox, keyboard driven"
+    [aria-activedescendant]="at ? uid + '-o-' + at.id : null"
+    (keydown)="onKey($event)"
+  >
+    @for (r of live; track r.id) {
+      <li
+        role="option"
+        [id]="uid + '-o-' + r.id"
+        [aria-selected]="$index === cur"
+        [class]="rowCls($index, r.unread)"
+        (click)="cur = $index"
+      >
+        @if ($index === cur) {
+          <span class="bg-accent absolute inset-y-0 left-0 w-1"></span>
+        }
+        <span class="flex min-w-0 items-center gap-1.5">
+          @if (r.starred) {
+            <icon name="lucide:star" class="text-warning size-3.5 flex-none" />
+          }
+          <span class="truncate">{{ r.from }}</span>
+        </span>
+        <span
+          class="text-muted truncate overflow-x-hidden font-normal @max-3xl:col-span-2 @max-3xl:row-start-2"
+          ><span class="text-fg">{{ r.subject }}</span> · {{ r.preview }}</span
+        >
+        <span
+          class="text-muted text-xs font-normal @max-3xl:col-start-2 @max-3xl:row-start-1"
+          >{{ r.time }}</span
+        >
+      </li>
+    } @empty {
+      <li class="text-muted p-10 text-center text-sm">
+        Inbox zero. Nicely done.
+      </li>
+    }
+  </ul>
+  <footer
+    class="border-border bg-surface-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 text-xs"
+  >
+    <span class="text-muted min-w-0 flex-1 truncate" role="status">{{
+      flash
+    }}</span>
+    @for (c of commands; track c.key) {
+      <span class="text-muted flex items-center gap-1 @max-3xl:hidden"
+        ><kbd [class]="kbd">{{ c.key === "enter" ? "↵" : c.key }}</kbd
+        >{{ c.short }}</span
+      >
+    }
+    <button
+      type="button"
+      class="btn btn-ghost px-2 py-0.5 text-xs"
+      (click)="openPalette()"
+    >
+      <kbd [class]="kbd">Ctrl K</kbd>Commands
+    </button>
+  </footer>
+  @if (palette) {
+    <div
+      class="bg-fg/20 absolute inset-0 z-10 grid place-items-start justify-center pt-12"
+      (click)="closePalette()"
+    >
+      <div
+        class="border-border bg-surface rounded-theme w-[min(26rem,calc(100%-2rem))] overflow-hidden border shadow-xl"
+        role="dialog"
+        aria-label="Command palette"
+        (click)="$event.stopPropagation()"
+      >
+        <input
+          [id]="uid + '-q'"
+          class="border-border w-full border-b bg-transparent px-4 py-3 text-sm outline-none"
+          placeholder="Type a command…"
+          role="combobox"
+          aria-expanded="true"
+          [aria-controls]="uid + '-cmds'"
+          [aria-activedescendant]="
+            found[hi] ? uid + '-c-' + found[hi].key : null
+          "
+          [value]="q"
+          (input)="onQ($event)"
+          (keydown)="onPalKey($event)"
+        />
+        <ul [id]="uid + '-cmds'" role="listbox" class="grid p-1">
+          @for (c of found; track c.key) {
+            <li
+              role="option"
+              [id]="uid + '-c-' + c.key"
+              [aria-selected]="$index === hi"
+              [class]="
+                'rounded-theme flex cursor-pointer items-center justify-between px-3 py-2 text-sm ' +
+                ($index === hi ? 'bg-accent-soft' : '')
+              "
+              (click)="pick(c.key)"
+            >
+              {{ c.label }}
+              <kbd [class]="kbd">{{ c.key === "enter" ? "↵" : c.key }}</kbd>
+            </li>
+          } @empty {
+            <li class="text-muted px-3 py-4 text-center text-sm">
+              No command matches.
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  }
+</div>

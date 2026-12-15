@@ -1,0 +1,157 @@
+<script lang="ts">
+  import { mails, accounts, frame, avatar } from "~/data/mail.ts";
+  // Apple Mail's All Inboxes / Spark's unified inbox: one list, a colour bar per account, chips to narrow it,
+  // and a reply that defaults to the address the mail was sent to.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let only = state(-1);
+  let open = state(0);
+  let from = state(0);
+  let draft = state("");
+  let sentTo = state("");
+
+  const list = derived(() =>
+    only < 0 ? mails : mails.filter((m) => m.account === only),
+  );
+  const unread = (a: number) =>
+    mails.filter((m) => (a < 0 || m.account === a) && m.unread).length;
+  const toggle = (id: number) => {
+    open = open === id ? 0 : id;
+    const m = mails.find((x) => x.id === id);
+    from = m ? m.account : 0;
+    draft = "";
+    sentTo = "";
+  };
+  const onFrom = (e: Event) => (from = +(e.target as HTMLSelectElement).value);
+  const onDraft = (e: Event) =>
+    (draft = (e.target as HTMLTextAreaElement).value);
+  const send = (to: string) => {
+    if (!draft.trim()) return;
+    sentTo = "Sent to " + to + " from " + accounts[from].email;
+    draft = "";
+  };
+  const chip = (a: number) =>
+    "flex flex-none items-center gap-2 rounded-full border px-3 py-1 text-sm " +
+    (only === a
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border bg-surface hover:bg-surface-2");
+  const wrong = (m: (typeof mails)[number]) => from !== m.account;
+</script>
+
+<div [class]="frame + ' grid h-[36rem] grid-rows-[auto_minmax(0,1fr)]'">
+  <div
+    class="border-border flex gap-2 overflow-x-auto border-b p-3"
+    role="group"
+    aria-label="Accounts"
+  >
+    <button
+      type="button"
+      [class]="chip(-1)"
+      [aria-pressed]="only === -1"
+      (click)="only = -1"
+    >
+      <icon name="lucide:inbox" class="size-4" />All inboxes
+      <span class="text-muted text-xs">{{ unread(-1) }}</span>
+    </button>
+    @for (a of accounts; track a.name) {
+      <button
+        type="button"
+        [class]="chip($index)"
+        [aria-pressed]="only === $index"
+        (click)="only = $index"
+      >
+        <span [class]="'size-2.5 rounded-full ' + a.dot"></span>{{ a.name }}
+        <span class="text-muted text-xs">{{ unread($index) }}</span>
+      </button>
+    }
+  </div>
+  <ul
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto"
+  >
+    @for (m of list; track m.id) {
+      <li class="border-border relative border-b">
+        <span
+          [class]="'absolute inset-y-0 left-0 w-1 ' + accounts[m.account].dot"
+          aria-hidden="true"
+        ></span>
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 pr-4 pl-5 text-left text-sm"
+          [aria-expanded]="open === m.id"
+          [aria-controls]="uid + '-p-' + m.id"
+          (click)="toggle(m.id)"
+        >
+          <span [class]="'truncate ' + (m.unread ? 'font-semibold' : '')">{{
+            m.from
+          }}</span>
+          <span class="text-muted text-xs">{{ m.time }}</span>
+          <span class="truncate">{{ m.subject }}</span>
+          <span class="text-muted truncate text-xs"
+            >to {{ accounts[m.account].name }}</span
+          >
+        </button>
+        @if (open === m.id) {
+          <div
+            [id]="uid + '-p-' + m.id"
+            class="bg-surface-2/60 grid gap-3 py-3 pr-4 pl-5 text-sm"
+          >
+            <p>{{ m.preview }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <span [class]="avatar + ' size-7'">MO</span>
+              <label class="text-muted" [for]="uid + '-from-' + m.id"
+                >Reply from</label
+              >
+              <select
+                [id]="uid + '-from-' + m.id"
+                class="input flex-none py-1 text-sm"
+                (change)="onFrom($event)"
+              >
+                @for (a of accounts; track a.email) {
+                  <option [value]="$index" [selected]="from === $index">
+                    {{ a.email }}
+                  </option>
+                }
+              </select>
+            </div>
+            @if (wrong(m)) {
+              <p
+                class="bg-warning-soft rounded-theme flex items-center gap-2 px-3 py-2 text-xs"
+              >
+                <icon
+                  name="lucide:triangle-alert"
+                  class="text-warning size-4 flex-none"
+                />
+                This mail came to {{ accounts[m.account].email }}; replying from
+                another address shows them a new one.
+              </p>
+            }
+            <div class="flex gap-2">
+              <textarea
+                class="input min-h-10 resize-none py-1.5 text-sm"
+                rows="1"
+                placeholder="Quick reply"
+                aria-label="Quick reply"
+                [value]="draft"
+                (input)="onDraft($event)"
+              ></textarea>
+              <button
+                type="button"
+                class="btn btn-primary flex-none"
+                (click)="send(m.from)"
+              >
+                Send
+              </button>
+            </div>
+            @if (sentTo) {
+              <p
+                class="text-success flex items-center gap-1.5 text-xs"
+                role="status"
+              >
+                <icon name="lucide:check" class="size-3.5" />{{ sentTo }}
+              </p>
+            }
+          </div>
+        }
+      </li>
+    }
+  </ul>
+</div>

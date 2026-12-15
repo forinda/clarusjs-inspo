@@ -1,0 +1,1467 @@
+<script lang="ts">
+  import {
+    keys,
+    bill,
+    splitPeople,
+    splitModes,
+    goals,
+    topUps,
+    subs,
+    requestFrom,
+    payLink,
+    billMonth,
+    bills,
+    weekdays,
+    worthRanges,
+    worthSeries,
+    assets,
+    debts,
+    spendRequests,
+    receipt,
+    receiptCats,
+    disputeReasons,
+    loanTerms,
+    holdings,
+    assetClasses,
+    creditScore,
+    scoreBands,
+    creditFactors,
+    paycheck,
+    allocations,
+    remainderTo,
+  } from "~/data/finance.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // Rendered inside finance-section's frame.
+  const { variant = "split" } = defProps<{ variant?: string }>();
+
+  const head =
+    "border-border flex flex-wrap items-center gap-3 border-b px-6 py-4 @max-md:px-4";
+  const pad = "p-6 @max-md:p-4";
+  const usd = (n: number, dp = 2) =>
+    (n < 0 ? "−" : "") +
+    "$" +
+    Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: dp,
+      maximumFractionDigits: dp,
+    });
+  const signed = (n: number, dp = 2) => (n >= 0 ? "+" : "") + usd(n, dp);
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const segWrap = "rounded-theme bg-surface-2 inline-flex gap-1 p-1";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const sw = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "bg-bg absolute left-0.5 size-4 rounded-full shadow transition-transform " +
+    (on ? "translate-x-4" : "translate-x-0");
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/20 text-accent-2",
+    "bg-accent-3/20 text-accent-3",
+    "bg-accent-4/20 text-accent-4",
+  ];
+  const mono = (i: number) =>
+    "grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold " +
+    tints[i % tints.length];
+  const fills = ["bg-accent", "bg-accent-2", "bg-accent-3", "bg-accent-4"];
+  const w = (p: number) => "width:" + Math.max(0, Math.min(100, p)) + "%";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+
+  // split: three ways to divide one bill; the remainder is written out
+  const totalC = Math.round(bill.total * 100);
+  let mode = state("Evenly");
+  let inSplit = state<string[]>([...splitPeople]);
+  let typed = state<Record<string, string>>({});
+  let shares = state<Record<string, number>>({});
+  let requested = state(false);
+  const flipSplit = (p: string) => {
+    inSplit = inSplit.includes(p)
+      ? inSplit.filter((x) => x !== p)
+      : [...inSplit, p];
+    requested = false;
+  };
+  const shareOf = (p: string) => shares[p] ?? 1;
+  const shareTotal = derived(() => inSplit.reduce((s, p) => s + shareOf(p), 0));
+  const bump = (p: string, d: number) => {
+    shares = { ...shares, [p]: Math.max(1, Math.min(9, shareOf(p) + d)) };
+    requested = false;
+  };
+  const setTyped = (p: string, e: Event) => {
+    typed = { ...typed, [p]: valOf(e).replace(/[^0-9.]/g, "") };
+    requested = false;
+  };
+  const typedC = (p: string) => Math.round((Number(typed[p]) || 0) * 100);
+  // cents per person; the odd cents go to the first included person
+  const owedC = (p: string) => {
+    if (!inSplit.includes(p)) return 0;
+    if (mode === "Amounts") return typedC(p);
+    const n = mode === "Evenly" ? inSplit.length : shareTotal;
+    const unit = mode === "Evenly" ? 1 : shareOf(p);
+    const base = Math.floor(totalC / n) * unit;
+    const rest = totalC - Math.floor(totalC / n) * n;
+    return base + (p === inSplit[0] ? rest : 0);
+  };
+  const leftC = derived(
+    () => totalC - inSplit.reduce((s, p) => s + typedC(p), 0),
+  );
+  const fromOthers = derived(() =>
+    inSplit.filter((p) => p !== "You").reduce((s, p) => s + owedC(p), 0),
+  );
+  const splitOk = derived(
+    () => inSplit.length >= 2 && (mode !== "Amounts" || leftC === 0),
+  );
+  const perShare = derived(() => Math.floor(totalC / shareTotal) / 100);
+  const setMode = (m: string) => {
+    mode = m;
+    requested = false;
+  };
+
+  // goals: progress against a target and date, one-tap top-ups
+  let goalId = state("g1");
+  let added = state<Record<string, number>>({});
+  let roundUps = state(true);
+  const savedOf = (g: { id: string; saved: number }) =>
+    g.saved + (added[g.id] ?? 0);
+  const goalPct = (g: { id: string; saved: number; target: number }) =>
+    Math.min(100, Math.round((savedOf(g) / g.target) * 100));
+  const goal = derived(() => goals.find((g) => g.id === goalId) ?? goals[0]);
+  const perMonth = derived(() =>
+    Math.max(0, Math.ceil((goal.target - savedOf(goal)) / goal.months)),
+  );
+  const addTo = (n: number) =>
+    (added = { ...added, [goalId]: (added[goalId] ?? 0) + n });
+  const goalCls = (id: string) =>
+    "rounded-theme grid w-full gap-2 border p-4 text-left transition-colors " +
+    (id === goalId
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:bg-surface-2");
+
+  // subscriptions: monthly total, savings shown when you cancel
+  let cancelled = state<string[]>([]);
+  const subSorts = ["Next charge", "Amount"];
+  let subSort = state("Next charge");
+  const monthly = (s: { amt: number; yearly: boolean }) =>
+    s.yearly ? s.amt / 12 : s.amt;
+  const subList = derived(() =>
+    subSort === "Amount"
+      ? [...subs].sort((a, b) => monthly(b) - monthly(a))
+      : subs,
+  );
+  const subTotal = derived(() =>
+    subs
+      .filter((s) => !cancelled.includes(s.name))
+      .reduce((t, s) => t + monthly(s), 0),
+  );
+  const yearSaved = derived(() =>
+    subs
+      .filter((s) => cancelled.includes(s.name))
+      .reduce((t, s) => t + monthly(s) * 12, 0),
+  );
+  const flipSub = (n: string) =>
+    (cancelled = cancelled.includes(n)
+      ? cancelled.filter((x) => x !== n)
+      : [...cancelled, n]);
+
+  // request: the amount is the screen
+  let reqAmt = state("0");
+  let reqWho = state("");
+  let reqNote = state("");
+  let reqSent = state(false);
+  let copied = state(false);
+  const reqNum = derived(() => Number(reqAmt) || 0);
+  const press = (k: string) => {
+    let a = reqAmt;
+    if (k === "⌫") a = a.length > 1 ? a.slice(0, -1) : "0";
+    else if (k === ".") a = a.includes(".") ? a : a + ".";
+    else if (a.includes(".") && a.split(".")[1].length >= 2) return;
+    else if (a.replace(".", "").length >= 6) return;
+    else a = a === "0" ? k : a + k;
+    reqAmt = a;
+  };
+  const padKey = (e: KeyboardEvent) => {
+    const k = e.key === "Backspace" ? "⌫" : e.key;
+    if (!keys.includes(k)) return;
+    e.preventDefault();
+    press(k);
+  };
+  const onReqNote = (e: Event) => (reqNote = valOf(e));
+  const copyLink = async () => {
+    if (!(await copyText("https://" + payLink))) return;
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  };
+  const newRequest = () => {
+    reqSent = false;
+    reqAmt = "0";
+    reqWho = "";
+    reqNote = "";
+  };
+
+  // bills: month grid for when, list for what; fixed today
+  let billDay = state(billMonth.today);
+  let paidNow = state<string[]>([]);
+  const blanks = Array.from({ length: billMonth.firstDow }, (_, i) => i);
+  const monthDays = Array.from({ length: billMonth.days }, (_, i) => i + 1);
+  const billsOn = (d: number) => bills.filter((b) => b.day === d);
+  const isPaid = (b: { day: number; name: string; auto: boolean }) =>
+    b.day < billMonth.today ||
+    (b.auto && b.day === billMonth.today) ||
+    paidNow.includes(b.name);
+  const payBill = (n: string) => (paidNow = [...paidNow, n]);
+  const weekBills = bills.filter(
+    (b) => b.day >= billMonth.today && b.day < billMonth.today + 7,
+  );
+  const weekDue = derived(() =>
+    weekBills.filter((b) => !isPaid(b)).reduce((s, b) => s + b.amt, 0),
+  );
+  const dayCls = (d: number) =>
+    "rounded-theme relative grid h-11 place-items-center text-sm transition-colors " +
+    (d === billDay
+      ? "bg-accent text-on-accent font-semibold"
+      : d === billMonth.today
+        ? "ring-accent ring-2 ring-inset hover:bg-surface-2"
+        : d < billMonth.today
+          ? "text-muted hover:bg-surface-2"
+          : "hover:bg-surface-2");
+  const dotCls = (d: number) =>
+    "absolute bottom-1 size-1.5 rounded-full " +
+    (d === billDay ? "bg-on-accent" : "bg-accent");
+
+  // net worth: one number, the change over a range, what it is made of
+  let range = state("6M");
+  const assetSum = assets.reduce((s, a) => s + a.v, 0);
+  const debtSum = debts.reduce((s, a) => s + a.v, 0);
+  const series = derived(() => worthSeries[range]);
+  const worthNow = derived(() => series[series.length - 1]);
+  const worthDelta = derived(() => worthNow - series[0]);
+  const worthPct = derived(
+    () => Math.round((worthDelta / series[0]) * 1000) / 10,
+  );
+  const linePath = (pts: number[], wd: number, ht: number) => {
+    const mn = Math.min(...pts);
+    const mx = Math.max(...pts);
+    return pts
+      .map(
+        (p, i) =>
+          (i ? "L" : "M") +
+          ((i * wd) / (pts.length - 1)).toFixed(1) +
+          " " +
+          (6 + (ht - 12) * (1 - (p - mn) / (mx - mn || 1))).toFixed(1),
+      )
+      .join(" ");
+  };
+  const worthLine = derived(() => linePath(series, 600, 160));
+  const worthArea = derived(() => worthLine + " L600 160 L0 160 Z");
+  const debtFills = ["bg-danger", "bg-danger/60", "bg-danger/30"];
+  const share = (v: number, of: number) => (v / of) * 100;
+
+  // approvals: policy flags beside the amount, decide in one pass
+  let decided = state<Record<string, string>>({});
+  let apTab = state("Pending");
+  const apTabs = ["Pending", "Approved", "Declined"];
+  const statusOf = (id: string) => decided[id] ?? "Pending";
+  const apCount = (t: string) =>
+    spendRequests.filter((r) => statusOf(r.id) === t).length;
+  const apShown = derived(() =>
+    spendRequests.filter((r) => statusOf(r.id) === apTab),
+  );
+  const decide = (id: string, s: string) => (decided = { ...decided, [id]: s });
+  const undoDecision = (id: string) => {
+    const d = { ...decided };
+    delete d[id];
+    decided = d;
+  };
+  const cleanPending = derived(() =>
+    spendRequests.filter((r) => statusOf(r.id) === "Pending" && !r.flag),
+  );
+  const approveClean = () => {
+    const d = { ...decided };
+    for (const r of cleanPending) d[r.id] = "Approved";
+    decided = d;
+  };
+  const apTabCls = (t: string) =>
+    "-mb-px border-b-2 px-1 pb-2 text-sm transition-colors " +
+    (t === apTab
+      ? "border-fg text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+
+  // receipt: one payment, everything you can do to it
+  let rCat = state(receiptCats[0].name);
+  let rNote = state("");
+  let excluded = state(false);
+  let disputing = state(false);
+  let reason = state("");
+  let disputed = state(false);
+  const catSpent = derived(
+    () => receiptCats.find((c) => c.name === rCat)?.spent ?? 0,
+  );
+  const onCat = (e: Event) => (rCat = (e.target as HTMLSelectElement).value);
+  const onNote = (e: Event) => (rNote = valOf(e));
+
+  // loan: monthly payment first; total interest shows the term trade-off
+  let principal = state(20000);
+  let term = state(60);
+  let apr = state(8.9);
+  const payment = (p: number, n: number, a: number) => {
+    const r = a / 1200;
+    return r ? (p * r) / (1 - (1 + r) ** -n) : p / n;
+  };
+  const monthlyPay = derived(() => payment(principal, term, apr));
+  const interest = (n: number) => payment(principal, n, apr) * n - principal;
+  const interestNow = derived(() => interest(term));
+  const onPrincipal = (e: Event) => (principal = Number(valOf(e)));
+  const onApr = (e: Event) => (apr = Number(valOf(e)));
+  const termCls = (n: number) =>
+    "grid w-full grid-cols-3 gap-2 border-b border-border px-2 py-2 text-left text-sm transition-colors " +
+    (n === term ? "bg-accent-soft font-medium" : "hover:bg-surface-2");
+
+  // portfolio: allocation sums the whole; returns in $ or %
+  let asPct = state(false);
+  const pSorts = ["Value", "Return"];
+  let pSort = state("Value");
+  const value = (h: { shares: number; price: number }) => h.shares * h.price;
+  const ret = (h: { shares: number; price: number; cost: number }) =>
+    (h.price - h.cost) * h.shares;
+  const retPct = (h: { price: number; cost: number }) =>
+    Math.round(((h.price - h.cost) / h.cost) * 1000) / 10;
+  const pTotal = holdings.reduce((s, h) => s + value(h), 0);
+  const pReturn = holdings.reduce((s, h) => s + ret(h), 0);
+  const pCost = holdings.reduce((s, h) => s + h.shares * h.cost, 0);
+  const pReturnPct = Math.round((pReturn / pCost) * 1000) / 10;
+  const classPct = (c: string) =>
+    Math.round(
+      (holdings.filter((h) => h.cls === c).reduce((s, h) => s + value(h), 0) /
+        pTotal) *
+        1000,
+    ) / 10;
+  const sortedHoldings = derived(() =>
+    [...holdings].sort((a, b) =>
+      pSort === "Value" ? value(b) - value(a) : retPct(b) - retPct(a),
+    ),
+  );
+  const retText = (h: { shares: number; price: number; cost: number }) =>
+    asPct
+      ? (retPct(h) >= 0 ? "+" : "−") + Math.abs(retPct(h)) + "%"
+      : signed(ret(h));
+  const upDown = (n: number) => (n >= 0 ? "text-success" : "text-danger");
+
+  // credit: banded gauge, factors ranked by impact
+  let factor = state(creditFactors[1].name);
+  const fNow = derived(
+    () => creditFactors.find((f) => f.name === factor) ?? creditFactors[0],
+  );
+  const bandNow =
+    scoreBands.find((b) => creditScore >= b.from && creditScore <= b.to) ??
+    scoreBands[0];
+  const ang = (v: number) => Math.PI * (1 - (v - 300) / 550);
+  const pt = (v: number, r: number) =>
+    (150 + r * Math.cos(ang(v))).toFixed(1) +
+    " " +
+    (150 - r * Math.sin(ang(v))).toFixed(1);
+  const arc = (a: number, b: number) =>
+    "M" + pt(a + 2, 120) + " A120 120 0 0 1 " + pt(b - 2, 120);
+  const bandStroke = [
+    "stroke-danger",
+    "stroke-warning",
+    "stroke-accent",
+    "stroke-success/70",
+    "stroke-success",
+  ];
+  const needle = "M150 150 L" + pt(creditScore, 96);
+  const factorCls = (n: string) =>
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-1 py-3 text-left transition-colors " +
+    (n === factor ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // paycheck: percentages with a remainder account, always sums to 100
+  let pcts = state(allocations.map((a) => a.pct));
+  let payDone = state(false);
+  const rest = derived(() => 100 - pcts.reduce((s, p) => s + p, 0));
+  const setPct = (i: number, e: Event) => {
+    const others = pcts.reduce((s, p, j) => (j === i ? s : s + p), 0);
+    const v = Math.min(Number(valOf(e)), 100 - others);
+    pcts = pcts.map((p, j) => (j === i ? v : p));
+    payDone = false;
+    // a clamped slider must show the clamped value
+    (e.target as HTMLInputElement).value = String(v);
+  };
+  const dollars = (p: number) => usd((paycheck.amt * p) / 100, 0);
+</script>
+
+@if (variant === "split") {
+  <div class="grid grid-cols-[minmax(0,1fr)_18rem] @max-3xl:grid-cols-1">
+    <div>
+      <div [class]="head">
+        <div class="min-w-0 flex-1">
+          <p class="font-semibold">{{ bill.what }}</p>
+          <p class="text-muted text-sm">
+            Paid by you · <b class="num text-fg">{{ usd(bill.total) }}</b>
+          </p>
+        </div>
+        <div [class]="segWrap" role="tablist" aria-label="Split">
+          @for (m of splitModes; track m) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="m === mode"
+              [class]="seg(m === mode)"
+              (click)="setMode(m)"
+            >
+              {{ m }}
+            </button>
+          }
+        </div>
+      </div>
+      <ul class="grid grid-cols-[minmax(0,1fr)]">
+        @for (p of splitPeople; track p) {
+          <li
+            class="border-border flex items-center gap-3 border-b px-6 py-3 @max-md:px-4"
+          >
+            <label class="relative flex min-w-0 flex-1 items-center gap-3">
+              <input
+                type="checkbox"
+                class="size-4 accent-[var(--accent)]"
+                [checked]="inSplit.includes(p)"
+                (change)="flipSplit(p)"
+              />
+              <span [class]="mono($index)">{{ initials(p) }}</span>
+              <span
+                [class]="
+                  'truncate ' + (inSplit.includes(p) ? '' : 'text-muted')
+                "
+                >{{ p }}</span
+              >
+            </label>
+            @if (!inSplit.includes(p)) {
+              <span class="text-muted text-sm">Not in</span>
+            } @else if (mode === "Amounts") {
+              <label class="relative flex items-center gap-1">
+                <span class="text-muted">$</span>
+                <input
+                  class="input w-24 flex-none text-right"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                  [aria-label]="'Amount for ' + p"
+                  [value]="typed[p] ?? ''"
+                  (input)="setTyped(p, $event)"
+                />
+              </label>
+            } @else {
+              @if (mode === "Shares") {
+                <span class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-ghost size-7 p-0"
+                    [aria-label]="'Fewer shares for ' + p"
+                    (click)="bump(p, -1)"
+                  >
+                    <icon name="lucide:minus" class="size-3.5" />
+                  </button>
+                  <span class="num w-5 text-center text-sm">{{
+                    shareOf(p)
+                  }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-ghost size-7 p-0"
+                    [aria-label]="'More shares for ' + p"
+                    (click)="bump(p, 1)"
+                  >
+                    <icon name="lucide:plus" class="size-3.5" />
+                  </button>
+                </span>
+              }
+              <span class="num w-20 text-right font-medium">{{
+                usd(owedC(p) / 100)
+              }}</span>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+    <div
+      class="border-border grid content-start gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <p class="text-muted text-sm">You get back</p>
+      <p class="num text-step-3 font-semibold">{{ usd(fromOthers / 100) }}</p>
+      <p class="text-sm" aria-live="polite">
+        @if (inSplit.length < 2) {
+          <span class="text-danger">Pick at least one other person.</span>
+        } @else if (mode === "Amounts" && leftC > 0) {
+          <span class="text-warning"
+            >{{ usd(leftC / 100) }} left to assign</span
+          >
+        } @else if (mode === "Amounts" && leftC < 0) {
+          <span class="text-danger">Over by {{ usd(-leftC / 100) }}</span>
+        } @else if (mode === "Shares") {
+          <span class="text-muted"
+            >{{ shareTotal }} shares · {{ usd(perShare) }} a share</span
+          >
+        } @else {
+          <span class="text-success">Adds up to {{ usd(bill.total) }}</span>
+        }
+      </p>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="!splitOk"
+        (click)="requested = true"
+      >
+        Request {{ usd(fromOthers / 100) }}
+      </button>
+      @if (requested) {
+        <p role="status" class="text-success text-sm">
+          Requests sent to {{ inSplit.length - 1 }}
+          {{ inSplit.length === 2 ? "person" : "people" }}.
+        </p>
+      }
+    </div>
+  </div>
+} @else if (variant === "goals") {
+  <div class="grid grid-cols-[minmax(0,1fr)_20rem] @max-3xl:grid-cols-1">
+    <div [class]="pad + ' grid content-start gap-3'">
+      @for (g of goals; track g.id) {
+        <button
+          type="button"
+          [class]="goalCls(g.id)"
+          [aria-pressed]="g.id === goalId"
+          (click)="goalId = g.id"
+        >
+          <span class="flex items-baseline justify-between gap-2">
+            <b class="font-medium">{{ g.name }}</b>
+            <span class="text-muted text-xs">by {{ g.by }}</span>
+          </span>
+          <span
+            class="bg-surface-2 block h-2 overflow-hidden rounded-full"
+            aria-hidden="true"
+          >
+            <span
+              class="bg-accent block h-full rounded-full transition-[width] duration-500"
+              [style]="w(goalPct(g))"
+            ></span>
+          </span>
+          <span class="num flex justify-between text-xs">
+            <span
+              ><b>{{ usd(savedOf(g), 0) }}</b>
+              <span class="text-muted">of {{ usd(g.target, 0) }}</span></span
+            >
+            <span class="text-muted">{{ goalPct(g) }}%</span>
+          </span>
+        </button>
+      }
+    </div>
+    <div
+      class="border-border grid content-start gap-4 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <div aria-live="polite">
+        <p class="text-muted text-sm">{{ goal.name }}</p>
+        <p class="num text-step-3 font-semibold">
+          {{ usd(savedOf(goal), 0) }}
+        </p>
+        @if (perMonth === 0) {
+          <p class="text-success text-sm">Goal reached. Nice.</p>
+        } @else {
+          <p class="text-muted text-sm">
+            Put <b class="text-fg num">{{ usd(perMonth, 0) }}</b> a month to hit
+            {{ usd(goal.target, 0) }} by {{ goal.by }}.
+          </p>
+        }
+      </div>
+      <div class="grid grid-cols-3 gap-2" role="group" aria-label="Add money">
+        @for (n of topUps; track n) {
+          <button type="button" class="btn btn-ghost" (click)="addTo(n)">
+            +{{ usd(n, 0) }}
+          </button>
+        }
+      </div>
+      <button
+        type="button"
+        role="switch"
+        class="flex items-center justify-between gap-3 text-left text-sm"
+        [aria-checked]="roundUps"
+        (click)="roundUps = !roundUps"
+      >
+        <span
+          >Round up card payments
+          <span class="text-muted block text-xs"
+            >About $32 a month into {{ goal.name }}</span
+          ></span
+        >
+        <span [class]="sw(roundUps)"
+          ><span [class]="knob(roundUps)"></span
+        ></span>
+      </button>
+    </div>
+  </div>
+} @else if (variant === "subscriptions") {
+  <div>
+    <div [class]="head">
+      <div class="min-w-0 flex-1 basis-56">
+        <p class="text-muted text-sm">Recurring, per month</p>
+        <p class="num text-step-3 font-semibold" aria-live="polite">
+          {{ usd(subTotal) }}
+        </p>
+        @if (yearSaved > 0) {
+          <p class="text-success text-sm">
+            You'll save {{ usd(yearSaved) }} a year
+          </p>
+        } @else {
+          <p class="text-muted text-sm">
+            {{ subs.length }} active subscriptions
+          </p>
+        }
+      </div>
+      <div [class]="segWrap" role="group" aria-label="Sort by">
+        @for (s of subSorts; track s) {
+          <button
+            type="button"
+            [aria-pressed]="s === subSort"
+            [class]="seg(s === subSort)"
+            (click)="subSort = s"
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+    </div>
+    <ul class="grid grid-cols-[minmax(0,1fr)]">
+      @for (s of subList; track s.name) {
+        <li
+          class="border-border flex items-center gap-3 border-b px-6 py-3 @max-md:px-4"
+        >
+          <span [class]="mono($index)">{{ initials(s.name) }}</span>
+          <span
+            [class]="
+              'min-w-0 flex-1 ' +
+              (cancelled.includes(s.name) ? 'text-muted line-through' : '')
+            "
+          >
+            <b class="block truncate font-medium">{{ s.name }}</b>
+            <span class="text-muted text-xs"
+              >{{ s.plan }} · next {{ s.next }}</span
+            >
+          </span>
+          <span
+            [class]="
+              'num text-right text-sm ' +
+              (cancelled.includes(s.name) ? 'text-muted line-through' : '')
+            "
+            >{{ usd(s.amt)
+            }}<span class="text-muted block text-xs">{{
+              s.yearly ? "/ year" : "/ month"
+            }}</span></span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost w-20 flex-none text-sm"
+            (click)="flipSub(s.name)"
+          >
+            {{ cancelled.includes(s.name) ? "Undo" : "Cancel" }}
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "request") {
+  <div class="grid grid-cols-[minmax(0,1fr)_20rem] @max-3xl:grid-cols-1">
+    {{-- both states share one grid cell, so sending does not change the height --}}
+    <div class="grid">
+      @if (reqSent) {
+        <div
+          [class]="
+            pad +
+            ' bg-bg z-10 grid content-center justify-items-center gap-3 text-center [grid-area:1/1]'
+          "
+          role="status"
+        >
+          <span
+            class="bg-success-soft text-success grid size-12 place-items-center rounded-full"
+            ><icon name="lucide:check" class="size-6"
+          /></span>
+          <p class="text-step-1 font-semibold">
+            Requested {{ usd(reqNum) }} from {{ reqWho }}
+          </p>
+          <p class="text-muted text-sm">
+            {{ reqNote ? "“" + reqNote + "” · " : "" }}They get a notification
+            and this link.
+          </p>
+          <div
+            class="rounded-theme border-border bg-surface flex w-full max-w-sm items-center gap-2 border px-3 py-2"
+          >
+            <span class="min-w-0 flex-1 truncate text-left text-sm">{{
+              payLink
+            }}</span>
+            <button
+              type="button"
+              class="text-sm font-medium underline"
+              (click)="copyLink()"
+            >
+              {{ copied ? "Copied" : "Copy" }}
+            </button>
+          </div>
+          <button type="button" class="btn btn-ghost" (click)="newRequest()">
+            New request
+          </button>
+        </div>
+      }
+      <div
+        [class]="
+          pad +
+          ' grid content-start justify-items-center gap-4 outline-none [grid-area:1/1]' +
+          (reqSent ? ' invisible' : '')
+        "
+        tabindex="0"
+        role="group"
+        aria-label="Amount. Type digits or use the keypad"
+        (keydown)="padKey($event)"
+      >
+        <p
+          [class]="
+            'num text-step-6 leading-none font-semibold tracking-tight ' +
+            (reqNum ? '' : 'text-muted')
+          "
+          aria-live="polite"
+        >
+          ${{ reqAmt }}
+        </p>
+        <div class="grid w-full max-w-xs grid-cols-3 gap-2">
+          @for (k of keys; track k) {
+            <button
+              type="button"
+              class="btn btn-ghost py-3 text-lg"
+              [aria-label]="k === '⌫' ? 'Delete' : k"
+              (click)="press(k)"
+            >
+              {{ k }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+    <div
+      class="border-border grid content-start gap-4 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <p class="font-semibold">Request from</p>
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Request from">
+        @for (p of requestFrom; track p) {
+          <button
+            type="button"
+            [class]="chip(p === reqWho)"
+            [aria-pressed]="p === reqWho"
+            [disabled]="reqSent"
+            (click)="reqWho = p"
+          >
+            {{ p }}
+          </button>
+        }
+      </div>
+      <label class="relative grid gap-1 text-sm">
+        <span class="text-muted">What's it for?</span>
+        <input
+          class="input"
+          placeholder="Concert tickets"
+          maxlength="60"
+          [value]="reqNote"
+          [disabled]="reqSent"
+          (input)="onReqNote($event)"
+        />
+      </label>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="reqSent || !reqNum || !reqWho"
+        (click)="reqSent = true"
+      >
+        Request {{ reqNum ? usd(reqNum) : "" }}
+      </button>
+      @if (!reqSent && reqNum && !reqWho) {
+        <p class="text-muted text-xs">Pick who to request from.</p>
+      }
+    </div>
+  </div>
+} @else if (variant === "bills") {
+  <div class="grid grid-cols-[minmax(0,1fr)_20rem] @max-3xl:grid-cols-1">
+    <div [class]="pad">
+      <div class="mb-3 flex items-baseline justify-between gap-2">
+        <p class="font-semibold">{{ billMonth.label }}</p>
+        <p class="text-muted text-sm">
+          Next 7 days:
+          <b class="num text-fg" aria-live="polite">{{ usd(weekDue) }}</b>
+        </p>
+      </div>
+      <div class="grid grid-cols-7 gap-1">
+        @for (d of weekdays; track $index) {
+          <span class="text-muted py-1 text-center text-xs">{{ d }}</span>
+        }
+        @for (b of blanks; track b) {
+          <span></span>
+        }
+        @for (d of monthDays; track d) {
+          <button
+            type="button"
+            [class]="dayCls(d)"
+            [aria-pressed]="d === billDay"
+            [aria-label]="
+              'December ' + d + (billsOn(d).length ? ', bills due' : '')
+            "
+            (click)="billDay = d"
+          >
+            {{ d }}
+            @if (billsOn(d).length) {
+              <span [class]="dotCls(d)"></span>
+            }
+          </button>
+        }
+      </div>
+    </div>
+    <div
+      class="border-border grid content-start gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <p class="font-semibold">
+        {{ billDay === billMonth.today ? "Today" : "December " + billDay }}
+      </p>
+      @if (billsOn(billDay).length) {
+        <ul class="grid gap-2">
+          @for (b of billsOn(billDay); track b.name) {
+            <li
+              class="rounded-theme border-border flex items-center gap-3 border p-3"
+            >
+              <span class="min-w-0 flex-1">
+                <b class="block font-medium">{{ b.name }}</b>
+                <span class="num text-muted text-xs">{{ usd(b.amt) }}</span>
+              </span>
+              @if (isPaid(b)) {
+                <span
+                  class="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-medium"
+                  >Paid</span
+                >
+              } @else if (b.auto) {
+                <span
+                  class="bg-surface-2 text-muted rounded-full px-2 py-0.5 text-xs"
+                  >Autopay</span
+                >
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-primary px-3 py-1 text-sm"
+                  (click)="payBill(b.name)"
+                >
+                  Pay
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="text-muted text-sm">Nothing due this day.</p>
+      }
+    </div>
+  </div>
+} @else if (variant === "networth") {
+  <div>
+    <div [class]="head">
+      <div class="min-w-0 flex-1">
+        <p class="text-muted text-sm">Net worth</p>
+        <p class="num text-step-4 font-semibold">{{ usd(worthNow, 0) }}</p>
+        <p [class]="'num text-sm ' + upDown(worthDelta)" aria-live="polite">
+          {{ signed(worthDelta, 0) }} ({{ worthPct }}%)
+          <span class="text-muted">over {{ range }}</span>
+        </p>
+      </div>
+      <div [class]="segWrap" role="tablist" aria-label="Range">
+        @for (r of worthRanges; track r) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="r === range"
+            [class]="seg(r === range)"
+            (click)="range = r"
+          >
+            {{ r }}
+          </button>
+        }
+      </div>
+    </div>
+    <svg
+      viewBox="0 0 600 160"
+      preserveAspectRatio="none"
+      class="text-accent h-40 w-full"
+      aria-hidden="true"
+    >
+      <path [d]="worthArea" class="fill-current opacity-10" />
+      <path
+        [d]="worthLine"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+    <div class="grid grid-cols-2 gap-6 p-6 @max-3xl:grid-cols-1 @max-md:p-4">
+      <div class="grid content-start gap-2">
+        <p class="flex justify-between text-sm">
+          <b>Assets</b><span class="num">{{ usd(assetSum, 0) }}</span>
+        </p>
+        <div class="flex h-2 gap-0.5 overflow-hidden rounded-full">
+          @for (a of assets; track a.name) {
+            <span
+              [class]="fills[$index]"
+              [style]="w(share(a.v, assetSum))"
+            ></span>
+          }
+        </div>
+        <ul class="grid gap-1 text-sm">
+          @for (a of assets; track a.name) {
+            <li class="flex items-center gap-2">
+              <span [class]="'size-2 rounded-full ' + fills[$index]"></span>
+              <span class="text-muted flex-1">{{ a.name }}</span>
+              <span class="num">{{ usd(a.v, 0) }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+      <div class="grid content-start gap-2">
+        <p class="flex justify-between text-sm">
+          <b>Liabilities</b><span class="num">{{ usd(-debtSum, 0) }}</span>
+        </p>
+        <div class="flex h-2 gap-0.5 overflow-hidden rounded-full">
+          @for (a of debts; track a.name) {
+            <span
+              [class]="debtFills[$index]"
+              [style]="w(share(a.v, debtSum))"
+            ></span>
+          }
+        </div>
+        <ul class="grid gap-1 text-sm">
+          @for (a of debts; track a.name) {
+            <li class="flex items-center gap-2">
+              <span [class]="'size-2 rounded-full ' + debtFills[$index]"></span>
+              <span class="text-muted flex-1">{{ a.name }}</span>
+              <span class="num">{{ usd(-a.v, 0) }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "approvals") {
+  <div>
+    <div [class]="head + ' pb-0'">
+      <div
+        class="flex min-w-0 flex-1 gap-5"
+        role="tablist"
+        aria-label="Requests"
+      >
+        @for (t of apTabs; track t) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="t === apTab"
+            [class]="apTabCls(t)"
+            (click)="apTab = t"
+          >
+            {{ t }}
+            <span class="text-muted num">{{ apCount(t) }}</span>
+          </button>
+        }
+      </div>
+    </div>
+    @if (apTab === "Pending" && cleanPending.length) {
+      <div
+        class="border-border bg-surface flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2 @max-md:px-4"
+      >
+        <span class="text-muted text-xs">Within policy, no flags</span>
+        <button
+          type="button"
+          class="btn btn-ghost text-sm"
+          (click)="approveClean()"
+        >
+          Approve {{ cleanPending.length }} without flags
+        </button>
+      </div>
+    }
+    <ul class="grid grid-cols-[minmax(0,1fr)]">
+      @for (r of apShown; track r.id) {
+        <li
+          class="border-border flex flex-wrap items-center gap-3 border-b px-6 py-3 @max-md:px-4"
+        >
+          <span [class]="mono($index)">{{ initials(r.who) }}</span>
+          <span class="min-w-0 flex-1 basis-48">
+            <b class="block truncate font-medium"
+              >{{ r.merchant }} · {{ r.memo }}</b
+            >
+            <span class="text-muted text-xs">{{ r.who }} · {{ r.team }}</span>
+            @if (r.flag) {
+              <span
+                class="bg-warning-soft text-warning mt-1 flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+                ><icon name="lucide:triangle-alert" class="size-3" />{{
+                  r.flag
+                }}</span
+              >
+            }
+          </span>
+          <span class="num font-semibold">{{ usd(r.amt) }}</span>
+          <span class="flex gap-2">
+            @if (apTab === "Pending") {
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="decide(r.id, 'Declined')"
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary text-sm"
+                (click)="decide(r.id, 'Approved')"
+              >
+                Approve
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="undoDecision(r.id)"
+              >
+                Undo
+              </button>
+            }
+          </span>
+        </li>
+      } @empty {
+        <li class="text-muted px-6 py-10 text-center text-sm">
+          @if (apTab === "Pending") {
+            All caught up. Nothing waiting on you.
+          } @else {
+            Nothing {{ apTab.toLowerCase() }} yet.
+          }
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "receipt") {
+  <div class="grid grid-cols-[18rem_minmax(0,1fr)] @max-3xl:grid-cols-1">
+    <div
+      class="border-border bg-surface grid content-start justify-items-center gap-2 border-r p-6 text-center @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <span
+        class="bg-accent-soft text-accent grid size-14 place-items-center rounded-full text-lg font-bold"
+        >{{ initials(receipt.merchant) }}</span
+      >
+      <p class="font-semibold">{{ receipt.merchant }}</p>
+      <p class="num text-step-4 font-semibold">−{{ usd(receipt.amt) }}</p>
+      <p class="text-muted text-sm">{{ receipt.when }}</p>
+      <p class="text-muted text-sm">{{ receipt.card }} · {{ receipt.addr }}</p>
+      <span class="bg-surface-2 text-muted rounded-full px-2 py-0.5 text-xs">{{
+        excluded ? "Excluded from budget" : "Counts toward " + rCat
+      }}</span>
+    </div>
+    <div class="grid content-start gap-4 p-6 @max-md:p-4">
+      <label class="relative grid gap-1 text-sm">
+        <span class="text-muted">Category</span>
+        <select class="input" (change)="onCat($event)">
+          @for (c of receiptCats; track c.name) {
+            <option [value]="c.name" [selected]="c.name === rCat">
+              {{ c.name }}
+            </option>
+          }
+        </select>
+        <span class="text-muted text-xs" aria-live="polite"
+          >{{ rCat }} this month:
+          <b class="num text-fg">{{
+            usd(catSpent + (excluded ? 0 : receipt.amt))
+          }}</b>
+          including this</span
+        >
+      </label>
+      <label class="relative grid gap-1 text-sm">
+        <span class="text-muted">Note</span>
+        <input
+          class="input"
+          placeholder="Coffee with the design team"
+          maxlength="80"
+          [value]="rNote"
+          (input)="onNote($event)"
+        />
+      </label>
+      <button
+        type="button"
+        role="switch"
+        class="flex items-center justify-between gap-3 text-left text-sm"
+        [aria-checked]="excluded"
+        (click)="excluded = !excluded"
+      >
+        Exclude from budget
+        <span [class]="sw(excluded)"
+          ><span [class]="knob(excluded)"></span
+        ></span>
+      </button>
+      @if (disputed) {
+        <p
+          role="status"
+          class="rounded-theme bg-surface-2 flex items-center gap-2 px-3 py-2 text-sm"
+        >
+          <icon name="lucide:circle-check" class="text-success size-4" />Case
+          F-20418 opened: “{{ reason }}”. We'll reply within 2 days.
+        </p>
+      } @else if (disputing) {
+        <fieldset class="rounded-theme border-border grid gap-2 border p-3">
+          <legend class="px-1 text-sm font-medium">What's wrong?</legend>
+          {{-- ponytail: fixed radio name; two disputing receipts on one page would share a group, namespace with a uid if that happens --}}
+          @for (r of disputeReasons; track r) {
+            <label class="relative flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="finance-dispute"
+                class="accent-[var(--accent)]"
+                [checked]="r === reason"
+                (change)="reason = r"
+              />{{ r }}
+            </label>
+          }
+          <span class="flex gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost text-sm"
+              (click)="disputing = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary text-sm"
+              [disabled]="!reason"
+              (click)="disputed = true"
+            >
+              Send
+            </button>
+          </span>
+        </fieldset>
+      } @else {
+        <button
+          type="button"
+          class="text-danger w-fit text-sm font-medium"
+          (click)="disputing = true"
+        >
+          Report a problem with this payment
+        </button>
+      }
+    </div>
+  </div>
+} @else if (variant === "loan") {
+  <div class="grid grid-cols-[minmax(0,1fr)_22rem] @max-3xl:grid-cols-1">
+    <div [class]="pad + ' grid content-start gap-5'">
+      <label class="relative grid gap-2 text-sm">
+        <span class="flex justify-between"
+          ><span class="text-muted">Amount</span
+          ><b class="num">{{ usd(principal, 0) }}</b></span
+        >
+        <input
+          type="range"
+          min="1000"
+          max="50000"
+          step="500"
+          [value]="principal"
+          class="w-full accent-[var(--accent)]"
+          (input)="onPrincipal($event)"
+        />
+      </label>
+      <label class="relative grid gap-2 text-sm">
+        <span class="flex justify-between"
+          ><span class="text-muted">APR</span
+          ><b class="num">{{ apr.toFixed(1) }}%</b></span
+        >
+        <input
+          type="range"
+          min="3"
+          max="25"
+          step="0.1"
+          [value]="apr"
+          class="w-full accent-[var(--accent)]"
+          (input)="onApr($event)"
+        />
+      </label>
+      <div class="text-sm">
+        <p
+          class="text-muted grid grid-cols-3 gap-2 px-2 pb-1 text-xs font-medium"
+        >
+          <span>Term</span><span>Monthly</span><span>Total interest</span>
+        </p>
+        <div class="border-border border-t" role="radiogroup" aria-label="Term">
+          @for (n of loanTerms; track n) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="n === term"
+              [class]="termCls(n)"
+              (click)="term = n"
+            >
+              <span>{{ n }} months</span>
+              <span class="num">{{ usd(payment(principal, n, apr)) }}</span>
+              <span class="num">{{ usd(interest(n), 0) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+    <div
+      class="border-border bg-surface grid content-start gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <p class="text-muted text-sm">Monthly payment</p>
+      <p class="num text-step-4 font-semibold" aria-live="polite">
+        {{ usd(monthlyPay) }}
+      </p>
+      <p class="text-muted text-sm">
+        for {{ term }} months · total
+        <b class="num text-fg">{{ usd(principal + interestNow, 0) }}</b>
+      </p>
+      <div class="flex h-3 gap-0.5 overflow-hidden rounded-full">
+        <span
+          class="bg-accent"
+          [style]="w(share(principal, principal + interestNow))"
+        ></span>
+        <span class="bg-accent-3 flex-1"></span>
+      </div>
+      <p class="flex justify-between text-xs">
+        <span class="flex items-center gap-1"
+          ><span class="bg-accent size-2 rounded-full"></span>Principal</span
+        >
+        <span class="flex items-center gap-1"
+          ><span class="bg-accent-3 size-2 rounded-full"></span>Interest
+          {{ usd(interestNow, 0) }}</span
+        >
+      </p>
+      <button type="button" class="btn btn-primary">Check my rate</button>
+      <p class="text-muted text-xs">Checking won't affect your credit score.</p>
+    </div>
+  </div>
+} @else if (variant === "portfolio") {
+  <div>
+    <div [class]="head">
+      <div class="min-w-0 flex-1">
+        <p class="text-muted text-sm">Portfolio</p>
+        <p class="num text-step-4 font-semibold">{{ usd(pTotal, 0) }}</p>
+        <p [class]="'num text-sm ' + upDown(pReturn)">
+          {{ asPct ? "+" + pReturnPct + "%" : signed(pReturn) }}
+          <span class="text-muted">all time</span>
+        </p>
+      </div>
+      <div [class]="segWrap" role="group" aria-label="Show returns as">
+        <button
+          type="button"
+          [aria-pressed]="!asPct"
+          [class]="seg(!asPct)"
+          (click)="asPct = false"
+        >
+          $
+        </button>
+        <button
+          type="button"
+          [aria-pressed]="asPct"
+          [class]="seg(asPct)"
+          (click)="asPct = true"
+        >
+          %
+        </button>
+      </div>
+    </div>
+    <div class="grid gap-2 px-6 pt-4 @max-md:px-4">
+      <div class="flex h-3 gap-0.5 overflow-hidden rounded-full">
+        @for (c of assetClasses; track c) {
+          <span [class]="fills[$index]" [style]="w(classPct(c))"></span>
+        }
+      </div>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        @for (c of assetClasses; track c) {
+          <li class="flex items-center gap-1.5">
+            <span [class]="'size-2 rounded-full ' + fills[$index]"></span
+            >{{ c }}
+            <b class="num">{{ classPct(c) }}%</b>
+          </li>
+        }
+      </ul>
+    </div>
+    <div class="flex items-center justify-between gap-2 px-6 pt-4 @max-md:px-4">
+      <p class="font-semibold">Holdings</p>
+      <div [class]="segWrap" role="group" aria-label="Sort by">
+        @for (s of pSorts; track s) {
+          <button
+            type="button"
+            [aria-pressed]="s === pSort"
+            [class]="seg(s === pSort)"
+            (click)="pSort = s"
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+    </div>
+    <ul class="grid grid-cols-[minmax(0,1fr)] pt-2">
+      @for (h of sortedHoldings; track h.sym) {
+        <li
+          class="border-border flex items-center gap-3 border-t px-6 py-3 @max-md:px-4"
+        >
+          <span
+            class="bg-surface-2 grid h-9 w-14 shrink-0 place-items-center rounded-md text-xs font-bold"
+            >{{ h.sym }}</span
+          >
+          <span class="min-w-0 flex-1">
+            <b class="block truncate font-medium">{{ h.name }}</b>
+            <span class="text-muted text-xs">{{ h.cls }}</span>
+          </span>
+          <span class="num text-right text-sm">
+            {{ usd(value(h), 0) }}
+            <span [class]="'block text-xs ' + upDown(ret(h))">{{
+              retText(h)
+            }}</span>
+          </span>
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "credit") {
+  <div class="grid grid-cols-[20rem_minmax(0,1fr)] @max-3xl:grid-cols-1">
+    <div
+      class="border-border grid content-start justify-items-center gap-2 border-r p-6 text-center @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <svg
+        viewBox="0 0 300 170"
+        class="w-full max-w-72"
+        role="img"
+        [aria-label]="'Score ' + creditScore + ', ' + bandNow.label"
+      >
+        @for (b of scoreBands; track b.label) {
+          <path
+            [d]="arc(b.from, b.to)"
+            fill="none"
+            stroke-width="18"
+            [class]="bandStroke[$index]"
+          />
+        }
+        <path
+          [d]="needle"
+          stroke-width="4"
+          stroke-linecap="round"
+          class="stroke-fg"
+        />
+        <circle cx="150" cy="150" r="8" class="fill-fg" />
+      </svg>
+      <p class="num text-step-5 -mt-2 leading-none font-semibold">
+        {{ creditScore }}
+      </p>
+      <p class="font-medium">{{ bandNow.label }}</p>
+      <p class="text-muted text-xs">
+        +6 since last month · updated Dec 15, next Dec 22
+      </p>
+    </div>
+    <div class="grid content-start gap-3 p-6 @max-md:p-4">
+      <p class="font-semibold">What shapes your score</p>
+      <ul class="grid grid-cols-[minmax(0,1fr)]">
+        @for (f of creditFactors; track f.name) {
+          <li>
+            <button
+              type="button"
+              [class]="factorCls(f.name)"
+              [aria-pressed]="f.name === factor"
+              (click)="factor = f.name"
+            >
+              <span class="min-w-0">
+                <b class="block truncate font-medium">{{ f.name }}</b>
+                <span class="text-muted text-xs">{{ f.impact }} impact</span>
+              </span>
+              <span
+                [class]="
+                  'num text-right text-sm font-medium ' +
+                  (f.ok ? 'text-success' : 'text-warning')
+                "
+                >{{ f.value }}</span
+              >
+            </button>
+          </li>
+        }
+      </ul>
+      <div class="rounded-theme bg-surface p-4 text-sm" aria-live="polite">
+        <p class="font-medium">{{ fNow.name }}</p>
+        <p class="text-muted mt-1">{{ fNow.tip }}</p>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "paycheck") {
+  <div class="grid grid-cols-[minmax(0,1fr)_20rem] @max-3xl:grid-cols-1">
+    <div [class]="pad + ' grid content-start gap-5'">
+      <div>
+        <p class="font-semibold">Split each paycheck</p>
+        <p class="text-muted text-sm">
+          {{ usd(paycheck.amt, 0) }} from {{ paycheck.from }} · next on
+          {{ paycheck.next }}
+        </p>
+      </div>
+      @for (a of allocations; track a.name) {
+        <label class="relative grid gap-2 text-sm">
+          <span class="flex items-center gap-2">
+            <span [class]="'size-2 rounded-full ' + fills[$index]"></span>
+            <span class="flex-1">{{ a.name }}</span>
+            <b class="num">{{ pcts[$index] }}%</b>
+            <span class="num text-muted w-16 text-right">{{
+              dollars(pcts[$index])
+            }}</span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            [value]="pcts[$index]"
+            class="w-full accent-[var(--accent)]"
+            (input)="setPct($index, $event)"
+          />
+        </label>
+      }
+      <p class="flex items-center gap-2 text-sm">
+        <span
+          class="bg-surface-2 border-border size-2 rounded-full border"
+        ></span>
+        <span class="flex-1">{{ remainderTo }} gets the rest</span>
+        <b class="num">{{ rest }}%</b>
+        <span class="num text-muted w-16 text-right">{{ dollars(rest) }}</span>
+      </p>
+    </div>
+    <div
+      class="border-border bg-surface grid content-start gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+    >
+      <div class="flex h-3 gap-0.5 overflow-hidden rounded-full">
+        @for (p of pcts; track $index) {
+          <span [class]="fills[$index]" [style]="w(p)"></span>
+        }
+        <span class="bg-surface-2 flex-1"></span>
+      </div>
+      <p class="text-sm" aria-live="polite">
+        @if (rest < 40) {
+          <span class="text-warning"
+            >Only {{ dollars(rest) }} lands in {{ remainderTo }}. Enough for
+            rent and bills?</span
+          >
+        } @else {
+          <span class="text-muted"
+            >{{ dollars(rest) }} lands in {{ remainderTo }} for spending.</span
+          >
+        }
+      </p>
+      <button type="button" class="btn btn-primary" (click)="payDone = true">
+        Save split
+      </button>
+      @if (payDone) {
+        <p role="status" class="text-success text-sm">
+          Saved. Starts with the {{ paycheck.next }} paycheck.
+        </p>
+      }
+    </div>
+  </div>
+}

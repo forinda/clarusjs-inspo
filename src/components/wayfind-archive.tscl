@@ -1,0 +1,79 @@
+<script lang="ts">
+  import { archive, monthNames } from "~/data/wayfinding.ts";
+  // Date archive (blogs, newsletters, changelogs): years as tabs and a month grid with post counts, empty months
+  // dimmed; when date is how readers remember a post, browsing by date beats page 7 of 12.
+  const years = Object.keys(archive).sort().reverse();
+  let year = state(years[0]);
+  let month = state("");
+  const count = (m: string) => archive[year][m]?.length ?? 0;
+  const total = (y: string) => Object.values(archive[y]).flat().length;
+  const posts = derived(() =>
+    month ? (archive[year][month] ?? []) : Object.values(archive[year]).flat(),
+  );
+  const pickYear = (y: string) => {
+    year = y;
+    month = "";
+  };
+  const tab = (on: boolean) =>
+    "border-b-2 px-3 py-2 text-sm transition-colors " +
+    (on
+      ? "border-accent font-semibold text-fg"
+      : "border-transparent text-muted hover:text-fg");
+  const cell = (m: string) =>
+    "rounded-theme grid gap-0.5 border p-2 text-left text-sm transition-colors " +
+    (month === m
+      ? "border-accent bg-accent-soft"
+      : count(m)
+        ? "border-border hover:border-accent"
+        : "border-border opacity-40");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5"
+>
+  <div role="tablist" aria-label="Year" class="border-border flex border-b">
+    @for (y of years; track y) {
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="y === year ? 'true' : 'false'"
+        [class]="tab(y === year)"
+        (click)="pickYear(y)"
+      >
+        {{ y }} <span class="num text-muted text-xs">{{ total(y) }}</span>
+      </button>
+    }
+  </div>
+  <div
+    class="grid grid-cols-6 gap-2 @max-md:grid-cols-4"
+    role="group"
+    aria-label="Month"
+  >
+    @for (m of monthNames; track m) {
+      <button
+        type="button"
+        [class]="cell(m)"
+        [disabled]="!count(m)"
+        [aria-pressed]="month === m"
+        (click)="month = month === m ? '' : m"
+      >
+        <b>{{ m }}</b><span class="num text-muted text-xs">{{ count(m) }}</span>
+      </button>
+    }
+  </div>
+  <div class="grid gap-1">
+    <p class="text-muted text-xs" aria-live="polite">
+      {{ posts.length }} {{ posts.length === 1 ? "post" : "posts" }} in
+      {{ month ? month + " " : "" }}{{ year }}
+    </p>
+    <ul class="divide-border grid divide-y" data-posts>
+      @for (p of posts; track p) {
+        <li class="py-2 text-sm">
+          <a href="https://blog.example/post" class="hover:text-accent">{{
+            p
+          }}</a>
+        </li>
+      }
+    </ul>
+  </div>
+</div>

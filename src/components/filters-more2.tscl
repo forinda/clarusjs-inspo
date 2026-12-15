@@ -1,0 +1,749 @@
+<script lang="ts">
+  // CSS filters, part three: stickers, sold-out items, blend modes, filter strength, chart focus, a lens,
+  // SVG filter recipes and stale-data dimming. Data in ~/data/filters.ts, presets in ~/lib/filters.ts.
+  import {
+    stickerSet,
+    products,
+    blendModes,
+    series,
+    seriesColors,
+    months,
+    svgRecipes,
+    kpiSets,
+    refreshedAt,
+  } from "~/data/filters.ts";
+  import {
+    filterCss,
+    filterDefs,
+    presets,
+    type FilterValues,
+  } from "~/lib/filters.ts";
+  import { pic } from "~/lib/img.ts";
+
+  const { variant = "sticker", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const box = "rounded-theme border-border bg-bg border p-5";
+  const seg = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const onNum = (e: Event) => +(e.target as HTMLInputElement).value;
+
+  // sticker: an outline from four hard drop-shadows plus a soft one for lift
+  let outline = state(3);
+  let placed = state<{ s: string; n: number }[]>([
+    { s: "🐙", n: 0 },
+    { s: "🌈", n: 1 },
+  ]);
+  let nextN = 2;
+  const spots = [
+    "left:12%;top:18%;rotate:-8deg",
+    "left:58%;top:12%;rotate:10deg",
+    "left:34%;top:46%;rotate:4deg",
+    "left:72%;top:52%;rotate:-12deg",
+    "left:8%;top:60%;rotate:14deg",
+    "left:46%;top:8%;rotate:-4deg",
+  ];
+  const spot = (n: number) => spots[n % spots.length];
+  const stickerCss = derived(() => {
+    const w = outline + "px";
+    const o = outline
+      ? "drop-shadow(" +
+        w +
+        " 0 0 #fff) drop-shadow(-" +
+        w +
+        " 0 0 #fff) drop-shadow(0 " +
+        w +
+        " 0 #fff) drop-shadow(0 -" +
+        w +
+        " 0 #fff) "
+      : "";
+    return "filter:" + o + "drop-shadow(0 6px 6px rgb(0 0 0 / 0.3))";
+  });
+  const place = (s: string) => {
+    placed = [...placed, { s, n: nextN }].slice(-6);
+    nextN = nextN + 1;
+  };
+  const unplace = (n: number) => (placed = placed.filter((p) => p.n !== n));
+
+  // unavailable: sold out stays in the grid, drained, with a way to hear back
+  let hideOut = state(false);
+  let notify = state<string[]>([]);
+  const visible = derived(() =>
+    hideOut ? products.filter((p) => p.left > 0) : products,
+  );
+  const soldCls = (left: number) =>
+    "bg-surface-2 aspect-square w-full object-cover transition-[filter,opacity] " +
+    (left ? "" : "grayscale opacity-60");
+  const toggleNotify = (n: string) =>
+    (notify = notify.includes(n)
+      ? notify.filter((x) => x !== n)
+      : [...notify, n]);
+
+  // blend
+  let blend = state("multiply");
+
+  // strength: one preset, scaled from none to full, and hold to see the original
+  const looks = presets.slice(1);
+  let look = state(0);
+  let amount = state(100);
+  let comparing = state(false);
+  const scaled = (v: FilterValues, s: number) => {
+    const out: FilterValues = {};
+    for (const d of filterDefs) {
+      const x = v[d.id];
+      if (x !== undefined)
+        out[d.id] = Math.round((d.def + (x - d.def) * s) * 10) / 10;
+    }
+    return out;
+  };
+  const strengthCss = derived(() =>
+    filterCss(scaled(looks[look].v, amount / 100)),
+  );
+  const shownCss = derived(() =>
+    comparing ? "filter:none" : "filter:" + strengthCss,
+  );
+  const lookThumb = (v: FilterValues) => "filter:" + filterCss(v);
+  const holdKey = (e: KeyboardEvent, on: boolean) => {
+    if (e.key !== " " && e.key !== "Enter") return;
+    e.preventDefault();
+    comparing = on;
+  };
+
+  // legend: focus one series, the rest drain to grey
+  let pinned = state(-1);
+  let peek = state(-1);
+  const lit = derived(() => (peek >= 0 ? peek : pinned));
+  const top = Math.max(...series.flatMap((s) => s.points));
+  const pts = (p: number[]) =>
+    p
+      .map(
+        (y, i) =>
+          Math.round((i / (p.length - 1)) * 600 + 20) +
+          "," +
+          Math.round(190 - (y / top) * 170),
+      )
+      .join(" ");
+  const lineCss = (i: number) =>
+    "transition: filter .25s, opacity .25s;" +
+    (lit >= 0 && lit !== i ? "filter: grayscale(1); opacity: .25" : "");
+  const swatch = (i: number) => "background:" + seriesColors[i];
+  const lastOf = (p: number[]) => p[p.length - 1];
+  const legendCls = (i: number) =>
+    "flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition-[filter,opacity] " +
+    (pinned === i ? "border-fg" : "border-border") +
+    (lit >= 0 && lit !== i ? " opacity-50 grayscale" : "");
+
+  // lens: a sharp, true-colour circle over a dimmed, blurred photo
+  let lx = state(50);
+  let ly = state(50);
+  let radius = state(22);
+  let xray = state(false);
+  const lensPhoto = pic("filters-lens", 900, 560);
+  const lensClip = derived(
+    () =>
+      "clip-path: circle(" +
+      radius +
+      "% at " +
+      lx +
+      "% " +
+      ly +
+      "%)" +
+      (xray ? "; filter: invert(1) hue-rotate(180deg)" : ""),
+  );
+  const onMove = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    lx = Math.round(((e.clientX - r.left) / r.width) * 100);
+    ly = Math.round(((e.clientY - r.top) / r.height) * 100);
+  };
+  const lensKey = (e: KeyboardEvent) => {
+    const d: Record<string, [number, number]> = {
+      ArrowLeft: [-5, 0],
+      ArrowRight: [5, 0],
+      ArrowUp: [0, -5],
+      ArrowDown: [0, 5],
+    };
+    const m = d[e.key];
+    if (!m) return;
+    e.preventDefault();
+    lx = Math.max(0, Math.min(100, lx + m[0]));
+    ly = Math.max(0, Math.min(100, ly + m[1]));
+  };
+
+  // svglab
+  let recipe = state("posterize");
+  let strength = state(50);
+  const fid = (id: string) => "svgf-" + uid + "-" + id;
+  const recipeCss = derived(() => "filter: url(#" + fid(recipe) + ")");
+  const recipeNote = derived(
+    () => svgRecipes.find((r) => r.id === recipe)?.note ?? "",
+  );
+  const labPhoto = pic("filters-lab-svg", 800, 500);
+
+  // stale: keep the old numbers on screen, dimmed, while new ones load
+  let loading = state(false);
+  let set = state(0);
+  const refresh = () => {
+    if (loading) return;
+    loading = true;
+    // ponytail: simulated fetch; a real dashboard dims for as long as the request takes
+    setTimeout(() => {
+      set = (set + 1) % kpiSets.length;
+      loading = false;
+    }, 1200);
+  };
+  const deltaCls = (d: string) =>
+    "text-sm " + (d.startsWith("-") ? "text-danger" : "text-success");
+</script>
+
+@if (variant === "sticker") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[minmax(0,1fr)_15rem] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="rounded-theme bg-surface-2 relative h-72 overflow-hidden"
+      aria-label="Sticker board"
+      role="group"
+    >
+      @for (p of placed; track p.n) {
+        <button
+          type="button"
+          class="absolute text-6xl leading-none transition-transform hover:scale-110"
+          [style]="spot(p.n) + ';' + stickerCss"
+          [aria-label]="'Remove ' + p.s"
+          (click)="unplace(p.n)"
+          data-placed
+        >
+          {{ p.s }}
+        </button>
+      }
+      @if (!placed.length) {
+        <p class="text-muted absolute inset-0 grid place-items-center text-sm">
+          Add a sticker from the sheet.
+        </p>
+      }
+    </div>
+    <div class="grid content-start gap-3">
+      <div
+        class="grid grid-cols-4 gap-2"
+        role="group"
+        aria-label="Sticker sheet"
+      >
+        @for (s of stickerSet; track s) {
+          <button
+            type="button"
+            class="rounded-theme hover:bg-surface-2 grid aspect-square place-items-center text-3xl"
+            [style]="stickerCss"
+            [aria-label]="'Add ' + s"
+            (click)="place(s)"
+            data-sheet
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+      <label class="grid gap-1 text-sm">
+        <span class="flex justify-between"
+          >Outline <span class="num text-muted">{{ outline }}px</span></span
+        >
+        <input
+          type="range"
+          min="0"
+          max="6"
+          [value]="outline"
+          (input)="outline = onNum($event)"
+          data-outline
+        />
+      </label>
+      <p class="text-muted text-xs">
+        Four hard drop-shadows trace the glyph's alpha, so the outline follows
+        any cut-out shape; box-shadow would draw a square.
+      </p>
+    </div>
+  </div>
+} @else if (variant === "unavailable") {
+  <div [class]="box + ' grid gap-4'">
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-muted text-sm" data-shown>
+        {{ visible.length }} of {{ products.length }} items
+      </p>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="accent-accent size-4"
+          [checked]="hideOut"
+          (change)="hideOut = !hideOut"
+          data-hide
+        />
+        Hide sold out
+      </label>
+    </div>
+    <ul class="grid grid-cols-3 gap-4 @max-2xl:grid-cols-2">
+      @for (p of visible; track p.name) {
+        <li class="grid content-start gap-1.5 text-sm">
+          <div class="rounded-theme relative overflow-hidden">
+            <img
+              [src]="pic(p.seed, 400, 400)"
+              alt=""
+              [class]="soldCls(p.left)"
+            />
+            @if (!p.left) {
+              <span
+                class="bg-fg text-bg absolute top-2 left-2 rounded px-1.5 py-0.5 text-xs font-semibold"
+                >Sold out</span
+              >
+            } @else if (p.left < 4) {
+              <span
+                class="bg-warning-soft absolute top-2 left-2 rounded px-1.5 py-0.5 text-xs font-semibold"
+                >Only {{ p.left }} left</span
+              >
+            }
+          </div>
+          <p [class]="p.left ? 'font-semibold' : 'text-muted font-semibold'">
+            {{ p.name }}
+          </p>
+          <p class="text-muted">${{ p.price }}</p>
+          @if (!p.left) {
+            <button
+              type="button"
+              class="text-accent justify-self-start text-sm font-semibold"
+              [aria-pressed]="notify.includes(p.name)"
+              (click)="toggleNotify(p.name)"
+              data-notify
+            >
+              @if (notify.includes(p.name)) {
+                <icon name="lucide:bell-ring" class="inline size-3.5" /> We'll
+                email you
+              } @else {
+                <icon name="lucide:bell" class="inline size-3.5" /> Notify me
+              }
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "blend") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[minmax(0,1fr)_13rem] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="rounded-theme bg-surface-2 relative isolate aspect-[3/2] overflow-hidden"
+    >
+      <img
+        [src]="pic('filters-blend', 900, 600)"
+        alt="City street"
+        class="absolute inset-0 size-full object-cover"
+      />
+      <div
+        class="bg-accent absolute inset-y-0 left-0 w-3/5"
+        [style]="'mix-blend-mode:' + blend"
+        data-layer
+      ></div>
+      <p
+        class="absolute bottom-4 left-4 text-5xl font-black tracking-tight text-white @max-xl:text-3xl"
+        [style]="'mix-blend-mode:' + blend"
+      >
+        Summer sale
+      </p>
+    </div>
+    <div class="grid content-start gap-2">
+      <p class="text-sm font-semibold">Blend mode</p>
+      <div
+        class="flex flex-wrap gap-1.5"
+        role="radiogroup"
+        aria-label="Blend mode"
+      >
+        @for (m of blendModes; track m) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="blend === m"
+            [class]="seg(blend === m)"
+            (click)="blend = m"
+          >
+            {{ m }}
+          </button>
+        }
+      </div>
+      <code class="bg-surface-2 rounded-theme mt-1 p-2 text-xs" data-blend
+        >mix-blend-mode: {{ blend }}</code
+      >
+      <p class="text-muted text-xs">
+        Multiply tints, screen lightens, color keeps the photo's light and takes
+        the accent's hue: the layer panel of every design tool, in CSS.
+      </p>
+    </div>
+  </div>
+} @else if (variant === "strength") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[minmax(0,1fr)_15rem] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <div
+      class="rounded-theme bg-surface-2 relative aspect-[3/2] overflow-hidden"
+    >
+      <img
+        [src]="pic('filters-strength', 900, 600)"
+        alt="Harbour at dusk"
+        class="size-full object-cover"
+        [style]="shownCss"
+        data-photo
+      />
+      @if (comparing) {
+        <span
+          class="absolute top-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white"
+          >Original</span
+        >
+      }
+    </div>
+    <div class="grid content-start gap-3">
+      <div
+        class="flex gap-2 overflow-x-auto pb-1"
+        role="radiogroup"
+        aria-label="Look"
+      >
+        @for (p of looks; track p.name) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="look === $index"
+            [class]="
+              'grid shrink-0 gap-1 text-[11px] ' +
+              (look === $index ? 'font-semibold' : 'text-muted')
+            "
+            (click)="look = $index"
+          >
+            <img
+              [src]="pic('filters-strength', 120, 90)"
+              alt=""
+              [class]="
+                'bg-surface-2 h-12 w-16 rounded object-cover ' +
+                (look === $index ? 'ring-fg ring-2' : '')
+              "
+              [style]="lookThumb(p.v)"
+            />
+            {{ p.name }}
+          </button>
+        }
+      </div>
+      <label class="grid gap-1 text-sm">
+        <span class="flex justify-between"
+          >{{ looks[look].name }}
+          <span class="num text-muted">{{ amount }}</span></span
+        >
+        <input
+          type="range"
+          min="0"
+          max="100"
+          [value]="amount"
+          (input)="amount = onNum($event)"
+          data-amount
+        />
+      </label>
+      <button
+        type="button"
+        class="btn btn-ghost touch-none text-sm select-none"
+        [aria-pressed]="comparing"
+        (pointerdown)="comparing = true"
+        (pointerup)="comparing = false"
+        (pointerleave)="comparing = false"
+        (keydown)="holdKey($event, true)"
+        (keyup)="holdKey($event, false)"
+        data-hold
+      >
+        <icon name="lucide:split" class="size-4" />Hold to compare
+      </button>
+      <code class="bg-surface-2 rounded-theme p-2 text-xs break-words"
+        >filter: {{ strengthCss }}</code
+      >
+    </div>
+  </div>
+} @else if (variant === "legend") {
+  <div [class]="box + ' grid gap-4'">
+    <div class="flex flex-wrap gap-2" role="group" aria-label="Series">
+      @for (s of series; track s.name) {
+        <button
+          type="button"
+          [class]="legendCls($index)"
+          [aria-pressed]="pinned === $index"
+          (click)="pinned = pinned === $index ? -1 : $index"
+          (mouseenter)="peek = $index"
+          (mouseleave)="peek = -1"
+          (focus)="peek = $index"
+          (blur)="peek = -1"
+          data-legend
+        >
+          <span class="size-2.5 rounded-full" [style]="swatch($index)"></span>
+          {{ s.name }}
+          <span class="num text-muted">{{ lastOf(s.points) }}k</span>
+        </button>
+      }
+    </div>
+    <svg
+      viewBox="0 0 640 220"
+      class="h-auto w-full"
+      role="img"
+      aria-label="Visits by channel, January to August"
+    >
+      @for (y of [0, 1, 2, 3]; track y) {
+        <line
+          x1="20"
+          x2="620"
+          [y1]="20 + y * 56.7"
+          [y2]="20 + y * 56.7"
+          stroke="var(--border)"
+          stroke-width="0.5"
+        />
+      }
+      @for (s of series; track s.name) {
+        <polyline
+          [points]="pts(s.points)"
+          fill="none"
+          [stroke]="seriesColors[$index]"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+          [style]="lineCss($index)"
+          data-line
+        />
+      }
+      @for (m of months; track m) {
+        <text
+          [x]="20 + $index * 85.7"
+          y="214"
+          font-size="12"
+          fill="var(--muted)"
+          text-anchor="middle"
+        >
+          {{ m }}
+        </text>
+      }
+    </svg>
+    <p class="text-muted text-sm">
+      Hover or focus a series to read it against the rest; press to keep it lit.
+      The others keep their place but lose colour, so the shape of the whole
+      stays visible (Stripe, Datawrapper).
+    </p>
+  </div>
+} @else if (variant === "lens") {
+  <div [class]="box + ' grid gap-3'">
+    <div
+      class="rounded-theme bg-surface-2 focus-visible:outline-accent relative aspect-[16/10] cursor-crosshair touch-none overflow-hidden focus-visible:outline-2"
+      tabindex="0"
+      role="application"
+      aria-label="Lens: move with the pointer or the arrow keys"
+      (pointermove)="onMove($event)"
+      (keydown)="lensKey($event)"
+      data-stage
+    >
+      <img
+        [src]="lensPhoto"
+        alt="Old town rooftops"
+        class="absolute inset-0 size-full object-cover blur-[3px] brightness-75 grayscale"
+      />
+      <img
+        [src]="lensPhoto"
+        alt=""
+        class="absolute inset-0 size-full object-cover"
+        [style]="lensClip"
+        data-lens
+      />
+    </div>
+    <div class="flex flex-wrap items-center gap-4">
+      <label class="flex flex-1 items-center gap-2 text-sm">
+        Size
+        <input
+          type="range"
+          min="8"
+          max="40"
+          class="min-w-0 flex-1"
+          [value]="radius"
+          (input)="radius = onNum($event)"
+          data-radius
+        />
+      </label>
+      <div class="flex gap-1.5" role="radiogroup" aria-label="Lens">
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="!xray"
+          [class]="seg(!xray)"
+          (click)="xray = false"
+        >
+          True colour
+        </button>
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="xray"
+          [class]="seg(xray)"
+          (click)="xray = true"
+          data-xray
+        >
+          X-ray
+        </button>
+      </div>
+      <span class="num text-muted text-xs" data-pos>{{ lx }}%, {{ ly }}%</span>
+    </div>
+  </div>
+} @else if (variant === "svglab") {
+  <div
+    [class]="
+      box + ' grid grid-cols-[minmax(0,1fr)_14rem] gap-5 @max-3xl:grid-cols-1'
+    "
+  >
+    <svg class="absolute size-0" aria-hidden="true">
+      <filter [id]="fid('posterize')">
+        <feComponentTransfer>
+          <feFuncR type="discrete" tableValues="0 0.33 0.66 1" />
+          <feFuncG type="discrete" tableValues="0 0.33 0.66 1" />
+          <feFuncB type="discrete" tableValues="0 0.33 0.66 1" />
+        </feComponentTransfer>
+      </filter>
+      <filter [id]="fid('emboss')">
+        <feConvolveMatrix order="3" kernelMatrix="-2 -1 0 -1 1 1 0 1 2" />
+      </filter>
+      <filter [id]="fid('wave')">
+        <feTurbulence
+          type="turbulence"
+          baseFrequency="0.01 0.04"
+          numOctaves="2"
+          result="n"
+        />
+        <feDisplacementMap
+          in="SourceGraphic"
+          in2="n"
+          [scale]="strength / 2"
+          xChannelSelector="R"
+          yChannelSelector="G"
+        />
+      </filter>
+      <filter [id]="fid('grain')">
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.9"
+          numOctaves="2"
+          result="n"
+        />
+        <feColorMatrix in="n" type="saturate" values="0" result="g" />
+        <feComposite
+          in="SourceGraphic"
+          in2="g"
+          operator="arithmetic"
+          k1="0"
+          k2="1"
+          [k3]="strength / 200"
+          [k4]="0 - strength / 400"
+        />
+      </filter>
+      <filter [id]="fid('threshold')">
+        <feColorMatrix type="saturate" values="0" />
+        <feComponentTransfer>
+          <feFuncR type="discrete" tableValues="0 1" />
+          <feFuncG type="discrete" tableValues="0 1" />
+          <feFuncB type="discrete" tableValues="0 1" />
+        </feComponentTransfer>
+      </filter>
+    </svg>
+    <div class="rounded-theme bg-surface-2 aspect-[8/5] overflow-hidden">
+      <img
+        [src]="labPhoto"
+        alt="Coastal road"
+        class="size-full object-cover"
+        [style]="recipeCss"
+        data-photo
+      />
+    </div>
+    <div class="grid content-start gap-2">
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Recipe">
+        @for (r of svgRecipes; track r.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="recipe === r.id"
+            [class]="seg(recipe === r.id)"
+            (click)="recipe = r.id"
+          >
+            {{ r.label }}
+          </button>
+        }
+      </div>
+      @if (recipe === "wave" || recipe === "grain") {
+        <label class="grid gap-1 text-sm">
+          <span class="flex justify-between"
+            >Amount <span class="num text-muted">{{ strength }}</span></span
+          >
+          <input
+            type="range"
+            min="0"
+            max="100"
+            [value]="strength"
+            (input)="strength = onNum($event)"
+            data-strength
+          />
+        </label>
+      }
+      <p class="text-muted text-sm" data-note>{{ recipeNote }}</p>
+      <code class="bg-surface-2 rounded-theme p-2 text-xs"
+        >filter: url(#{{ recipe }})</code
+      >
+    </div>
+  </div>
+} @else {
+  <div [class]="box + ' grid gap-4'">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="font-semibold">Today</p>
+        <p class="text-muted text-xs" data-updated>
+          Updated {{ refreshedAt[set] }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-ghost text-sm"
+        [aria-disabled]="loading"
+        (click)="refresh()"
+        data-refresh
+      >
+        <icon
+          name="lucide:refresh-cw"
+          [class]="'size-4 ' + (loading ? 'motion-safe:animate-spin' : '')"
+        />
+        {{ loading ? "Refreshing" : "Refresh" }}
+      </button>
+    </div>
+    <div
+      [class]="
+        'grid grid-cols-3 gap-3 transition-[filter,opacity] duration-300 @max-xl:grid-cols-1 ' +
+        (loading ? 'opacity-60 blur-[1.5px] grayscale' : '')
+      "
+      [aria-busy]="loading"
+      data-kpis
+    >
+      @for (k of kpiSets[set]; track k.label) {
+        <div
+          class="bg-surface border-border rounded-theme grid gap-1 border p-4"
+        >
+          <p class="text-muted text-sm">{{ k.label }}</p>
+          <p class="text-step-2 num font-semibold">{{ k.value }}</p>
+          <p [class]="deltaCls(k.delta)">{{ k.delta }}</p>
+        </div>
+      }
+    </div>
+    <p class="text-muted text-sm">
+      The old numbers stay put while new ones load, dimmed and softened so
+      nobody copies a stale figure; no spinner replaces the page, nothing jumps
+      (Vercel, Linear).
+    </p>
+  </div>
+}

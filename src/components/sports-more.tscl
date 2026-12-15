@@ -1,0 +1,1582 @@
+<script lang="ts">
+  import {
+    clubs,
+    squads,
+    bracketQF,
+    hoops,
+    hoopers,
+    periods,
+    clubRunners,
+    runSplits,
+    formations,
+    planWeek,
+    planGoalKm,
+    classDays,
+    classTypes,
+    gymClasses,
+    shots,
+    raceEvent,
+    raceNow,
+    raceDistances,
+    stands,
+    efforts,
+    predictFixtures,
+    predictResults,
+    hrZones,
+  } from "~/data/sports.ts";
+  import { initials } from "~/lib/fake.ts";
+  const { variant = "bracket" } = defProps<{ variant?: string }>();
+  // More sports and fitness variants, same fabricated league as sports-section.tscl. Theme tokens only.
+
+  const tints = [
+    "bg-accent-soft",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+    "bg-surface-2",
+  ];
+  const ci = (id: string) => clubs.findIndex((c) => c.id === id);
+  const cname = (id: string) => (id ? clubs[ci(id)].name : "TBD");
+  const crest = (id: string, size = "size-7 text-[10px]") =>
+    "grid shrink-0 place-items-center rounded-[35%_35%_50%_50%] border border-fg/10 font-bold tracking-tight " +
+    size +
+    " " +
+    (id ? tints[ci(id) % tints.length] : "bg-surface-2 text-muted");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const segWrap =
+    "rounded-theme bg-surface-2 inline-flex flex-wrap gap-0.5 p-0.5";
+  const chipCls = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "border-fg bg-fg text-bg" : "border-border text-muted hover:text-fg");
+  const mmss = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+  const hms = (s: number) =>
+    s >= 3600
+      ? Math.floor(s / 3600) + ":" + mmss(s % 3600).padStart(5, "0")
+      : mmss(s);
+  const pct = (v: number, max: number) =>
+    "width:" + Math.round((v / (max || 1)) * 100) + "%";
+  const numOf = (e: Event) => Number((e.target as HTMLInputElement).value);
+
+  // ---------- bracket: pick winners, later rounds fill in ----------
+  let qf = state<string[]>(["", "", "", ""]);
+  let sf = state<string[]>(["", ""]);
+  let champ = state("");
+  const qfPair = (i: number) => [bracketQF[i * 2], bracketQF[i * 2 + 1]];
+  const sfPair = (i: number) => [qf[i * 2], qf[i * 2 + 1]];
+  // writes land after the handler (#1324), so work on local copies
+  function pickQF(i: number, id: string) {
+    const q = [...qf];
+    q[i] = id;
+    qf = q;
+    const si = i >> 1;
+    if (sf[si] && ![q[si * 2], q[si * 2 + 1]].includes(sf[si])) {
+      const s = [...sf];
+      s[si] = "";
+      sf = s;
+      if (!s.includes(champ)) champ = "";
+    }
+  }
+  function pickSF(i: number, id: string) {
+    if (!id) return;
+    const s = [...sf];
+    s[i] = id;
+    sf = s;
+    if (champ && !s.includes(champ)) champ = "";
+  }
+  const pickCls = (on: boolean, lost: boolean) =>
+    "flex w-full min-w-0 items-center gap-2 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 text-left text-sm transition-colors disabled:cursor-default " +
+    (on
+      ? "bg-accent-soft font-semibold"
+      : lost
+        ? "text-muted line-through decoration-fg/30"
+        : "hover:bg-surface-2");
+  const picksLeft = derived(
+    () =>
+      qf.filter((x) => !x).length +
+      sf.filter((x) => !x).length +
+      (champ ? 0 : 1),
+  );
+  const resetBracket = () => {
+    qf = ["", "", "", ""];
+    sf = ["", ""];
+    champ = "";
+  };
+
+  // ---------- boxscore ----------
+  let boxTeam = state(0);
+  let boxSort = state<"pts" | "reb" | "ast">("pts");
+  const total = (t: number) => hoops[t].q.reduce((a, b) => a + b, 0);
+  const boxKeys = ["pts", "reb", "ast"] as const;
+  const boxRows = derived(() =>
+    [...hoopers[boxTeam]].sort((a, b) => b[boxSort] - a[boxSort]),
+  );
+  const qCls = (t: number, i: number) =>
+    "num px-2 py-2 text-center " +
+    (hoops[t].q[i] > hoops[1 - t].q[i] ? "font-semibold" : "text-muted");
+  const sortBtn = (on: boolean) =>
+    "inline-flex items-center gap-0.5 uppercase " +
+    (on ? "text-fg font-semibold" : "hover:text-fg");
+
+  // ---------- leaderboard ----------
+  let period = state<(typeof periods)[number]>("Week");
+  const ranked = derived(() =>
+    [...clubRunners].sort((a, b) => b.km[period] - a.km[period]),
+  );
+  const myRank = derived(() => ranked.findIndex((r) => r.name === "You"));
+  const topKm = derived(() => ranked[0].km[period]);
+  const clubKm = derived(() =>
+    clubRunners.reduce((a, r) => a + r.km[period], 0),
+  );
+  const rowCls = (me: boolean) =>
+    "grid grid-cols-[2rem_2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-theme px-3 py-2 " +
+    (me ? "bg-accent-soft" : "");
+
+  // ---------- splits ----------
+  let km = state(-1);
+  const fastest = runSplits.reduce(
+    (b, s, i) => (s.pace < runSplits[b].pace ? i : b),
+    0,
+  );
+  const runTotal = runSplits.reduce((a, s) => a + s.pace, 0);
+  const climb = runSplits.reduce((a, s) => a + Math.max(0, s.elev), 0);
+  const slowest = Math.max(...runSplits.map((s) => s.pace));
+  // bar length: slower = shorter, scaled between the fastest and slowest kms
+  const paceW = (p: number) =>
+    "width:" +
+    Math.round(
+      40 + ((slowest - p) / (slowest - runSplits[fastest].pace || 1)) * 60,
+    ) +
+    "%";
+  // cumulative elevation for the profile
+  const profile = runSplits.reduce<number[]>(
+    (acc, s) => [...acc, acc[acc.length - 1] + s.elev],
+    [20],
+  );
+  const pLo = Math.min(...profile);
+  const pHi = Math.max(...profile);
+  const py = (v: number) => 54 - ((v - pLo) / (pHi - pLo || 1)) * 46;
+  const profilePts =
+    "0,60 " +
+    profile.map((v, i) => i * 20 + "," + py(v).toFixed(1)).join(" ") +
+    " 200,60";
+  const splitCls = (i: number) =>
+    "grid w-full grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_3.5rem] items-center gap-3 rounded-[calc(var(--radius)-2px)] px-2 py-1.5 text-left text-sm transition-colors " +
+    (km === i ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- formation ----------
+  let shape = state("4-3-3");
+  let captain = state(9);
+  const shapes = Object.keys(formations);
+  const spot = (p: [string, number, number]) =>
+    "left:" + p[1] + "%;top:" + p[2] + "%";
+  const dotCls = (on: boolean) =>
+    "absolute grid -translate-x-1/2 -translate-y-1/2 justify-items-center gap-0.5 text-[10px] leading-none " +
+    (on ? "z-10" : "");
+  const shirtCls = (on: boolean) =>
+    "relative grid size-9 place-items-center rounded-full border-2 text-xs font-bold shadow-sm transition-colors " +
+    (on
+      ? "border-fg bg-accent text-on-accent"
+      : "border-surface bg-surface text-fg");
+
+  // ---------- plan ----------
+  let doneDays = state<string[]>(["Mon", "Tue"]);
+  const toggleDay = (d: string) =>
+    (doneDays = doneDays.includes(d)
+      ? doneDays.filter((x) => x !== d)
+      : [...doneDays, d]);
+  const doneKm = derived(() =>
+    planWeek
+      .filter((p) => doneDays.includes(p.day))
+      .reduce((a, p) => a + p.km, 0),
+  );
+  const typeCls = (t: string) =>
+    "rounded-full px-2 py-0.5 text-[11px] font-semibold " +
+    (t === "Rest"
+      ? "bg-surface-2 text-muted"
+      : t === "Long"
+        ? "bg-accent text-on-accent"
+        : t === "Easy"
+          ? "bg-success-soft text-success"
+          : "bg-warning-soft text-warning");
+  const dayRow = (done: boolean) =>
+    "flex items-center gap-3 rounded-theme border px-3 py-2.5 transition-colors " +
+    (done ? "border-success/40 bg-success-soft" : "border-border bg-surface");
+
+  // ---------- classes ----------
+  let cday = state(classDays[0]);
+  let ctype = state("All");
+  let mine = state<number[]>([]);
+  let waiting = state<number[]>([]);
+  const dayClasses = derived(() =>
+    gymClasses
+      .map((c, i) => ({ ...c, i }))
+      .filter((c) => c.day === cday && (ctype === "All" || c.type === ctype)),
+  );
+  const spotsLeft = (c: { cap: number; booked: number; i: number }) =>
+    c.cap - c.booked - (mine.includes(c.i) ? 1 : 0);
+  const book = (i: number, full: boolean) => {
+    if (mine.includes(i)) mine = mine.filter((x) => x !== i);
+    else if (waiting.includes(i)) waiting = waiting.filter((x) => x !== i);
+    else if (full) waiting = [...waiting, i];
+    else mine = [...mine, i];
+  };
+  const bookLabel = (i: number, full: boolean) =>
+    mine.includes(i)
+      ? "Booked"
+      : waiting.includes(i)
+        ? "On waitlist"
+        : full
+          ? "Join waitlist"
+          : "Book";
+  const bookCls = (i: number) =>
+    "btn w-32 " +
+    (mine.includes(i) || waiting.includes(i) ? "btn-ghost" : "btn-primary");
+
+  // ---------- shotmap ----------
+  let shotTeam = state(-1);
+  let shot = state(-1);
+  const shown = derived(() =>
+    shots
+      .map((s, i) => ({ ...s, i }))
+      .filter((s) => shotTeam < 0 || s.team === shotTeam),
+  );
+  const xgSum = (t: number) =>
+    shots
+      .filter((s) => s.team === t)
+      .reduce((a, s) => a + s.xg, 0)
+      .toFixed(2);
+  const goals = (t: number) =>
+    shots.filter((s) => s.team === t && s.out === "Goal").length;
+  const shotR = (xg: number) => (0.9 + xg * 4).toFixed(1);
+  const shotCls = (s: { team: number; out: string; i: number }) =>
+    "cursor-pointer outline-none transition-opacity focus-visible:stroke-fg " +
+    (s.team === 0 ? "stroke-accent " : "stroke-accent-3 ") +
+    (s.out === "Goal"
+      ? s.team === 0
+        ? "fill-accent"
+        : "fill-accent-3"
+      : "fill-surface") +
+    (shot >= 0 && shot !== s.i ? " opacity-40" : "");
+  const shotKey = (e: KeyboardEvent, i: number) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      shot = i;
+    }
+  };
+  const pickTeam = (t: number) => {
+    shotTeam = t;
+    shot = -1;
+  };
+  const shotCount = (t: number) => shots.filter((s) => s.team === t).length;
+  const picked = derived(() => (shot >= 0 ? shots[shot] : null));
+
+  // ---------- race ----------
+  // ponytail: fixed "now" (raceNow) so the countdown matches on server and browser; a live page would tick.
+  const left = raceEvent.at - raceNow;
+  const countdown = [
+    { k: "weeks", v: Math.floor(left / 604800000) },
+    { k: "days", v: Math.floor((left % 604800000) / 86400000) },
+    { k: "hours", v: Math.floor((left % 86400000) / 3600000) },
+  ];
+  let dist = state("10K");
+  let gh = state(0);
+  let gm = state(45);
+  let gs = state(0);
+  const goalSecs = derived(() => gh * 3600 + gm * 60 + gs);
+  const distKm = derived(
+    () => raceDistances.find((d) => d.id === dist)?.km ?? 10,
+  );
+  const goalOk = derived(
+    () =>
+      gm >= 0 &&
+      gm < 60 &&
+      gs >= 0 &&
+      gs < 60 &&
+      gh >= 0 &&
+      goalSecs / distKm >= 150 &&
+      goalSecs / distKm <= 900,
+  );
+  const checkpoints = derived(() => {
+    const k = distKm;
+    const marks =
+      k <= 5
+        ? [1, 2, 3, 4]
+        : k <= 10
+          ? [2, 4, 6, 8]
+          : k <= 22
+            ? [5, 10, 15, 20]
+            : [10, 20, 30, 40];
+    return [...marks, k].map((m) => ({
+      at: m === k ? "Finish" : m + " km",
+      t: hms((goalSecs / k) * m),
+    }));
+  });
+  const timeInput =
+    "input num w-16 flex-none text-center [appearance:textfield]";
+
+  // ---------- tickets ----------
+  let stand = state("");
+  let qty = state(2);
+  let reserved = state(false);
+  const standOf = derived(() => stands.find((s) => s.id === stand));
+  const maxQty = derived(() => Math.min(6, standOf?.left ?? 6));
+  const standCls = (on: boolean, out: boolean) =>
+    "rounded-theme grid place-items-center gap-0.5 border p-3 text-center text-sm transition-colors disabled:cursor-not-allowed " +
+    (out
+      ? "border-border bg-surface-2 text-muted"
+      : on
+        ? "border-accent bg-accent text-on-accent"
+        : "border-border bg-surface hover:border-accent");
+  const setQty = (n: number) => {
+    qty = n;
+    reserved = false;
+  };
+  const pickStand = (id: string) => {
+    stand = id;
+    reserved = false;
+    const s = stands.find((x) => x.id === id);
+    if (s && qty > s.left) qty = Math.max(1, s.left);
+  };
+
+  // ---------- records ----------
+  let effort = state("5K");
+  const eff = derived(() => efforts.find((e) => e.id === effort) ?? efforts[0]);
+  const sparkPts = derived(() => {
+    const t = eff.tries;
+    const lo = Math.min(...t);
+    const hi = Math.max(...t);
+    return t
+      .map(
+        (v, i) =>
+          ((i / (t.length - 1)) * 200).toFixed(0) +
+          "," +
+          (6 + ((v - lo) / (hi - lo || 1)) * 44).toFixed(1),
+      )
+      .join(" ");
+  });
+  const effKm: Record<string, number> = {
+    "1K": 1,
+    "5K": 5,
+    "10K": 10,
+    Half: 21.0975,
+  };
+  const delta = (v: number) =>
+    v === eff.best ? "PB" : "+" + mmss(v - eff.best);
+  const tabCls = (on: boolean) =>
+    "border-b-2 px-3 py-2 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "border-transparent text-muted hover:text-fg");
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    next?.focus();
+    next?.click();
+  }
+
+  // ---------- predictor ----------
+  let guess = state<number[][]>(predictFixtures.map(() => [0, 0]));
+  let locked = state(false);
+  const bump = (f: number, side: number, by: number) => {
+    const g = guess.map((x) => [...x]);
+    g[f][side] = Math.max(0, Math.min(9, g[f][side] + by));
+    guess = g;
+  };
+  const sign = (a: number, b: number) => (a > b ? 1 : a < b ? -1 : 0);
+  const pts = (f: number) => {
+    const [h, a] = guess[f];
+    const [rh, ra] = predictResults[f];
+    return h === rh && a === ra ? 3 : sign(h, a) === sign(rh, ra) ? 1 : 0;
+  };
+  const totalPts = derived(() =>
+    predictFixtures.reduce((a, _, i) => a + pts(i), 0),
+  );
+  const ptsCls = (p: number) =>
+    "rounded-full px-2 py-0.5 text-xs font-semibold " +
+    (p === 3
+      ? "bg-success text-bg"
+      : p === 1
+        ? "bg-success-soft text-success"
+        : "bg-surface-2 text-muted");
+  const stepBtn =
+    "grid size-7 place-items-center rounded-full border border-border text-muted hover:text-fg disabled:opacity-40";
+
+  // ---------- zones ----------
+  let maxHr = state(186);
+  let zone = state(-1);
+  const hrOk = derived(() => maxHr >= 120 && maxHr <= 230);
+  const bpm = (p: number) => Math.round((maxHr * p) / 100);
+  const zoneMins = hrZones.reduce((a, z) => a + z.min, 0);
+  const zoneW = (m: number) =>
+    "width:" + ((m / zoneMins) * 100).toFixed(1) + "%";
+  const zoneRow = (on: boolean) =>
+    "grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto_3rem] items-center gap-3 rounded-[calc(var(--radius)-2px)] px-2 py-2 text-left text-sm transition-colors " +
+    (on ? "bg-accent-soft" : "hover:bg-surface-2");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  <div class="rounded-theme border-border bg-bg border p-6 @max-md:p-4">
+    @if (variant === "bracket") {
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div class="grid gap-1">
+          <p class="eyebrow">Coastline Cup · Pick your bracket</p>
+          <h2 class="t-h2">Who lifts the cup?</h2>
+        </div>
+        <div class="flex items-center gap-3 text-sm">
+          <span class="text-muted" aria-live="polite">{{
+            picksLeft ? picksLeft + " picks left" : "Bracket complete"
+          }}</span>
+          <button type="button" class="btn btn-ghost" (click)="resetBracket()">
+            Reset
+          </button>
+        </div>
+      </div>
+      <p class="t-small text-muted mb-2 hidden @max-3xl:block">
+        Swipe sideways for the final.
+      </p>
+      <div class="overflow-x-auto pb-2">
+        <div
+          class="grid min-w-[44rem] grid-cols-[1fr_1fr_1fr_0.8fr] items-center gap-4"
+        >
+          <div class="grid gap-3">
+            <p class="t-small text-muted">Quarter-finals</p>
+            @for (m of [0, 1, 2, 3]; track m) {
+              <div class="card grid gap-0.5 p-1.5">
+                @for (id of qfPair(m); track id) {
+                  <button
+                    type="button"
+                    [class]="pickCls(qf[m] === id, !!qf[m] && qf[m] !== id)"
+                    [aria-pressed]="String(qf[m] === id)"
+                    (click)="pickQF(m, id)"
+                  >
+                    <span [class]="crest(id)">{{ id }}</span>
+                    <span class="truncate">{{ cname(id) }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+          <div class="grid gap-3">
+            <p class="t-small text-muted">Semi-finals</p>
+            @for (m of [0, 1]; track m) {
+              <div class="card grid gap-0.5 p-1.5">
+                @for (id of sfPair(m); track $index) {
+                  <button
+                    type="button"
+                    [class]="
+                      pickCls(!!id && sf[m] === id, !!sf[m] && sf[m] !== id)
+                    "
+                    [disabled]="!id"
+                    [aria-pressed]="String(!!id && sf[m] === id)"
+                    (click)="pickSF(m, id)"
+                  >
+                    <span [class]="crest(id)">{{ id || "?" }}</span>
+                    <span class="truncate">{{ cname(id) }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+          <div class="grid gap-3">
+            <p class="t-small text-muted">Final</p>
+            <div class="card grid gap-0.5 p-1.5">
+              @for (id of sf; track $index) {
+                <button
+                  type="button"
+                  [class]="
+                    pickCls(!!id && champ === id, !!champ && champ !== id)
+                  "
+                  [disabled]="!id"
+                  [aria-pressed]="String(!!id && champ === id)"
+                  (click)="champ = id"
+                >
+                  <span [class]="crest(id)">{{ id || "?" }}</span>
+                  <span class="truncate">{{ cname(id) }}</span>
+                </button>
+              }
+            </div>
+          </div>
+          <div
+            class="rounded-theme border-border grid justify-items-center gap-2 border border-dashed p-4 text-center"
+            aria-live="polite"
+          >
+            <icon name="lucide:trophy" class="text-warning size-7" />
+            <p class="t-small text-muted">Champion</p>
+            @if (champ) {
+              <span [class]="crest(champ, 'size-10 text-xs')">{{ champ }}</span>
+              <b>{{ cname(champ) }}</b>
+            } @else {
+              <span class="text-muted text-sm">Pick the final</span>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "boxscore") {
+      <div class="card grid gap-5 p-0">
+        <div
+          class="border-border grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b p-5"
+        >
+          @for (t of [0, 1]; track t) {
+            <div
+              [class]="
+                'grid gap-1 ' +
+                (t === 1 ? 'order-3 justify-items-end text-right' : '')
+              "
+            >
+              <span class="t-small text-muted">{{ hoops[t].rec }}</span>
+              <b class="text-sm">{{ hoops[t].name }}</b>
+              <span
+                [class]="
+                  'num t-h1 font-bold ' +
+                  (total(t) > total(1 - t) ? '' : 'text-muted')
+                "
+                >{{ total(t) }}</span
+              >
+            </div>
+          }
+          <span
+            class="bg-fg text-bg order-2 rounded-full px-2 py-0.5 text-[11px] font-bold"
+            >FINAL</span
+          >
+        </div>
+        <div class="overflow-x-auto px-5">
+          <table class="w-full min-w-[20rem] text-sm">
+            <caption class="sr-only">
+              Points by quarter
+            </caption>
+            <thead class="text-muted text-xs">
+              <tr>
+                <th class="py-2 text-left font-medium">Team</th>
+                @for (q of ["1", "2", "3", "4"]; track q) {
+                  <th class="px-2 py-2 font-medium">Q{{ q }}</th>
+                }
+                <th class="px-2 py-2 font-medium">T</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of [0, 1]; track t) {
+                <tr class="border-border border-t">
+                  <th class="py-2 text-left font-semibold">
+                    {{ hoops[t].id }}
+                  </th>
+                  @for (v of hoops[t].q; track $index) {
+                    <td [class]="qCls(t, $index)">{{ v }}</td>
+                  }
+                  <td class="num px-2 py-2 text-center font-bold">
+                    {{ total(t) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="grid gap-3 px-5 pb-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-semibold">Box score</h3>
+            <div [class]="segWrap" role="tablist" aria-label="Team">
+              @for (t of [0, 1]; track t) {
+                <button
+                  type="button"
+                  role="tab"
+                  [aria-selected]="String(boxTeam === t)"
+                  [class]="seg(boxTeam === t)"
+                  (click)="boxTeam = t"
+                >
+                  {{ hoops[t].name }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[22rem] text-sm">
+              <thead class="text-muted text-xs">
+                <tr>
+                  <th class="py-2 text-left font-medium">Starters</th>
+                  <th class="px-2 py-2 font-medium">MIN</th>
+                  @for (k of boxKeys; track k) {
+                    <th
+                      class="px-2 py-2 font-medium"
+                      [aria-sort]="boxSort === k ? 'descending' : 'none'"
+                    >
+                      <button
+                        type="button"
+                        [class]="sortBtn(boxSort === k)"
+                        (click)="boxSort = k"
+                      >
+                        {{ k }}
+                        @if (boxSort === k) {
+                          <icon name="lucide:arrow-down" class="size-3" />
+                        }
+                      </button>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of boxRows; track p.name) {
+                  <tr class="border-border border-t">
+                    <td class="py-2">
+                      <b>{{ p.name }}</b>
+                      <span class="text-muted ml-1 text-xs">{{ p.pos }}</span>
+                    </td>
+                    <td class="num text-muted px-2 text-center">{{ p.min }}</td>
+                    <td
+                      [class]="
+                        'num px-2 text-center ' +
+                        (boxSort === 'pts' ? 'font-semibold' : '')
+                      "
+                    >
+                      {{ p.pts }}
+                    </td>
+                    <td
+                      [class]="
+                        'num px-2 text-center ' +
+                        (boxSort === 'reb' ? 'font-semibold' : '')
+                      "
+                    >
+                      {{ p.reb }}
+                    </td>
+                    <td
+                      [class]="
+                        'num px-2 text-center ' +
+                        (boxSort === 'ast' ? 'font-semibold' : '')
+                      "
+                    >
+                      {{ p.ast }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "leaderboard") {
+      <div class="mx-auto grid max-w-2xl gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="grid gap-1">
+            <p class="eyebrow">Harbor Striders · club</p>
+            <h2 class="t-h2">Leaderboard</h2>
+          </div>
+          <div [class]="segWrap" role="tablist" aria-label="Period">
+            @for (p of periods; track p) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="String(period === p)"
+                [class]="seg(period === p)"
+                (click)="period = p"
+              >
+                This {{ p.toLowerCase() }}
+              </button>
+            }
+          </div>
+        </div>
+        <p class="text-muted text-sm">
+          The club ran
+          <b class="num text-fg">{{ clubKm.toLocaleString("en-US") }} km</b>
+          together this {{ period.toLowerCase() }}.
+        </p>
+        <ol class="grid gap-1" aria-live="polite">
+          @for (r of ranked; track r.name) {
+            <li [class]="rowCls(r.name === 'You')">
+              <span class="num text-muted text-right text-sm font-semibold">{{
+                $index + 1
+              }}</span>
+              <span
+                class="bg-surface-2 grid size-9 place-items-center rounded-full text-xs font-bold"
+                >{{ r.name === "You" ? "Me" : initials(r.name) }}</span
+              >
+              <span class="grid min-w-0 gap-1">
+                <span class="truncate text-sm font-medium"
+                  >{{ r.name }}
+                  <span class="text-muted font-normal"
+                    >· {{ r.runs }} runs</span
+                  ></span
+                >
+                <span class="bg-surface-2 block h-1.5 rounded-full">
+                  <span
+                    class="bg-accent block h-full rounded-full transition-[width] duration-500"
+                    [style]="pct(r.km[period], topKm)"
+                  ></span>
+                </span>
+              </span>
+              <span class="num text-sm font-semibold"
+                >{{ r.km[period].toLocaleString("en-US") }} km</span
+              >
+            </li>
+          }
+        </ol>
+        <p class="text-muted text-sm">
+          You're <b class="text-fg">#{{ myRank + 1 }}</b
+          >.
+          @if (myRank > 0) {
+            {{ ranked[myRank - 1].km[period] - ranked[myRank].km[period] + 1 }}
+            km more passes {{ ranked[myRank - 1].name }}.
+          } @else {
+            Top of the club.
+          }
+        </p>
+      </div>
+    } @else if (variant === "splits") {
+      <div class="grid grid-cols-[1.1fr_1fr] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <div class="grid gap-1">
+            <p class="eyebrow">Morning run · Harbor loop</p>
+            <h2 class="t-h2">10.0 km in {{ hms(runTotal) }}</h2>
+          </div>
+          <dl class="grid grid-cols-3 gap-3">
+            <div class="card grid gap-1 p-3">
+              <dt class="t-small text-muted">Avg pace</dt>
+              <dd class="num font-semibold">{{ mmss(runTotal / 10) }} /km</dd>
+            </div>
+            <div class="card grid gap-1 p-3">
+              <dt class="t-small text-muted">Climb</dt>
+              <dd class="num font-semibold">{{ climb }} m</dd>
+            </div>
+            <div class="card grid gap-1 p-3">
+              <dt class="t-small text-muted">Fastest</dt>
+              <dd class="num font-semibold">Km {{ fastest + 1 }}</dd>
+            </div>
+          </dl>
+          <div class="card grid gap-2 p-3">
+            <p class="t-small text-muted">
+              Elevation{{ km >= 0 ? " · km " + (km + 1) : "" }}
+            </p>
+            <svg
+              viewBox="0 0 200 60"
+              preserveAspectRatio="none"
+              class="h-28 w-full"
+              role="img"
+              aria-label="Elevation profile"
+            >
+              <polygon [points]="profilePts" class="fill-accent-soft" />
+              @if (km >= 0) {
+                <rect
+                  [x]="km * 20"
+                  y="0"
+                  width="20"
+                  height="60"
+                  class="fill-accent/20"
+                />
+              }
+              <polyline
+                [points]="profilePts"
+                fill="none"
+                stroke-width="1.5"
+                vector-effect="non-scaling-stroke"
+                class="stroke-accent"
+              />
+            </svg>
+          </div>
+        </div>
+        <div class="grid content-start gap-1">
+          <div
+            class="text-muted grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem_3.5rem] gap-3 px-2 pb-1 text-xs"
+          >
+            <span>Km</span><span>Pace</span><span class="text-right">Elev</span
+            ><span class="text-right">HR</span>
+          </div>
+          @for (s of runSplits; track $index) {
+            <button
+              type="button"
+              [class]="splitCls($index)"
+              [aria-pressed]="String(km === $index)"
+              (click)="km = km === $index ? -1 : $index"
+            >
+              <span class="num font-medium">Km {{ $index + 1 }}</span>
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="bg-surface-2 block h-2 flex-1 rounded-full">
+                  <span
+                    [class]="
+                      'block h-full rounded-full ' +
+                      ($index === fastest ? 'bg-success' : 'bg-accent')
+                    "
+                    [style]="paceW(s.pace)"
+                  ></span>
+                </span>
+                <span class="num w-10 text-right">{{ mmss(s.pace) }}</span>
+              </span>
+              <span class="num text-muted text-right"
+                >{{ s.elev > 0 ? "+" : "" }}{{ s.elev }}</span
+              >
+              <span class="num text-muted text-right">{{ s.hr }}</span>
+            </button>
+          }
+          <p class="text-muted px-2 pt-2 text-sm" aria-live="polite">
+            @if (km >= 0) {
+              Km {{ km + 1 }}: {{ mmss(runSplits[km].pace) }}/km,
+              {{ runSplits[km].hr }} bpm, {{ runSplits[km].elev > 0 ? "+" : ""
+              }}{{ runSplits[km].elev }} m.
+            } @else {
+              Pick a split to see it on the profile.
+            }
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "formation") {
+      <div class="grid grid-cols-[1fr_16rem] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="t-h3">Harbor City · starting XI</h2>
+            <div [class]="segWrap" role="radiogroup" aria-label="Formation">
+              @for (f of shapes; track f) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(shape === f)"
+                  [class]="seg(shape === f)"
+                  (click)="shape = f"
+                >
+                  {{ f }}
+                </button>
+              }
+            </div>
+          </div>
+          <div
+            class="rounded-theme border-border bg-success-soft relative mx-auto aspect-[3/4] w-full max-w-md overflow-hidden border"
+          >
+            <div
+              class="border-success/40 absolute inset-3 rounded-sm border"
+            ></div>
+            <div
+              class="border-success/40 absolute inset-x-3 top-1/2 border-t"
+            ></div>
+            <div
+              class="border-success/40 absolute top-1/2 left-1/2 size-20 -translate-x-1/2 -translate-y-1/2 rounded-full border"
+            ></div>
+            <div
+              class="border-success/40 absolute bottom-3 left-1/2 h-[14%] w-[44%] -translate-x-1/2 border border-b-0"
+            ></div>
+            <div
+              class="border-success/40 absolute top-3 left-1/2 h-[14%] w-[44%] -translate-x-1/2 border border-t-0"
+            ></div>
+            @for (p of formations[shape]; track $index) {
+              <button
+                type="button"
+                [class]="dotCls(captain === $index)"
+                [style]="spot(p) + ';transition:left .4s,top .4s'"
+                [aria-label]="
+                  squads[0][$index] +
+                  ', ' +
+                  p[0] +
+                  (captain === $index ? ', captain' : '')
+                "
+                [aria-pressed]="String(captain === $index)"
+                (click)="captain = $index"
+              >
+                <span [class]="shirtCls(captain === $index)"
+                  >{{ $index + 1 }}
+                  @if (captain === $index) {
+                    <span
+                      class="bg-warning text-bg absolute -top-1 -right-1 grid size-4 place-items-center rounded-full text-[9px]"
+                      >C</span
+                    >
+                  }
+                </span>
+                <span
+                  class="bg-surface/90 max-w-[5rem] truncate rounded px-1 py-0.5 font-medium"
+                  >{{ squads[0][$index] }}</span
+                >
+              </button>
+            }
+          </div>
+        </div>
+        <aside class="grid content-start gap-3">
+          <p class="t-small text-muted">Click a player to make them captain.</p>
+          <ol class="card grid gap-1 p-2 text-sm">
+            @for (p of formations[shape]; track $index) {
+              <li
+                [class]="
+                  'flex items-center gap-2 rounded px-2 py-1 ' +
+                  (captain === $index ? 'bg-accent-soft font-semibold' : '')
+                "
+              >
+                <span class="num text-muted w-5 text-right">{{
+                  $index + 1
+                }}</span>
+                <span class="text-muted w-9 text-xs">{{ p[0] }}</span>
+                <span class="truncate">{{ squads[0][$index] }}</span>
+              </li>
+            }
+          </ol>
+        </aside>
+      </div>
+    } @else if (variant === "plan") {
+      <div class="grid grid-cols-[18rem_1fr] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <p class="eyebrow">Week 6 of 10 · 10K plan</p>
+          <h2 class="t-h2">This week</h2>
+          <p class="num text-muted text-sm" aria-live="polite">
+            <b class="text-fg">{{ doneKm }} of {{ planGoalKm }} km</b> done
+          </p>
+          <div class="bg-surface-2 h-2 rounded-full">
+            <div
+              class="bg-success h-full rounded-full transition-[width] duration-500"
+              [style]="pct(doneKm, planGoalKm)"
+            ></div>
+          </div>
+          <p class="t-small text-muted">
+            Hard days sit between easy ones. Long run on Sunday, rest the day
+            after.
+          </p>
+        </div>
+        <ul class="grid gap-2">
+          @for (p of planWeek; track p.day) {
+            <li [class]="dayRow(doneDays.includes(p.day))">
+              <label class="relative flex flex-none items-center">
+                <input
+                  type="checkbox"
+                  class="accent-success size-5"
+                  [checked]="doneDays.includes(p.day)"
+                  [aria-label]="'Mark ' + p.day + ' ' + p.type + ' done'"
+                  (change)="toggleDay(p.day)"
+                />
+              </label>
+              <span class="w-9 text-sm font-semibold">{{ p.day }}</span>
+              <span
+                class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"
+              >
+                <span [class]="typeCls(p.type)">{{ p.type }}</span>
+                <span class="text-muted min-w-0 text-sm">{{ p.note }}</span>
+              </span>
+              <span class="num text-sm font-medium">{{
+                p.km ? p.km + " km" : "—"
+              }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "classes") {
+      <div class="grid gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="grid gap-1">
+            <p class="eyebrow">Ironwood Gym · Harbor St</p>
+            <h2 class="t-h2">Book a class</h2>
+          </div>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Type">
+            @for (t of classTypes; track t) {
+              <button
+                type="button"
+                [class]="chipCls(ctype === t)"
+                [aria-pressed]="String(ctype === t)"
+                (click)="ctype = t"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+        </div>
+        <div
+          class="border-border flex gap-1 overflow-x-auto border-b"
+          role="tablist"
+          aria-label="Day"
+        >
+          @for (d of classDays; track d) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(cday === d)"
+              [class]="tabCls(cday === d) + ' shrink-0'"
+              (click)="cday = d"
+            >
+              {{ d }}
+            </button>
+          }
+        </div>
+        <ul class="grid gap-2" aria-live="polite">
+          @for (c of dayClasses; track c.i) {
+            <li
+              class="card grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-4 p-3 @max-md:grid-cols-[3.5rem_minmax(0,1fr)]"
+            >
+              <span class="grid leading-tight">
+                <b class="num">{{ c.time }}</b>
+                <span class="t-small text-muted">{{ c.len }} min</span>
+              </span>
+              <span class="grid min-w-0 gap-0.5">
+                <b class="truncate">{{ c.name }}</b>
+                <span class="t-small text-muted"
+                  >{{ c.type }} · with {{ c.coach }} ·
+                  <span
+                    [class]="
+                      spotsLeft(c) <= 0
+                        ? 'text-danger'
+                        : spotsLeft(c) <= 3
+                          ? 'text-warning'
+                          : ''
+                    "
+                    >{{
+                      spotsLeft(c) <= 0
+                        ? "Full"
+                        : spotsLeft(c) + " of " + c.cap + " spots left"
+                    }}</span
+                  ></span
+                >
+              </span>
+              <button
+                type="button"
+                [class]="bookCls(c.i) + ' @max-md:col-span-2 @max-md:w-full'"
+                [aria-pressed]="
+                  String(mine.includes(c.i) || waiting.includes(c.i))
+                "
+                (click)="book(c.i, c.cap - c.booked <= 0)"
+              >
+                @if (mine.includes(c.i)) {
+                  <icon name="lucide:check" class="size-4" />
+                }
+                {{ bookLabel(c.i, c.cap - c.booked <= 0) }}
+              </button>
+            </li>
+          } @empty {
+            <li class="card text-muted p-6 text-center text-sm">
+              No {{ ctype.toLowerCase() }} classes on {{ cday }}.
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "shotmap") {
+      <div class="grid grid-cols-[1fr_18rem] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="t-h3">
+              Shot map · HCF {{ goals(0) }}–{{ goals(1) }} NFR
+            </h2>
+            <div [class]="segWrap" role="radiogroup" aria-label="Team">
+              @for (t of [-1, 0, 1]; track t) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(shotTeam === t)"
+                  [class]="seg(shotTeam === t)"
+                  (click)="pickTeam(t)"
+                >
+                  {{ t < 0 ? "Both" : cname(clubs[t].id) }}
+                </button>
+              }
+            </div>
+          </div>
+          <svg
+            viewBox="0 0 100 38"
+            class="rounded-theme border-border bg-success-soft w-full border"
+            role="group"
+            aria-label="Shots, goal at the top"
+          >
+            <g class="stroke-success/50" fill="none" stroke-width="0.4">
+              <rect x="2" y="2" width="96" height="48" />
+              {{-- runs past the crop: the pitch continues --}}
+              <rect x="22" y="2" width="56" height="17" />
+              <rect x="38" y="2" width="24" height="6" />
+              <path d="M40 19 A12 12 0 0 0 60 19" />
+            </g>
+            @for (s of shown; track s.i) {
+              <circle
+                [cx]="s.x"
+                [cy]="2 + s.y"
+                [r]="shotR(s.xg)"
+                stroke-width="0.6"
+                tabindex="0"
+                role="button"
+                [aria-label]="
+                  s.player + ' ' + s.min + ' minutes, ' + s.out + ', xG ' + s.xg
+                "
+                [class]="shotCls(s)"
+                (click)="shot = s.i"
+                (keydown)="shotKey($event, s.i)"
+              />
+            }
+          </svg>
+          <p class="t-small text-muted">
+            Size is xG. Filled = goal. Click a shot.
+          </p>
+        </div>
+        <aside class="grid content-start gap-4">
+          @for (t of [0, 1]; track t) {
+            <div class="card grid grid-cols-3 gap-2 p-3 text-center">
+              <span
+                class="col-span-3 flex items-center gap-2 text-left text-sm font-semibold"
+                ><i
+                  [class]="
+                    'size-2.5 rounded-full ' +
+                    (t === 0 ? 'bg-accent' : 'bg-accent-3')
+                  "
+                ></i
+                >{{ cname(clubs[t].id) }}</span
+              >
+              <span class="grid"
+                ><b class="num">{{ goals(t) }}</b
+                ><span class="t-small text-muted">Goals</span></span
+              >
+              <span class="grid"
+                ><b class="num">{{ xgSum(t) }}</b
+                ><span class="t-small text-muted">xG</span></span
+              >
+              <span class="grid"
+                ><b class="num">{{ shotCount(t) }}</b
+                ><span class="t-small text-muted">Shots</span></span
+              >
+            </div>
+          }
+          <div class="card grid gap-1 p-3 text-sm" aria-live="polite">
+            @if (picked) {
+              <b>{{ picked.player }} · {{ picked.min }}'</b>
+              <span class="text-muted"
+                >{{ picked.out }} · xG {{ picked.xg.toFixed(2) }}</span
+              >
+            } @else {
+              <span class="text-muted">No shot selected</span>
+            }
+          </div>
+        </aside>
+      </div>
+    } @else if (variant === "race") {
+      <div class="grid grid-cols-2 gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-5">
+          <div class="grid gap-1">
+            <p class="eyebrow">{{ raceEvent.date }} · 08:00</p>
+            <h2 class="t-h2">{{ raceEvent.name }}</h2>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            @for (c of countdown; track c.k) {
+              <div class="card grid justify-items-center gap-0.5 p-4">
+                <b class="num t-h2">{{ c.v }}</b>
+                <span class="t-small text-muted">{{ c.k }}</span>
+              </div>
+            }
+          </div>
+          <p class="text-muted text-sm">
+            To go. Taper starts two weeks out; bib pickup the Friday before.
+          </p>
+        </div>
+        <div class="card grid content-start gap-4">
+          <h3 class="font-semibold">Goal pace</h3>
+          <div
+            class="flex flex-wrap gap-2"
+            role="radiogroup"
+            aria-label="Distance"
+          >
+            @for (d of raceDistances; track d.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(dist === d.id)"
+                [class]="chipCls(dist === d.id)"
+                (click)="dist = d.id"
+              >
+                {{ d.id }}
+              </button>
+            }
+          </div>
+          <fieldset class="grid gap-2">
+            <legend class="t-small text-muted mb-2">
+              Finish time (h : m : s)
+            </legend>
+            <div class="flex items-center gap-2">
+              <input
+                type="number"
+                min="0"
+                [class]="timeInput"
+                aria-label="Hours"
+                [value]="gh"
+                (input)="gh = numOf($event)"
+              />:<input
+                type="number"
+                min="0"
+                max="59"
+                [class]="timeInput"
+                aria-label="Minutes"
+                [value]="gm"
+                (input)="gm = numOf($event)"
+              />:<input
+                type="number"
+                min="0"
+                max="59"
+                [class]="timeInput"
+                aria-label="Seconds"
+                [value]="gs"
+                (input)="gs = numOf($event)"
+              />
+            </div>
+          </fieldset>
+          <div aria-live="polite" class="grid gap-3">
+            @if (goalOk) {
+              <p>
+                <b class="num t-h3">{{ mmss(goalSecs / distKm) }} /km</b>
+                <span class="text-muted text-sm">
+                  to finish in {{ hms(goalSecs) }}</span
+                >
+              </p>
+              <ol class="grid gap-1 text-sm">
+                @for (c of checkpoints; track c.at) {
+                  <li class="border-border flex justify-between border-b py-1">
+                    <span class="text-muted">{{ c.at }}</span><b class="num">{{
+                      c.t
+                    }}</b>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="text-danger text-sm">
+                Enter minutes and seconds under 60, for a pace between 2:30 and
+                15:00 per km.
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "tickets") {
+      <div class="grid grid-cols-[1.3fr_1fr] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <div class="grid gap-1">
+            <p class="eyebrow">Sat 21 Dec · 15:00 · Harbor Park</p>
+            <h2 class="t-h2">Harbor City v Eastgate United</h2>
+          </div>
+          <div
+            class="grid grid-cols-[1fr_2fr_1fr] gap-2"
+            role="radiogroup"
+            aria-label="Stand"
+          >
+            @for (s of stands; track s.id) {
+              @if (s.id === "E") {
+                <div
+                  class="rounded-theme border-success/40 bg-success-soft text-success grid place-items-center border text-xs font-semibold"
+                >
+                  Pitch
+                </div>
+              }
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(stand === s.id)"
+                [class]="standCls(stand === s.id, s.left === 0) + ' ' + s.pos"
+                [disabled]="s.left === 0"
+                (click)="pickStand(s.id)"
+              >
+                <b>{{ s.name }}</b>
+                <span class="text-xs opacity-80">{{
+                  s.left ? "$" + s.price + " · " + s.left + " left" : "Sold out"
+                }}</span>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="card grid content-start gap-4">
+          @if (standOf) {
+            <div class="flex items-center justify-between gap-3">
+              <span class="grid">
+                <b>{{ standOf.name }}</b>
+                <span class="t-small text-muted"
+                  >${{ standOf.price }} each</span
+                >
+              </span>
+              <div
+                class="flex items-center gap-3"
+                role="group"
+                aria-label="Tickets"
+              >
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  aria-label="Fewer tickets"
+                  [disabled]="qty <= 1"
+                  (click)="setQty(qty - 1)"
+                >
+                  <icon name="lucide:minus" class="size-3.5" />
+                </button>
+                <b class="num w-4 text-center" aria-live="polite">{{ qty }}</b>
+                <button
+                  type="button"
+                  [class]="stepBtn"
+                  aria-label="More tickets"
+                  [disabled]="qty >= maxQty"
+                  (click)="setQty(qty + 1)"
+                >
+                  <icon name="lucide:plus" class="size-3.5" />
+                </button>
+              </div>
+            </div>
+            <div class="border-border flex justify-between border-t pt-3">
+              <span class="text-muted">Total</span>
+              <b class="num">${{ standOf.price * qty }}</b>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="reserved = true"
+            >
+              Reserve {{ qty }} {{ qty === 1 ? "seat" : "seats" }}
+            </button>
+            @if (reserved) {
+              <p
+                class="bg-success-soft text-success rounded-theme p-3 text-sm"
+                role="status"
+              >
+                Held for 10 minutes. Seats together in {{ standOf.name }}.
+              </p>
+            }
+          } @else {
+            <p class="text-muted text-sm">
+              Pick a stand on the map. Prices are per seat, up to 6 per order.
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "records") {
+      <div class="mx-auto grid max-w-2xl gap-5">
+        <h2 class="t-h2">Best efforts</h2>
+        <div
+          class="border-border flex border-b"
+          role="tablist"
+          aria-label="Distance"
+          (keydown)="tabKeys($event)"
+        >
+          @for (e of efforts; track e.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(effort === e.id)"
+              [tabindex]="effort === e.id ? 0 : -1"
+              [class]="tabCls(effort === e.id)"
+              (click)="effort = e.id"
+            >
+              {{ e.id }}
+            </button>
+          }
+        </div>
+        <div
+          class="grid grid-cols-[auto_1fr] items-center gap-6 @max-md:grid-cols-1"
+        >
+          <div class="grid gap-1">
+            <span class="t-small text-muted"
+              >Personal best · {{ eff.date }}</span
+            >
+            <b class="num t-h1">{{ hms(eff.best) }}</b>
+            <span class="t-small text-muted"
+              >{{ mmss(eff.best / effKm[eff.id]) }} /km</span
+            >
+          </div>
+          <svg
+            viewBox="0 0 200 56"
+            preserveAspectRatio="none"
+            class="h-20 w-full"
+            role="img"
+            [aria-label]="
+              'Last ' + eff.tries.length + ' attempts, faster is lower'
+            "
+          >
+            <polyline
+              [points]="sparkPts"
+              fill="none"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+              class="stroke-accent"
+            />
+          </svg>
+        </div>
+        <ol class="grid gap-1 text-sm">
+          @for (v of eff.tries; track $index) {
+            <li
+              class="border-border flex items-center justify-between border-b py-2"
+            >
+              <span class="text-muted">Attempt {{ $index + 1 }}</span>
+              <span class="flex items-center gap-3">
+                <b class="num">{{ hms(v) }}</b>
+                <span
+                  [class]="
+                    'num w-14 rounded-full px-2 py-0.5 text-center text-xs font-semibold ' +
+                    (v === eff.best ? 'bg-success text-bg' : 'text-muted')
+                  "
+                  >{{ delta(v) }}</span
+                >
+              </span>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "predictor") {
+      <div class="mx-auto grid max-w-2xl gap-5">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div class="grid gap-1">
+            <p class="eyebrow">Round 18 · Predictor</p>
+            <h2 class="t-h2">Call the scores</h2>
+          </div>
+          <span class="t-small text-muted"
+            >Exact score 3 pts · right result 1 pt</span
+          >
+        </div>
+        <ul class="grid gap-2">
+          @for (f of predictFixtures; track f.h) {
+            <li
+              class="card grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-3"
+            >
+              <span class="grid min-w-0 justify-items-center gap-1 text-center">
+                <span [class]="crest(f.h)">{{ f.h }}</span>
+                <span class="text-sm font-medium">{{ cname(f.h) }}</span>
+              </span>
+              <span class="flex items-center gap-1.5">
+                @for (side of [0, 1]; track side) {
+                  @if (side === 1) {
+                    <span class="text-muted">–</span>
+                  }
+                  <span class="grid justify-items-center gap-0.5">
+                    @if (!locked) {
+                      <button
+                        type="button"
+                        [class]="stepBtn + ' size-6'"
+                        [aria-label]="
+                          'More goals for ' + cname(side ? f.a : f.h)
+                        "
+                        (click)="bump($index, side, 1)"
+                      >
+                        <icon name="lucide:chevron-up" class="size-3.5" />
+                      </button>
+                    }
+                    <b
+                      class="num bg-surface-2 rounded-theme grid size-9 place-items-center"
+                      >{{ guess[$index][side] }}</b
+                    >
+                    @if (!locked) {
+                      <button
+                        type="button"
+                        [class]="stepBtn + ' size-6'"
+                        [aria-label]="
+                          'Fewer goals for ' + cname(side ? f.a : f.h)
+                        "
+                        [disabled]="guess[$index][side] === 0"
+                        (click)="bump($index, side, -1)"
+                      >
+                        <icon name="lucide:chevron-down" class="size-3.5" />
+                      </button>
+                    }
+                  </span>
+                }
+              </span>
+              <span class="grid min-w-0 justify-items-center gap-1 text-center">
+                <span [class]="crest(f.a)">{{ f.a }}</span>
+                <span class="text-sm font-medium">{{ cname(f.a) }}</span>
+              </span>
+              <span
+                class="t-small text-muted col-span-3 flex items-center justify-center gap-2"
+              >
+                @if (locked) {
+                  Result {{ predictResults[$index][0] }}–{{
+                    predictResults[$index][1]
+                  }}
+                  <span [class]="ptsCls(pts($index))">+{{ pts($index) }}</span>
+                } @else {
+                  {{ f.kick }}
+                }
+              </span>
+            </li>
+          }
+        </ul>
+        <div
+          class="flex flex-wrap items-center justify-between gap-3"
+          aria-live="polite"
+        >
+          @if (locked) {
+            <b>{{ totalPts }} points this round</b>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              (click)="locked = false"
+            >
+              Edit predictions
+            </button>
+          } @else {
+            <span class="text-muted text-sm"
+              >Locks at kick-off of the first match.</span
+            >
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="locked = true"
+            >
+              Lock in predictions
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "zones") {
+      <div class="grid grid-cols-[18rem_1fr] gap-8 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <p class="eyebrow">Evening ride · 73 min</p>
+          <h2 class="t-h2">Heart-rate zones</h2>
+          <label class="grid gap-1.5 text-sm">
+            <span class="text-muted">Max heart rate (bpm)</span>
+            <input
+              type="number"
+              min="120"
+              max="230"
+              class="input num w-28 flex-none"
+              [value]="maxHr"
+              [aria-invalid]="String(!hrOk)"
+              (input)="maxHr = numOf($event)"
+            />
+          </label>
+          @if (!hrOk) {
+            <p class="text-danger text-sm" role="alert">
+              Enter a max between 120 and 230 bpm.
+            </p>
+          }
+          <p class="t-small text-muted">
+            Zones are 10% bands of your max. Change it and every range follows.
+          </p>
+        </div>
+        <div class="grid content-start gap-4">
+          <div
+            class="rounded-theme flex h-4 overflow-hidden"
+            role="img"
+            aria-label="Time in each zone"
+          >
+            @for (z of hrZones; track z.z) {
+              <span
+                [class]="
+                  z.tone +
+                  ' h-full transition-opacity ' +
+                  (zone >= 0 && zone !== $index ? 'opacity-30' : '')
+                "
+                [style]="zoneW(z.min)"
+              ></span>
+            }
+          </div>
+          <div class="grid gap-1" aria-live="polite">
+            @for (z of hrZones; track z.z) {
+              <button
+                type="button"
+                [class]="zoneRow(zone === $index)"
+                [aria-pressed]="String(zone === $index)"
+                (click)="zone = zone === $index ? -1 : $index"
+              >
+                <span [class]="z.tone + ' size-3 rounded-full'"></span>
+                <span class="min-w-0 truncate"
+                  ><b>Zone {{ z.z }}</b>
+                  <span class="text-muted">{{ z.name }}</span></span
+                >
+                <span class="num text-muted">{{
+                  hrOk ? bpm(z.lo) + "–" + bpm(z.hi) + " bpm" : "—"
+                }}</span>
+                <span class="num text-right font-semibold"
+                  >{{ z.min }} min</span
+                >
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

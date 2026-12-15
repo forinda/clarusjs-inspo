@@ -1,0 +1,758 @@
+<script lang="ts">
+  // Data-table variants that change how you read one set of accounts: sort, choose columns, density, search,
+  // facets, grouping, range selection and in-cell bars. Same rows (src/data/table.ts), different tools.
+  import {
+    accounts,
+    accountCols,
+    densities,
+    PLANS,
+    STATUSES,
+    type Account,
+  } from "~/data/table.ts";
+
+  const { variant = "sortable", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const tone = (s: string) =>
+    "rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap " +
+    (s === "Active"
+      ? "bg-success-soft text-success"
+      : s === "Trial"
+        ? "border border-border text-muted"
+        : s === "Past due"
+          ? "bg-warning-soft text-warning"
+          : "bg-danger-soft text-danger");
+  const cell = (a: Account, key: string) =>
+    key === "mrr" ? money(a.mrr) : String(a[key as keyof Account]);
+  const isNum = (key: string) => key === "mrr" || key === "seats";
+  const th = "px-4 py-2.5 text-left text-xs font-medium text-muted";
+  const td = "px-4 py-2.5";
+  const frame = "rounded-theme border-border bg-bg overflow-hidden border";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)/1.5)] px-3 py-1 text-sm transition-colors " +
+    (on ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-fg");
+
+  // sortable: click a header, again to flip
+  let sortKey = state<keyof Account>("mrr");
+  let asc = state(false);
+  const sortBy = (k: keyof Account) => {
+    if (sortKey === k) asc = !asc;
+    else {
+      sortKey = k;
+      asc = k === "name" || k === "owner";
+    }
+  };
+  const sorted = derived(() =>
+    [...accounts].sort((a, b) => {
+      const x = a[sortKey];
+      const y = b[sortKey];
+      const c =
+        typeof x === "number" && typeof y === "number"
+          ? x - y
+          : String(x).localeCompare(String(y));
+      return asc ? c : -c;
+    }),
+  );
+  const ariaSort = (k: string) =>
+    sortKey === k ? (asc ? "ascending" : "descending") : "none";
+  const sortCols: { key: keyof Account; label: string }[] = [
+    { key: "name", label: "Account" },
+    { key: "owner", label: "Owner" },
+    { key: "seats", label: "Seats" },
+    { key: "growth", label: "Growth" },
+    { key: "mrr", label: "MRR" },
+  ];
+
+  // columns: show or hide, reset
+  const allKeys = accountCols.map((c) => c.key as string);
+  let shown = state<string[]>(["owner", "plan", "status", "mrr"]);
+  let colsOpen = state(false);
+  const toggleCol = (k: string) =>
+    (shown = shown.includes(k)
+      ? shown.filter((x) => x !== k)
+      : allKeys.filter((x) => x === k || shown.includes(x)));
+  const showAll = () => (shown = [...allKeys]);
+  const visibleCols = derived(() =>
+    accountCols.filter((c) => shown.includes(c.key)),
+  );
+  const onColsKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") colsOpen = false;
+  };
+
+  // density
+  let dens = state("default");
+  const pad = derived(
+    () => densities.find((d) => d.id === dens)?.pad ?? "py-2.5",
+  );
+
+  // search: filter and highlight
+  let q = state("");
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  const hits = derived(() => {
+    const t = q.trim().toLowerCase();
+    return t
+      ? accounts.filter((a) =>
+          (a.name + " " + a.owner + " " + a.plan).toLowerCase().includes(t),
+        )
+      : accounts;
+  });
+  // the text split around the first match, for <mark>
+  const parts = (s: string) => {
+    const t = q.trim().toLowerCase();
+    const at = t ? s.toLowerCase().indexOf(t) : -1;
+    return at < 0
+      ? [s, "", ""]
+      : [s.slice(0, at), s.slice(at, at + t.length), s.slice(at + t.length)];
+  };
+  const clearQ = () => (q = "");
+
+  // faceted: status and plan with counts
+  let facet = state("");
+  let fStatus = state<string[]>([]);
+  let fPlan = state<string[]>([]);
+  const faceted = derived(() =>
+    accounts.filter(
+      (a) =>
+        (!fStatus.length || fStatus.includes(a.status)) &&
+        (!fPlan.length || fPlan.includes(a.plan)),
+    ),
+  );
+  const countBy = (k: "status" | "plan", v: string) =>
+    accounts.filter((a) => a[k] === v).length;
+  const flip = (list: string[], v: string) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+  const toggleStatus = (v: string) => (fStatus = flip(fStatus, v));
+  const togglePlan = (v: string) => (fPlan = flip(fPlan, v));
+  const resetFacets = () => {
+    fStatus = [];
+    fPlan = [];
+  };
+  const openFacet = (f: string) => (facet = facet === f ? "" : f);
+  const facetBtn = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-theme border border-dashed px-3 py-1.5 text-sm " +
+    (on ? "border-accent text-fg" : "border-border text-muted hover:text-fg");
+  const onFacetKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") facet = "";
+  };
+
+  // grouped: group by a field, collapse groups, subtotals
+  let groupBy = state<"status" | "plan" | "region">("status");
+  let closed = state<string[]>([]);
+  const groups = derived(() => {
+    const keys = [...new Set(accounts.map((a) => a[groupBy]))];
+    return keys.map((k) => {
+      const rows = accounts.filter((a) => a[groupBy] === k);
+      return { key: k, rows, mrr: rows.reduce((s, a) => s + a.mrr, 0) };
+    });
+  });
+  const onGroup = (e: Event) => {
+    groupBy = (e.target as HTMLSelectElement).value as typeof groupBy;
+    closed = [];
+  };
+  const toggleGroup = (k: string) => (closed = flip(closed, k));
+
+  // range: shift-click picks a run, the footer sums it
+  let picked = state<string[]>([]);
+  let anchor = state(-1);
+  const pick = (e: MouseEvent, i: number) => {
+    const id = accounts[i].id;
+    const on = !picked.includes(id);
+    if (e.shiftKey && anchor >= 0) {
+      const lo = anchor < i ? anchor : i;
+      const hi = anchor < i ? i : anchor;
+      const run = accounts.slice(lo, hi + 1).map((a) => a.id);
+      picked = on
+        ? [...new Set([...picked, ...run])]
+        : picked.filter((x) => !run.includes(x));
+    } else picked = on ? [...picked, id] : picked.filter((x) => x !== id);
+    anchor = i;
+  };
+  const sel = derived(() => accounts.filter((a) => picked.includes(a.id)));
+  const selMrr = derived(() => sel.reduce((s, a) => s + a.mrr, 0));
+  const selSeats = derived(() => sel.reduce((s, a) => s + a.seats, 0));
+  const clearPick = () => {
+    picked = [];
+    anchor = -1;
+  };
+
+  // bars: a bar in the cell, sorted by the metric you pick
+  let metric = state<"mrr" | "seats" | "growth">("mrr");
+  const metrics: { id: "mrr" | "seats" | "growth"; label: string }[] = [
+    { id: "mrr", label: "MRR" },
+    { id: "seats", label: "Seats" },
+    { id: "growth", label: "Growth" },
+  ];
+  const ranked = derived(() =>
+    [...accounts].sort((a, b) => b[metric] - a[metric]),
+  );
+  const peak = derived(() =>
+    accounts.reduce(
+      (m, a) => (Math.abs(a[metric]) > m ? Math.abs(a[metric]) : m),
+      1,
+    ),
+  );
+  const barW = (a: Account) =>
+    "width:" + ((Math.abs(a[metric]) / peak) * 100).toFixed(1) + "%";
+  const barTone = (a: Account) =>
+    "block h-2 rounded-full " +
+    (metric === "growth" && a.growth < 0 ? "bg-danger" : "bg-accent");
+  const metricText = (a: Account) =>
+    metric === "mrr"
+      ? money(a.mrr)
+      : metric === "growth"
+        ? (a.growth > 0 ? "+" : "") + a.growth + "%"
+        : String(a.seats);
+</script>
+
+<div [class]="frame">
+  @if (variant === "sortable") {
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            @for (c of sortCols; track c.key) {
+              <th
+                [class]="
+                  th +
+                  (c.key === 'name' || c.key === 'owner' ? '' : ' text-right')
+                "
+                [aria-sort]="ariaSort(c.key)"
+              >
+                <button
+                  type="button"
+                  class="hover:text-fg inline-flex items-center gap-1"
+                  (click)="sortBy(c.key)"
+                  [data-sort]="c.key"
+                >
+                  {{ c.label }}
+                  @if (sortKey !== c.key) {
+                    <icon name="lucide:chevrons-up-down" class="size-3.5" />
+                  } @else if (asc) {
+                    <icon name="lucide:arrow-up" class="size-3.5" />
+                  } @else {
+                    <icon name="lucide:arrow-down" class="size-3.5" />
+                  }
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of sorted; track a.id) {
+            <tr class="border-border border-b last:border-0">
+              <td [class]="td + ' font-medium'">{{ a.name }}</td>
+              <td [class]="td + ' text-muted whitespace-nowrap'">
+                {{ a.owner }}
+              </td>
+              <td [class]="td + ' num text-right'">{{ a.seats }}</td>
+              <td
+                [class]="
+                  td +
+                  ' num text-right ' +
+                  (a.growth < 0
+                    ? 'text-danger'
+                    : a.growth > 0
+                      ? 'text-success'
+                      : 'text-muted')
+                "
+              >
+                {{ a.growth > 0 ? "+" : "" }}{{ a.growth }}%
+              </td>
+              <td [class]="td + ' num text-right'">{{ money(a.mrr) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (variant === "columns") {
+    <div
+      class="border-border flex items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <p class="text-muted text-sm">
+        Showing {{ shown.length }} of {{ accountCols.length }} columns
+      </p>
+      <div class="relative" (keydown)="onColsKey($event)">
+        <button
+          type="button"
+          class="btn btn-ghost py-1.5"
+          [aria-expanded]="String(colsOpen)"
+          [aria-controls]="'cols-' + uid"
+          (click)="colsOpen = !colsOpen"
+        >
+          <icon name="lucide:columns-3" class="size-4" /> Columns
+        </button>
+        @if (colsOpen) {
+          <div
+            [id]="'cols-' + uid"
+            class="rounded-theme border-border bg-surface absolute top-full right-0 z-10 mt-1 grid w-52 gap-0.5 border p-1.5 shadow-lg"
+          >
+            @for (c of accountCols; track c.key) {
+              <label
+                class="hover:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)/1.5)] px-2 py-1.5 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="shown.includes(c.key)"
+                  (change)="toggleCol(c.key)"
+                />
+                {{ c.label }}
+              </label>
+            }
+            <button
+              type="button"
+              class="text-accent border-border mt-1 border-t px-2 pt-2 pb-1 text-left text-sm"
+              (click)="showAll()"
+            >
+              Show all
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            @for (c of visibleCols; track c.key) {
+              <th [class]="th + (isNum(c.key) ? ' text-right' : '')">
+                {{ c.label }}
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of accounts.slice(0, 6); track a.id) {
+            <tr class="border-border border-b last:border-0">
+              <td [class]="td + ' font-medium'">{{ a.name }}</td>
+              @for (c of visibleCols; track c.key) {
+                <td
+                  [class]="
+                    td +
+                    (isNum(c.key)
+                      ? ' num text-right'
+                      : ' text-muted whitespace-nowrap')
+                  "
+                >
+                  @if (c.key === "status") {
+                    <span [class]="tone(a.status)">{{ a.status }}</span>
+                  } @else {
+                    {{ cell(a, c.key) }}
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (variant === "density") {
+    <div
+      class="border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <b class="text-sm">Accounts</b>
+      <div
+        class="bg-surface-2 rounded-theme inline-flex gap-0.5 p-0.5"
+        role="radiogroup"
+        aria-label="Row density"
+      >
+        @for (d of densities; track d.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="String(dens === d.id)"
+            [class]="seg(dens === d.id)"
+            (click)="dens = d.id"
+          >
+            {{ d.label }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm" [data-density]="dens">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            <th [class]="th">Plan</th>
+            <th [class]="th">Status</th>
+            <th [class]="th + ' text-right'">MRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of accounts.slice(0, 7); track a.id) {
+            <tr class="border-border border-b last:border-0">
+              <td [class]="'px-4 font-medium ' + pad">{{ a.name }}</td>
+              <td [class]="'text-muted px-4 ' + pad">{{ a.plan }}</td>
+              <td [class]="'px-4 ' + pad">
+                <span [class]="tone(a.status)">{{ a.status }}</span>
+              </td>
+              <td [class]="'num px-4 text-right ' + pad">{{ money(a.mrr) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (variant === "search") {
+    <div
+      class="border-border flex flex-wrap items-center gap-3 border-b px-4 py-2.5"
+    >
+      <label class="relative flex min-w-0 flex-1 items-center">
+        <icon
+          name="lucide:search"
+          class="text-muted pointer-events-none absolute left-3 size-4"
+        />
+        <input
+          class="input pl-9"
+          type="search"
+          placeholder="Search account, owner or plan"
+          aria-label="Search accounts"
+          [value]="q"
+          (input)="onQ($event)"
+        />
+      </label>
+      <span class="text-muted num text-sm" aria-live="polite"
+        >{{ hits.length }} of {{ accounts.length }}</span
+      >
+    </div>
+    @if (hits.length) {
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-border border-b">
+              <th [class]="th">Account</th>
+              <th [class]="th">Owner</th>
+              <th [class]="th">Plan</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of hits; track a.id) {
+              <tr class="border-border border-b last:border-0">
+                <td [class]="td + ' font-medium'">
+                  {{ parts(a.name)[0]
+                  }}<mark class="bg-warning-soft text-fg rounded-sm">{{
+                    parts(a.name)[1]
+                  }}</mark
+                  >{{ parts(a.name)[2] }}
+                </td>
+                <td [class]="td + ' text-muted whitespace-nowrap'">
+                  {{ parts(a.owner)[0]
+                  }}<mark class="bg-warning-soft text-fg rounded-sm">{{
+                    parts(a.owner)[1]
+                  }}</mark
+                  >{{ parts(a.owner)[2] }}
+                </td>
+                <td [class]="td + ' text-muted'">
+                  {{ parts(a.plan)[0]
+                  }}<mark class="bg-warning-soft text-fg rounded-sm">{{
+                    parts(a.plan)[1]
+                  }}</mark
+                  >{{ parts(a.plan)[2] }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="grid justify-items-center gap-2 px-4 py-12 text-center">
+        <icon name="lucide:search-x" class="text-muted size-6" />
+        <p class="font-medium">No accounts match “{{ q }}”</p>
+        <button type="button" class="btn btn-ghost" (click)="clearQ()">
+          Clear search
+        </button>
+      </div>
+    }
+  } @else if (variant === "faceted") {
+    <div
+      class="border-border flex flex-wrap items-center gap-2 border-b px-4 py-2.5"
+      (keydown)="onFacetKey($event)"
+    >
+      <div class="relative">
+        <button
+          type="button"
+          [class]="facetBtn(fStatus.length > 0)"
+          [aria-expanded]="String(facet === 'status')"
+          (click)="openFacet('status')"
+        >
+          <icon name="lucide:circle-plus" class="size-4" /> Status
+          @if (fStatus.length) {
+            <span class="chip">{{ fStatus.length }}</span>
+          }
+        </button>
+        @if (facet === "status") {
+          <div
+            class="rounded-theme border-border bg-surface absolute top-full left-0 z-10 mt-1 grid w-52 gap-0.5 border p-1.5 shadow-lg"
+          >
+            @for (s of STATUSES; track s) {
+              <label
+                class="hover:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)/1.5)] px-2 py-1.5 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="fStatus.includes(s)"
+                  (change)="toggleStatus(s)"
+                />
+                <span class="flex-1">{{ s }}</span>
+                <span class="text-muted num text-xs">{{
+                  countBy("status", s)
+                }}</span>
+              </label>
+            }
+          </div>
+        }
+      </div>
+      <div class="relative">
+        <button
+          type="button"
+          [class]="facetBtn(fPlan.length > 0)"
+          [aria-expanded]="String(facet === 'plan')"
+          (click)="openFacet('plan')"
+        >
+          <icon name="lucide:circle-plus" class="size-4" /> Plan
+          @if (fPlan.length) {
+            <span class="chip">{{ fPlan.length }}</span>
+          }
+        </button>
+        @if (facet === "plan") {
+          <div
+            class="rounded-theme border-border bg-surface absolute top-full left-0 z-10 mt-1 grid w-52 gap-0.5 border p-1.5 shadow-lg"
+          >
+            @for (p of PLANS; track p) {
+              <label
+                class="hover:bg-surface-2 flex items-center gap-2 rounded-[calc(var(--radius)/1.5)] px-2 py-1.5 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="fPlan.includes(p)"
+                  (change)="togglePlan(p)"
+                />
+                <span class="flex-1">{{ p }}</span>
+                <span class="text-muted num text-xs">{{
+                  countBy("plan", p)
+                }}</span>
+              </label>
+            }
+          </div>
+        }
+      </div>
+      @if (fStatus.length || fPlan.length) {
+        <button
+          type="button"
+          class="text-muted hover:text-fg inline-flex items-center gap-1 px-2 text-sm"
+          (click)="resetFacets()"
+        >
+          Reset <icon name="lucide:x" class="size-3.5" />
+        </button>
+      }
+      <span class="text-muted num ml-auto text-sm" aria-live="polite"
+        >{{ faceted.length }} accounts</span
+      >
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            <th [class]="th">Status</th>
+            <th [class]="th">Plan</th>
+            <th [class]="th + ' text-right'">MRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of faceted; track a.id) {
+            <tr class="border-border border-b last:border-0">
+              <td [class]="td + ' font-medium'">{{ a.name }}</td>
+              <td [class]="td">
+                <span [class]="tone(a.status)">{{ a.status }}</span>
+              </td>
+              <td [class]="td + ' text-muted'">{{ a.plan }}</td>
+              <td [class]="td + ' num text-right'">{{ money(a.mrr) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (variant === "grouped") {
+    <div
+      class="border-border flex items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <b class="text-sm">Accounts</b>
+      <label class="text-muted flex items-center gap-2 text-sm">
+        Group by
+        <select
+          class="input w-auto flex-none py-1 text-sm"
+          (change)="onGroup($event)"
+        >
+          <option value="status" [selected]="groupBy === 'status'">
+            Status
+          </option>
+          <option value="plan" [selected]="groupBy === 'plan'">Plan</option>
+          <option value="region" [selected]="groupBy === 'region'">
+            Region
+          </option>
+        </select>
+      </label>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            <th [class]="th">Owner</th>
+            <th [class]="th + ' text-right'">MRR</th>
+          </tr>
+        </thead>
+        @for (g of groups; track g.key) {
+          <tbody>
+            <tr class="bg-surface-2 border-border border-b">
+              <td colspan="2" class="px-2 py-1.5">
+                <button
+                  type="button"
+                  class="hover:bg-surface inline-flex items-center gap-1.5 rounded-[calc(var(--radius)/1.5)] px-2 py-1 text-sm font-semibold"
+                  [aria-expanded]="String(!closed.includes(g.key))"
+                  (click)="toggleGroup(g.key)"
+                >
+                  <icon
+                    name="lucide:chevron-down"
+                    [class]="
+                      'size-4 transition-transform ' +
+                      (closed.includes(g.key) ? '-rotate-90' : '')
+                    "
+                  />
+                  {{ g.key }}
+                  <span class="text-muted font-normal">{{
+                    g.rows.length
+                  }}</span>
+                </button>
+              </td>
+              <td class="num text-muted px-4 text-right text-xs font-medium">
+                {{ money(g.mrr) }}
+              </td>
+            </tr>
+            @if (!closed.includes(g.key)) {
+              @for (a of g.rows; track a.id) {
+                <tr class="border-border border-b">
+                  <td class="px-4 py-2 pl-10 font-medium">{{ a.name }}</td>
+                  <td class="text-muted px-4 py-2 whitespace-nowrap">
+                    {{ a.owner }}
+                  </td>
+                  <td class="num px-4 py-2 text-right">{{ money(a.mrr) }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+  } @else if (variant === "range") {
+    <p class="text-muted border-border border-b px-4 py-2.5 text-sm">
+      Tick a row, then Shift-click another to pick everything between.
+    </p>
+    <div class="max-h-[420px] overflow-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-bg sticky top-0">
+          <tr class="border-border border-b">
+            <th class="w-10 px-4 py-2.5"></th>
+            <th [class]="th">Account</th>
+            <th [class]="th + ' text-right'">Seats</th>
+            <th [class]="th + ' text-right'">MRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of accounts; track a.id) {
+            <tr
+              [class]="
+                'border-border border-b last:border-0 ' +
+                (picked.includes(a.id) ? 'bg-accent-soft/60' : '')
+              "
+            >
+              <td class="px-4 py-2">
+                <input
+                  type="checkbox"
+                  [checked]="picked.includes(a.id)"
+                  [aria-label]="'Select ' + a.name"
+                  (click)="pick($event, $index)"
+                />
+              </td>
+              <td class="px-4 py-2 font-medium">{{ a.name }}</td>
+              <td class="num px-4 py-2 text-right">{{ a.seats }}</td>
+              <td class="num px-4 py-2 text-right">{{ money(a.mrr) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div
+      class="border-border bg-surface-2 flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-4 py-2.5 text-sm"
+      aria-live="polite"
+      data-sum
+    >
+      @if (sel.length) {
+        <b>{{ sel.length }} selected</b>
+        <span class="num">Seats {{ selSeats }}</span>
+        <span class="num">MRR {{ money(selMrr) }}</span>
+        <button
+          type="button"
+          class="text-muted hover:text-fg ml-auto"
+          (click)="clearPick()"
+        >
+          Clear
+        </button>
+      } @else {
+        <span class="text-muted">Select rows to see their totals</span>
+      }
+    </div>
+  } @else {
+    {{-- bars --}}
+    <div
+      class="border-border flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <b class="text-sm">Top accounts</b>
+      <div
+        class="bg-surface-2 rounded-theme inline-flex gap-0.5 p-0.5"
+        role="radiogroup"
+        aria-label="Metric"
+      >
+        @for (m of metrics; track m.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="String(metric === m.id)"
+            [class]="seg(metric === m.id)"
+            (click)="metric = m.id"
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <tbody>
+          @for (a of ranked; track a.id) {
+            <tr class="border-border border-b last:border-0">
+              <td class="text-muted num w-8 py-2 pl-4 text-xs">
+                {{ $index + 1 }}
+              </td>
+              <td class="px-3 py-2 font-medium whitespace-nowrap">
+                {{ a.name }}
+              </td>
+              <td class="w-full min-w-24 px-3 py-2">
+                <span class="bg-surface-2 block rounded-full"
+                  ><span [class]="barTone(a)" [style]="barW(a)"></span
+                ></span>
+              </td>
+              <td class="num py-2 pr-4 text-right whitespace-nowrap">
+                {{ metricText(a) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

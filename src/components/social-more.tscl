@@ -1,0 +1,1864 @@
+<script lang="ts">
+  import {
+    people,
+    shots,
+    postLimit,
+    audiences,
+    poll,
+    notes,
+    threads,
+    thread,
+    reactions,
+    trendTabs,
+    trends,
+    feedPosts,
+    incoming,
+    liveChat,
+    liveViewers,
+    quick,
+    roomSpeakers,
+    roomListeners,
+    speaking,
+    reportReasons,
+    rules,
+    flairs,
+    communityPosts,
+    collections,
+  } from "~/data/social.ts";
+  import type { Comment } from "~/data/social.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  // uid: unique per section instance on the page, for ids and radio names (see page-preview)
+  const { variant = "composer", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const nid = (s: string) => "so-" + s + (uid ? "-" + uid : "");
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/25",
+    "bg-accent-3/25",
+    "bg-accent-4/25",
+  ];
+  const av = (i: number, size = "size-10 text-sm") =>
+    "grid flex-none place-items-center rounded-full font-semibold " +
+    size +
+    " " +
+    tints[i % 4];
+  const ini = (i: number) => initials(people[i].name);
+  const first = (i: number) => people[i].name.split(" ")[0];
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg"
+      : "border-border bg-surface text-muted hover:text-fg");
+  const tabCls = (on: boolean) =>
+    "flex-1 border-b-2 py-2.5 text-sm transition-colors " +
+    (on
+      ? "border-fg font-semibold"
+      : "text-muted hover:text-fg border-transparent");
+  const nf = (n: number) => n.toLocaleString("en-US");
+  // Arrow keys across a row of [role=tab] buttons (roving focus).
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    next?.focus();
+    next?.click();
+  }
+  const sectionOf = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("section");
+
+  // ---------- composer ----------
+  let draft = state("");
+  let audience = state("Everyone");
+  let posted = state<string[]>([]);
+  const left = derived(() => postLimit - draft.length);
+  const C = 2 * Math.PI * 10;
+  const ring = derived(
+    () =>
+      "stroke-dasharray:" + Math.min(draft.length / postLimit, 1) * C + " " + C,
+  );
+  const ringCls = derived(() =>
+    left < 0 ? "text-danger" : left <= 20 ? "text-warning" : "text-accent",
+  );
+  const canPost = derived(() => draft.trim().length > 0 && left >= 0);
+  const post = () => {
+    if (!canPost) return;
+    posted = [draft.trim(), ...posted];
+    draft = "";
+  };
+  const submitPost = (e: Event) => {
+    e.preventDefault();
+    post();
+  };
+  const draftKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      post();
+    }
+  };
+  const onAudience = (e: Event) => (audience = val(e));
+
+  // ---------- poll ----------
+  let myVote = state(-1);
+  const total = derived(
+    () => poll.options.reduce((s, o) => s + o.votes, 0) + (myVote >= 0 ? 1 : 0),
+  );
+  const votesOf = (i: number) => poll.options[i].votes + (myVote === i ? 1 : 0);
+  const pct = (i: number) => Math.round((votesOf(i) / total) * 100);
+  const lead = derived(() => {
+    let best = 0;
+    poll.options.forEach((_, i) => {
+      if (votesOf(i) > votesOf(best)) best = i;
+    });
+    return best;
+  });
+  const barStyle = (i: number) => "width:" + pct(i) + "%";
+  const barCls = (i: number) =>
+    "absolute inset-y-0 left-0 rounded-theme transition-[width] duration-500 " +
+    (i === lead ? "bg-accent-soft" : "bg-surface-2");
+
+  // ---------- notifications ----------
+  const nTabs = ["All", "Mentions", "Follows"];
+  let nTab = state("All");
+  let read = state<number[]>([]);
+  let followBack = state<number[]>([]);
+  const nShown = derived(() =>
+    notes.filter(
+      (n) =>
+        nTab === "All" ||
+        (nTab === "Mentions" && (n.kind === "mention" || n.kind === "reply")) ||
+        (nTab === "Follows" && n.kind === "follow"),
+    ),
+  );
+  const isUnread = (n: { id: number; unread: boolean }) =>
+    n.unread && !read.includes(n.id);
+  const unreadCount = derived(() => notes.filter(isUnread).length);
+  const markAll = () => (read = notes.map((n) => n.id));
+  const others = (n: { who: number[] }) =>
+    n.who.length > 2
+      ? ` and ${n.who.length - 1} others`
+      : n.who.length === 2
+        ? ` and ${first(n.who[1])}`
+        : "";
+  const toggleFollowBack = (id: number) =>
+    (followBack = followBack.includes(id)
+      ? followBack.filter((x) => x !== id)
+      : [...followBack, id]);
+  const noteRow = (n: { id: number; unread: boolean }) =>
+    "flex items-center gap-3 rounded-theme p-3 transition-colors " +
+    (isUnread(n) ? "bg-accent-soft/60" : "");
+
+  // ---------- direct messages ----------
+  let convos = state(threads.map((t) => ({ with: t.with, msgs: [...t.msgs] })));
+  let openDm = state(0);
+  let dmText = state("");
+  const sendDm = (e: Event) => {
+    e.preventDefault();
+    const t = dmText.trim();
+    if (!t) return;
+    convos = convos.map((c, i) =>
+      i === openDm ? { ...c, msgs: [...c.msgs, { me: true, t }] } : c,
+    );
+    dmText = "";
+    const log = sectionOf(e)?.querySelector<HTMLElement>("[data-log]");
+    setTimeout(() => log && (log.scrollTop = log.scrollHeight));
+  };
+  const lastMsg = (i: number) => {
+    const m = convos[i].msgs[convos[i].msgs.length - 1];
+    return (m.me ? "You: " : "") + m.t;
+  };
+  const dmRow = (i: number) =>
+    "flex w-full items-center gap-3 rounded-theme p-2 text-left transition-colors @max-md:w-16 @max-md:flex-col @max-md:gap-1 @max-md:text-center " +
+    (openDm === i ? "bg-surface-2" : "hover:bg-surface-2");
+  const bubble = (me: boolean) =>
+    "max-w-[80%] rounded-2xl px-3.5 py-2 text-sm " +
+    (me
+      ? "bg-accent text-on-accent justify-self-end"
+      : "bg-surface-2 justify-self-start");
+
+  // ---------- threaded comments ----------
+  let sortBy = state("top");
+  let collapsed = state<string[]>([]);
+  let myVotes = state<Record<string, number>>({});
+  let replyTo = state("");
+  let replyText = state("");
+  let added = state<Record<string, Comment[]>>({});
+  const kidsOf = (c: Comment) => [...c.kids, ...(added[c.id] ?? [])];
+  const countAll = (c: Comment): number =>
+    kidsOf(c).reduce((s, k) => s + 1 + countAll(k), 0);
+  const allCount = derived(() =>
+    thread.reduce((n, c) => n + 1 + countAll(c), 0),
+  );
+  const score = (c: Comment) => c.score + (myVotes[c.id] ?? 0);
+  const rows = derived(() => {
+    const out: { c: Comment; depth: number }[] = [];
+    const walk = (list: Comment[], depth: number) => {
+      const sorted =
+        sortBy === "top"
+          ? [...list].sort((a, b) => score(b) - score(a))
+          : [...list].reverse();
+      for (const c of sorted) {
+        out.push({ c, depth });
+        if (!collapsed.includes(c.id)) walk(kidsOf(c), depth + 1);
+      }
+    };
+    walk(thread, 0);
+    return out;
+  });
+  const voteC = (id: string, d: number) =>
+    (myVotes = { ...myVotes, [id]: myVotes[id] === d ? 0 : d });
+  const voteCls = (id: string, d: number) =>
+    "grid size-7 place-items-center rounded-full transition-colors hover:bg-surface-2 " +
+    (myVotes[id] === d
+      ? d > 0
+        ? "text-accent"
+        : "text-danger"
+      : "text-muted");
+  const toggleCollapse = (id: string) =>
+    (collapsed = collapsed.includes(id)
+      ? collapsed.filter((x) => x !== id)
+      : [...collapsed, id]);
+  const indent = (d: number) => "padding-left:" + d * 1.25 + "rem";
+  const openReply = (id: string) => {
+    replyTo = replyTo === id ? "" : id;
+    replyText = "";
+  };
+  const sendReply = (e: Event) => {
+    e.preventDefault();
+    const t = replyText.trim();
+    if (!t) return;
+    const c: Comment = {
+      id: replyTo + "-r" + Date.now(),
+      who: 5,
+      text: t,
+      score: 1,
+      ago: "now",
+      kids: [],
+    };
+    added = { ...added, [replyTo]: [...(added[replyTo] ?? []), c] };
+    collapsed = collapsed.filter((x) => x !== replyTo);
+    replyTo = "";
+    replyText = "";
+  };
+
+  // ---------- reactions ----------
+  let mine = state("");
+  let picker = state(false);
+  let rTab = state("all");
+  const reactionOf = (id: string) => reactions.find((r) => r.id === id);
+  const countOf = (id: string) =>
+    (reactionOf(id)?.n ?? 0) + (mine === id ? 1 : 0);
+  const rTotal = derived(
+    () => reactions.reduce((s, r) => s + r.n, 0) + (mine ? 1 : 0),
+  );
+  const top3 = derived(() =>
+    [...reactions].sort((a, b) => countOf(b.id) - countOf(a.id)).slice(0, 3),
+  );
+  const pick = (id: string, e: Event) => {
+    mine = id;
+    picker = false;
+    sectionOf(e)?.querySelector<HTMLElement>("[data-react]")?.focus();
+  };
+  const mainReact = () => {
+    mine = mine ? "" : "like";
+    picker = false;
+  };
+  const pickerKey = (e: KeyboardEvent) => {
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "button",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ]?.focus();
+    }
+    if (e.key === "Escape") {
+      picker = false;
+      sectionOf(e)?.querySelector<HTMLElement>("[data-react]")?.focus();
+    }
+  };
+  const openPicker = (e: Event) => {
+    picker = true;
+    const sec = sectionOf(e);
+    if (picker)
+      setTimeout(() =>
+        sec?.querySelector<HTMLElement>("[role=menu] button")?.focus(),
+      );
+  };
+  const hoverPicker = () => (picker = true);
+  // reactors: fake people spread over the reactions, so each tab lists someone
+  const reactors = people.slice(1, 11).map((_, i) => ({
+    i: i + 1,
+    r: reactions[i % reactions.length].id,
+  }));
+  const rList = derived(() => {
+    const base =
+      rTab === "all" ? reactors : reactors.filter((x) => x.r === rTab);
+    return mine && (rTab === "all" || rTab === mine)
+      ? [{ i: 5, r: mine, me: true }, ...base.map((x) => ({ ...x, me: false }))]
+      : base.map((x) => ({ ...x, me: false }));
+  });
+  const emojiOf = (id: string) => reactionOf(id)?.emoji ?? "";
+
+  // ---------- trending ----------
+  let tTab = state("For you");
+  let notInterested = state<string[]>([]);
+  let tMenu = state("");
+  let lastHidden = state("");
+  const tShown = derived(() =>
+    trends.filter((t) => t.tab === tTab && !notInterested.includes(t.tag)),
+  );
+  const hideTrend = (tag: string) => {
+    notInterested = [...notInterested, tag];
+    lastHidden = tag;
+    tMenu = "";
+  };
+  const pickTrendTab = (t: string) => {
+    tTab = t;
+    tMenu = "";
+  };
+  const undoTrend = () => {
+    notInterested = notInterested.filter((t) => t !== lastHidden);
+    lastHidden = "";
+  };
+
+  // ---------- feed tabs ----------
+  const fTabs = ["For you", "Following"];
+  let fTab = state("For you");
+  let fresh = state(false);
+  const fList = derived(() =>
+    fTab === "For you" && fresh
+      ? [...incoming, ...feedPosts["For you"]]
+      : feedPosts[fTab],
+  );
+  const showNew = (e: Event) => {
+    fresh = true;
+    sectionOf(e)?.querySelector<HTMLElement>("[data-feed]")?.focus();
+  };
+
+  // ---------- live ----------
+  let chat = state(liveChat.map((m) => ({ ...m, me: false })));
+  let liveMsg = state("");
+  let hearts = state(0);
+  const sendLive = (t: string, e: Event) => {
+    e.preventDefault();
+    const text = t.trim();
+    if (!text) return;
+    chat = [...chat, { who: 5, t: text, me: true }];
+    liveMsg = "";
+    const log = sectionOf(e)?.querySelector<HTMLElement>("[data-log]");
+    setTimeout(() => log && (log.scrollTop = log.scrollHeight));
+  };
+  const sendQuick = (q: string, e: Event) => sendLive(q, e);
+
+  // ---------- audio room ----------
+  let hand = state(false);
+  let onStage = state(false);
+  let muted = state(true);
+  let leftRoom = state(false);
+  // ponytail: the host "approves" after a fixed delay; a real room waits on the host's action.
+  const raise = () => {
+    hand = !hand;
+    if (hand)
+      setTimeout(() => {
+        if (hand) {
+          onStage = true;
+          hand = false;
+        }
+      }, 1200);
+  };
+  const leave = () => {
+    leftRoom = true;
+    onStage = false;
+    hand = false;
+    muted = true;
+  };
+  const ringCls2 = (i: number) =>
+    "relative grid size-16 place-items-center rounded-full text-lg font-semibold " +
+    tints[i % 4] +
+    (i === speaking
+      ? " ring-accent ring-4 ring-offset-2 ring-offset-surface animate-pulse"
+      : "");
+
+  // ---------- mentions ----------
+  let mText = state("");
+  let mQuery = state<string | null>(null);
+  let mActive = state(0);
+  const mHits = derived(() => {
+    if (mQuery === null) return [];
+    const q = mQuery.toLowerCase();
+    return people
+      .map((p, i) => ({ ...p, i }))
+      .filter((p) => p.name.toLowerCase().includes(q) || p.handle.includes(q))
+      .slice(0, 5);
+  });
+  const mentioned = derived(() =>
+    people.filter(
+      (p) => mText.includes(p.handle + " ") || mText.endsWith(p.handle),
+    ),
+  );
+  const onMention = (e: Event) => {
+    const ta = e.target as HTMLTextAreaElement;
+    mText = ta.value;
+    const m = /(^|\s)@(\w*)$/.exec(ta.value.slice(0, ta.selectionStart ?? 0));
+    mQuery = m ? m[2] : null;
+    mActive = 0;
+  };
+  const insertMention = (handle: string, ta: HTMLTextAreaElement | null) => {
+    if (!ta) return;
+    const at = ta.selectionStart ?? mText.length;
+    const before = mText.slice(0, at).replace(/@\w*$/, handle + " ");
+    mText = before + mText.slice(at);
+    ta.value = mText;
+    ta.focus();
+    ta.setSelectionRange(before.length, before.length);
+    mQuery = null;
+  };
+  const mKey = (e: KeyboardEvent) => {
+    const n = mHits.length;
+    if (!n) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      mActive = (mActive + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      e.preventDefault();
+      insertMention(mHits[mActive].handle, e.target as HTMLTextAreaElement);
+    } else if (e.key === "Escape") mQuery = null;
+  };
+  const clickMention = (handle: string, e: Event) => {
+    e.preventDefault();
+    insertMention(
+      handle,
+      sectionOf(e)?.querySelector<HTMLTextAreaElement>("textarea") ?? null,
+    );
+  };
+  const mOpt = (i: number) =>
+    "flex w-full items-center gap-3 rounded-theme px-2 py-1.5 text-left text-sm " +
+    (mActive === i ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- collections ----------
+  let isSaved = state(false);
+  let inCols = state<string[]>([]);
+  let cols = state([...collections]);
+  let newCol = state("");
+  const toggleSaved = () => {
+    isSaved = !isSaved;
+    if (!isSaved) inCols = [];
+  };
+  const toggleCol = (c: string) =>
+    (inCols = inCols.includes(c)
+      ? inCols.filter((x) => x !== c)
+      : [...inCols, c]);
+  const createCol = (e: Event) => {
+    e.preventDefault();
+    const n = newCol.trim();
+    if (!n || cols.includes(n)) return;
+    cols = [...cols, n];
+    inCols = [...inCols, n];
+    newCol = "";
+  };
+  const savedLine = derived(() =>
+    inCols.length ? "Saved to " + inCols.join(", ") : "Saved to All posts",
+  );
+
+  // ---------- report ----------
+  let rMenu = state(false);
+  let rStep = state("");
+  let reason = state("");
+  let detail = state("");
+  let alsoBlock = state(false);
+  let muteNote = state(false);
+  const target = people[7];
+  const reasonObj = derived(() => reportReasons.find((r) => r.id === reason));
+  const startReport = () => {
+    rMenu = false;
+    rStep = "reason";
+    reason = "";
+    detail = "";
+    alsoBlock = false;
+  };
+  const pickReason = (id: string) => {
+    reason = id;
+    rStep = "detail";
+  };
+  const pickDetail = (d: string) => {
+    detail = d;
+    rStep = "done";
+  };
+  const rBack = () => (rStep = rStep === "detail" ? "reason" : "");
+  const blockUser = () => {
+    rMenu = false;
+    alsoBlock = true;
+    reason = "";
+    rStep = "done";
+  };
+  const muteUser = () => {
+    rMenu = false;
+    muteNote = true;
+  };
+  const rowBtn =
+    "flex w-full items-center justify-between gap-3 rounded-theme px-3 py-2.5 text-left text-sm transition-colors hover:bg-surface-2";
+
+  // ---------- community ----------
+  let joined = state(false);
+  let joining = state(false);
+  let agreed = state(false);
+  let flair = state("All");
+  let up = state<string[]>([]);
+  const members = derived(() => 48210 + (joined ? 1 : 0));
+  const cShown = derived(() =>
+    communityPosts.filter((p) => flair === "All" || p.flair === flair),
+  );
+  const join = () => {
+    if (joined) joined = false;
+    else {
+      joining = true;
+      agreed = false;
+    }
+  };
+  const confirmJoin = () => {
+    joined = true;
+    joining = false;
+  };
+  const upvote = (t: string) =>
+    (up = up.includes(t) ? up.filter((x) => x !== t) : [...up, t]);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "composer") {
+      <div class="mx-auto grid max-w-[600px] gap-4">
+        <form class="card grid gap-3 p-4" (submit)="submitPost($event)">
+          <div class="flex gap-3">
+            <span [class]="av(5)">{{ ini(5) }}</span>
+            <div class="grid min-w-0 flex-1 gap-2">
+              <select
+                class="input text-accent w-auto flex-none justify-self-start rounded-full py-1 text-xs font-semibold"
+                [value]="audience"
+                (change)="onAudience($event)"
+                aria-label="Audience"
+              >
+                @for (a of audiences; track a) {
+                  <option [value]="a">{{ a }}</option>
+                }
+              </select>
+              <label class="sr-only" [for]="nid('draft')"
+                >What's happening?</label
+              >
+              <textarea
+                [id]="nid('draft')"
+                class="text-step-1 min-h-24 w-full resize-none bg-transparent outline-none"
+                placeholder="What's happening?"
+                [value]="draft"
+                (input)="draft = val($event)"
+                (keydown)="draftKey($event)"
+              ></textarea>
+            </div>
+          </div>
+          <div class="border-border flex items-center gap-3 border-t pt-3">
+            <span class="text-muted flex gap-1">
+              <button
+                type="button"
+                class="btn btn-ghost p-1.5"
+                aria-label="Add photo"
+              >
+                <icon name="lucide:image" class="size-5" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost p-1.5"
+                aria-label="Add poll"
+              >
+                <icon name="lucide:chart-bar" class="size-5" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost p-1.5"
+                aria-label="Add emoji"
+              >
+                <icon name="lucide:smile" class="size-5" />
+              </button>
+            </span>
+            <span class="ml-auto flex items-center gap-2">
+              @if (left <= 20) {
+                <span [class]="'num text-sm ' + ringCls">{{ left }}</span>
+              }
+              <svg
+                viewBox="0 0 24 24"
+                class="size-6 -rotate-90"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  fill="none"
+                  stroke-width="2.5"
+                  class="stroke-border"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  fill="none"
+                  stroke-width="2.5"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  [class]="ringCls"
+                  [style]="ring"
+                />
+              </svg>
+              <span class="sr-only" aria-live="polite">{{
+                left < 0
+                  ? -left + " characters over"
+                  : left + " characters left"
+              }}</span>
+            </span>
+            <button
+              type="submit"
+              class="btn btn-primary rounded-full px-5 py-1.5"
+              [disabled]="!canPost"
+            >
+              Post
+            </button>
+          </div>
+          <p class="t-small muted">
+            Visible to {{ audience.toLowerCase() }}. Ctrl or ⌘ + Enter posts.
+          </p>
+        </form>
+        <ul class="grid gap-3" aria-live="polite">
+          @for (p of posted; track $index) {
+            <li class="card flex gap-3 p-4">
+              <span [class]="av(5)">{{ ini(5) }}</span>
+              <span class="grid min-w-0 gap-1">
+                <span class="text-sm"
+                  ><b>{{ people[5].name }}</b>
+                  <span class="muted">{{ people[5].handle }} · now</span></span
+                >
+                <span class="break-words">{{ p }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "poll") {
+      <div class="card mx-auto grid max-w-[560px] gap-4 p-5">
+        <div class="flex items-center gap-3">
+          <span [class]="av(2)">{{ ini(2) }}</span>
+          <span class="grid leading-tight"
+            ><b class="text-sm">{{ people[2].name }}</b
+            ><span class="t-small muted">{{ people[2].handle }}</span></span
+          >
+        </div>
+        <p class="font-medium">{{ poll.q }}</p>
+        <div class="grid gap-2" role="group" [aria-label]="poll.q">
+          @for (o of poll.options; track o.label) {
+            @if (myVote < 0) {
+              <button
+                type="button"
+                class="border-accent text-accent hover:bg-accent-soft rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
+                (click)="myVote = $index"
+              >
+                {{ o.label }}
+              </button>
+            } @else {
+              <div
+                class="rounded-theme relative flex items-center justify-between overflow-hidden px-3 py-2 text-sm"
+              >
+                <span
+                  [class]="barCls($index)"
+                  [style]="barStyle($index)"
+                ></span>
+                <span
+                  class="relative flex items-center gap-1.5"
+                  [class.font-semibold]="$index === lead"
+                >
+                  {{ o.label }}
+                  @if (myVote === $index) {
+                    <icon
+                      name="lucide:circle-check"
+                      class="text-accent size-4"
+                    />
+                  }
+                </span>
+                <span
+                  class="num relative"
+                  [class.font-semibold]="$index === lead"
+                  >{{ pct($index) }}%</span
+                >
+              </div>
+            }
+          }
+        </div>
+        <p class="t-small muted" aria-live="polite">
+          {{ nf(total) }} votes · {{ poll.left }}
+          @if (myVote >= 0) {
+            · You voted {{ poll.options[myVote].label }}
+          }
+        </p>
+      </div>
+    } @else if (variant === "notifications") {
+      <div class="card mx-auto grid max-w-[640px] gap-2 p-4">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="t-h3">Notifications @if (unreadCount) {<span class="bg-accent text-on-accent ml-1 rounded-full px-2 py-0.5 align-middle text-xs">{{ unreadCount }}</span>}</h2>
+          <button
+            type="button"
+            class="link t-small"
+            [disabled]="!unreadCount"
+            (click)="markAll()"
+          >
+            Mark all as read
+          </button>
+        </div>
+        <div
+          class="border-border flex border-b"
+          role="tablist"
+          aria-label="Filter"
+          (keydown)="tabKeys($event)"
+        >
+          @for (t of nTabs; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(nTab === t)"
+              [tabindex]="nTab === t ? 0 : -1"
+              [class]="tabCls(nTab === t)"
+              (click)="nTab = t"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+        <ul class="grid gap-1" role="tabpanel">
+          @for (n of nShown; track n.id) {
+            <li [class]="noteRow(n)">
+              <span class="flex flex-none -space-x-3">
+                @for (w of n.who.slice(0, 3); track w) {
+                  <span class="bg-surface ring-surface rounded-full ring-2"
+                    ><span [class]="av(w, 'size-9 text-xs')">{{
+                      ini(w)
+                    }}</span></span
+                  >
+                }
+              </span>
+              <p class="min-w-0 flex-1 text-sm">
+                <b>{{ people[n.who[0]].name }}</b>{{ others(n) }} {{ n.what }}
+                <span class="muted">· {{ n.ago }}</span>
+              </p>
+              @if (n.kind === "follow") {
+                <button
+                  type="button"
+                  [class]="
+                    chip(followBack.includes(n.id)) + ' flex-none text-xs'
+                  "
+                  [aria-pressed]="String(followBack.includes(n.id))"
+                  (click)="toggleFollowBack(n.id)"
+                >
+                  {{ followBack.includes(n.id) ? "Following" : "Follow back" }}
+                </button>
+              }
+              @if (isUnread(n)) {
+                <span
+                  class="bg-accent size-2 flex-none rounded-full"
+                  aria-label="Unread"
+                ></span>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "dm") {
+      <div
+        class="card mx-auto grid h-[460px] max-w-[820px] grid-cols-[260px_minmax(0,1fr)] overflow-hidden p-0 @max-md:h-[520px] @max-md:grid-cols-[minmax(0,1fr)] @max-md:grid-rows-[auto_minmax(0,1fr)]"
+      >
+        <ul
+          class="border-border flex flex-col gap-1 overflow-y-auto border-r p-2 @max-md:flex-row @max-md:overflow-x-auto @max-md:border-r-0 @max-md:border-b"
+          aria-label="Conversations"
+        >
+          @for (c of convos; track c.with) {
+            <li class="@max-md:flex-none">
+              <button
+                type="button"
+                [class]="dmRow($index)"
+                [aria-label]="people[c.with].name"
+                [aria-current]="openDm === $index ? 'true' : 'false'"
+                (click)="openDm = $index"
+              >
+                <span [class]="av(c.with)">{{ ini(c.with) }}</span>
+                <span class="grid min-w-0 flex-1 leading-tight"
+                  ><b class="truncate text-sm @max-md:text-xs"
+                    >{{ first(c.with)
+                    }}<span class="@max-md:hidden">
+                      {{ people[c.with].name.split(" ")[1] }}</span
+                    ></b
+                  ><span class="t-small muted truncate @max-md:hidden">{{
+                    lastMsg($index)
+                  }}</span></span
+                >
+              </button>
+            </li>
+          }
+        </ul>
+        <div class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+          <div class="border-border flex items-center gap-3 border-b p-3">
+            <span [class]="av(convos[openDm].with, 'size-8 text-xs')">{{
+              ini(convos[openDm].with)
+            }}</span>
+            <b class="truncate text-sm">{{
+              people[convos[openDm].with].name
+            }}</b>
+          </div>
+          <div
+            class="grid content-start gap-2 overflow-y-auto p-4"
+            data-log
+            aria-live="polite"
+          >
+            @for (m of convos[openDm].msgs; track $index) {
+              <p [class]="bubble(m.me)">{{ m.t }}</p>
+            }
+            @if (convos[openDm].msgs[convos[openDm].msgs.length - 1].me) {
+              <span class="t-small muted justify-self-end">Sent</span>
+            }
+          </div>
+          <form
+            class="border-border flex gap-2 border-t p-3"
+            (submit)="sendDm($event)"
+          >
+            <input
+              class="input min-w-0 rounded-full"
+              placeholder="Message…"
+              aria-label="Message"
+              [value]="dmText"
+              (input)="dmText = val($event)"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary rounded-full p-2.5"
+              aria-label="Send"
+              [disabled]="!dmText.trim()"
+            >
+              <icon name="lucide:send" class="size-4" />
+            </button>
+          </form>
+        </div>
+      </div>
+    } @else if (variant === "comments") {
+      <div class="mx-auto grid max-w-[720px] gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="t-h3">{{ allCount }} comments</h2>
+          <div class="flex gap-2" role="group" aria-label="Sort">
+            <button
+              type="button"
+              [class]="chip(sortBy === 'top')"
+              [aria-pressed]="String(sortBy === 'top')"
+              (click)="sortBy = 'top'"
+            >
+              Top
+            </button>
+            <button
+              type="button"
+              [class]="chip(sortBy === 'new')"
+              [aria-pressed]="String(sortBy === 'new')"
+              (click)="sortBy = 'new'"
+            >
+              New
+            </button>
+          </div>
+        </div>
+        <ul class="grid gap-1">
+          @for (r of rows; track r.c.id) {
+            <li class="grid" [style]="indent(r.depth)">
+              <div
+                class="border-border grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 border-l-2 pl-3"
+              >
+                <span [class]="av(r.c.who, 'size-7 text-[10px]')">{{
+                  ini(r.c.who)
+                }}</span>
+                <div class="grid gap-1 pb-2">
+                  <p class="t-small">
+                    <b>{{ people[r.c.who].name }}</b>
+                    <span class="muted">· {{ r.c.ago }}</span>
+                  </p>
+                  @if (collapsed.includes(r.c.id)) {
+                    <button
+                      type="button"
+                      class="link t-small justify-self-start"
+                      [aria-expanded]="'false'"
+                      (click)="toggleCollapse(r.c.id)"
+                    >
+                      Show {{ countAll(r.c) }}
+                      {{ countAll(r.c) === 1 ? "reply" : "replies" }}
+                    </button>
+                  } @else {
+                    <p class="text-sm">{{ r.c.text }}</p>
+                    <div
+                      class="text-muted flex flex-wrap items-center gap-1 text-xs"
+                    >
+                      <button
+                        type="button"
+                        [class]="voteCls(r.c.id, 1)"
+                        aria-label="Upvote"
+                        [aria-pressed]="String(myVotes[r.c.id] === 1)"
+                        (click)="voteC(r.c.id, 1)"
+                      >
+                        <icon name="lucide:arrow-up" class="size-4" />
+                      </button>
+                      <span
+                        class="num text-fg min-w-6 text-center font-semibold"
+                        >{{ score(r.c) }}</span
+                      >
+                      <button
+                        type="button"
+                        [class]="voteCls(r.c.id, -1)"
+                        aria-label="Downvote"
+                        [aria-pressed]="String(myVotes[r.c.id] === -1)"
+                        (click)="voteC(r.c.id, -1)"
+                      >
+                        <icon name="lucide:arrow-down" class="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        class="hover:bg-surface-2 rounded-full px-2 py-1"
+                        (click)="openReply(r.c.id)"
+                      >
+                        <icon
+                          name="lucide:reply"
+                          class="mr-1 inline size-3.5"
+                        />Reply
+                      </button>
+                      @if (countAll(r.c)) {
+                        <button
+                          type="button"
+                          class="hover:bg-surface-2 rounded-full px-2 py-1"
+                          [aria-expanded]="'true'"
+                          (click)="toggleCollapse(r.c.id)"
+                        >
+                          Hide replies
+                        </button>
+                      }
+                    </div>
+                    @if (replyTo === r.c.id) {
+                      <form
+                        class="flex gap-2 pt-1"
+                        (submit)="sendReply($event)"
+                      >
+                        <input
+                          class="input py-1.5 text-sm"
+                          [placeholder]="'Reply to ' + first(r.c.who)"
+                          aria-label="Reply"
+                          [value]="replyText"
+                          (input)="replyText = val($event)"
+                        />
+                        <button
+                          type="submit"
+                          class="btn btn-primary py-1.5 text-sm"
+                          [disabled]="!replyText.trim()"
+                        >
+                          Reply
+                        </button>
+                      </form>
+                    }
+                  }
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "reactions") {
+      <div class="card mx-auto grid max-w-[560px] gap-4 p-5">
+        <div class="flex items-center gap-3">
+          <span [class]="av(3)">{{ ini(3) }}</span>
+          <span class="grid leading-tight"
+            ><b class="text-sm">{{ people[3].name }}</b
+            ><span class="t-small muted">{{ people[3].role }}</span></span
+          >
+        </div>
+        <p>
+          Twelve years, four cities, one very patient team. Today is my last day
+          here. Thank you all.
+        </p>
+        <div class="flex items-center gap-2 text-sm">
+          <span class="flex -space-x-1" aria-hidden="true">
+            @for (r of top3; track r.id) {
+              <span
+                class="bg-surface ring-bg grid size-6 place-items-center rounded-full text-xs ring-2"
+                >{{ r.emoji }}</span
+              >
+            }
+          </span>
+          <span class="muted" aria-live="polite">{{
+            mine ? "You and " + nf(rTotal - 1) + " others" : nf(rTotal)
+          }}</span>
+        </div>
+        <div
+          class="border-border relative flex border-y py-1"
+          (mouseleave)="picker = false"
+        >
+          @if (picker) {
+            <div
+              role="menu"
+              aria-label="Reactions"
+              class="bg-surface border-border absolute bottom-full left-0 z-10 mb-2 flex gap-1 rounded-full border p-1.5 shadow-lg"
+              (keydown)="pickerKey($event)"
+            >
+              @for (r of reactions; track r.id) {
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  [aria-checked]="String(mine === r.id)"
+                  [aria-label]="r.label"
+                  [title]="r.label"
+                  class="grid size-10 place-items-center rounded-full text-2xl transition-transform hover:-translate-y-1 hover:scale-125 focus-visible:scale-125"
+                  (click)="pick(r.id, $event)"
+                >
+                  {{ r.emoji }}
+                </button>
+              }
+            </div>
+          }
+          <span class="flex flex-1" (mouseenter)="hoverPicker()">
+            <button
+              type="button"
+              data-react
+              [class]="
+                'btn btn-ghost flex-1 text-sm ' +
+                (mine ? 'text-accent font-semibold' : '')
+              "
+              [aria-pressed]="String(!!mine)"
+              (click)="mainReact()"
+            >
+              @if (mine) {
+                <span aria-hidden="true">{{ emojiOf(mine) }}</span>
+                {{ reactionOf(mine)?.label }}
+              } @else {
+                <icon name="lucide:thumbs-up" class="size-4" /> Like
+              }
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost px-2"
+              aria-label="More reactions"
+              aria-haspopup="menu"
+              [aria-expanded]="String(picker)"
+              (click)="openPicker($event)"
+            >
+              <icon name="lucide:smile" class="size-4" />
+            </button>
+          </span>
+          <button type="button" class="btn btn-ghost flex-1 text-sm">
+            <icon name="lucide:message-circle" class="size-4" /> Comment
+          </button>
+        </div>
+        <div class="grid gap-2">
+          <div
+            class="flex gap-1 overflow-x-auto"
+            role="tablist"
+            aria-label="Who reacted"
+            (keydown)="tabKeys($event)"
+          >
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(rTab === 'all')"
+              [tabindex]="rTab === 'all' ? 0 : -1"
+              [class]="chip(rTab === 'all') + ' flex-none'"
+              (click)="rTab = 'all'"
+            >
+              All {{ nf(rTotal) }}
+            </button>
+            @for (r of reactions; track r.id) {
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="String(rTab === r.id)"
+                [tabindex]="rTab === r.id ? 0 : -1"
+                [class]="chip(rTab === r.id) + ' flex-none'"
+                [aria-label]="r.label + ' ' + countOf(r.id)"
+                (click)="rTab = r.id"
+              >
+                {{ r.emoji }} {{ countOf(r.id) }}
+              </button>
+            }
+          </div>
+          <ul class="grid gap-1" role="tabpanel">
+            @for (x of rList.slice(0, 4); track $index) {
+              <li class="flex items-center gap-3 text-sm">
+                <span class="relative">
+                  <span [class]="av(x.i, 'size-8 text-xs')">{{
+                    ini(x.i)
+                  }}</span>
+                  <span class="absolute -right-1 -bottom-1 text-xs">{{
+                    emojiOf(x.r)
+                  }}</span>
+                </span>
+                <b>{{ x.me ? "You" : people[x.i].name }}</b>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "trending") {
+      <div class="card mx-auto grid max-w-[600px] gap-2 p-4">
+        <h2 class="t-h3">Explore</h2>
+        <div
+          class="border-border flex overflow-x-auto border-b"
+          role="tablist"
+          aria-label="Topics"
+          (keydown)="tabKeys($event)"
+        >
+          @for (t of trendTabs; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(tTab === t)"
+              [tabindex]="tTab === t ? 0 : -1"
+              [class]="tabCls(tTab === t) + ' px-3 whitespace-nowrap'"
+              (click)="pickTrendTab(t)"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+        <ol class="grid" role="tabpanel">
+          @for (t of tShown; track t.tag) {
+            <li
+              class="hover:bg-surface-2 rounded-theme relative flex items-start gap-3 p-3"
+            >
+              <span class="grid min-w-0 flex-1 leading-snug">
+                <span class="t-small muted"
+                  >{{ $index + 1 }} · {{ t.where }}</span
+                >
+                <b class="truncate">{{ t.tag }}</b>
+                <span class="t-small muted">{{ t.posts }} posts</span>
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost p-1.5"
+                [aria-label]="'More about ' + t.tag"
+                aria-haspopup="menu"
+                [aria-expanded]="String(tMenu === t.tag)"
+                (click)="tMenu = tMenu === t.tag ? '' : t.tag"
+              >
+                <icon name="lucide:ellipsis" class="size-4" />
+              </button>
+              @if (tMenu === t.tag) {
+                <div
+                  role="menu"
+                  class="bg-surface border-border rounded-theme absolute top-10 right-3 z-10 grid w-56 border p-1 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    [class]="rowBtn"
+                    (click)="hideTrend(t.tag)"
+                  >
+                    <span class="flex items-center gap-2"
+                      ><icon name="lucide:ban" class="size-4" />Not interested
+                      in this</span
+                    >
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    [class]="rowBtn"
+                    (click)="hideTrend(t.tag)"
+                  >
+                    <span class="flex items-center gap-2"
+                      ><icon name="lucide:flag" class="size-4" />This trend is
+                      spam</span
+                    >
+                  </button>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="muted p-3 text-sm">
+              Nothing else trending here right now.
+            </li>
+          }
+        </ol>
+        <p class="t-small min-h-5" aria-live="polite">
+          @if (lastHidden) {
+            Thanks. You'll see fewer trends like “{{ lastHidden }}”.
+            <button type="button" class="link" (click)="undoTrend()">
+              Undo
+            </button>
+          }
+        </p>
+      </div>
+    } @else if (variant === "feedtabs") {
+      <div class="card mx-auto grid max-w-[600px] p-0">
+        <div
+          class="border-border flex border-b"
+          role="tablist"
+          aria-label="Feed"
+          (keydown)="tabKeys($event)"
+        >
+          @for (t of fTabs; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="String(fTab === t)"
+              [tabindex]="fTab === t ? 0 : -1"
+              [class]="tabCls(fTab === t)"
+              (click)="fTab = t"
+            >
+              {{ t }}
+            </button>
+          }
+        </div>
+        <div class="relative">
+          @if (fTab === "For you" && !fresh) {
+            <button
+              type="button"
+              class="btn btn-primary absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-4 py-1.5 text-sm shadow-lg"
+              (click)="showNew($event)"
+            >
+              <icon name="lucide:arrow-up" class="size-4" />
+              <span class="flex -space-x-1.5">
+                @for (n of incoming; track n.who) {
+                  <span
+                    class="bg-surface text-fg ring-accent grid size-5 place-items-center rounded-full text-[9px] font-semibold ring-2"
+                    >{{ ini(n.who) }}</span
+                  >
+                }
+              </span>
+              Show {{ incoming.length }} new posts
+            </button>
+          }
+          <ul
+            class="divide-border grid divide-y outline-none"
+            role="tabpanel"
+            tabindex="-1"
+            data-feed
+            aria-live="polite"
+          >
+            @for (p of fList; track p.text) {
+              <li class="flex gap-3 p-4">
+                <span [class]="av(p.who)">{{ ini(p.who) }}</span>
+                <span class="grid min-w-0 gap-1">
+                  <span class="truncate text-sm"
+                    ><b>{{ people[p.who].name }}</b>
+                    <span class="muted"
+                      >{{ people[p.who].handle }} · {{ p.ago }}</span
+                    ></span
+                  >
+                  <span class="text-sm">{{ p.text }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else if (variant === "live") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_320px] gap-4 @max-3xl:grid-cols-1"
+      >
+        <div
+          class="rounded-theme bg-surface-2 relative aspect-video overflow-hidden"
+        >
+          <img [src]="shots[2].src" alt="" class="size-full object-cover" />
+          <span
+            class="bg-danger text-on-accent absolute top-3 left-3 rounded px-2 py-0.5 text-xs font-bold"
+            >LIVE</span
+          >
+          <span
+            class="bg-surface/85 text-fg absolute top-3 left-16 flex items-center gap-1 rounded px-2 py-0.5 text-xs"
+            ><icon name="lucide:eye" class="size-3.5" />{{
+              nf(liveViewers)
+            }}</span
+          >
+          <button
+            type="button"
+            class="bg-surface/85 text-fg absolute right-3 bottom-3 flex items-center gap-1 rounded-full px-3 py-1.5 text-sm"
+            aria-label="Send a heart"
+            (click)="hearts = hearts + 1"
+          >
+            <icon name="lucide:heart" class="size-4" /><span class="num">{{
+              hearts
+            }}</span>
+          </button>
+        </div>
+        <div
+          class="card grid h-[420px] grid-rows-[auto_auto_minmax(0,1fr)_auto] p-0 @max-3xl:h-[360px]"
+        >
+          <p class="border-border border-b p-3 text-sm font-semibold">
+            Live chat
+          </p>
+          <p class="bg-accent-soft flex gap-2 p-3 text-xs">
+            <icon name="lucide:pin" class="size-3.5 flex-none" /><span
+              ><b>{{ first(0) }}</b
+              >: settings are f/2.8, 1/250, ISO 400. Ask away!</span
+            >
+          </p>
+          <ul
+            class="grid content-start gap-2 overflow-y-auto p-3 text-sm"
+            data-log
+            aria-live="polite"
+          >
+            @for (m of chat; track $index) {
+              <li>
+                <b [class]="m.me ? 'text-accent' : ''">{{
+                  m.me ? "You" : first(m.who)
+                }}</b>
+                {{ m.t }}
+              </li>
+            }
+          </ul>
+          <div class="border-border grid gap-2 border-t p-3">
+            <div class="flex gap-1">
+              @for (q of quick; track q) {
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded-full px-2 py-1 text-lg"
+                  [aria-label]="'Send ' + q"
+                  (click)="sendQuick(q, $event)"
+                >
+                  {{ q }}
+                </button>
+              }
+            </div>
+            <form class="flex gap-2" (submit)="sendLive(liveMsg, $event)">
+              <input
+                class="input py-1.5 text-sm"
+                placeholder="Say something…"
+                aria-label="Chat message"
+                maxlength="200"
+                [value]="liveMsg"
+                (input)="liveMsg = val($event)"
+              />
+              <button
+                type="submit"
+                class="btn btn-primary p-2"
+                aria-label="Send"
+                [disabled]="!liveMsg.trim()"
+              >
+                <icon name="lucide:send" class="size-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "spaces") {
+      <div class="card mx-auto grid max-w-[640px] gap-5 p-6">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span
+              class="text-danger inline-flex items-center gap-1 text-xs font-bold"
+              ><icon name="lucide:radio" class="size-3.5" />LIVE</span
+            >
+            <h2 class="t-h3">Shooting in bad weather</h2>
+            <p class="t-small muted">
+              {{ nf(roomListeners + (leftRoom ? 0 : 1)) }} listening
+            </p>
+          </div>
+        </div>
+        @if (leftRoom) {
+          <p class="bg-surface-2 rounded-theme p-4 text-sm">
+            You left the room.
+            <button type="button" class="link" (click)="leftRoom = false">
+              Rejoin
+            </button>
+          </p>
+        } @else {
+          <ul class="grid grid-cols-4 gap-4 @max-md:grid-cols-3">
+            @for (s of roomSpeakers; track s) {
+              <li class="grid justify-items-center gap-1 text-center">
+                <span [class]="ringCls2(s)">{{ ini(s) }}</span>
+                <span class="t-small truncate">{{ first(s) }}</span>
+                <span class="text-muted text-[11px]">{{
+                  $index === 0 ? "Host" : "Speaker"
+                }}</span>
+              </li>
+            }
+            @if (onStage) {
+              <li class="grid justify-items-center gap-1 text-center">
+                <span
+                  [class]="
+                    'bg-accent text-on-accent relative grid size-16 place-items-center rounded-full text-lg font-semibold' +
+                    (muted
+                      ? ''
+                      : ' ring-accent ring-offset-surface ring-4 ring-offset-2')
+                  "
+                  >{{ ini(5) }}</span
+                >
+                <span class="t-small">You</span>
+                <span class="text-muted text-[11px]">{{
+                  muted ? "Muted" : "Speaking"
+                }}</span>
+              </li>
+            }
+          </ul>
+          <div
+            class="border-border flex flex-wrap items-center gap-2 border-t pt-4"
+          >
+            @if (onStage) {
+              <button
+                type="button"
+                class="btn btn-ghost"
+                [aria-pressed]="String(!muted)"
+                (click)="muted = !muted"
+              >
+                @if (muted) {<icon name="lucide:mic-off" class="size-4" /> Unmute} @else {<icon name="lucide:mic" class="size-4" /> Mute}
+              </button>
+              <span class="t-small text-success">You're a speaker</span>
+            } @else {
+              <button
+                type="button"
+                [class]="hand ? 'btn btn-ghost' : 'btn btn-primary'"
+                [aria-pressed]="String(hand)"
+                (click)="raise()"
+              >
+                <icon name="lucide:hand" class="size-4" />
+                {{ hand ? "Requested · cancel" : "Request to speak" }}
+              </button>
+              <span class="t-small muted" aria-live="polite">{{
+                hand ? "Waiting for the host…" : ""
+              }}</span>
+            }
+            <button
+              type="button"
+              class="btn btn-ghost text-danger ml-auto"
+              (click)="leave()"
+            >
+              Leave quietly
+            </button>
+          </div>
+        }
+      </div>
+    } @else if (variant === "mentions") {
+      <div class="mx-auto grid max-w-[600px] gap-3">
+        <h2 class="t-h3">Reply with mentions</h2>
+        <div class="relative">
+          <textarea
+            class="input min-h-28 w-full"
+            placeholder="Type @ to mention someone"
+            aria-label="Reply"
+            role="combobox"
+            aria-autocomplete="list"
+            [aria-expanded]="String(mHits.length > 0)"
+            [aria-controls]="nid('mlist')"
+            [aria-activedescendant]="mHits.length ? nid('m-' + mActive) : ''"
+            [value]="mText"
+            (input)="onMention($event)"
+            (keydown)="mKey($event)"
+          ></textarea>
+          @if (mHits.length) {
+            <ul
+              [id]="nid('mlist')"
+              role="listbox"
+              class="bg-surface border-border rounded-theme absolute inset-x-0 top-full z-10 mt-1 grid border p-1 shadow-lg"
+            >
+              @for (p of mHits; track p.i) {
+                <li
+                  role="option"
+                  [id]="nid('m-' + $index)"
+                  [aria-selected]="String(mActive === $index)"
+                  [class]="mOpt($index)"
+                  (mousedown)="clickMention(p.handle, $event)"
+                >
+                  <span [class]="av(p.i, 'size-7 text-[10px]')">{{
+                    ini(p.i)
+                  }}</span>
+                  <span class="grid min-w-0 leading-tight"
+                    ><b class="truncate">{{ p.name }}</b
+                    ><span class="t-small muted">{{ p.handle }}</span></span
+                  >
+                </li>
+              }
+            </ul>
+          }
+        </div>
+        <p class="t-small muted">
+          ↑ ↓ to choose, Enter or Tab to insert, Esc to dismiss.
+        </p>
+        <div
+          class="flex min-h-8 flex-wrap items-center gap-2"
+          aria-live="polite"
+        >
+          @if (mentioned.length) {
+            <span class="t-small muted">Will notify</span>
+            @for (p of mentioned; track p.handle) {
+              <span
+                class="bg-accent-soft text-accent rounded-full px-2.5 py-1 text-xs font-medium"
+                >{{ p.handle }}</span
+              >
+            }
+          }
+        </div>
+      </div>
+    } @else if (variant === "collections") {
+      <div class="mx-auto grid max-w-[480px] gap-0">
+        <div class="card overflow-hidden p-0">
+          <img
+            [src]="shots[1].thumb"
+            [alt]="shots[1].alt"
+            class="bg-surface-2 aspect-[4/3] w-full object-cover"
+          />
+          <div class="flex items-center gap-1 p-2">
+            <button type="button" class="btn btn-ghost p-2" aria-label="Like">
+              <icon name="lucide:heart" class="size-5" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost p-2"
+              aria-label="Comment"
+            >
+              <icon name="lucide:message-circle" class="size-5" />
+            </button>
+            <button
+              type="button"
+              [class]="
+                'btn btn-ghost ml-auto p-2 ' + (isSaved ? 'text-accent' : '')
+              "
+              [aria-pressed]="String(isSaved)"
+              [aria-label]="isSaved ? 'Remove from saved' : 'Save'"
+              (click)="toggleSaved()"
+            >
+              @if (isSaved) {<icon name="lucide:bookmark-check" class="size-5" />} @else {<icon name="lucide:bookmark" class="size-5" />}
+            </button>
+          </div>
+          @if (isSaved) {
+            <div class="border-border grid gap-3 border-t p-4">
+              <p
+                class="flex items-center justify-between gap-2 text-sm"
+                aria-live="polite"
+              >
+                <b>{{ savedLine }}</b>
+              </p>
+              <ul class="grid gap-1">
+                @for (c of cols; track c) {
+                  <li>
+                    <label
+                      class="hover:bg-surface-2 rounded-theme flex cursor-pointer items-center gap-3 p-2 text-sm"
+                    >
+                      <img
+                        [src]="pic('so-col-' + c, 80, 80)"
+                        alt=""
+                        class="rounded-theme size-10 flex-none object-cover"
+                      />
+                      <span class="flex-1">{{ c }}</span>
+                      <input
+                        type="checkbox"
+                        class="accent-accent size-4 flex-none"
+                        [checked]="inCols.includes(c)"
+                        (change)="toggleCol(c)"
+                      />
+                    </label>
+                  </li>
+                }
+              </ul>
+              <form class="flex gap-2" (submit)="createCol($event)">
+                <input
+                  class="input py-1.5 text-sm"
+                  placeholder="New collection"
+                  aria-label="New collection name"
+                  maxlength="30"
+                  [value]="newCol"
+                  (input)="newCol = val($event)"
+                />
+                <button
+                  type="submit"
+                  class="btn btn-ghost py-1.5 text-sm"
+                  [disabled]="!newCol.trim()"
+                >
+                  <icon name="lucide:folder-plus" class="size-4" /> Create
+                </button>
+              </form>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "report") {
+      <div class="card mx-auto grid max-w-[520px] gap-3 p-4">
+        <div class="relative flex items-center gap-3">
+          <span [class]="av(7)">{{ ini(7) }}</span>
+          <span class="grid min-w-0 flex-1 leading-tight"
+            ><b class="text-sm">{{ target.name }}</b
+            ><span class="t-small muted">{{ target.handle }}</span></span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost p-1.5"
+            aria-label="Post options"
+            aria-haspopup="menu"
+            [aria-expanded]="String(rMenu)"
+            (click)="rMenu = !rMenu"
+          >
+            <icon name="lucide:ellipsis" class="size-5" />
+          </button>
+          @if (rMenu) {
+            <div
+              role="menu"
+              class="bg-surface border-border rounded-theme absolute top-10 right-0 z-10 grid w-56 border p-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                [class]="rowBtn"
+                (click)="muteUser()"
+              >
+                <span class="flex items-center gap-2"
+                  ><icon name="lucide:volume-x" class="size-4" />Mute
+                  {{ target.handle }}</span
+                >
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="rowBtn"
+                (click)="blockUser()"
+              >
+                <span class="flex items-center gap-2"
+                  ><icon name="lucide:ban" class="size-4" />Block
+                  {{ target.handle }}</span
+                >
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                [class]="rowBtn + ' text-danger'"
+                (click)="startReport()"
+              >
+                <span class="flex items-center gap-2"
+                  ><icon name="lucide:flag" class="size-4" />Report post</span
+                >
+              </button>
+            </div>
+          }
+        </div>
+        <p class="text-sm">
+          DM me for 70% off presets, today only!!! Link in bio 🔥🔥🔥
+        </p>
+        @if (muteNote) {
+          <p
+            class="bg-surface-2 rounded-theme flex items-center justify-between gap-2 p-3 text-sm"
+            aria-live="polite"
+          >
+            You won't see posts from {{ target.handle }}.
+            <button type="button" class="link" (click)="muteNote = false">
+              Undo
+            </button>
+          </p>
+        }
+        @if (rStep) {
+          <div
+            role="dialog"
+            aria-label="Report"
+            class="border-border grid gap-2 border-t pt-3"
+          >
+            <div class="flex items-center gap-2">
+              @if (rStep !== "done") {
+                <button
+                  type="button"
+                  class="btn btn-ghost p-1.5"
+                  aria-label="Back"
+                  (click)="rBack()"
+                >
+                  <icon name="lucide:chevron-left" class="size-4" />
+                </button>
+              }
+              <b class="text-sm">
+                {{
+                  rStep === "reason"
+                    ? "Why are you reporting this?"
+                    : rStep === "detail"
+                      ? reasonObj?.label
+                      : reason
+                        ? "Thanks for letting us know"
+                        : "Blocked " + target.handle
+                }}
+              </b>
+            </div>
+            @if (rStep === "reason") {
+              @for (r of reportReasons; track r.id) {
+                <button
+                  type="button"
+                  [class]="rowBtn"
+                  (click)="pickReason(r.id)"
+                >
+                  {{ r.label
+                  }}<icon
+                    name="lucide:chevron-right"
+                    class="text-muted size-4"
+                  />
+                </button>
+              }
+            } @else if (rStep === "detail") {
+              @for (d of reasonObj?.detail ?? []; track d) {
+                <button type="button" [class]="rowBtn" (click)="pickDetail(d)">
+                  {{ d
+                  }}<icon
+                    name="lucide:chevron-right"
+                    class="text-muted size-4"
+                  />
+                </button>
+              }
+            } @else {
+              <p class="t-small muted" aria-live="polite">
+                @if (reason) {
+                  We'll review it for
+                  {{ (reasonObj?.label ?? "").toLowerCase() }} ({{
+                    detail.toLowerCase()
+                  }}). {{ target.handle }} won't know it was you.
+                } @else {
+                  They can't see your posts or message you, and won't be told.
+                }
+              </p>
+              @if (reason) {
+                <button
+                  type="button"
+                  [class]="chip(alsoBlock) + ' justify-self-start'"
+                  [aria-pressed]="String(alsoBlock)"
+                  (click)="alsoBlock = !alsoBlock"
+                >
+                  {{
+                    alsoBlock
+                      ? "Blocked " + target.handle
+                      : "Also block " + target.handle
+                  }}
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-primary justify-self-end"
+                (click)="rStep = ''"
+              >
+                Done
+              </button>
+            }
+          </div>
+        }
+      </div>
+    } @else if (variant === "community") {
+      <div class="mx-auto grid max-w-[760px] gap-4">
+        <div class="card overflow-hidden p-0">
+          <img
+            [src]="shots[0].thumb"
+            alt=""
+            class="bg-surface-2 h-28 w-full object-cover"
+          />
+          <div class="flex flex-wrap items-end gap-4 p-4">
+            <span
+              class="bg-accent text-on-accent ring-surface -mt-10 grid size-16 place-items-center rounded-2xl text-xl font-bold ring-4"
+              >FC</span
+            >
+            <div class="min-w-0 flex-1">
+              <h2 class="t-h3">Fog Chasers</h2>
+              <p class="t-small muted">
+                <span class="num">{{ nf(members) }}</span> members ·
+                <span class="text-success">● 312 online</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              [class]="joined ? 'btn btn-ghost' : 'btn btn-primary'"
+              [aria-pressed]="String(joined)"
+              (click)="join()"
+            >
+              {{ joined ? "Joined" : "Join" }}
+            </button>
+          </div>
+          @if (joining) {
+            <div
+              role="dialog"
+              aria-label="Community rules"
+              class="border-border bg-surface-2 grid gap-3 border-t p-4"
+            >
+              <b class="text-sm">Before you join, the rules</b>
+              <ol class="grid list-decimal gap-1 pl-5 text-sm">
+                @for (r of rules; track r) {
+                  <li>{{ r }}</li>
+                }
+              </ol>
+              <label class="flex items-center gap-2 text-sm"
+                ><input
+                  type="checkbox"
+                  class="accent-accent size-4 flex-none"
+                  [checked]="agreed"
+                  (change)="agreed = !agreed"
+                />I'll follow these rules</label
+              >
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  (click)="joining = false"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="!agreed"
+                  (click)="confirmJoin()"
+                >
+                  Join Fog Chasers
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Flair">
+          @for (f of flairs; track f) {
+            <button
+              type="button"
+              [class]="chip(flair === f)"
+              [aria-pressed]="String(flair === f)"
+              (click)="flair = f"
+            >
+              {{ f }}
+            </button>
+          }
+        </div>
+        <ul class="grid gap-2" aria-live="polite">
+          @for (p of cShown; track p.title) {
+            <li class="card flex items-center gap-3 p-3">
+              <button
+                type="button"
+                [class]="
+                  'rounded-theme hover:bg-surface-2 grid w-12 flex-none justify-items-center px-2 py-1 text-xs transition-colors ' +
+                  (up.includes(p.title) ? 'text-accent' : 'text-muted')
+                "
+                [aria-pressed]="String(up.includes(p.title))"
+                [aria-label]="'Upvote ' + p.title"
+                (click)="upvote(p.title)"
+              >
+                <icon name="lucide:arrow-up" class="size-4" /><span
+                  class="num font-semibold"
+                  >{{ p.votes + (up.includes(p.title) ? 1 : 0) }}</span
+                >
+              </button>
+              <span class="grid min-w-0 flex-1 gap-0.5">
+                <b class="truncate text-sm">{{ p.title }}</b>
+                <span class="t-small muted"
+                  ><span
+                    class="bg-accent-soft text-accent mr-1 rounded-full px-2 py-0.5 text-[11px]"
+                    >{{ p.flair }}</span
+                  >
+                  by {{ first(p.who) }}</span
+                >
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+</section>

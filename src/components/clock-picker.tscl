@@ -1,0 +1,202 @@
+<script lang="ts">
+  // Dial time picker (the Material pattern): pick the hour on a clock face, it hands over to minutes, AM/PM
+  // beside it; a keyboard icon swaps the dial for two typed fields. Tapping the readout jumps back to that part.
+  let h = state(7);
+  let m = state(30);
+  let pm = state(false);
+  let part = state<"h" | "m">("h");
+  let typed = state(false);
+  let saved = state("");
+
+  const hours = Array.from({ length: 12 }, (_, i) => i + 1);
+  const mins = Array.from({ length: 12 }, (_, i) => i * 5);
+  const pos = (i: number, n = 12) => {
+    const a = (i / n) * 2 * Math.PI - Math.PI / 2;
+    return {
+      left: 50 + 40 * Math.cos(a) + "%",
+      top: 50 + 40 * Math.sin(a) + "%",
+    };
+  };
+  const hpos = (v: number) => pos(v % 12);
+  const mpos = (v: number) => pos(v / 5);
+  const hand = derived(() => {
+    const deg = part === "h" ? (h % 12) * 30 : m * 6;
+    return "translateX(-50%) rotate(" + deg + "deg)";
+  });
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const pickH = (v: number) => {
+    h = v;
+    part = "m";
+  };
+  const num = (on: boolean) =>
+    "absolute grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-sm transition-colors " +
+    (on ? "bg-accent text-on-accent font-semibold" : "hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "rounded-theme px-3 py-2 text-step-3 font-semibold tabular-nums transition-colors " +
+    (on ? "bg-accent-soft text-accent" : "bg-surface-2 text-fg");
+  const ap = (on: boolean) =>
+    "px-3 py-1.5 text-sm font-medium transition-colors " +
+    (on ? "bg-accent-soft text-accent" : "text-muted hover:text-fg");
+  const onH = (e: Event) => {
+    const v = +(e.target as HTMLInputElement).value;
+    if (v >= 1 && v <= 12) h = v;
+  };
+  const onM = (e: Event) => {
+    const v = +(e.target as HTMLInputElement).value;
+    if (v >= 0 && v <= 59) m = v;
+  };
+  const ok = () => {
+    saved = h + ":" + pad(m) + " " + (pm ? "PM" : "AM");
+  };
+  const dialKey = (e: KeyboardEvent) => {
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowUp"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowDown"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    if (part === "h") h = ((h - 1 + d + 12) % 12) + 1;
+    else m = (m + d * 5 + 60) % 60;
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-sm gap-4 border p-5"
+>
+  <p class="text-muted text-xs font-medium tracking-wide uppercase">
+    {{ typed ? "Enter time" : "Select time" }}
+  </p>
+  <div class="flex items-center gap-2">
+    <button
+      type="button"
+      [class]="seg(part === 'h' && !typed)"
+      (click)="part = 'h'"
+      aria-label="Edit hour"
+    >
+      {{ pad(h) }}
+    </button>
+    <span class="text-step-3 font-semibold">:</span>
+    <button
+      type="button"
+      [class]="seg(part === 'm' && !typed)"
+      (click)="part = 'm'"
+      aria-label="Edit minutes"
+    >
+      {{ pad(m) }}
+    </button>
+    <div
+      class="border-border rounded-theme ml-auto grid overflow-hidden border"
+      role="radiogroup"
+      aria-label="AM or PM"
+    >
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="!pm"
+        [class]="ap(!pm)"
+        (click)="pm = false"
+      >
+        AM
+      </button>
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="pm"
+        [class]="ap(pm)"
+        (click)="pm = true"
+      >
+        PM
+      </button>
+    </div>
+  </div>
+  @if (typed) {
+    <div
+      class="mx-auto flex aspect-square w-full max-w-[16rem] items-center gap-3"
+    >
+      <label class="grid flex-1 gap-1 text-xs">
+        Hour<input
+          class="input"
+          type="number"
+          min="1"
+          max="12"
+          [value]="h"
+          (input)="onH($event)"
+        />
+      </label>
+      <label class="grid flex-1 gap-1 text-xs">
+        Minute<input
+          class="input"
+          type="number"
+          min="0"
+          max="59"
+          [value]="m"
+          (input)="onM($event)"
+        />
+      </label>
+    </div>
+  } @else {
+    <div
+      class="bg-surface-2 relative mx-auto aspect-square w-full max-w-[16rem] rounded-full outline-offset-2"
+      tabindex="0"
+      [aria-label]="
+        part === 'h'
+          ? 'Hour dial, arrow keys move'
+          : 'Minute dial, arrow keys move'
+      "
+      (keydown)="dialKey($event)"
+    >
+      <span
+        class="bg-accent absolute bottom-1/2 left-1/2 h-[40%] w-0.5 origin-bottom transition-transform"
+        [style.transform]="hand"
+      ></span>
+      <span
+        class="bg-accent absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full"
+      ></span>
+      @if (part === "h") {
+        @for (v of hours; track v) {
+          <button
+            type="button"
+            [class]="num(h === v)"
+            [style.left]="hpos(v).left"
+            [style.top]="hpos(v).top"
+            (click)="pickH(v)"
+          >
+            {{ v }}
+          </button>
+        }
+      } @else {
+        @for (v of mins; track v) {
+          <button
+            type="button"
+            [class]="num(m === v)"
+            [style.left]="mpos(v).left"
+            [style.top]="mpos(v).top"
+            [aria-label]="v + ' minutes'"
+            (click)="m = v"
+          >
+            {{ pad(v) }}
+          </button>
+        }
+      }
+    </div>
+  }
+  <div class="flex items-center gap-2">
+    <button
+      type="button"
+      class="btn px-2"
+      [aria-label]="typed ? 'Use the dial' : 'Type the time'"
+      (click)="typed = !typed"
+    >
+      <icon name="lucide:keyboard" class="size-4" />
+    </button>
+    <span
+      class="text-muted min-w-0 flex-1 truncate text-sm"
+      aria-live="polite"
+      data-saved
+      >{{ saved ? "Alarm set for " + saved : "" }}</span
+    >
+    <button type="button" class="btn btn-primary" (click)="ok()">OK</button>
+  </div>
+</div>

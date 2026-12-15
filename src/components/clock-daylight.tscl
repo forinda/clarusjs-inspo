@@ -1,0 +1,166 @@
+<script lang="ts">
+  // Daylight: the sun's path as an arc from sunrise to sunset over a horizon line, twilight bands either side.
+  // Scrub the time to move the sun and name the light (night, blue hour, golden hour, day); switch city.
+  import { sunCities } from "~/data/clocks.ts";
+  import { minStr, spanStr } from "~/lib/clock.ts";
+
+  let city = state(sunCities[0].id);
+  let t = state(14 * 60 + 30);
+  const c = derived(() => sunCities.find((x) => x.id === city) ?? sunCities[0]);
+  const W = 560,
+    H = 160,
+    base = 125;
+  // x across the whole day; the arc rises above the horizon between rise and set and dips below outside
+  const x = (min: number) => (min / 1440) * W;
+  const y = (min: number) => {
+    const noon = (c.rise + c.set) / 2;
+    const half = (c.set - c.rise) / 2;
+    return base - 95 * Math.cos(((min - noon) / half) * (Math.PI / 2));
+  };
+  const path = derived(() => {
+    let d = "";
+    for (let m = 0; m <= 1440; m += 15)
+      d +=
+        (m ? "L" : "M") + x(m).toFixed(1) + " " + Math.min(H, y(m)).toFixed(1);
+    return d;
+  });
+  const sun = derived(() => ({ x: x(t), y: Math.min(H - 6, y(t)) }));
+  const phase = derived(() => {
+    const golden = 60;
+    if (t < c.dawn || t > c.dusk) return { k: "Night" };
+    if (t < c.rise || t > c.set) return { k: "Blue hour" };
+    if (t < c.rise + golden || t > c.set - golden) return { k: "Golden hour" };
+    return { k: "Daylight" };
+  });
+  const daylen = derived(() => spanStr(c.set - c.rise));
+  const left = derived(() =>
+    t < c.rise
+      ? "Sunrise in " + spanStr(c.rise - t)
+      : t < c.set
+        ? spanStr(c.set - t) + " of daylight left"
+        : "Sunrise tomorrow ~" + minStr(c.rise),
+  );
+  const onT = (e: Event) => (t = +(e.target as HTMLInputElement).value);
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const band = (a: number, b: number) => ({ x: x(a), w: x(b) - x(a) });
+  const nightL = derived(() => band(0, c.dawn));
+  const nightR = derived(() => band(c.dusk, 1440));
+  const blueL = derived(() => band(c.dawn, c.rise));
+  const blueR = derived(() => band(c.set, c.dusk));
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-4 border p-5">
+  <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="City">
+    @for (s of sunCities; track s.id) {
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="city === s.id"
+        [class]="chip(city === s.id)"
+        (click)="city = s.id"
+      >
+        {{ s.name }}
+      </button>
+    }
+  </div>
+  <svg
+    [viewBox]="'0 0 ' + W + ' ' + H"
+    class="bg-surface rounded-theme w-full"
+    aria-hidden="true"
+  >
+    <rect
+      [x]="nightL.x"
+      y="0"
+      [width]="nightL.w"
+      [height]="H"
+      class="fill-fg/10"
+    />
+    <rect
+      [x]="nightR.x"
+      y="0"
+      [width]="nightR.w"
+      [height]="H"
+      class="fill-fg/10"
+    />
+    <rect
+      [x]="blueL.x"
+      y="0"
+      [width]="blueL.w"
+      [height]="H"
+      class="fill-accent/15"
+    />
+    <rect
+      [x]="blueR.x"
+      y="0"
+      [width]="blueR.w"
+      [height]="H"
+      class="fill-accent/15"
+    />
+    <line
+      x1="0"
+      [y1]="base"
+      [x2]="W"
+      [y2]="base"
+      class="stroke-border"
+      stroke-width="1"
+    />
+    <path
+      [d]="path"
+      class="stroke-warning fill-none"
+      stroke-width="2"
+      stroke-dasharray="4 3"
+    />
+    <line
+      [x1]="sun.x"
+      y1="0"
+      [x2]="sun.x"
+      [y2]="H"
+      class="stroke-fg/30"
+      stroke-width="1"
+    />
+    <circle
+      [cx]="sun.x"
+      [cy]="sun.y"
+      r="7"
+      class="fill-warning stroke-surface"
+      stroke-width="2"
+    />
+  </svg>
+  <input
+    type="range"
+    min="0"
+    max="1439"
+    step="5"
+    [value]="t"
+    (input)="onT($event)"
+    aria-label="Time of day"
+    [aria-valuetext]="minStr(t)"
+    class="w-full accent-[var(--color-accent)]"
+  />
+  <div class="grid grid-cols-4 gap-3 text-sm @max-xl:grid-cols-2">
+    <div class="bg-surface rounded-theme p-3" aria-live="polite">
+      <p class="text-muted text-xs">{{ minStr(t) }}</p>
+      <p class="flex items-center gap-1.5 font-semibold" data-phase>
+        <icon name="lucide:sun" class="text-warning size-4" />{{ phase.k }}
+      </p>
+    </div>
+    <div class="bg-surface rounded-theme p-3">
+      <p class="text-muted text-xs">Sunrise · sunset</p>
+      <p class="font-semibold tabular-nums">
+        {{ minStr(c.rise) }} · {{ minStr(c.set) }}
+      </p>
+    </div>
+    <div class="bg-surface rounded-theme p-3">
+      <p class="text-muted text-xs">Day length</p>
+      <p class="font-semibold">{{ daylen }}</p>
+    </div>
+    <div class="bg-surface rounded-theme p-3">
+      <p class="text-muted text-xs">Light</p>
+      <p class="font-semibold">{{ left }}</p>
+    </div>
+  </div>
+</div>

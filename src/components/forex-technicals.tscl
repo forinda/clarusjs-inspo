@@ -1,0 +1,180 @@
+<script lang="ts">
+  // Technical summary: oscillators and moving averages each vote buy, neutral or sell per timeframe; a gauge shows the
+  // overall verdict and the table shows every vote, so the summary can be checked (Investing.com and TradingView
+  // technical ratings).
+  import { techFrames, oscillators, averages, verdicts } from "~/data/forex.ts";
+  import { pairs, sym, noise } from "~/lib/fx.ts";
+
+  let fi = state(1);
+  let pi = state(0);
+  const shown = [0, 1, 2, 4];
+  // seeded votes in [-1, 1] per indicator, pair and timeframe; a per-frame bias keeps each frame coherent
+  const vote = (i: number, group: number) => {
+    const bias = noise(fi * 5 + pi, 3) * 1.6;
+    const x = bias + noise(i + group * 20 + fi * 3, pi + 1) * 1.6;
+    return x > 0.3 ? 1 : x < -0.3 ? -1 : 0;
+  };
+  const osc = derived(() => oscillators.map((n, i) => ({ n, v: vote(i, 0) })));
+  const mas = derived(() => averages.map((n, i) => ({ n, v: vote(i, 1) })));
+  const count = (xs: { v: number }[], v: number) =>
+    xs.filter((x) => x.v === v).length;
+  const score = derived(
+    () =>
+      [...osc, ...mas].reduce((s, x) => s + x.v, 0) / (osc.length + mas.length),
+  );
+  const verdict = derived(
+    () => verdicts[Math.max(0, Math.min(4, Math.round((score + 1) * 2)))],
+  );
+  // needle angle: −90° (strong sell) to +90° (strong buy)
+  const needle = derived(
+    () => "transform: rotate(" + (score * 90).toFixed(1) + "deg)",
+  );
+  const word = (v: number) => (v > 0 ? "Buy" : v < 0 ? "Sell" : "Neutral");
+  const tone = (v: number) =>
+    v > 0
+      ? "color: var(--success)"
+      : v < 0
+        ? "color: var(--danger)"
+        : "color: var(--muted)";
+  const tab = (on: boolean) =>
+    "border-b-2 px-3 py-2 text-sm " +
+    (on
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const verdictTone = derived(() => tone(Math.abs(score) < 0.1 ? 0 : score));
+</script>
+
+<div class="rounded-theme border-border bg-bg overflow-hidden border">
+  <div class="border-border flex flex-wrap items-end gap-2 border-b px-4 pt-3">
+    <div
+      class="mr-auto flex flex-wrap gap-1 pb-2"
+      role="group"
+      aria-label="Pair"
+    >
+      @for (i of shown; track i) {
+        <button
+          type="button"
+          [class]="chip(pi === i)"
+          [aria-pressed]="pi === i"
+          (click)="pi = i"
+        >
+          {{ sym(pairs[i]) }}
+        </button>
+      }
+    </div>
+    <div class="flex overflow-x-auto" role="tablist" aria-label="Timeframe">
+      @for (f of techFrames; track f) {
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="fi === $index"
+          [class]="tab(fi === $index)"
+          (click)="fi = $index"
+        >
+          {{ f }}
+        </button>
+      }
+    </div>
+  </div>
+  <div class="grid grid-cols-[18rem_minmax(0,1fr)] @max-3xl:grid-cols-1">
+    <div
+      class="border-border grid content-start justify-items-center gap-2 border-r p-6 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <div class="relative h-28 w-56 overflow-hidden" aria-hidden="true">
+        <svg viewBox="0 0 200 100" class="absolute inset-0 h-full w-full">
+          <path
+            d="M10 100 A90 90 0 0 1 46 28"
+            fill="none"
+            stroke="var(--danger)"
+            stroke-width="12"
+          />
+          <path
+            d="M50 25 A90 90 0 0 1 82 11"
+            fill="none"
+            stroke="var(--danger)"
+            stroke-opacity="0.45"
+            stroke-width="12"
+          />
+          <path
+            d="M86 10 A90 90 0 0 1 114 10"
+            fill="none"
+            stroke="var(--border)"
+            stroke-width="12"
+          />
+          <path
+            d="M118 11 A90 90 0 0 1 150 25"
+            fill="none"
+            stroke="var(--success)"
+            stroke-opacity="0.45"
+            stroke-width="12"
+          />
+          <path
+            d="M154 28 A90 90 0 0 1 190 100"
+            fill="none"
+            stroke="var(--success)"
+            stroke-width="12"
+          />
+        </svg>
+        <i
+          class="bg-fg absolute bottom-0 left-1/2 h-24 w-1 origin-bottom -translate-x-1/2 rounded-full transition-transform duration-500"
+          [style]="needle"
+        ></i>
+        <i
+          class="bg-fg absolute -bottom-2 left-1/2 size-4 -translate-x-1/2 rounded-full"
+        ></i>
+      </div>
+      <p
+        class="text-step-2 font-semibold"
+        [style]="verdictTone"
+        aria-live="polite"
+        data-verdict
+      >
+        {{ verdict }}
+      </p>
+      <p class="text-muted text-center text-sm">
+        {{ sym(pairs[pi]) }} · {{ techFrames[fi] }}
+      </p>
+    </div>
+    <div class="grid grid-cols-2 gap-6 p-6 @max-xl:grid-cols-1 @max-md:p-4">
+      <div>
+        <p class="text-sm font-medium">
+          Oscillators
+          <span class="text-muted text-xs"
+            >{{ count(osc, 1) }} buy · {{ count(osc, 0) }} neutral ·
+            {{ count(osc, -1) }} sell</span
+          >
+        </p>
+        <ul class="mt-2 grid gap-1 text-sm">
+          @for (x of osc; track x.n) {
+            <li class="flex justify-between gap-2">
+              <span class="text-muted">{{ x.n }}</span><b [style]="tone(x.v)">{{
+                word(x.v)
+              }}</b>
+            </li>
+          }
+        </ul>
+      </div>
+      <div>
+        <p class="text-sm font-medium">
+          Moving averages
+          <span class="text-muted text-xs"
+            >{{ count(mas, 1) }} buy · {{ count(mas, 0) }} neutral ·
+            {{ count(mas, -1) }} sell</span
+          >
+        </p>
+        <ul class="mt-2 grid gap-1 text-sm">
+          @for (x of mas; track x.n) {
+            <li class="flex justify-between gap-2">
+              <span class="text-muted">{{ x.n }}</span><b [style]="tone(x.v)">{{
+                word(x.v)
+              }}</b>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
