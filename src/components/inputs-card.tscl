@@ -1,0 +1,182 @@
+<script lang="ts">
+  // Card details as one composite field: the brand is detected from the first digits and sets grouping and
+  // CVC length, the number is Luhn-checked, a complete part moves focus on, expiry rejects past months.
+  import { cardBrands, testCards } from "~/data/inputs.ts";
+
+  // ponytail: "this month" is fixed at 03/26 so server and browser agree on what counts as expired
+  const NOW = { y: 26, m: 3 };
+  let num = state("");
+  let exp = state("");
+  let cvc = state("");
+  let paid = state(false);
+  const brand = derived(() => cardBrands.find((b) => b.test.test(num)) ?? null);
+  const len = derived(() => brand?.len ?? 16);
+  const groups = derived(() => brand?.groups ?? [4, 4, 4, 4]);
+  const group = (d: string, gs: number[]) => {
+    const out: string[] = [];
+    let i = 0;
+    for (const g of gs) {
+      if (i >= d.length) break;
+      out.push(d.slice(i, i + g));
+      i += g;
+    }
+    return out.join(" ");
+  };
+  const luhn = (d: string) => {
+    let sum = 0;
+    for (let i = 0; i < d.length; i++) {
+      let n = +d[d.length - 1 - i];
+      if (i % 2) n = n * 2 > 9 ? n * 2 - 9 : n * 2;
+      sum += n;
+    }
+    return sum % 10 === 0;
+  };
+  const numOk = derived(() => num.length === len && luhn(num));
+  const numErr = derived(() =>
+    num.length === len && !luhn(num) ? "That card number isn't valid." : "",
+  );
+  const expOk = derived(() => {
+    const m = /^(\d{2})\/(\d{2})$/.exec(exp);
+    if (!m) return false;
+    const mm = +m[1],
+      yy = +m[2];
+    return mm >= 1 && mm <= 12 && (yy > NOW.y || (yy === NOW.y && mm >= NOW.m));
+  });
+  const expErr = derived(() =>
+    exp.length === 5 && !expOk ? "Expired or not a real month." : "",
+  );
+  const cvcOk = derived(() => cvc.length === (brand?.cvc ?? 3));
+  const ready = derived(() => numOk && expOk && cvcOk);
+  const next = (e: Event) => {
+    const all = [
+      ...((e.target as HTMLElement)
+        .closest("[data-card]")
+        ?.querySelectorAll<HTMLInputElement>("input") ?? []),
+    ];
+    all[all.indexOf(e.target as HTMLInputElement) + 1]?.focus();
+  };
+  const onNum = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    const d0 = el.value.replace(/\D/g, "");
+    const b = cardBrands.find((x) => x.test.test(d0));
+    const d = d0.slice(0, b?.len ?? 16);
+    num = d;
+    el.value = group(d, b?.groups ?? [4, 4, 4, 4]);
+    if (d.length === (b?.len ?? 16) && luhn(d)) next(e);
+  };
+  const onExp = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    let d = el.value.replace(/\D/g, "").slice(0, 4);
+    if (d.length === 1 && +d > 1) d = "0" + d; // "4" means April
+    const v = d.length > 2 ? d.slice(0, 2) + "/" + d.slice(2) : d;
+    exp = v;
+    el.value = v;
+    if (v.length === 5) next(e);
+  };
+  const onCvc = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    const v = el.value.replace(/\D/g, "").slice(0, brand?.cvc ?? 3);
+    cvc = v;
+    el.value = v;
+  };
+  const fillTest = (t: string) => {
+    num = t.replace(/\D/g, "");
+  };
+  const cvcPh = derived(() => (brand?.cvc === 4 ? "1234" : "CVC"));
+  const shown = derived(() => group(num, groups));
+  const field = "min-w-0 bg-transparent px-3 py-2.5 tabular-nums outline-none";
+  const err = derived(() => numErr || expErr);
+  const brandCls = (id: string) =>
+    "rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase transition-opacity " +
+    (brand?.id === id
+      ? "border-accent text-accent"
+      : brand
+        ? "border-border opacity-30"
+        : "border-border text-muted");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] gap-4 border p-6"
+>
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-step-1 font-semibold">Payment</h3>
+    <div class="flex gap-1" aria-hidden="true">
+      @for (b of cardBrands; track b.id) {
+        <span [class]="brandCls(b.id)">{{ b.label }}</span>
+      }
+    </div>
+  </div>
+  @if (paid) {
+    <p class="text-success flex items-center gap-2 font-medium" data-paid>
+      <icon name="lucide:circle-check" class="size-5" />Card saved. You won't be
+      charged until the trial ends.
+    </p>
+  } @else {
+    <div class="grid gap-1.5">
+      <span class="text-sm font-medium">Card details</span>
+      <div
+        [class]="
+          'rounded-theme bg-surface focus-within:ring-accent/30 grid grid-cols-[minmax(0,1fr)_4.5rem_4rem] border focus-within:ring-2 @max-md:grid-cols-2 ' +
+          (err ? 'border-danger' : 'border-border focus-within:border-accent')
+        "
+        data-card
+      >
+        <input
+          [class]="
+            field + ' @max-md:border-border @max-md:col-span-2 @max-md:border-b'
+          "
+          inputmode="numeric"
+          autocomplete="cc-number"
+          placeholder="1234 1234 1234 1234"
+          aria-label="Card number"
+          [value]="shown"
+          (input)="onNum($event)"
+          data-num
+        />
+        <input
+          [class]="field + ' @max-md:border-border @max-md:border-r'"
+          inputmode="numeric"
+          autocomplete="cc-exp"
+          placeholder="MM/YY"
+          aria-label="Expiry"
+          [value]="exp"
+          (input)="onExp($event)"
+          data-exp
+        />
+        <input
+          [class]="field"
+          inputmode="numeric"
+          autocomplete="cc-csc"
+          [placeholder]="cvcPh"
+          aria-label="Security code"
+          [value]="cvc"
+          (input)="onCvc($event)"
+          data-cvc
+        />
+      </div>
+      <span class="text-danger min-h-4 text-xs" aria-live="polite" data-err>{{
+        err
+      }}</span>
+    </div>
+    <p class="text-muted flex flex-wrap items-center gap-1.5 text-xs">
+      Test numbers:
+      @for (t of testCards; track t) {
+        <button
+          type="button"
+          class="chip font-mono text-xs"
+          (click)="fillTest(t)"
+        >
+          {{ t }}
+        </button>
+      }
+    </p>
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="!ready"
+      (click)="paid = true"
+    >
+      Save card
+    </button>
+  }
+</div>

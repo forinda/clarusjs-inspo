@@ -1,0 +1,171 @@
+<script lang="ts">
+  // Mentions in a message box: typing @ or # opens a filtered list of people or channels under the field,
+  // arrows move, Enter or Tab inserts, Esc dismisses; sent messages render mentions as highlighted tokens.
+  import { mentionPeople, mentionChannels } from "~/data/inputs.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  let text = state("");
+  let trig = state<"" | "@" | "#">("");
+  let q = state("");
+  let hi = state(0);
+  let sent = state<string[]>([
+    "Shipping the pricing page today, @priya can you check the #launch notes?",
+  ]);
+
+  type Opt = { key: string; label: string; sub: string };
+  const opts = derived<Opt[]>(() => {
+    const s = q.toLowerCase();
+    if (trig === "@")
+      return mentionPeople
+        .filter(
+          (p) => p.handle.startsWith(s) || p.name.toLowerCase().includes(s),
+        )
+        .map((p) => ({ key: p.handle, label: p.name, sub: "@" + p.handle }));
+    if (trig === "#")
+      return mentionChannels
+        .filter((c) => c.includes(s))
+        .map((c) => ({ key: c, label: "#" + c, sub: "Channel" }));
+    return [];
+  });
+  const open = derived(() => !!trig && opts.length > 0);
+  const scan = (el: HTMLTextAreaElement) => {
+    const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+    const m = /(^|\s)([@#])([\w-]*)$/.exec(before);
+    trig = m ? (m[2] === "@" ? "@" : "#") : "";
+    q = m ? m[3] : "";
+    hi = 0;
+  };
+  const onInput = (e: Event) => {
+    const el = e.target as HTMLTextAreaElement;
+    text = el.value;
+    scan(el);
+  };
+  const insert = (el: HTMLTextAreaElement | null, o: Opt) => {
+    if (!el) return;
+    const at = el.selectionStart ?? el.value.length;
+    const before = el.value
+      .slice(0, at)
+      .replace(/([@#])[\w-]*$/, "$1" + o.key + " ");
+    const v = before + el.value.slice(at);
+    el.value = v;
+    text = v;
+    trig = "";
+    el.focus();
+    el.setSelectionRange(before.length, before.length);
+  };
+  const box = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest("[data-mention]")
+      ?.querySelector("textarea") ?? null;
+  const onKey = (e: KeyboardEvent) => {
+    const el = e.target as HTMLTextAreaElement;
+    if (open) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const n = opts.length;
+        hi = (hi + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        insert(el, opts[hi]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        trig = "";
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send(el);
+    }
+  };
+  const send = (el: HTMLTextAreaElement | null) => {
+    if (!text.trim()) return;
+    sent = [...sent, text.trim()];
+    text = "";
+    if (el) el.value = "";
+  };
+  const sendClick = (e: Event) => send(box(e));
+  const choose = (e: Event, o: Opt) => insert(box(e), o);
+  const parts = (s: string) =>
+    s
+      .split(/((?:^|(?<=\s))[@#][\w-]+)/)
+      .filter(Boolean)
+      .map((t) => ({ t, tok: /^[@#][\w-]+$/.test(t) }));
+  const optCls = (on: boolean) =>
+    "flex w-full items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left text-sm " +
+    (on ? "bg-surface-2" : "");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-lg grid-cols-[minmax(0,1fr)] gap-4 border p-6"
+  data-mention
+>
+  <h3 class="text-step-1 font-semibold"># launch</h3>
+  <ul class="grid gap-2" aria-live="polite">
+    @for (m of sent; track $index) {
+      <li class="bg-surface rounded-theme p-3 text-sm">
+        @for (p of parts(m); track $index) {
+          @if (p.tok) {
+            <span class="bg-accent-soft text-accent rounded px-1 font-medium">{{
+              p.t
+            }}</span>
+          } @else {
+            <span>{{ p.t }}</span>
+          }
+        }
+      </li>
+    }
+  </ul>
+  <div class="relative">
+    <textarea
+      class="input min-h-20 w-full resize-none"
+      placeholder="Message #launch (@ to mention, # for a channel)"
+      role="combobox"
+      [aria-expanded]="open"
+      aria-autocomplete="list"
+      (input)="onInput($event)"
+      (keydown)="onKey($event)"
+      (blur)="trig = ''"
+      data-box
+    ></textarea>
+    @if (open) {
+      <ul
+        class="rounded-theme border-border bg-surface absolute inset-x-0 bottom-full z-20 mb-1.5 grid max-h-56 overflow-auto border p-1 shadow-lg"
+        role="listbox"
+      >
+        @for (o of opts; track o.key) {
+          <li role="option" [aria-selected]="hi === $index">
+            <button
+              type="button"
+              tabindex="-1"
+              [class]="optCls(hi === $index)"
+              (mousedown)="$event.preventDefault()"
+              (click)="choose($event, o)"
+            >
+              @if (trig === "@") {
+                <span
+                  class="bg-accent-soft text-accent grid size-6 flex-none place-items-center rounded-full text-[10px] font-bold"
+                  >{{ initials(o.label) }}</span
+                >
+              } @else {
+                <icon name="lucide:hash" class="text-muted size-4 flex-none" />
+              }
+              <span class="min-w-0 flex-1 truncate">{{ o.label }}</span>
+              <span class="text-muted text-xs">{{ o.sub }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+  <div class="flex items-center justify-between gap-2">
+    <p class="text-muted text-xs">Enter sends · Shift+Enter for a new line</p>
+    <button type="button" class="btn btn-primary" (click)="sendClick($event)">
+      Send
+    </button>
+  </div>
+</div>

@@ -1,0 +1,127 @@
+<script lang="ts">
+  // Phone number: a country picker that carries the dial code, digits formatted to that country's pattern as
+  // you type, a pasted "+254 …" switches country by itself, and the field says when the number is complete.
+  import { countries } from "~/data/inputs.ts";
+
+  let cc = state(countries[0].id);
+  let digits = state("");
+  let touched = state(false);
+  const c = derived(() => countries.find((x) => x.id === cc) ?? countries[0]);
+  const need = derived(() => c.mask.replace(/[^#]/g, "").length);
+  const format = (d: string, mask: string) => {
+    let out = "",
+      k = 0;
+    for (const ch of mask) {
+      if (k >= d.length) break;
+      if (ch === "#") out += d[k++];
+      else out += ch;
+    }
+    return out;
+  };
+  const ph = derived(() => c.mask.replace(/#/g, "0"));
+  const shown = derived(() => format(digits, c.mask));
+  const complete = derived(() => digits.length === need);
+  const e164 = derived(() => c.dial + digits);
+  const onInput = (e: Event) => {
+    const raw = (e.target as HTMLInputElement).value.trim();
+    // a pasted international number picks its own country (longest dial code first)
+    if (raw.startsWith("+")) {
+      const num = "+" + raw.replace(/\D/g, "");
+      const hit = [...countries]
+        .sort((a, b) => b.dial.length - a.dial.length)
+        .find((x) => num.startsWith(x.dial));
+      if (hit) {
+        const d = num
+          .slice(hit.dial.length)
+          .slice(0, hit.mask.replace(/[^#]/g, "").length);
+        cc = hit.id;
+        digits = d;
+        (e.target as HTMLInputElement).value = format(d, hit.mask);
+        return;
+      }
+    }
+    // a leading trunk 0 is dropped, as most countries write it locally
+    const d = raw.replace(/\D/g, "").replace(/^0/, "").slice(0, need);
+    digits = d;
+    (e.target as HTMLInputElement).value = format(d, c.mask);
+  };
+  const onCountry = (e: Event) => {
+    cc = (e.target as HTMLSelectElement).value;
+    digits = digits.slice(0, need);
+  };
+  const hint = derived(() =>
+    !digits
+      ? "We'll text a code to confirm it."
+      : complete
+        ? "Looks right: " + e164
+        : need -
+          digits.length +
+          " more digit" +
+          (need - digits.length > 1 ? "s" : ""),
+  );
+  const bad = derived(() => touched && !!digits && !complete);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] gap-4 border p-6"
+>
+  <div>
+    <h3 class="text-step-1 font-semibold">Add a phone number</h3>
+    <p class="text-muted text-sm">
+      Pick a country or paste a number with its + code.
+    </p>
+  </div>
+  <label class="grid gap-1.5">
+    <span class="text-sm font-medium">Mobile number</span>
+    <div
+      [class]="
+        'rounded-theme bg-surface focus-within:ring-accent/30 flex min-w-0 items-stretch border focus-within:ring-2 ' +
+        (bad
+          ? 'border-danger'
+          : complete
+            ? 'border-success'
+            : 'border-border focus-within:border-accent')
+      "
+    >
+      <select
+        class="border-border min-w-0 flex-none border-r bg-transparent px-2 text-sm outline-none"
+        aria-label="Country"
+        (change)="onCountry($event)"
+      >
+        @for (x of countries; track x.id) {
+          <option [value]="x.id" [selected]="x.id === cc">
+            {{ x.flag }} {{ x.id }} {{ x.dial }}
+          </option>
+        }
+      </select>
+      <input
+        class="min-w-0 flex-1 bg-transparent px-3 py-2 tabular-nums outline-none"
+        type="tel"
+        autocomplete="tel-national"
+        [placeholder]="ph"
+        [value]="shown"
+        (input)="onInput($event)"
+        (blur)="touched = true"
+        data-phone
+      />
+      @if (complete) {
+        <icon
+          name="lucide:circle-check"
+          class="text-success mr-3 size-4 flex-none self-center"
+        />
+      }
+    </div>
+    <span
+      [class]="'text-xs ' + (bad ? 'text-danger' : 'text-muted')"
+      aria-live="polite"
+      data-hint
+      >{{ hint }}</span
+    >
+  </label>
+  <p class="text-muted text-xs">
+    {{ c.name }} numbers have {{ need }} digits after {{ c.dial }}.
+  </p>
+  <button type="button" class="btn btn-primary" [disabled]="!complete">
+    Send code
+  </button>
+</div>

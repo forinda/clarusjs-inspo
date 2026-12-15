@@ -2867,6 +2867,66 @@ export const catalog: Record<
         label: "Segmented, stepper, switches",
         note: "Instant-apply settings: segments for 2–4 options, bounded stepper.",
       },
+      {
+        id: "otp",
+        label: "One-time code",
+        note: "Six boxes that act as one field: typing advances, Backspace steps back, a pasted code fills them all and the last digit verifies by itself (Slack, Stripe sign-in).",
+      },
+      {
+        id: "phone",
+        label: "Phone number",
+        note: "Country picker carrying the dial code, digits formatted to that country's pattern as you type, a pasted +code switches country, and a digits-left hint until it's complete.",
+      },
+      {
+        id: "amount",
+        label: "Money amount",
+        note: "One big grouped number with the symbol fixed in front, two decimals at most, quick amounts and Max, the balance as an inline limit, and the converted value (Wise, Cash App).",
+      },
+      {
+        id: "password",
+        label: "New password",
+        note: "Show/hide, a live rule checklist, a four-step meter that rewards length, a common-password warning, and a confirm field that only complains once you type (1Password, Dropbox).",
+      },
+      {
+        id: "mention",
+        label: "Mentions",
+        note: "@ for people and # for channels open a filtered list from the message box; arrows, Enter or Tab insert, Esc dismisses; sent messages show mentions as tokens (Slack, GitHub).",
+      },
+      {
+        id: "color",
+        label: "Colour field",
+        note: "Preset swatches, hue and lightness sliders and a forgiving hex field (3 or 6 digits, # optional), with a live label preview and its text-contrast verdict (Linear and GitHub labels).",
+      },
+      {
+        id: "rating",
+        label: "Star rating with follow-up",
+        note: "Stars with a word per score and hover preview, a radio group for the keyboard; the chips that follow switch between praise and problems with the score (Uber, Airbnb reviews).",
+      },
+      {
+        id: "duration",
+        label: "Natural duration",
+        note: "Type time the way you'd say it (1h 30m, 90m, 1.5h, 2:15) and read it back normalised before logging; arrows nudge by 15 min (Harvest, Linear estimates).",
+      },
+      {
+        id: "cascader",
+        label: "Cascading category",
+        note: "Miller columns that open each level beside the last, a breadcrumb of the path, and a search that lists matching full paths instead (Finder columns, marketplace listing forms).",
+      },
+      {
+        id: "query",
+        label: "Filter query",
+        note: "Search with key:value filters: the word being typed gets key then value suggestions, filters show as removable chips with unknown ones flagged, and results follow each keystroke (GitHub issues).",
+      },
+      {
+        id: "card",
+        label: "Card details",
+        note: "Number, expiry and CVC in one composite field: brand detected from the first digits sets grouping and CVC length, Luhn check, auto-advance, expired months rejected (Stripe Elements).",
+      },
+      {
+        id: "scrub",
+        label: "Scrubbable numbers",
+        note: "Design-tool inspector fields: drag the label to scrub (Shift ×10), arrows step, type maths like 240*2 or +16, Esc reverts, values clamp and the shape follows (Figma).",
+      },
     ],
   },
   overlays: {
