@@ -1,0 +1,236 @@
+<script lang="ts">
+  import { mails, frame, iconBtn, selectBy } from "~/data/mail.ts";
+  // Gmail's checkbox column: tri-state select-all with presets, shift-click ranges, actions on the selection, undo.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  type Row = (typeof mails)[number] & { gone: boolean };
+  let rows = state<Row[]>(
+    mails.slice(0, 10).map((m) => ({ ...m, gone: false })),
+  );
+  let picked = state<number[]>([]);
+  let last = state(-1);
+  let menu = state(false);
+  let toast = state("");
+  let snapshot: Row[] = [];
+
+  const live = derived(() => rows.filter((r) => !r.gone));
+  const all = derived(
+    () => live.length > 0 && live.every((r) => picked.includes(r.id)),
+  );
+  const some = derived(() => picked.length > 0 && !all);
+  const toggleAll = () => (picked = all ? [] : live.map((r) => r.id));
+  const preset = (k: string) => {
+    picked = live
+      .filter((r) =>
+        k === "all"
+          ? true
+          : k === "read"
+            ? !r.unread
+            : k === "unread"
+              ? r.unread
+              : k === "starred"
+                ? r.starred
+                : false,
+      )
+      .map((r) => r.id);
+    menu = false;
+  };
+  // shift-click selects the range from the last row clicked
+  const pick = (e: MouseEvent, i: number) => {
+    const id = live[i].id;
+    const on = !picked.includes(id);
+    const ids =
+      e.shiftKey && last >= 0
+        ? live.slice(Math.min(last, i), Math.max(last, i) + 1).map((r) => r.id)
+        : [id];
+    picked = on
+      ? [...new Set([...picked, ...ids])]
+      : picked.filter((p) => !ids.includes(p));
+    last = i;
+  };
+  const act = (what: string) => {
+    snapshot = rows;
+    const n = picked.length;
+    rows = rows.map((r) =>
+      !picked.includes(r.id)
+        ? r
+        : what === "read"
+          ? { ...r, unread: false }
+          : what === "unread"
+            ? { ...r, unread: true }
+            : { ...r, gone: true },
+    );
+    toast =
+      n +
+      (n === 1 ? " conversation " : " conversations ") +
+      (what === "archive"
+        ? "archived"
+        : what === "delete"
+          ? "moved to Trash"
+          : "marked as " + what);
+    if (what === "archive" || what === "delete") picked = [];
+  };
+  const undo = () => {
+    rows = snapshot;
+    toast = "";
+  };
+  const box = (on: boolean) =>
+    "grid size-4 flex-none place-items-center rounded-[4px] border " +
+    (on ? "border-accent bg-accent text-on-accent" : "border-muted");
+  const rowCls = (r: Row) =>
+    "border-border flex items-center gap-3 border-b px-3 py-2 text-sm " +
+    (picked.includes(r.id) ? "bg-accent-soft" : "hover:bg-surface-2");
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") menu = false;
+  };
+</script>
+
+<div
+  [class]="frame + ' relative grid h-[34rem] grid-rows-[auto_minmax(0,1fr)]'"
+>
+  <div class="border-border flex min-h-12 items-center gap-1 border-b px-3">
+    <button
+      type="button"
+      role="checkbox"
+      [class]="box(all || some) + ' mr-1'"
+      [aria-checked]="all ? 'true' : some ? 'mixed' : 'false'"
+      aria-label="Select all"
+      (click)="toggleAll()"
+    >
+      @if (all) {
+        <icon name="lucide:check" class="size-3" />
+      } @else if (some) {
+        <icon name="lucide:minus" class="size-3" />
+      }
+    </button>
+    <div class="relative" (keydown)="onMenuKey($event)">
+      <button
+        type="button"
+        [class]="iconBtn + ' size-6'"
+        aria-label="Select by"
+        [aria-expanded]="menu"
+        [aria-controls]="uid + '-menu'"
+        (click)="menu = !menu"
+      >
+        <icon name="lucide:chevron-down" class="size-3.5" />
+      </button>
+      @if (menu) {
+        <div
+          class="border-border bg-surface rounded-theme absolute top-full left-0 z-10 mt-1 grid w-36 border p-1 text-sm shadow-lg"
+          role="menu"
+          [id]="uid + '-menu'"
+        >
+          @for (k of selectBy; track k) {
+            <button
+              type="button"
+              role="menuitem"
+              class="hover:bg-surface-2 rounded-theme px-2 py-1.5 text-left capitalize"
+              (click)="preset(k)"
+            >
+              {{ k }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+    @if (picked.length) {
+      <span class="ml-2 text-sm font-medium" aria-live="polite"
+        >{{ picked.length }} selected</span
+      >
+      <span class="flex-1"></span>
+      <button
+        type="button"
+        [class]="iconBtn"
+        aria-label="Archive"
+        (click)="act('archive')"
+      >
+        <icon name="lucide:archive" class="size-4" />
+      </button>
+      <button
+        type="button"
+        [class]="iconBtn"
+        aria-label="Mark as read"
+        (click)="act('read')"
+      >
+        <icon name="lucide:mail-open" class="size-4" />
+      </button>
+      <button
+        type="button"
+        [class]="iconBtn"
+        aria-label="Mark as unread"
+        (click)="act('unread')"
+      >
+        <icon name="lucide:mail" class="size-4" />
+      </button>
+      <button
+        type="button"
+        [class]="iconBtn"
+        aria-label="Delete"
+        (click)="act('delete')"
+      >
+        <icon name="lucide:trash-2" class="size-4" />
+      </button>
+    } @else {
+      <span class="text-muted ml-2 text-sm">Inbox · {{ live.length }}</span>
+      <span class="text-muted ml-auto text-xs @max-3xl:hidden"
+        >Shift-click to select a range</span
+      >
+    }
+  </div>
+
+  <ul
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto"
+  >
+    @for (r of live; track r.id) {
+      <li [class]="rowCls(r)">
+        <button
+          type="button"
+          role="checkbox"
+          [class]="box(picked.includes(r.id))"
+          [aria-checked]="picked.includes(r.id)"
+          [aria-label]="'Select ' + r.subject"
+          (click)="pick($event, $index)"
+        >
+          @if (picked.includes(r.id)) {
+            <icon name="lucide:check" class="size-3" />
+          }
+        </button>
+        @if (r.starred) {
+          <icon name="lucide:star" class="text-warning size-4 flex-none" />
+        } @else {
+          <icon name="lucide:star" class="text-border size-4 flex-none" />
+        }
+        <span
+          [class]="
+            'w-36 flex-none truncate @max-3xl:w-24 ' +
+            (r.unread ? 'font-semibold' : '')
+          "
+          >{{ r.from }}</span
+        >
+        <span class="text-muted min-w-0 flex-1 truncate overflow-x-hidden"
+          ><span [class]="r.unread ? 'text-fg font-semibold' : 'text-fg'">{{
+            r.subject
+          }}</span
+          ><span class="@max-3xl:hidden"> · {{ r.preview }}</span></span
+        >
+        <span class="text-muted flex-none text-xs">{{ r.time }}</span>
+      </li>
+    } @empty {
+      <li class="text-muted p-10 text-center text-sm">Inbox is empty.</li>
+    }
+  </ul>
+
+  @if (toast) {
+    <div
+      class="bg-fg text-bg rounded-theme absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-3 px-4 py-2.5 text-sm shadow-lg"
+      role="status"
+    >
+      <span class="min-w-0">{{ toast }}</span>
+      <button type="button" class="font-semibold underline" (click)="undo()">
+        Undo
+      </button>
+      <button type="button" aria-label="Dismiss" (click)="toast = ''">
+        <icon name="lucide:x" class="size-4" />
+      </button>
+    </div>
+  }
+</div>

@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { tick } from "clarusjs/runtime";
+  import { mails, tabs, frame, iconBtn, type Tab } from "~/data/mail.ts";
+  // Superhuman / Spark split inbox: tabs by kind of mail, each row marked done in place, a tab cleared at once.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let rows = state(mails.map((m) => ({ ...m, done: false })));
+  let tab = state<Tab>("important");
+  let undo = state<number[]>([]);
+
+  const inTab = (t: Tab) => rows.filter((r) => r.tab === t && !r.done);
+  const unread = (t: Tab) => inTab(t).filter((r) => r.unread).length;
+  const list = derived(() => inTab(tab));
+  const done = (ids: number[]) => {
+    rows = rows.map((r) => (ids.includes(r.id) ? { ...r, done: true } : r));
+    undo = ids;
+  };
+  const doneAll = () => done(list.map((r) => r.id));
+  const restore = () => {
+    rows = rows.map((r) => (undo.includes(r.id) ? { ...r, done: false } : r));
+    undo = [];
+  };
+  const pick = (t: Tab) => {
+    tab = t;
+    undo = [];
+  };
+  const onTabKey = async (e: KeyboardEvent) => {
+    const i = tabs.findIndex((t) => t.id === tab);
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    pick(tabs[(i + d + tabs.length) % tabs.length].id);
+    await tick();
+    document.getElementById(uid + "-t-" + tab)?.focus();
+  };
+  const tabCls = (t: Tab) =>
+    "flex flex-none items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm " +
+    (tab === t
+      ? "border-accent text-fg font-semibold"
+      : "border-transparent text-muted hover:text-fg");
+  const label = derived(() => tabs.find((t) => t.id === tab)?.label ?? "");
+</script>
+
+<div
+  [class]="
+    frame +
+    ' relative grid h-[32rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]'
+  "
+>
+  <div class="border-border flex items-center gap-1 border-b pr-2">
+    <div
+      class="flex min-w-0 flex-1 overflow-x-auto px-1"
+      role="tablist"
+      aria-label="Split inbox"
+      (keydown)="onTabKey($event)"
+    >
+      @for (t of tabs; track t.id) {
+        <button
+          type="button"
+          role="tab"
+          [id]="uid + '-t-' + t.id"
+          [class]="tabCls(t.id)"
+          [aria-selected]="tab === t.id"
+          [aria-controls]="uid + '-panel'"
+          [tabindex]="tab === t.id ? 0 : -1"
+          (click)="pick(t.id)"
+        >
+          {{ t.label }}
+          <span class="text-muted text-xs font-normal">{{
+            unread(t.id) || ""
+          }}</span>
+        </button>
+      }
+    </div>
+    @if (list.length) {
+      <button
+        type="button"
+        class="btn btn-ghost flex-none px-3 py-1"
+        (click)="doneAll()"
+      >
+        <icon name="lucide:check-check" class="size-4" /><span
+          class="@max-3xl:sr-only"
+          >Mark all done</span
+        >
+      </button>
+    }
+  </div>
+
+  <div
+    [id]="uid + '-panel'"
+    role="tabpanel"
+    [aria-labelledby]="uid + '-t-' + tab"
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto"
+  >
+    @for (r of list; track r.id) {
+      <div
+        class="group border-border hover:bg-surface-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b px-4 py-2.5 text-sm @3xl:grid-cols-[11rem_minmax(0,1fr)_auto]"
+      >
+        <span [class]="'truncate ' + (r.unread ? 'font-semibold' : '')">{{
+          r.from
+        }}</span>
+        <span
+          class="text-muted truncate overflow-x-hidden @max-3xl:col-span-2 @max-3xl:row-start-2"
+          ><span [class]="r.unread ? 'text-fg font-semibold' : 'text-fg'">{{
+            r.subject
+          }}</span>
+          · {{ r.preview }}</span
+        >
+        <span
+          class="flex items-center gap-1 @max-3xl:col-start-2 @max-3xl:row-start-1"
+        >
+          <span class="text-muted text-xs">{{ r.time }}</span>
+          <button
+            type="button"
+            [class]="
+              iconBtn +
+              ' opacity-0 group-hover:opacity-100 focus-visible:opacity-100 @max-3xl:opacity-100'
+            "
+            [aria-label]="'Done: ' + r.subject"
+            (click)="done([r.id])"
+          >
+            <icon name="lucide:check" class="size-4" />
+          </button>
+        </span>
+      </div>
+    } @empty {
+      <div
+        class="text-muted grid place-content-center gap-2 p-12 text-center text-sm"
+      >
+        <icon
+          name="lucide:circle-check-big"
+          class="text-success mx-auto size-8"
+        />
+        <p class="text-fg font-medium">Done with {{ label }}</p>
+        <p>New mail for this split lands here.</p>
+      </div>
+    }
+  </div>
+
+  @if (undo.length) {
+    <div
+      class="bg-fg text-bg absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[90%] items-center gap-3 rounded-full px-4 py-2 text-sm shadow-lg"
+      role="status"
+    >
+      {{ undo.length === 1 ? "Marked done" : undo.length + " marked done" }}
+      <button type="button" class="font-semibold underline" (click)="restore()">
+        Undo
+      </button>
+    </div>
+  }
+</div>

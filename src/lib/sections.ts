@@ -58,7 +58,8 @@ export type SectionKind =
   | "clocks"
   | "wayfinding"
   | "filters"
-  | "celebrate";
+  | "celebrate"
+  | "mail";
 
 export interface Variant {
   id: string;
@@ -5485,6 +5486,111 @@ export const catalog: Record<
       },
     ],
   },
+  mail: {
+    label: "Mail",
+    variants: [
+      {
+        id: "threepane",
+        label: "Three-pane client",
+        note: "Folders, list and reading pane side by side as Outlook and Apple Mail lay them out; arrow keys walk the list, and on a phone the panes stack with a back button instead of squeezing.",
+      },
+      {
+        id: "split",
+        label: "Split inbox",
+        note: "Important, Calendar and Other as tabs with unread counts, the split Superhuman and Spark use; each row is marked done in place and a whole tab can be cleared at once, so low-value mail never mixes with people.",
+      },
+      {
+        id: "bulk",
+        label: "Bulk select and triage",
+        note: "Gmail's checkbox column with a tri-state select-all, shift-click ranges and Read, Unread or Starred presets; actions apply to the selection and every one can be undone from the toast.",
+      },
+      {
+        id: "swipe",
+        label: "Swipe actions",
+        note: "Phone rows swipe right to toggle read and left to archive, as in Apple Mail and Spark; the action colour and icon appear under the row as you drag, past a threshold it commits, and arrow keys do the same.",
+      },
+      {
+        id: "unified",
+        label: "Unified inbox",
+        note: "Every account in one list with a colour bar per account and filter chips with counts, like Apple Mail's All Inboxes; replies default to the address the mail was sent to, so you never answer a client from a personal account.",
+      },
+      {
+        id: "thread",
+        label: "Conversation thread",
+        note: "Gmail's stacked thread: read messages collapse to one line, the middle of a long thread folds into a count, quoted text hides behind a toggle, and the newest message is open.",
+      },
+      {
+        id: "invite",
+        label: "Calendar invite",
+        note: "The invite card Gmail and Outlook put in the message: RSVP in place, attendee replies, and the rest of your day beside it with the overlap flagged and a new time to propose.",
+      },
+      {
+        id: "receipts",
+        label: "Read status",
+        note: "Sent mail with open tracking, as Superhuman and Front show it: a status per message and a timeline of opens by device, plus a follow-up reminder if nobody replies.",
+      },
+      {
+        id: "digest",
+        label: "Newsletter feed",
+        note: "Hey's Feed: newsletters read as one scrolling page instead of separate unread mails, filtered by publication, with one-tap unsubscribe and mark-all-seen.",
+      },
+      {
+        id: "screener",
+        label: "Screener",
+        note: "Hey's Screener: a first-time sender waits for a yes or no before reaching the inbox, and a yes picks where their mail goes; decisions can be changed later.",
+      },
+      {
+        id: "compose",
+        label: "Compose window",
+        note: "Full compose: recipients as chips that validate, Cc and Bcc on demand, attachments, Gmail's forgotten-attachment check and a five-second undo send.",
+      },
+      {
+        id: "reply",
+        label: "Inline reply",
+        note: "Reply under the last message instead of in a new window, as Gmail and Missive do; smart-reply chips start the draft, Reply, Reply all and Forward change the recipients, and the sent reply joins the thread.",
+      },
+      {
+        id: "schedule",
+        label: "Send later",
+        note: "A split Send button with tomorrow-morning presets and a custom time, as Gmail and Spark offer, plus the scheduled queue to send now, reschedule or cancel.",
+      },
+      {
+        id: "keyboard",
+        label: "Keyboard-first triage",
+        note: "Superhuman's model: j and k move, e archives, s stars, u toggles read and Enter opens, with a command palette on Ctrl K; the legend shows every key so they're learned by use.",
+      },
+      {
+        id: "snooze",
+        label: "Snooze",
+        note: "Gmail's snooze menu with named times (later today, tomorrow, this weekend) and a Snoozed list; advance the clock and mail returns to the top of the inbox when it's due.",
+      },
+      {
+        id: "search",
+        label: "Search with operators",
+        note: "Gmail and Fastmail search operators (from:, has:attachment, is:unread, label:) turn into removable chips as you type, with sender suggestions and matches highlighted.",
+      },
+      {
+        id: "labels",
+        label: "Labels and folders",
+        note: "A nested folder tree with label colours and counts, as Fastmail and Outlook draw it; filter by a label, add labels to a message from a checklist, and create a new one inline.",
+      },
+      {
+        id: "zero",
+        label: "Inbox zero",
+        note: "The last few messages with a progress count, then the reward Superhuman and Spark show at zero: a calm photo, a line of praise and an undo for the last archive.",
+      },
+      {
+        id: "signature",
+        label: "Signatures",
+        note: "Several signatures with a default per new mail and per reply, edited in fields rather than raw HTML and previewed inside a message, as Gmail and Outlook settings do.",
+      },
+      {
+        id: "vacation",
+        label: "Vacation responder",
+        note: "The out-of-office setting from Gmail and Proton Mail: first and last day with validation, templates, contacts-only and a preview of the auto-reply, with an on banner once saved.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -5536,6 +5642,7 @@ const groupList: [string, string[]][] = [
     [
       "shop",
       "social",
+      "mail",
       "pm",
       "work",
       "transport",
@@ -5850,6 +5957,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "wayfinding",
     "filters",
     "celebrate",
+    "mail",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

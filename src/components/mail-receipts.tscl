@@ -1,0 +1,137 @@
+<script lang="ts">
+  import { sent, frame, avatar } from "~/data/mail.ts";
+  // Superhuman / Front read statuses: each sent mail shows whether it was opened; open one for the timeline of
+  // opens by device, and set a follow-up reminder if there's no reply. Tracking can be switched off.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let sel = state(1);
+  let tracking = state(true);
+  let remind = state<number[]>([3]);
+
+  const cur = derived(() => sent.find((s) => s.id === sel) ?? sent[0]);
+  const label = (n: number) =>
+    !tracking
+      ? "Sent"
+      : n === 0
+        ? "Not opened"
+        : n === 1
+          ? "Opened"
+          : "Opened " + n + "×";
+  const toggleRemind = (id: number) =>
+    (remind = remind.includes(id)
+      ? remind.filter((x) => x !== id)
+      : [...remind, id]);
+  const rowCls = (id: number) =>
+    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-3 py-2.5 text-left text-sm " +
+    (sel === id ? "bg-accent-soft" : "hover:bg-surface-2");
+  const switchCls = derived(
+    () =>
+      "relative h-5 w-9 flex-none rounded-full transition-colors " +
+      (tracking ? "bg-accent" : "bg-border"),
+  );
+  const knob = derived(
+    () =>
+      "bg-surface absolute top-0.5 size-4 rounded-full shadow transition-all " +
+      (tracking ? "left-4.5" : "left-0.5"),
+  );
+</script>
+
+<div [class]="frame + ' grid @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'">
+  <div
+    class="border-border grid content-start border-r @max-3xl:border-r-0 @max-3xl:border-b"
+  >
+    <div class="border-border flex items-center gap-3 border-b px-3 py-2.5">
+      <h3 class="flex-1 text-sm font-semibold">Sent</h3>
+      <span class="text-muted text-xs" [id]="uid + '-tl'">Read statuses</span>
+      <button
+        type="button"
+        role="switch"
+        [aria-checked]="tracking"
+        [aria-labelledby]="uid + '-tl'"
+        [class]="switchCls"
+        (click)="tracking = !tracking"
+      >
+        <span [class]="knob"></span>
+      </button>
+    </div>
+    <ul class="grid grid-cols-[minmax(0,1fr)]">
+      @for (s of sent; track s.id) {
+        <li>
+          <button
+            type="button"
+            [class]="rowCls(s.id)"
+            [aria-pressed]="sel === s.id"
+            (click)="sel = s.id"
+          >
+            <span [class]="avatar + ' size-8'">{{ s.ini }}</span>
+            <span class="min-w-0">
+              <span class="block truncate font-medium">{{ s.to }}</span>
+              <span class="text-muted block truncate">{{ s.subject }}</span>
+            </span>
+            <span class="grid justify-items-end gap-0.5">
+              <span class="text-muted text-xs">{{ s.time }}</span>
+              <span
+                [class]="
+                  'flex items-center gap-1 text-xs ' +
+                  (tracking && s.opens.length ? 'text-success' : 'text-muted')
+                "
+              >
+                @if (tracking && s.opens.length) {
+                  <icon name="lucide:check-check" class="size-3.5" />
+                } @else {
+                  <icon name="lucide:check" class="size-3.5" />
+                }
+                {{ label(s.opens.length) }}
+              </span>
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <section class="grid content-start gap-4 p-4" aria-live="polite">
+    <div>
+      <p class="text-muted text-xs">To {{ cur.to }} · {{ cur.time }}</p>
+      <h3 class="t-h3">{{ cur.subject }}</h3>
+    </div>
+    @if (!tracking) {
+      <p class="bg-surface-2 rounded-theme text-muted p-3 text-sm">
+        Read statuses are off. Recipients' opens aren't recorded and no tracking
+        pixel is added to new mail.
+      </p>
+    } @else if (cur.opens.length) {
+      <ol class="border-border grid gap-3 border-l-2 pl-4">
+        @for (o of cur.opens; track o.when) {
+          <li class="relative text-sm">
+            <span
+              class="bg-success border-surface absolute top-1 -left-[1.4rem] size-3 rounded-full border-2"
+            ></span>
+            <p class="font-medium">Opened {{ o.when }}</p>
+            <p class="text-muted">{{ o.device }}</p>
+          </li>
+        }
+      </ol>
+    } @else {
+      <p class="text-muted flex items-center gap-2 text-sm">
+        <icon name="lucide:eye-off" class="size-4" />Not opened yet.
+      </p>
+    }
+    <label
+      class="rounded-theme border-border flex items-center gap-3 border p-3 text-sm"
+    >
+      <input
+        type="checkbox"
+        class="size-4 accent-[var(--accent)]"
+        [checked]="remind.includes(cur.id)"
+        (change)="toggleRemind(cur.id)"
+      />
+      <span class="flex-1">Remind me if there's no reply in 3 days</span>
+      <icon name="lucide:bell" class="text-muted size-4" />
+    </label>
+    @if (remind.includes(cur.id)) {
+      <p class="text-muted text-xs" role="status">
+        Back in your inbox Fri 18 Dec at 09:00 unless {{ cur.to }} replies.
+      </p>
+    }
+  </section>
+</div>
