@@ -1,0 +1,490 @@
+<script lang="ts">
+  import {
+    logos,
+    brands,
+    industries,
+    regions,
+    logoQuotes,
+    logoCases,
+    investors,
+    angels,
+    press,
+    partners,
+    awards,
+  } from "~/data/logos.ts";
+  import { browser } from "clarusjs/runtime";
+  const { variant = "filter" } = defProps<{ variant?: string }>();
+
+  const mark = "text-muted text-xl whitespace-nowrap";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tab = (on: boolean) =>
+    "-mb-px border-b-2 px-1 pb-3 text-sm font-medium transition-colors " +
+    (on
+      ? "border-accent text-fg"
+      : "border-transparent text-muted hover:text-fg");
+
+  // filter
+  let industry = state("All");
+  const byIndustry = derived(() =>
+    industry === "All" ? brands : brands.filter((b) => b.industry === industry),
+  );
+
+  // quotes: the logo under the pointer or focus speaks
+  let speaking = state("Northwind");
+  const quoted = logos.filter((l) => logoQuotes[l.name]);
+  const quoteCell = (n: string) =>
+    "grid h-20 place-items-center rounded-theme border transition-colors " +
+    (speaking === n
+      ? "border-accent bg-accent-soft text-fg"
+      : "border-transparent text-muted hover:text-fg");
+
+  // regions
+  let region = state("Americas");
+  const inRegion = derived(() => brands.filter((b) => b.region === region));
+
+  // paged: six a page
+  let page = state(0);
+  const pages = Math.ceil(brands.length / 6);
+  const onPage = derived(() => brands.slice(page * 6, page * 6 + 6));
+  const turn = (d: number) => (page = (page + d + pages) % pages);
+
+  // spotlight: one logo lit at a time, stepping on its own until paused
+  let lit = state(0);
+  let auto = state(true);
+  effect(() => {
+    if (variant !== "spotlight" || !auto || !browser) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => (lit = (lit + 1) % logos.length), 1800);
+    return () => clearInterval(id);
+  });
+  const litCls = (i: number) =>
+    "text-xl whitespace-nowrap transition-[color,opacity,transform] duration-500 " +
+    (i === lit ? "text-fg scale-110" : "text-muted opacity-50");
+
+  // pausable marquee
+  let paused = state(false);
+</script>
+
+@if (variant === "filter") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small muted">Used across industries</p>
+      <div
+        class="flex flex-wrap justify-center gap-2"
+        role="group"
+        aria-label="Industry"
+      >
+        @for (i of industries; track i) {
+          <button
+            type="button"
+            [class]="chip(industry === i)"
+            [aria-pressed]="String(industry === i)"
+            (click)="industry = i"
+          >
+            {{ i }}
+          </button>
+        }
+      </div>
+      <ul
+        class="flex min-h-24 flex-wrap content-center items-center justify-center gap-x-12 gap-y-6"
+        aria-live="polite"
+      >
+        @for (b of byIndustry; track b.name) {
+          <li [class]="mark" [style]="b.style">{{ b.name }}</li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "quotes") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small muted">Point at a logo to hear from that team</p>
+      <ul class="grid grid-cols-6 gap-2 @max-3xl:grid-cols-3">
+        @for (l of quoted; track l.name) {
+          <li>
+            <button
+              type="button"
+              [class]="quoteCell(l.name) + ' w-full'"
+              [aria-pressed]="String(speaking === l.name)"
+              (mouseenter)="speaking = l.name"
+              (focus)="speaking = l.name"
+              (click)="speaking = l.name"
+            >
+              <span class="text-xl" [style]="l.style">{{ l.name }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+      <figure
+        class="mx-auto grid min-h-[5.5rem] max-w-[640px] content-center gap-1"
+        aria-live="polite"
+      >
+        <blockquote class="t-h3">“{{ logoQuotes[speaking].text }}”</blockquote>
+        <figcaption class="t-small muted">
+          {{ logoQuotes[speaking].who }}, {{ speaking }}
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+} @else if (variant === "double") {
+  <section class="border-border grid gap-4 border-y py-8">
+    <p class="t-small muted text-center">4,000+ teams, every industry</p>
+    <div class="marquee-mask">
+      <ul class="marquee animate-marquee" style="--marquee-duration: 36s">
+        @for (b of brands.slice(0, 6); track b.name) {
+          <li [class]="mark + ' px-8'" [style]="b.style">{{ b.name }}</li>
+        }
+        @for (b of brands.slice(0, 6); track b.name) {
+          <li [class]="mark + ' px-8'" [style]="b.style" aria-hidden="true">
+            {{ b.name }}
+          </li>
+        }
+      </ul>
+    </div>
+    <div class="marquee-mask">
+      <ul
+        class="marquee animate-marquee-reverse"
+        style="--marquee-duration: 42s"
+      >
+        @for (b of brands.slice(6); track b.name) {
+          <li [class]="mark + ' px-8'" [style]="b.style">{{ b.name }}</li>
+        }
+        @for (b of brands.slice(6); track b.name) {
+          <li [class]="mark + ' px-8'" [style]="b.style" aria-hidden="true">
+            {{ b.name }}
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "cases") {
+  <section class="section">
+    <div class="wrap grid gap-6">
+      <p class="t-small muted text-center">What changed for them</p>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (c of logoCases; track c.name) {
+          <a
+            href="#"
+            class="card group hover:bg-surface-2 grid gap-4 p-6 transition-colors"
+          >
+            <span class="text-fg text-xl" [style]="c.style">{{ c.name }}</span>
+            <span class="grid">
+              <strong
+                class="num text-accent text-step-4 leading-none font-bold"
+                >{{ c.value }}</strong
+              >
+              <span class="muted">{{ c.label }}</span>
+            </span>
+            <span
+              class="t-small text-accent inline-flex items-center gap-1 font-semibold"
+              >Read the story
+              <icon
+                name="lucide:arrow-right"
+                class="size-4 transition-transform group-hover:translate-x-0.5"
+            /></span>
+          </a>
+        }
+      </div>
+    </div>
+  </section>
+} @else if (variant === "tiers") {
+  <section class="section">
+    <div class="wrap grid gap-8">
+      <div class="grid gap-3 text-center">
+        <p class="eyebrow">Enterprise</p>
+        <ul class="flex flex-wrap items-center justify-center gap-x-14 gap-y-4">
+          @for (b of brands.slice(0, 4); track b.name) {
+            <li class="text-fg/80 text-2xl whitespace-nowrap" [style]="b.style">
+              {{ b.name }}
+            </li>
+          }
+        </ul>
+      </div>
+      <div class="border-border grid gap-3 border-t pt-8 text-center">
+        <p class="eyebrow">Fast-growing startups</p>
+        <ul class="flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
+          @for (b of brands.slice(4); track b.name) {
+            <li
+              class="text-muted text-base whitespace-nowrap"
+              [style]="b.style"
+            >
+              {{ b.name }}
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </section>
+} @else if (variant === "investors") {
+  <section class="section">
+    <div
+      class="wrap grid grid-cols-[1fr_1.6fr] items-center gap-10 @max-3xl:grid-cols-1"
+    >
+      <div class="grid gap-2">
+        <p class="eyebrow">Backed by</p>
+        <h2 class="t-h3">$52M from people who've built this before</h2>
+      </div>
+      <div class="grid gap-6">
+        <ul class="grid grid-cols-4 gap-6 @max-md:grid-cols-2">
+          @for (i of investors; track i.name) {
+            <li class="text-fg/80 text-lg" [style]="i.style">{{ i.name }}</li>
+          }
+        </ul>
+        <p class="t-small muted">
+          With angels including {{ angels.join("; ") }}.
+        </p>
+      </div>
+    </div>
+  </section>
+} @else if (variant === "press") {
+  <section class="section">
+    <div class="wrap grid gap-6">
+      <p class="t-small muted text-center">As seen in</p>
+      <ul
+        class="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (p of press; track p.name) {
+          <li>
+            <a
+              href="#"
+              class="card group hover:bg-surface-2 grid h-full content-between gap-3 p-5 transition-colors"
+            >
+              <span class="text-fg text-xl" [style]="p.style">{{
+                p.name
+              }}</span>
+              <span class="t-small muted group-hover:text-fg"
+                >“{{ p.headline }}”</span
+              >
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "partners") {
+  <section class="section">
+    <div class="wrap grid gap-6">
+      <div class="section-head">
+        <p class="eyebrow">Partner network</p>
+        <h2 class="t-h2">Certified to set you up</h2>
+      </div>
+      <ul
+        class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (p of partners; track p.name) {
+          <li class="card flex items-center justify-between gap-3 p-4">
+            <span class="text-lg" [style]="p.style">{{ p.name }}</span>
+            <span
+              [class]="
+                'rounded-full px-2 py-0.5 text-xs font-semibold ' +
+                (p.tier === 'Gold'
+                  ? 'bg-accent text-on-accent'
+                  : p.tier === 'Silver'
+                    ? 'bg-accent-soft text-accent'
+                    : 'bg-surface-2 text-muted')
+              "
+              >{{ p.tier }}</span
+            >
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "regions") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small muted">Teams near you</p>
+      <div
+        class="border-border flex justify-center gap-6 border-b"
+        role="tablist"
+        aria-label="Region"
+      >
+        @for (r of regions; track r) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="String(region === r)"
+            [class]="tab(region === r)"
+            (click)="region = r"
+          >
+            {{ r }}
+          </button>
+        }
+      </div>
+      <ul
+        class="flex min-h-16 flex-wrap items-center justify-center gap-x-12 gap-y-4"
+        role="tabpanel"
+        aria-live="polite"
+      >
+        @for (b of inRegion; track b.name) {
+          <li [class]="mark" [style]="b.style">{{ b.name }}</li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "dark") {
+  <section class="bg-fg text-bg py-12">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small opacity-70">Trusted by product teams at</p>
+      <ul class="flex flex-wrap items-center justify-center gap-x-12 gap-y-6">
+        @for (l of logos; track l.name) {
+          <li
+            class="text-xl whitespace-nowrap opacity-80 transition-opacity hover:opacity-100"
+            [style]="l.style"
+          >
+            {{ l.name }}
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "paged") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small muted">Customers, {{ brands.length }} of 4,000+</p>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="btn btn-outline size-10 flex-none p-0"
+          aria-label="Previous logos"
+          (click)="turn(-1)"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />
+        </button>
+        <ul
+          class="grid flex-1 grid-cols-6 gap-4 @max-3xl:grid-cols-3"
+          aria-live="polite"
+        >
+          @for (b of onPage; track b.name) {
+            <li
+              class="text-muted grid h-16 place-items-center text-lg"
+              [style]="b.style"
+            >
+              {{ b.name }}
+            </li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="btn btn-outline size-10 flex-none p-0"
+          aria-label="Next logos"
+          (click)="turn(1)"
+        >
+          <icon name="lucide:chevron-right" class="size-4" />
+        </button>
+      </div>
+      <p class="t-small muted">Page {{ page + 1 }} of {{ pages }}</p>
+    </div>
+  </section>
+} @else if (variant === "wall") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <h2 class="t-h2">4,000 teams and counting</h2>
+      <ul
+        class="grid grid-cols-6 gap-px overflow-hidden [mask-image:radial-gradient(ellipse_at_center,#000_55%,transparent_100%)] @max-3xl:grid-cols-4 @max-md:grid-cols-3"
+      >
+        @for (b of [...brands, ...brands]; track $index) {
+          <li
+            class="text-muted grid h-16 place-items-center text-base"
+            [style]="b.style"
+          >
+            {{ b.name }}
+          </li>
+        }
+      </ul>
+    </div>
+  </section>
+} @else if (variant === "spotlight") {
+  <section class="section">
+    <div class="wrap grid gap-6 text-center">
+      <p class="t-small muted">Trusted by product teams at</p>
+      <ul class="flex flex-wrap items-center justify-center gap-x-12 gap-y-6">
+        @for (l of logos; track l.name) {
+          <li [class]="litCls($index)" [style]="l.style">{{ l.name }}</li>
+        }
+      </ul>
+      <button
+        type="button"
+        class="t-small muted hover:text-fg mx-auto inline-flex items-center gap-1"
+        [aria-pressed]="String(!auto)"
+        (click)="auto = !auto"
+      >
+        @if (auto) {
+          <icon name="lucide:pause" class="size-3.5" /> Pause
+        } @else {
+          <icon name="lucide:play" class="size-3.5" /> Play
+        }
+      </button>
+    </div>
+  </section>
+} @else if (variant === "awards") {
+  <section class="section">
+    <div class="wrap grid grid-cols-4 gap-4 @max-3xl:grid-cols-2">
+      @for (a of awards; track a.title) {
+        <div class="grid justify-items-center gap-1 text-center">
+          <div class="text-accent flex items-center gap-1">
+            <icon name="lucide:award" class="size-6" />
+            <b class="text-fg text-lg">{{ a.title }}</b>
+          </div>
+          <span class="t-small muted">{{ a.by }} · {{ a.year }}</span>
+        </div>
+      }
+    </div>
+  </section>
+} @else if (variant === "pausable") {
+  <section class="border-border border-y py-8">
+    <div class="wrap grid gap-4">
+      <div class="flex items-center justify-between gap-3">
+        <p class="t-small muted">Trusted by product teams at</p>
+        <button
+          type="button"
+          class="btn btn-ghost h-8 px-2"
+          [aria-label]="paused ? 'Play logo scroll' : 'Pause logo scroll'"
+          (click)="paused = !paused"
+        >
+          @if (paused) {
+            <icon name="lucide:play" class="size-4" />
+          } @else {
+            <icon name="lucide:pause" class="size-4" />
+          }
+        </button>
+      </div>
+      <div class="marquee-mask">
+        <ul
+          [class]="
+            'marquee animate-marquee' +
+            (paused ? ' [animation-play-state:paused]' : '')
+          "
+          style="--marquee-duration: 30s"
+        >
+          @for (l of logos; track l.name) {
+            <li [class]="mark + ' px-8'" [style]="l.style">{{ l.name }}</li>
+          }
+          @for (l of logos; track l.name) {
+            <li [class]="mark + ' px-8'" [style]="l.style" aria-hidden="true">
+              {{ l.name }}
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </section>
+} @else {
+  <section class="section">
+    <p
+      class="wrap text-step-2 muted mx-auto max-w-[760px] text-center leading-relaxed"
+    >
+      Used every day at
+      @for (l of logos.slice(0, 4); track l.name) {
+        <span class="text-fg mx-1 inline-block" [style]="l.style">{{
+          l.name
+        }}</span>{{ $index < 3 ? "," : "" }}
+      }
+      and 4,000 other teams.
+    </p>
+  </section>
+}

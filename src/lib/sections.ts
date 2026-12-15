@@ -189,6 +189,86 @@ export const catalog: Record<
         label: "Logos + headline",
         note: "A headline number beside the logos, when the size of the customer base matters most.",
       },
+      {
+        id: "filter",
+        label: "Filter by industry",
+        note: "Industry chips narrow the wall to companies like the visitor's. Proof that feels relevant beats proof that's merely big.",
+      },
+      {
+        id: "quotes",
+        label: "Logos that speak",
+        note: "Pointing at or focusing a logo shows that team's one-line quote below. Names first, voices on demand.",
+      },
+      {
+        id: "double",
+        label: "Two-way marquee",
+        note: "Two rows of wordmarks drifting in opposite directions; pauses on hover. Shows breadth without a grid.",
+      },
+      {
+        id: "cases",
+        label: "Logo case cards",
+        note: "Each logo carries one hard number and a link to its story. Turns a logo row into a path to proof.",
+      },
+      {
+        id: "tiers",
+        label: "Enterprise and startups",
+        note: "Big names large in one row, fast-growing startups smaller below. Speaks to both buyers without mixing them.",
+      },
+      {
+        id: "investors",
+        label: "Backed by",
+        note: "Investor wordmarks and named angels beside the round size. Signals staying power to cautious buyers.",
+      },
+      {
+        id: "press",
+        label: "Press mentions",
+        note: "Outlet wordmarks with the headline each ran. A quote from the press is checkable; a bare logo isn't.",
+      },
+      {
+        id: "partners",
+        label: "Partner tiers",
+        note: "Partner wordmarks with Gold, Silver or Registered badges. For products sold or set up through partners.",
+      },
+      {
+        id: "regions",
+        label: "By region",
+        note: "Tabs for Americas, EMEA and APAC show customers near the visitor. Local proof for international sales.",
+      },
+      {
+        id: "dark",
+        label: "Dark band",
+        note: "Light wordmarks on an inverted band. Breaks up a long light page and makes the strip read as its own beat.",
+      },
+      {
+        id: "paged",
+        label: "Paged grid",
+        note: "Six logos a page with arrows and a page count. Shows many customers in a fixed height.",
+      },
+      {
+        id: "wall",
+        label: "Fading wall",
+        note: "A dense grid of wordmarks fading out at the edges under a big count. Volume as the message.",
+      },
+      {
+        id: "spotlight",
+        label: "Spotlight",
+        note: "One logo lit at a time, stepping on its own with a pause button; still when reduced motion is on.",
+      },
+      {
+        id: "awards",
+        label: "Awards",
+        note: "Award titles with who gave them and when. Third-party rankings in place of customer logos.",
+      },
+      {
+        id: "pausable",
+        label: "Pausable marquee",
+        note: "A logo marquee with a visible pause button, so moving content can be stopped without hovering.",
+      },
+      {
+        id: "sentence",
+        label: "Inline sentence",
+        note: "Four wordmarks set inline in one sentence with the total. Quiet proof for minimal pages.",
+      },
     ],
   },
   features: {
