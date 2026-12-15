@@ -1,5 +1,27 @@
 <script lang="ts">
   import { pic } from "~/lib/img.ts";
+  import { initials } from "~/lib/fake.ts";
+  import {
+    ideas,
+    draft,
+    templates,
+    popular,
+    managers,
+    appTabs,
+    habits,
+    habitsDone,
+    week,
+    qr,
+    crowd,
+    waitlistStart,
+    quotes,
+    rates,
+    currencies,
+    days,
+    times,
+    taken,
+    tiles,
+  } from "~/data/hero.ts";
   const { variant = "screenshot" } = defProps<{ variant?: string }>();
   // bgvideo: a still pic() sits under the <video>, so a missing clip or poster never shows a broken frame.
   let videoOk = state(true);
@@ -23,6 +45,128 @@
         ? "-translate-y-full opacity-0"
         : "translate-y-full opacity-0";
   let sent = state(false);
+  const browser = typeof window !== "undefined";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+
+  // prompt: AI prompt box. Chips fill the box; Enter sends, Shift+Enter breaks a line.
+  let ask = state("");
+  let asked = state("");
+  let thinking = state(false);
+  const send = () => {
+    if (!ask.trim()) return;
+    asked = ask.trim();
+    thinking = true;
+    // ponytail: canned answer after a fixed delay; stream from a real model if this goes live.
+    setTimeout(() => (thinking = false), 900);
+  };
+  const onAskKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  // search: search-led hero (marketplaces, template galleries, help centres). Filters as you type.
+  let q = state("");
+  const found = derived(() =>
+    templates.filter((x) =>
+      (x.t + " " + x.c).toLowerCase().includes(q.trim().toLowerCase()),
+    ),
+  );
+
+  // install: package-manager tabs and a copy button, as on developer-tool homepages.
+  let pm = state(0);
+  let copied = state(false);
+  const copy = (text: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  };
+  const onPmKey = (e: KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    pm = (pm + d + managers.length) % managers.length;
+    const tabs = (e.currentTarget as HTMLElement).querySelectorAll("button");
+    (tabs[pm] as HTMLElement | undefined)?.focus();
+  };
+
+  // app: phone mock with a working tab bar, store buttons, and a QR code on wide screens.
+  let appTab = state(0);
+  let doneHabits = state([...habitsDone]);
+  const toggleHabit = (i: number) =>
+    (doneHabits = doneHabits.map((d, j) => (j === i ? !d : d)));
+  const doneCount = derived(() => doneHabits.filter(Boolean).length);
+
+  // waitlist: count ticks up slowly (simulated sign-ups); joining gives a place and a referral link.
+  let count = state(waitlistStart);
+  let place = state(0);
+  let wlEmail = state("");
+  let wlError = state("");
+  effect(() => {
+    if (!browser || variant !== "waitlist") return;
+    // ponytail: fake sign-ups every 4s; read a real counter endpoint if this goes live.
+    const id = setInterval(() => (count = count + 1), 4000);
+    return () => clearInterval(id);
+  });
+  const join = () => {
+    if (!/^\S+@\S+\.\S+$/.test(wlEmail)) {
+      wlError = "Enter an email like you@company.com.";
+      return;
+    }
+    wlError = "";
+    count = count + 1;
+    place = count;
+  };
+  const fmt = (n: number) => n.toLocaleString("en-US");
+
+  // quote: split hero whose visual is a customer, not the product. Dots switch quotes; nothing auto-advances.
+  let qi = state(0);
+  const quote = derived(() => quotes[qi]);
+
+  // converter: a working quote widget is the hero, as on money-transfer homepages.
+  let amount = state("1000");
+  let cur = state("EUR");
+  const amt = derived(() => Number(amount));
+  const amtBad = derived(() => !(amt > 0) || amt > 1000000);
+  const fee = derived(() => (amtBad ? 0 : Math.round((amt * 0.0041 + 0.5) * 100) / 100));
+  const gets = derived(() => (amtBad ? 0 : (amt - fee) * rates[cur]));
+  const money = (n: number, c: string) =>
+    new Intl.NumberFormat("en-US", { style: "currency", currency: c }).format(n);
+  const onCur = (e: Event) => (cur = valOf(e));
+  const onAmount = (e: Event) => (amount = valOf(e));
+
+  // demo: try the product in the hero. Fixed week (Mon 9 to Fri 13 Mar 2026) so server and browser match.
+  let day = state(1);
+  let slot = state(-1);
+  let booked = state(false);
+  const pickDay = (i: number) => {
+    day = i;
+    slot = -1;
+  };
+  const slotCls = (i: number) =>
+    taken[day][i]
+      ? "border-border text-muted cursor-not-allowed line-through opacity-50"
+      : i === slot
+        ? "border-accent bg-accent text-on-accent"
+        : "border-border hover:border-accent";
+  const restart = () => {
+    booked = false;
+    slot = -1;
+  };
+
+  // collage: photos float around the headline and drift with the pointer.
+  let mx = state(0);
+  let my = state(0);
+  const onMove = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    mx = (e.clientX - r.left) / r.width - 0.5;
+    my = (e.clientY - r.top) / r.height - 0.5;
+  };
+  const drift = (k: number) =>
+    "translate:" + (mx * k).toFixed(1) + "px " + (my * k).toFixed(1) + "px";
+
+  // bento: the hero is a grid of tiles; the sync switch works.
+  let sync = state(true);
 </script>
 
 <section class="section relative isolate overflow-hidden">
@@ -284,6 +428,770 @@
         <a href="#" class="btn btn-ghost">See case studies</a>
       </div>
     </div>
+  } @else if (variant === "prompt") {
+    <div class="wrap flex flex-col items-center gap-5 text-center">
+      <p class="eyebrow">Describe it, get a first draft</p>
+      <h2 data-page-title class="t-display max-w-[720px]">
+        What do you want to build?
+      </h2>
+      <form
+        class="rounded-theme border-border bg-surface focus-within:border-accent grid w-full max-w-[680px] gap-2 border p-3 text-left shadow-[0_12px_32px_-12px_oklch(0_0_0/0.18)] transition-colors"
+        (submit.prevent)="send()"
+      >
+        <label for="hero-ask" class="sr-only">Describe your page</label>
+        <textarea
+          id="hero-ask"
+          rows="3"
+          class="text-step-0 w-full resize-none bg-transparent p-1 outline-none"
+          placeholder="A landing page for a dog-walking app, friendly and bright…"
+          [value]="ask"
+          (input)="ask = valOf($event)"
+          (keydown)="onAskKey($event)"
+        ></textarea>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-8 place-items-center rounded-full"
+            aria-label="Attach a file"
+          >
+            <icon name="lucide:paperclip" class="size-4" />
+          </button>
+          <span class="text-step-xs text-muted mr-auto @max-md:hidden"
+            >Enter to send · Shift+Enter for a new line</span
+          >
+          <button
+            type="submit"
+            class="bg-accent text-on-accent grid size-9 place-items-center rounded-full disabled:opacity-40"
+            aria-label="Send"
+            [disabled]="!ask.trim()"
+          >
+            <icon name="lucide:arrow-up" class="size-4" />
+          </button>
+        </div>
+      </form>
+      <div class="flex max-w-[680px] flex-wrap justify-center gap-2">
+        @for (s of ideas; track s) {
+          <button
+            type="button"
+            class="text-step-s border-border text-muted hover:text-fg hover:border-accent rounded-full border px-3 py-1"
+            (click)="ask = s"
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+      @if (asked) {
+        <div
+          class="rounded-theme border-border bg-surface-2 grid w-full max-w-[680px] gap-3 border p-4 text-left"
+          role="status"
+        >
+          <p class="t-small flex items-center gap-2 font-medium">
+            <icon name="lucide:sparkles" class="text-accent size-4" />
+            @if (thinking) {
+              Drafting a page for “{{ asked }}”…
+            } @else {
+              First draft for “{{ asked }}”
+            }
+          </p>
+          @if (!thinking) {
+            <ol class="t-small grid gap-1.5">
+              @for (d of draft; track d) {
+                <li class="flex gap-2">
+                  <icon
+                    name="lucide:check"
+                    class="text-success mt-0.5 size-4 flex-none"
+                  />{{ d }}
+                </li>
+              }
+            </ol>
+          }
+        </div>
+      }
+    </div>
+  } @else if (variant === "search") {
+    <div class="wrap flex flex-col items-center gap-5 text-center">
+      <h2 data-page-title class="t-display max-w-[720px]">
+        Start from a template
+      </h2>
+      <p class="t-lead max-w-[600px]">
+        Twelve ready-made docs, boards and trackers. Pick one and make it yours.
+      </p>
+      <div class="grid w-full max-w-[600px] grid-cols-[minmax(0,1fr)] gap-3">
+        <label
+          class="rounded-theme border-border bg-surface focus-within:border-accent relative flex items-center gap-2 border px-4 py-3 shadow-[0_12px_32px_-12px_oklch(0_0_0/0.18)]"
+        >
+          <icon name="lucide:search" class="text-muted size-5 flex-none" />
+          <span class="sr-only">Search templates</span>
+          <input
+            type="search"
+            class="text-step-0 min-w-0 flex-1 bg-transparent outline-none"
+            placeholder="Search invoices, roadmaps, checklists…"
+            [value]="q"
+            (input)="q = valOf($event)"
+          />
+        </label>
+        <div class="t-small flex flex-wrap items-center justify-center gap-2">
+          <span class="text-muted">Popular:</span>
+          @for (p of popular; track p) {
+            <button
+              type="button"
+              class="border-border hover:border-accent rounded-full border px-3 py-0.5"
+              (click)="q = p"
+            >
+              {{ p }}
+            </button>
+          }
+        </div>
+        <div
+          class="rounded-theme border-border bg-surface grid grid-cols-[minmax(0,1fr)] overflow-hidden border text-left"
+        >
+          <p
+            class="text-step-xs text-muted border-border border-b px-4 py-2"
+            aria-live="polite"
+          >
+            {{ found.length }} {{ found.length === 1 ? "template" : "templates" }}
+          </p>
+          @for (r of found.slice(0, 4); track r.t) {
+            <a
+              href="#"
+              class="hover:bg-surface-2 border-border flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0"
+            >
+              <icon name="lucide:file-text" class="text-accent size-4 flex-none" />
+              <span class="truncate">{{ r.t }}</span>
+              <span class="text-step-xs text-muted ml-auto flex-none">{{
+                r.c
+              }}</span>
+            </a>
+          }
+          @if (!found.length) {
+            <p class="t-small text-muted px-4 py-4">
+              No templates match “{{ q }}”. Try “plan” or “report”.
+            </p>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "install") {
+    <div class="wrap flex flex-col items-center gap-5 text-center">
+      <span class="chip self-center">v2.4 · MIT licensed</span>
+      <h2 data-page-title class="t-display max-w-[760px]">
+        Typed background jobs in one import
+      </h2>
+      <p class="t-lead max-w-[600px]">
+        Tidewire retries, schedules and traces your jobs. No queue server to
+        run.
+      </p>
+      <div
+        class="rounded-theme border-border bg-surface-2 grid w-full max-w-[560px] grid-cols-[minmax(0,1fr)] overflow-hidden border text-left"
+      >
+        <div
+          class="border-border flex border-b"
+          role="tablist"
+          aria-label="Package manager"
+          (keydown)="onPmKey($event)"
+        >
+          @for (m of managers; track m.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="$index === pm ? 'true' : 'false'"
+              [tabindex]="$index === pm ? 0 : -1"
+              [class]="
+                'text-step-s -mb-px border-b-2 px-4 py-2 font-mono ' +
+                ($index === pm
+                  ? 'border-accent text-fg'
+                  : 'text-muted hover:text-fg border-transparent')
+              "
+              (click)="pm = $index"
+            >
+              {{ m.id }}
+            </button>
+          }
+        </div>
+        <div class="flex items-center gap-3 px-4 py-3" role="tabpanel">
+          <code class="text-step-0 min-w-0 flex-1 truncate font-mono"
+            ><span class="text-muted select-none">$ </span
+            >{{ managers[pm].cmd }}</code
+          >
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-8 flex-none place-items-center rounded-md"
+            [aria-label]="copied ? 'Copied' : 'Copy command'"
+            (click)="copy(managers[pm].cmd)"
+          >
+            @if (copied) {
+              <icon name="lucide:check" class="text-success size-4" />
+            } @else {
+              <icon name="lucide:copy" class="size-4" />
+            }
+          </button>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-center gap-2.5">
+        <a href="#" class="btn btn-primary">Read the quickstart</a>
+        <a href="#" class="btn btn-ghost"
+          ><icon name="lucide:star" class="size-4" /> 18.2k stars</a
+        >
+      </div>
+    </div>
+  } @else if (variant === "app") {
+    <div
+      class="wrap grid grid-cols-[1.1fr_1fr] items-center gap-12 @max-3xl:grid-cols-1"
+    >
+      <div class="flex flex-col gap-5">
+        <p class="eyebrow">For iPhone and Android</p>
+        <h2 data-page-title class="t-h1">Small habits, kept every day</h2>
+        <p class="t-lead">
+          Plan your week, tick off today, and see the streak grow. Works offline.
+        </p>
+        <div class="flex flex-wrap gap-2.5">
+          <a href="#" class="btn btn-primary"
+            ><icon name="lucide:apple" class="size-4" /> Download for iOS</a
+          >
+          <a href="#" class="btn btn-ghost"
+            ><icon name="lucide:play" class="size-4" /> Get it for Android</a
+          >
+        </div>
+        <p class="t-small flex items-center gap-1.5">
+          <icon name="lucide:star" class="text-warning size-4" />
+          <b>4.8</b><span class="muted">· 12,400 ratings</span>
+        </p>
+        <div
+          class="rounded-theme border-border bg-surface flex items-center gap-4 border p-3 @max-3xl:hidden"
+        >
+          <div
+            class="grid size-24 flex-none grid-cols-[repeat(21,1fr)] bg-surface border border-border p-1"
+            aria-hidden="true"
+          >
+            @for (c of qr; track $index) {
+              <i [class]="c ? 'bg-fg' : ''"></i>
+            }
+          </div>
+          <p class="t-small">
+            <b>On your computer?</b><br /><span class="muted"
+              >Scan with your phone's camera to open the download page.</span
+            >
+          </p>
+        </div>
+      </div>
+      <div class="flex justify-center">
+        <div
+          class="border-fg bg-bg grid h-[480px] w-[240px] grid-rows-[1fr_auto] overflow-hidden rounded-[2.25rem] border-[6px] shadow-xl"
+        >
+          <div class="grid content-start gap-3 overflow-hidden p-4 pt-6">
+            @if (appTab === 0) {
+              <p class="t-small text-muted">Today</p>
+              <p class="text-step-1 font-semibold">{{ doneCount }} of {{ habits.length }} done</p>
+              @for (h of habits; track h) {
+                <button
+                  type="button"
+                  class="rounded-theme border-border bg-surface flex items-center gap-2 border p-2.5 text-left text-sm"
+                  [aria-pressed]="doneHabits[$index] ? 'true' : 'false'"
+                  (click)="toggleHabit($index)"
+                >
+                  @if (doneHabits[$index]) {
+                    <icon name="lucide:circle-check" class="text-accent size-5" />
+                  } @else {
+                    <icon name="lucide:circle" class="text-muted size-5" />
+                  }
+                  {{ h }}
+                </button>
+              }
+            } @else if (appTab === 1) {
+              <p class="t-small text-muted">This week</p>
+              @for (d of days; track d.n) {
+                <div
+                  class="rounded-theme border-border bg-surface flex items-center justify-between border p-2.5 text-sm"
+                >
+                  <span>{{ d.d }} {{ d.n }}</span
+                  ><span class="text-muted">3 habits</span>
+                </div>
+              }
+            } @else {
+              <p class="t-small text-muted">Streak</p>
+              <p class="text-step-3 font-semibold">31 days</p>
+              <div class="flex h-28 items-end gap-1.5">
+                @for (w of week; track $index) {
+                  <i
+                    class="bg-accent flex-1 rounded-t-[3px]"
+                    [style.height]="w * 16 + '%'"
+                  ></i>
+                }
+              </div>
+            }
+          </div>
+          <nav
+            class="border-border bg-surface grid grid-cols-3 border-t"
+            aria-label="App sections"
+          >
+            @for (t of appTabs; track t.id) {
+              <button
+                type="button"
+                [class]="
+                  'text-step-xs grid justify-items-center gap-0.5 py-2 ' +
+                  ($index === appTab ? 'text-accent' : 'text-muted')
+                "
+                [aria-current]="$index === appTab ? 'page' : 'false'"
+                (click)="appTab = $index"
+              >
+                @if ($index === 0) {
+                  <icon name="lucide:sun" class="size-5" />
+                } @else if ($index === 1) {
+                  <icon name="lucide:calendar" class="size-5" />
+                } @else {
+                  <icon name="lucide:chart-no-axes-column" class="size-5" />
+                }
+                {{ t.label }}
+              </button>
+            }
+          </nav>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "waitlist") {
+    <div class="wrap flex flex-col items-center gap-5 text-center">
+      <span class="chip self-center">Private beta · Spring 2026</span>
+      <h2 data-page-title class="t-display max-w-[720px]">
+        Shared inboxes that sort themselves
+      </h2>
+      <p class="t-lead max-w-[560px]">
+        We let people in by sign-up order. Invite a friend and you both move up.
+      </p>
+      @if (!place) {
+        <form
+          class="flex w-full max-w-[460px] gap-2 @max-md:flex-col"
+          novalidate
+          (submit.prevent)="join()"
+        >
+          <label for="hero-wl" class="sr-only">Email</label>
+          <input
+            id="hero-wl"
+            type="email"
+            autocomplete="email"
+            placeholder="you@company.com"
+            class="input"
+            [value]="wlEmail"
+            [aria-invalid]="wlError ? 'true' : 'false'"
+            (input)="wlEmail = valOf($event)"
+          />
+          <button type="submit" class="btn btn-primary">Join the waitlist</button>
+        </form>
+        @if (wlError) {
+          <p class="t-small text-danger" role="alert">{{ wlError }}</p>
+        }
+      } @else {
+        <div
+          class="rounded-theme border-border bg-surface grid w-full max-w-[460px] gap-3 border p-5"
+          role="status"
+        >
+          <p class="text-step-xs text-muted">Your place in line</p>
+          <p class="num text-step-4 font-semibold">#{{ fmt(place) }}</p>
+          <div
+            class="rounded-theme bg-surface-2 flex items-center gap-2 px-3 py-2 text-left"
+          >
+            <code class="text-step-s min-w-0 flex-1 truncate font-mono"
+              >sortbox.example/r/{{ place }}</code
+            >
+            <button
+              type="button"
+              class="text-step-s text-accent flex-none font-medium"
+              (click)="copy('https://sortbox.example/r/' + place)"
+            >
+              {{ copied ? "Copied" : "Copy link" }}
+            </button>
+          </div>
+          <p class="t-small muted">Each friend who joins moves you up 25 places.</p>
+        </div>
+      }
+      <div class="flex items-center gap-3">
+        <div class="flex">
+          @for (c of crowd; track $index) {
+            <span
+              class="bg-accent-soft border-bg text-step-xs -ml-2 grid size-8 place-items-center rounded-full border-2 font-semibold first:ml-0"
+              >{{ c }}</span
+            >
+          }
+        </div>
+        <p class="t-small text-left">
+          <b class="num">{{ fmt(count) }}</b>
+          <span class="muted">people already waiting</span>
+        </p>
+      </div>
+    </div>
+  } @else if (variant === "quote") {
+    <div
+      class="wrap grid grid-cols-[1fr_1fr] items-center gap-12 @max-3xl:grid-cols-1"
+    >
+      <div class="flex flex-col gap-5">
+        <p class="eyebrow">Accounts payable</p>
+        <h2 data-page-title class="t-h1">
+          Close the month without chasing receipts
+        </h2>
+        <p class="t-lead">
+          Bills, approvals and payments in one place, matched to the ledger as
+          they happen.
+        </p>
+        <div class="flex flex-wrap gap-2.5">
+          <a href="#" class="btn btn-primary">Start free trial</a>
+          <a href="#" class="btn btn-ghost">Read customer stories</a>
+        </div>
+        <p class="t-small flex items-center gap-1.5">
+          <icon name="lucide:star" class="text-warning size-4" />
+          <b>4.9 / 5</b><span class="muted">from 1,200 reviews</span>
+        </p>
+      </div>
+      <figure
+        class="rounded-theme border-border bg-surface grid gap-5 border p-6 shadow-[0_12px_32px_-12px_oklch(0_0_0/0.18)]"
+      >
+        <icon name="lucide:quote" class="text-accent size-8" />
+        <blockquote class="text-step-1 leading-snug font-medium">
+          {{ quote.text }}
+        </blockquote>
+        <div class="flex items-end justify-between gap-4 @max-md:flex-col @max-md:items-start">
+          <figcaption class="flex items-center gap-3">
+            <span
+              class="bg-accent-soft grid size-11 flex-none place-items-center rounded-full font-semibold"
+              >{{ initials(quote.name) }}</span
+            >
+            <span class="grid">
+              <b>{{ quote.name }}</b>
+              <span class="t-small muted">{{ quote.role }}</span>
+            </span>
+          </figcaption>
+          <div class="text-right @max-md:text-left">
+            <p class="num text-step-3 text-accent font-semibold">
+              {{ quote.stat }}
+            </p>
+            <p class="text-step-xs text-muted">{{ quote.statLabel }}</p>
+          </div>
+        </div>
+        <div class="flex gap-2" aria-label="Choose a quote">
+          @for (x of quotes; track x.name) {
+            <button
+              type="button"
+              [class]="
+                'h-2 rounded-full transition-[width,background-color] ' +
+                ($index === qi ? 'bg-accent w-6' : 'bg-border w-2')
+              "
+              [aria-label]="'Quote from ' + x.name"
+              [aria-pressed]="$index === qi ? 'true' : 'false'"
+              (click)="qi = $index"
+            ></button>
+          }
+        </div>
+      </figure>
+    </div>
+  } @else if (variant === "editorial") {
+    <div class="wrap grid gap-8">
+      <div
+        class="text-step-xs text-muted border-border flex flex-wrap justify-between gap-2 border-b pb-3 font-medium tracking-wider uppercase"
+      >
+        <span>Field Notes Studio</span><span>Issue 14 · March 2026</span>
+      </div>
+      <h2
+        data-page-title
+        class="text-step-6 @max-3xl:text-step-4 leading-[1.05] font-[650] tracking-[-0.03em]"
+      >
+        We design
+        <img
+          [src]="pic('hero-ed-1', 240, 120)"
+          alt=""
+          class="bg-surface-2 inline-block h-[0.8em] w-[1.8em] rounded-full object-cover align-[-0.05em]"
+        />
+        calm software for teams who
+        <img
+          [src]="pic('hero-ed-2', 240, 120)"
+          alt=""
+          class="bg-surface-2 inline-block h-[0.8em] w-[1.8em] rounded-full object-cover align-[-0.05em]"
+        />
+        make real things.
+      </h2>
+      <div
+        class="grid grid-cols-[1fr_1fr_auto] items-end gap-8 @max-3xl:grid-cols-1"
+      >
+        <p class="muted max-w-[44ch]">
+          Twelve people in two cities. We take on four projects a year and see
+          each one through launch.
+        </p>
+        <p class="muted max-w-[44ch]">
+          Recent work: a field-survey app, a ferry timetable and a seed bank's
+          catalogue.
+        </p>
+        <a href="#" class="btn btn-primary">See selected work</a>
+      </div>
+    </div>
+  } @else if (variant === "bento") {
+    <div
+      class="wrap grid grid-cols-4 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+    >
+      <div
+        class="rounded-theme bg-accent-soft col-span-2 row-span-2 flex flex-col justify-end gap-4 p-6 @max-md:col-span-1"
+      >
+        <p class="eyebrow">Notes that sync</p>
+        <h2 data-page-title class="t-h1">Write anywhere, find it everywhere</h2>
+        <div class="flex flex-wrap gap-2.5">
+          <a href="#" class="btn btn-primary">Get started free</a>
+          <a href="#" class="btn btn-ghost">See pricing</a>
+        </div>
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface grid content-between gap-2 border p-5"
+      >
+        <icon name="lucide:zap" class="text-accent size-5" />
+        <p><b class="num text-step-3">40 ms</b><br /><span class="t-small muted"
+            >median sync time</span
+          ></p>
+      </div>
+      <img
+        [src]="pic('hero-bento', 600, 400)"
+        alt=""
+        class="rounded-theme bg-surface-2 size-full min-h-36 object-cover"
+      />
+      <div
+        class="rounded-theme border-border bg-surface flex flex-col justify-between gap-3 border p-5"
+      >
+        <p class="t-small font-medium">Sync across devices</p>
+        <button
+          type="button"
+          role="switch"
+          [aria-checked]="sync ? 'true' : 'false'"
+          aria-label="Sync across devices"
+          [class]="
+            'relative h-6 w-11 rounded-full transition-colors ' +
+            (sync ? 'bg-accent' : 'bg-border')
+          "
+          (click)="sync = !sync"
+        >
+          <span
+            [class]="
+              'bg-surface absolute top-0.5 size-5 rounded-full shadow transition-[left] ' +
+              (sync ? 'left-[22px]' : 'left-0.5')
+            "
+          ></span>
+        </button>
+        <p class="text-step-xs text-muted">
+          {{ sync ? "On · 3 devices up to date" : "Off · changes stay here" }}
+        </p>
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface flex flex-col gap-2 border p-5"
+      >
+        <p class="t-small font-medium">Works offline</p>
+        <p class="text-step-xs text-muted">
+          Edits queue on the plane and merge when you land.
+        </p>
+        <div class="mt-auto flex gap-1">
+          @for (h of week; track $index) {
+            <i class="bg-accent h-1.5 flex-1 rounded-full" [style.opacity]="h / 6"></i>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "converter") {
+    <div
+      class="wrap grid grid-cols-[1fr_minmax(0,440px)] items-center gap-12 @max-3xl:grid-cols-1"
+    >
+      <div class="flex flex-col gap-5">
+        <h2 data-page-title class="t-h1">
+          Send money abroad at the rate you see on the news
+        </h2>
+        <p class="t-lead">
+          One small fee, shown up front. No markup hidden in the exchange rate.
+        </p>
+        <ul class="t-small grid gap-2">
+          <li class="flex items-center gap-2">
+            <icon name="lucide:shield-check" class="text-accent size-4" /> Licensed
+            and audited every year
+          </li>
+          <li class="flex items-center gap-2">
+            <icon name="lucide:clock" class="text-accent size-4" /> Most transfers
+            arrive within a day
+          </li>
+        </ul>
+      </div>
+      <form
+        class="rounded-theme border-border bg-surface grid gap-4 border p-5 shadow-[0_12px_32px_-12px_oklch(0_0_0/0.18)]"
+        (submit.prevent)="sent = true"
+      >
+        <label class="grid gap-1.5">
+          <span class="t-small font-medium">You send (USD)</span>
+          <input
+            type="number"
+            inputmode="decimal"
+            min="1"
+            max="1000000"
+            class="input text-step-1 num"
+            [value]="amount"
+            [aria-invalid]="amtBad ? 'true' : 'false'"
+            (input)="onAmount($event)"
+          />
+        </label>
+        @if (amtBad) {
+          <p class="t-small text-danger" role="alert">
+            Enter an amount between $1 and $1,000,000.
+          </p>
+        }
+        <div class="t-small border-border grid gap-1.5 border-l-2 pl-4">
+          <p class="flex justify-between gap-4">
+            <span class="muted">Our fee</span><span class="num">{{ money(fee, "USD") }}</span>
+          </p>
+          <p class="flex justify-between gap-4">
+            <span class="muted">Rate (mid-market)</span><span class="num"
+              >1 USD = {{ rates[cur] }} {{ cur }}</span
+            >
+          </p>
+        </div>
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+          <p class="grid gap-1.5">
+            <span class="t-small font-medium">Recipient gets</span>
+            <output class="text-step-2 num truncate font-semibold" aria-live="polite">{{
+              money(gets, cur)
+            }}</output>
+          </p>
+          <label>
+            <span class="sr-only">Recipient currency</span>
+            <select class="input flex-none" [value]="cur" (change)="onCur($event)">
+              @for (c of currencies; track c) {
+                <option [value]="c" [selected]="c === cur">{{ c }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary" [disabled]="amtBad">
+          Send {{ money(amtBad ? 0 : amt, "USD") }}
+        </button>
+        {{-- Always rendered so the centred card does not shift when the message appears. --}}
+        <p class="t-small text-success min-h-[1.5em]" role="status">
+          {{ sent ? "Quote held for 24 hours. Sign up to finish the transfer." : "" }}
+        </p>
+      </form>
+    </div>
+  } @else if (variant === "demo") {
+    <div
+      class="wrap grid grid-cols-[1fr_minmax(0,460px)] items-center gap-12 @max-3xl:grid-cols-1"
+    >
+      <div class="flex flex-col gap-5">
+        <p class="eyebrow">Scheduling links</p>
+        <h2 data-page-title class="t-h1">Let people book you without the back-and-forth</h2>
+        <p class="t-lead">
+          Share one link. Guests see when you are free and pick a time. Try it
+          on the right.
+        </p>
+        <div class="flex flex-wrap gap-2.5">
+          <a href="#" class="btn btn-primary">Create your link</a>
+          <a href="#" class="btn btn-ghost">See how it works</a>
+        </div>
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface grid gap-4 border p-5 shadow-[0_12px_32px_-12px_oklch(0_0_0/0.18)]"
+      >
+        <div class="flex items-center gap-3">
+          <span
+            class="bg-accent-soft grid size-10 flex-none place-items-center rounded-full font-semibold"
+            >MO</span
+          >
+          <p class="grid">
+            <b>Intro call with Maya</b
+            ><span class="t-small muted">30 min · Video</span>
+          </p>
+        </div>
+        @if (!booked) {
+          <div class="grid grid-cols-5 gap-1.5" role="group" aria-label="Day">
+            @for (d of days; track d.n) {
+              <button
+                type="button"
+                [class]="
+                  'rounded-theme grid border py-1.5 text-center ' +
+                  ($index === day
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-border hover:border-accent')
+                "
+                [aria-pressed]="$index === day ? 'true' : 'false'"
+                (click)="pickDay($index)"
+              >
+                <span class="text-step-xs text-muted">{{ d.d }}</span>
+                <b class="num">{{ d.n }}</b>
+              </button>
+            }
+          </div>
+          <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Time">
+            @for (t of times; track t) {
+              <button
+                type="button"
+                [class]="'rounded-theme num border py-2 text-sm ' + slotCls($index)"
+                [disabled]="taken[day][$index]"
+                [aria-pressed]="$index === slot ? 'true' : 'false'"
+                (click)="slot = $index"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="slot < 0"
+            (click)="booked = true"
+          >
+            @if (slot < 0) {
+              Pick a time
+            } @else {
+              Confirm {{ days[day].d }} {{ days[day].n }} Mar, {{ times[slot] }}
+            }
+          </button>
+        } @else {
+          <div class="grid justify-items-center gap-2 py-6 text-center" role="status">
+            <icon name="lucide:calendar-check" class="text-success size-10" />
+            <p class="text-step-1 font-semibold">You're booked</p>
+            <p class="t-small muted">
+              {{ days[day].d }} {{ days[day].n }} March, {{ times[slot] }}. An
+              invite is on its way.
+            </p>
+            <button type="button" class="btn btn-ghost mt-2" (click)="restart()">
+              Try another time
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "collage") {
+    <div class="hero-collage relative" (pointermove)="onMove($event)">
+      @for (t of tiles; track t.s) {
+        <img
+          [src]="pic(t.s, 320, 240)"
+          alt=""
+          [class]="
+            'rounded-theme bg-surface-2 pointer-events-none absolute aspect-[4/3] object-cover shadow-lg transition-[translate] duration-300 ease-out @max-5xl:hidden ' +
+            t.pos
+          "
+          [style]="drift(t.k)"
+        />
+      }
+      <div class="mb-6 hidden justify-center gap-3 @max-5xl:flex" aria-hidden="true">
+        @for (t of tiles.slice(0, 3); track t.s) {
+          <img
+            [src]="pic(t.s, 320, 240)"
+            alt=""
+            class="rounded-theme bg-surface-2 aspect-[4/3] w-[28%] object-cover shadow-md odd:rotate-[-4deg] even:translate-y-3 even:rotate-[3deg]"
+          />
+        }
+      </div>
+      <div
+        class="wrap relative flex min-h-[460px] flex-col items-center justify-center gap-5 text-center @max-5xl:min-h-0"
+      >
+        <h2 data-page-title class="t-display max-w-[560px]">
+          Every photo from the trip, in one shared album
+        </h2>
+        <p class="t-lead max-w-[480px]">
+          Friends add theirs from any phone. Duplicates and blurry shots sort
+          themselves out.
+        </p>
+        <div class="flex flex-wrap justify-center gap-2.5">
+          <a href="#" class="btn btn-primary">Start an album</a>
+          <a href="#" class="btn btn-ghost">See an example</a>
+        </div>
+      </div>
+    </div>
   } @else {
     <div class="wrap flex flex-col items-center gap-5 text-center">
       <span class="chip">New · Usage-based billing</span>
@@ -308,6 +1216,10 @@
     .hero-bgvideo,
     .hero-bgvideo-btn {
       display: none;
+    }
+    /* collage: tiles stay put instead of drifting with the pointer. */
+    .hero-collage img {
+      translate: none !important;
     }
   }
 </style>
