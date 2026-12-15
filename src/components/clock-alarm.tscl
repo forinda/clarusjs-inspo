@@ -1,0 +1,182 @@
+<script lang="ts">
+  // Alarm list: switches per alarm, repeat-day chips, and a header that says when the next one rings, counted
+  // from a fixed moment. Expanding a row edits its time, label and days in place.
+  import { alarms as seed, alarmNow, days, dayNames } from "~/data/clocks.ts";
+  import { minStr, spanStr } from "~/lib/clock.ts";
+
+  // ponytail: "now" is fixed (Thu 22:48) so server and browser match; a real app reads the clock
+  let list = state(seed);
+  let open = state(0);
+  let nextId = state(10);
+
+  // minutes from now until this alarm next rings (a one-off alarm with no days rings at the next match)
+  const until = (a: (typeof seed)[number]) => {
+    const at = a.h * 60 + a.m;
+    const ds = a.days.length ? a.days : [0, 1, 2, 3, 4, 5, 6];
+    let best = Infinity;
+    for (const d of ds) {
+      let t = d * 1440 + at - alarmNow;
+      if (t <= 0) t += 7 * 1440;
+      best = Math.min(best, t);
+    }
+    return best;
+  };
+  const next = derived(() => {
+    const on = list.filter((a) => a.on);
+    if (!on.length) return null;
+    return on.reduce((b, a) => (until(a) < until(b) ? a : b));
+  });
+  const headline = derived(() =>
+    next ? "Next alarm in " + spanStr(until(next)) : "No alarms on",
+  );
+  const repeat = (ds: number[]) =>
+    ds.length === 7
+      ? "Every day"
+      : ds.join() === "1,2,3,4,5"
+        ? "Weekdays"
+        : ds.join() === "0,6"
+          ? "Weekends"
+          : ds.length
+            ? ds.map((d) => dayNames[d].slice(0, 3)).join(", ")
+            : "Once";
+
+  const patch = (id: number, p: Partial<(typeof seed)[number]>) => {
+    list = list.map((a) => (a.id === id ? { ...a, ...p } : a));
+  };
+  const toggle = (id: number) => {
+    const a = list.find((x) => x.id === id);
+    if (a) patch(id, { on: !a.on });
+  };
+  const toggleDay = (id: number, d: number) => {
+    const a = list.find((x) => x.id === id);
+    if (!a) return;
+    const ds = a.days.includes(d)
+      ? a.days.filter((x) => x !== d)
+      : [...a.days, d].sort();
+    patch(id, { days: ds });
+  };
+  const setTime = (id: number, e: Event) => {
+    const [h, m] = (e.target as HTMLInputElement).value.split(":").map(Number);
+    if (!isNaN(h) && !isNaN(m)) patch(id, { h, m, on: true });
+  };
+  const setLabel = (id: number, e: Event) =>
+    patch(id, { label: (e.target as HTMLInputElement).value });
+  const add = () => {
+    const id = nextId;
+    nextId = id + 1;
+    list = [...list, { id, h: 8, m: 0, label: "Alarm", days: [], on: true }];
+    open = id;
+  };
+  const remove = (id: number) => {
+    list = list.filter((a) => a.id !== id);
+  };
+  const expand = (id: number) => {
+    open = open === id ? 0 : id;
+  };
+  const sw = (on: boolean) =>
+    "relative h-6 w-11 flex-none rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "absolute top-0.5 size-5 rounded-full bg-surface shadow transition-all " +
+    (on ? "left-[1.375rem]" : "left-0.5");
+  const chip = (on: boolean) =>
+    "grid size-8 place-items-center rounded-full text-xs font-semibold transition-colors " +
+    (on ? "bg-accent text-on-accent" : "bg-surface-2 text-muted hover:text-fg");
+  const tv = (a: (typeof seed)[number]) => minStr(a.h * 60 + a.m);
+  const ringsIn = (a: (typeof seed)[number]) =>
+    a.on ? "in " + spanStr(until(a)) : "off";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-xl gap-4 border p-5"
+>
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <p class="text-muted text-xs">Thursday 22:48</p>
+      <h3 class="text-step-1 font-semibold" aria-live="polite" data-next>
+        {{ headline }}
+      </h3>
+    </div>
+    <button type="button" class="btn" (click)="add()">
+      <icon name="lucide:plus" class="size-4" />Add alarm
+    </button>
+  </header>
+  <ul class="divide-border grid divide-y">
+    @for (a of list; track a.id) {
+      <li class="grid gap-3 py-3">
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="grid min-w-0 flex-1 text-left"
+            [aria-expanded]="open === a.id"
+            (click)="expand(a.id)"
+          >
+            <span
+              [class]="
+                'text-step-2 font-semibold tabular-nums ' +
+                (a.on ? '' : 'text-muted')
+              "
+              >{{ tv(a) }}</span
+            >
+            <span class="text-muted truncate text-sm"
+              >{{ a.label }} · {{ repeat(a.days) }} · {{ ringsIn(a) }}</span
+            >
+          </button>
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="a.on"
+            [aria-label]="a.label + ' alarm'"
+            [class]="sw(a.on)"
+            (click)="toggle(a.id)"
+          >
+            <span [class]="knob(a.on)"></span>
+          </button>
+        </div>
+        @if (open === a.id) {
+          <div class="bg-surface rounded-theme grid gap-3 p-3">
+            <div class="flex flex-wrap gap-2">
+              <input
+                type="time"
+                class="input w-32 flex-none"
+                aria-label="Time"
+                [value]="tv(a)"
+                (change)="setTime(a.id, $event)"
+              />
+              <input
+                class="input min-w-0"
+                aria-label="Label"
+                [value]="a.label"
+                (input)="setLabel(a.id, $event)"
+              />
+            </div>
+            <div
+              class="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Repeat"
+            >
+              @for (d of days; track $index) {
+                <button
+                  type="button"
+                  [class]="chip(a.days.includes($index))"
+                  [aria-pressed]="a.days.includes($index)"
+                  [aria-label]="dayNames[$index]"
+                  (click)="toggleDay(a.id, $index)"
+                >
+                  {{ d }}
+                </button>
+              }
+            </div>
+            <button
+              type="button"
+              class="text-danger justify-self-start text-sm"
+              (click)="remove(a.id)"
+            >
+              Delete alarm
+            </button>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+</div>

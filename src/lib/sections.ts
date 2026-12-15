@@ -4262,6 +4262,76 @@ export const catalog: Record<
         label: "Digital styles",
         note: "Seven-segment LCD, flip tiles, a word clock to the nearest five minutes, a binary BCD clock and a 24-hour day dial, with a 12/24-hour switch.",
       },
+      {
+        id: "alarm",
+        label: "Alarm list",
+        note: "Alarms with switches, repeat-day chips and a header saying when the next one rings (iOS and Android Clock); rows expand to edit time, label and days in place.",
+      },
+      {
+        id: "sleep",
+        label: "Bedtime dial",
+        note: "A 24-hour ring with draggable bedtime and wake handles (arrow keys too); the arc is time in bed, checked against a sleep goal, as iOS Sleep and Fitbit schedules do.",
+      },
+      {
+        id: "chess",
+        label: "Chess clock",
+        note: "Two halves, tap your side to end your turn (Space works), blitz and rapid controls with increment, amber under 20 s and a flag instead of 0:00, like Chess.com's clock.",
+      },
+      {
+        id: "interval",
+        label: "Interval timer",
+        note: "Work, rest, rounds and warm-up steppers turn into a strip of segments with the total; running it lights the segment with a big countdown and what's next (Seconds, Strava intervals).",
+      },
+      {
+        id: "relative",
+        label: "Relative timestamps",
+        note: "One feed, three formats: relative, smart (relative today, weekday this week, date beyond, as Slack and GitHub do) and absolute; hover for the full date, new items age live.",
+      },
+      {
+        id: "daylight",
+        label: "Daylight arc",
+        note: "The sun's path from sunrise to sunset with blue-hour bands and night shading, a time scrubber naming the light and the daylight left, per city (weather apps' sun card).",
+      },
+      {
+        id: "progress",
+        label: "Day and year progress",
+        note: "How much of today, the week, the month and the year is gone as labelled bars; switch to work hours or a Sunday week. Glanceable time-left without date maths.",
+      },
+      {
+        id: "multi",
+        label: "Multiple timers",
+        note: "Kitchen-style concurrent timers from presets or a custom length, sorted by what finishes first, each with pause, +1 min and a done state that waits to be cleared (smart speakers, Google Clock).",
+      },
+      {
+        id: "visual",
+        label: "Visual timer",
+        note: "A red wedge on a 60-minute dial that shrinks as time passes, the classroom Time Timer: drag the dial or use arrow keys to set it, read what's left without numbers.",
+      },
+      {
+        id: "picker",
+        label: "Dial time picker",
+        note: "Material's clock-face picker: pick the hour, it hands over to minutes, AM/PM beside; tap the readout to go back, or swap the dial for typed fields.",
+      },
+      {
+        id: "hours",
+        label: "Opening hours",
+        note: "Open now · closes 18:00 as maps listings show it, 'closes soon' in the last hour, the week with today marked, a holiday exception, and a day-and-time check.",
+      },
+      {
+        id: "agenda",
+        label: "Day timeline with now line",
+        note: "Calendar day with a red now line: past events fade, the current one is tinted, the header counts down to the next, and Join appears five minutes before a call (Google Calendar, Fantastical).",
+      },
+      {
+        id: "timeout",
+        label: "Session timeout",
+        note: "Banking-style idle warning: a ring counts down the last minute, turns red near the end, Stay signed in restarts and running out lands on a signed-out state that kept your draft.",
+      },
+      {
+        id: "breathe",
+        label: "Breathing pacer",
+        note: "A circle that grows, holds and shrinks with the step and its count inside, as Apple Breathe and Calm pace it; box, 4-7-8 and coherent patterns, cycles counted.",
+      },
     ],
   },
   investing: {
