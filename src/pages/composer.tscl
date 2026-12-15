@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { browser } from "clarusjs/runtime";
   import {
     themeCss,
     themeDtcg,
@@ -75,17 +76,19 @@
   let copied = state("");
 
   // The page lives in the URL hash: reload keeps it, and the link shares it.
-  // ponytail: the server renders the store's default, and children the island renders keep that
-  // HTML at attach even though state differs; re-set once after attach. Drop when forinda/clarusjs#1079 is fixed.
-  if (store.fromLink && typeof window !== "undefined")
+  // ponytail: the server renders the store's default. At attach, an @for item keeps the server's child even when its
+  // @if now picks another component (a linked page's pricing where the default has its nav), so after attach the
+  // list empties and comes back, built fresh. Drop when https://github.com/forinda/clarusjs/issues/1455 is fixed.
+  if (store.fromLink && browser)
     setTimeout(() => {
-      sections = [...sections];
+      const linked = sections;
+      sections = [];
       theme = { ...theme };
+      setTimeout(() => (sections = linked));
     });
   effect(() => {
     const hash = encodeState(theme, sections);
-    if (typeof window !== "undefined")
-      history.replaceState(null, "", "#" + hash);
+    if (browser) history.replaceState(null, "", "#" + hash);
   });
 
   const checks = derived(() => [
@@ -231,7 +234,7 @@
   }
 
   effect(() => {
-    if (typeof window === "undefined") return;
+    if (!browser) return;
     if (matchMedia("(max-width: 860px)").matches) {
       left = false;
       right = false;
