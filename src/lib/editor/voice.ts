@@ -1,5 +1,6 @@
 // Voice input: dictation via SpeechRecognition, voice notes via MediaRecorder with a live level
 // from an AnalyserNode. Each reports "unsupported" / "denied" so the UI can fall back cleanly.
+import { browser } from "clarusjs/runtime";
 export type VoiceError = "unsupported" | "denied" | "no-mic" | "error";
 
 type Rec = {
@@ -19,7 +20,7 @@ type Rec = {
   onend: (() => void) | null;
 };
 const SR = (): (new () => Rec) | undefined =>
-  typeof window === "undefined"
+  !browser
     ? undefined
     : ((window as unknown as Record<string, new () => Rec>).SpeechRecognition ??
       (window as unknown as Record<string, new () => Rec>)
