@@ -3026,9 +3026,9 @@ export const catalog: Record<
         note: "Endpoints grouped with method chips, request builder tabs, then status, timing and a JSON response that folds per node.",
       },
       {
-        id: "keys",
-        label: "API keys",
-        note: "Secret shown once with copy, masked after; revoke confirms inline and the row stays struck through for the audit trail.",
+        id: "conflicts",
+        label: "Merge conflict resolver",
+        note: "VS Code and GitHub's conflict editor: each conflict sits between its markers with Accept current, incoming or both above it; the counter and next/previous walk what's left, and Mark as resolved waits for zero.",
       },
       {
         id: "flags",
@@ -3596,9 +3596,9 @@ export const catalog: Record<
         note: "TuneIn and BBC Sounds: genre filter, stations with what's on and how many are listening, a LIVE badge and what's next.",
       },
       {
-        id: "wrapped",
-        label: "Year in review",
-        note: "Spotify Wrapped: one stat per card, arrow keys and dots to move, and a share card at the end.",
+        id: "setlist",
+        label: "Concert setlist",
+        note: "setlist.fm: one tour's shows as tabs, each night's songs in the order played with the encore split out, covers credited, tour debuts and rarities marked by how many nights a song came up, and save the night as a playlist.",
       },
       {
         id: "releases",
@@ -3776,9 +3776,9 @@ export const catalog: Record<
         note: "Enrolments, completion funnel and the lesson where people drop off.",
       },
       {
-        id: "certificate",
-        label: "Certificate",
-        note: "Name, course, date and a verify ID; share and download beside it.",
+        id: "grader",
+        label: "Rubric grading",
+        note: "Canvas SpeedGrader: one submission beside its rubric; click a rating per criterion and the score totals itself with the late penalty applied, then Submit moves on to the next ungraded student.",
       },
       {
         id: "flashcards",
@@ -4456,9 +4456,9 @@ export const catalog: Record<
         note: "Cart › Information › Shipping › Payment as breadcrumbs: done steps link back, steps ahead are plain text, and Continue validates before moving on, so the trail doubles as progress (Shopify checkout).",
       },
       {
-        id: "drill",
-        label: "Drill-down list",
-        note: "One level at a time with the back button labelled with the parent's name, so on a phone the header is the breadcrumb (iOS and Android Settings).",
+        id: "minimap",
+        label: "Document minimap",
+        note: "The whole guide drawn to scale in a strip beside the text, with a window over what's on screen: click or drag the strip to move, and find marks every match on it, so you see where they cluster before scrolling (VS Code and Sublime Text minimaps).",
       },
       {
         id: "tree",
@@ -6635,7 +6635,7 @@ export const presets: Record<string, Preset> = {
       ["devops", "pipeline"],
       ["devtools", "pr"],
       ["devtools", "flags"],
-      ["devtools", "keys"],
+      ["devtools", "conflicts"],
     ],
   },
   ops: {

@@ -17,8 +17,10 @@
     stats,
     funnelSteps,
     dropoff,
-    certId,
-    skills,
+    gradeTask,
+    rubric,
+    submissions,
+    seedGrades,
   } from "~/data/lms.ts";
   import { browser } from "clarusjs/runtime";
   import { initials } from "~/lib/fake.ts";
@@ -218,13 +220,74 @@
   const barMax = derived(() => Math.max(...st.bars));
   const money = (n: number) => "$" + n.toLocaleString("en-US");
 
-  // ---------- certificate ----------
-  let copied = state(false);
-  const copyId = () => {
-    navigator.clipboard?.writeText(certId).catch(() => {});
-    copied = true;
-    setTimeout(() => (copied = false), 1600);
+  // ---------- grader: rubric marking, one submission at a time ----------
+  let stu = state(1);
+  let grades = state<Record<string, Record<string, number>>>(seedGrades);
+  let posted = state<string[]>(Object.keys(seedGrades));
+  let comments = state<Record<string, string>>({});
+  let gradeMsg = state("");
+  const sub = derived(() => submissions[stu]);
+  const mine = derived(() => grades[sub.id] ?? {});
+  const maxPts = rubric.reduce((a, c) => a + c.ratings[0].pts, 0);
+  const rawPts = derived(() =>
+    rubric.reduce(
+      (a, c) => a + (mine[c.id] === undefined ? 0 : c.ratings[mine[c.id]].pts),
+      0,
+    ),
+  );
+  const penalty = derived(() =>
+    sub.late ? Math.round(rawPts * gradeTask.latePenalty * 10) / 10 : 0,
+  );
+  const finalPts = derived(() => rawPts - penalty);
+  const complete = derived(() => rubric.every((c) => mine[c.id] !== undefined));
+  const ptsOf = (cid: string) => {
+    const r = mine[cid];
+    return r === undefined
+      ? "–"
+      : rubric.find((c) => c.id === cid)!.ratings[r].pts;
   };
+  const rate = (cid: string, i: number) => {
+    grades = { ...grades, [sub.id]: { ...mine, [cid]: i } };
+    gradeMsg = "";
+  };
+  const cellCls = (cid: string, i: number) =>
+    "rounded-theme grid justify-items-center gap-0.5 border px-1 py-1.5 transition-colors " +
+    (mine[cid] === i
+      ? "border-accent bg-accent-soft text-fg"
+      : "border-border text-muted hover:border-fg/30 hover:text-fg");
+  const goStu = (d: number) => {
+    stu = (stu + d + submissions.length) % submissions.length;
+    gradeMsg = "";
+  };
+  const pickStu = (e: Event) => {
+    stu = Number((e.target as HTMLSelectElement).value);
+    gradeMsg = "";
+  };
+  const onComment = (e: Event) =>
+    (comments = {
+      ...comments,
+      [sub.id]: (e.target as HTMLTextAreaElement).value,
+    });
+  // post the grade, then open the next ungraded submission after this one
+  const submitGrade = () => {
+    const was = sub;
+    const score = finalPts;
+    posted = posted.includes(was.id) ? posted : [...posted, was.id];
+    const n = submissions.length;
+    const next = [...Array(n).keys()]
+      .map((k) => (stu + 1 + k) % n)
+      .find((k) => !posted.includes(submissions[k].id));
+    gradeMsg =
+      "Posted " +
+      score +
+      "/" +
+      maxPts +
+      " for " +
+      was.name +
+      (next === undefined ? ". Everyone is graded." : ".");
+    if (next !== undefined) stu = next;
+  };
+  const isPosted = derived(() => posted.includes(sub.id));
 </script>
 
 @if (more.includes(variant)) {
@@ -1141,102 +1204,160 @@
           </table>
         </div>
       </div>
-    } @else if (variant === "certificate") {
+    } @else if (variant === "grader") {
       <div
-        class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-6 overflow-hidden border p-6 text-sm @max-3xl:grid-cols-1 @max-md:p-4"
+        class="rounded-theme border-border bg-bg grid overflow-hidden border text-sm"
       >
-        <article
-          class="bg-surface border-border relative grid gap-6 rounded-[calc(var(--radius)+4px)] border-8 border-double p-10 text-center shadow-lg @max-md:p-5"
-          aria-label="Certificate of completion"
+        <header
+          class="border-border flex flex-wrap items-center gap-3 border-b p-4"
         >
-          <div class="flex items-center justify-center gap-2 font-semibold">
-            <icon name="lucide:graduation-cap" class="size-5" />Lumen Academy
-          </div>
-          <div class="grid gap-2">
-            <p class="text-muted text-xs tracking-[0.2em] uppercase">
-              Certificate of completion
-            </p>
-            <p class="text-muted">This certifies that</p>
-            <p
-              class="font-display text-4xl font-semibold tracking-tight @max-md:text-2xl"
-            >
-              {{ tutors[6] }}
-            </p>
-            <p class="text-muted">has completed</p>
-            <p class="text-xl font-semibold">Practical TypeScript</p>
+          <div class="min-w-0 flex-1 basis-56">
+            <h2 class="truncate font-semibold">{{ gradeTask.title }}</h2>
             <p class="text-muted text-xs">
-              11 hours · 10 lessons · graded final project
+              {{ gradeTask.course }} · due {{ gradeTask.due }} ·
+              <span data-graded
+                >{{ posted.length }} of {{ submissions.length }} graded</span
+              >
             </p>
           </div>
-          <div
-            class="grid grid-cols-2 items-end gap-6 text-xs @max-md:grid-cols-1"
+          <div class="flex flex-auto items-center gap-1 @min-md:flex-none">
+            <button
+              type="button"
+              class="btn btn-ghost px-2"
+              aria-label="Previous student"
+              (click)="goStu(-1)"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <select
+              class="input min-w-0 @min-md:w-48 @min-md:flex-none"
+              aria-label="Student"
+              (change)="pickStu($event)"
+            >
+              @for (s of submissions; track s.id) {
+                <option [value]="String($index)" [selected]="$index === stu">
+                  {{ s.name }}{{ posted.includes(s.id) ? " ✓" : "" }}
+                </option>
+              }
+            </select>
+            <button
+              type="button"
+              class="btn btn-ghost px-2"
+              aria-label="Next student"
+              (click)="goStu(1)"
+              data-next
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          </div>
+        </header>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_21rem] @max-3xl:grid-cols-[minmax(0,1fr)]"
+        >
+          <article
+            class="grid grid-rows-[auto_minmax(0,1fr)] gap-3 p-5 @max-md:p-4"
           >
-            <div class="grid gap-1">
-              <span
-                class="font-display border-border border-b pb-1 text-lg italic"
-                >{{ tutors[1] }}</span><span class="text-muted"
-                >Instructor</span
-              >
-            </div>
-            <div class="grid gap-1">
-              <span class="num border-border border-b pb-1 text-lg"
-                >9 December 2026</span
-              ><span class="text-muted">Date issued</span>
-            </div>
-          </div>
-          <span
-            class="bg-accent text-on-accent absolute -top-4 right-6 grid size-14 place-items-center rounded-full shadow @max-md:size-11"
-            aria-hidden="true"
-            ><icon name="lucide:award" class="size-7"
-          /></span>
-        </article>
-        <aside class="grid gap-4">
-          <div class="grid gap-2">
-            <p class="font-semibold">Verify this certificate</p>
-            <div
-              class="rounded-theme border-border bg-surface flex items-center gap-2 border p-2"
-            >
-              <code class="num min-w-0 flex-1 truncate font-mono text-xs">{{
-                certId
-              }}</code>
-              <button
-                type="button"
-                class="btn btn-ghost px-2.5 py-1 text-xs"
-                (click)="copyId()"
-              >
-                @if (copied) {
-                  <icon
-                    name="lucide:check"
-                    class="text-success size-3.5"
-                  />Copied
-                } @else {
-                  <icon name="lucide:copy" class="size-3.5" />Copy ID
-                }
-              </button>
-            </div>
-            <p class="text-muted text-xs">
-              Anyone can check it at lumen.example/verify.
-            </p>
-          </div>
-          <div class="grid gap-2">
-            <button type="button" class="btn btn-primary">
-              <icon name="lucide:share-2" class="size-4" />Add to profile
-            </button>
-            <button type="button" class="btn btn-ghost">
-              <icon name="lucide:download" class="size-4" />Download PDF
-            </button>
-          </div>
-          <div class="grid gap-2">
-            <p class="font-semibold">Skills shown</p>
-            <div class="flex flex-wrap gap-1.5">
-              @for (s of skills; track s) {
-                <span class="bg-surface-2 rounded-full px-2.5 py-1 text-xs">{{
-                  s
-                }}</span>
+            <div class="flex items-center gap-3">
+              <span [class]="disc(stu)">{{ initials(sub.name) }}</span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-semibold" data-student>
+                  {{ sub.name }}
+                </p>
+                <p class="text-muted truncate text-xs">
+                  Submitted {{ sub.at }} · {{ sub.words }} words
+                </p>
+              </div>
+              @if (sub.late) {
+                <span
+                  class="bg-warning-soft text-warning rounded-full px-2.5 py-0.5 text-xs font-medium"
+                  >Late</span
+                >
+              } @else if (isPosted) {
+                <span
+                  class="bg-success-soft text-success rounded-full px-2.5 py-0.5 text-xs font-medium"
+                  >Graded</span
+                >
               }
             </div>
-          </div>
-        </aside>
+            <div
+              class="rounded-theme border-border bg-surface grid h-56 content-start gap-3 overflow-y-auto border p-4 leading-relaxed @min-3xl:h-auto"
+              tabindex="0"
+              aria-label="Submission"
+            >
+              <p class="font-semibold">{{ gradeTask.title }}</p>
+              @for (para of sub.body; track para) {
+                <p>{{ para }}</p>
+              }
+            </div>
+          </article>
+          <aside
+            class="border-border grid content-start gap-4 border-l p-5 @max-3xl:border-t @max-3xl:border-l-0 @max-md:p-4"
+          >
+            <div class="flex items-baseline gap-2">
+              <p class="flex-1 font-semibold">Rubric</p>
+              @if (penalty) {
+                <span class="text-warning text-xs">−{{ penalty }} late</span>
+              }
+              <p class="t-h3 num font-semibold" data-total>
+                {{ finalPts
+                }}<span class="text-muted text-sm font-normal"
+                  >/{{ maxPts }}</span
+                >
+              </p>
+            </div>
+            @for (c of rubric; track c.id) {
+              <div class="grid gap-1.5" role="group" [aria-label]="c.name">
+                <div class="flex items-baseline gap-2">
+                  <b class="flex-1">{{ c.name }}</b>
+                  <span class="num text-muted text-xs"
+                    >{{ ptsOf(c.id) }}/{{ c.ratings[0].pts }}</span
+                  >
+                </div>
+                <p class="text-muted text-xs">{{ c.desc }}</p>
+                <div class="grid grid-cols-4 gap-1">
+                  @for (r of c.ratings; track r.label) {
+                    <button
+                      type="button"
+                      [class]="cellCls(c.id, $index)"
+                      [aria-pressed]="mine[c.id] === $index"
+                      [aria-label]="
+                        c.name + ': ' + r.label + ', ' + r.pts + ' points'
+                      "
+                      (click)="rate(c.id, $index)"
+                    >
+                      <b class="num">{{ r.pts }}</b><span class="text-[11px]">{{
+                        r.label
+                      }}</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+            <label class="grid gap-1 text-xs font-medium"
+              >Comment to student<textarea
+                class="input min-h-16"
+                rows="2"
+                placeholder="What worked, what to try next"
+                [value]="comments[sub.id] ?? ''"
+                (input)="onComment($event)"
+              ></textarea>
+            </label>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!complete"
+              (click)="submitGrade()"
+              data-submit
+            >
+              {{ isPosted ? "Update grade" : "Submit and next" }}
+            </button>
+            <p class="text-muted min-h-8 text-xs" aria-live="polite">
+              {{
+                gradeMsg || (complete ? "" : "Rate every criterion to submit.")
+              }}
+            </p>
+          </aside>
+        </div>
       </div>
     }
   </section>

@@ -366,16 +366,69 @@ export const shipOptions = [
   { id: "exp", label: "Express", note: "1–2 business days", price: "$12.00" },
 ];
 
-// drill: a settings hierarchy
-export const settingsTree: Record<string, string[]> = {
-  Settings: ["General", "Privacy", "Notifications", "Display"],
-  General: ["About", "Software update", "Language & region", "Storage"],
-  Privacy: ["Location services", "Camera", "Microphone", "Tracking"],
-  "Location services": ["Maps", "Weather", "Camera roll"],
-  Notifications: ["Previews", "Scheduled summary", "Focus"],
-  Display: ["Appearance", "Text size", "Night shift"],
-  "Language & region": ["Language", "Region", "Calendar"],
-};
+// minimap: one long guide, as blocks the overview strip draws to scale
+export type MapBlock = { k: "h" | "p" | "code"; t: string };
+export const mapTitle = "Webhooks guide";
+export const mapDoc: MapBlock[] = [
+  { k: "h", t: "Receiving events" },
+  {
+    k: "p",
+    t: "Every event is a POST to your endpoint with a JSON body and a signature header. Answer with any 2xx within ten seconds; anything else counts as a failure and the delivery is retried.",
+  },
+  {
+    k: "p",
+    t: "Keep the handler small: verify the signature, store the event, answer 200, then do the real work from a queue. Slow handlers are the usual cause of retries that look like duplicates.",
+  },
+  { k: "h", t: "Verifying signatures" },
+  {
+    k: "p",
+    t: "The signature header holds a timestamp and an HMAC of the timestamp joined to the raw body. Compute the same HMAC with your endpoint secret and compare in constant time before trusting the payload.",
+  },
+  {
+    k: "code",
+    t: "const sig = req.headers['forge-signature'];\nconst ok = verify(rawBody, sig, process.env.WEBHOOK_SECRET);\nif (!ok) return res.status(400).end();",
+  },
+  {
+    k: "p",
+    t: "Reject events whose timestamp is more than five minutes old. A replayed request carries a valid signature, so the timestamp is what stops it.",
+  },
+  { k: "h", t: "Retries and ordering" },
+  {
+    k: "p",
+    t: "Failed deliveries are retried with exponential backoff for three days: after a minute, five minutes, half an hour, then every few hours. The dashboard shows each attempt and its response.",
+  },
+  {
+    k: "p",
+    t: "Events can arrive out of order and more than once. Use the event id to drop duplicates, and the object's updated time rather than arrival order to decide which state wins.",
+  },
+  { k: "h", t: "Event types" },
+  {
+    k: "p",
+    t: "Subscribe only to the types you handle. payment.succeeded and payment.failed cover most checkouts; payout.paid and payout.failed matter once you move money out; dispute.created needs a human within days.",
+  },
+  {
+    k: "code",
+    t: "switch (event.type) {\n  case 'payment.succeeded': return fulfil(event.data);\n  case 'dispute.created': return alertTeam(event.data);\n  default: return; // ignore the rest\n}",
+  },
+  { k: "h", t: "Testing locally" },
+  {
+    k: "p",
+    t: "The CLI forwards live test events to localhost and prints a temporary secret for that session. Trigger any event type from the CLI to see how your handler answers before you deploy.",
+  },
+  {
+    k: "p",
+    t: "Replay a failed delivery from the dashboard once the fix is out. Replays use the original event id, so a handler that drops duplicates stays safe.",
+  },
+  { k: "h", t: "Going live" },
+  {
+    k: "p",
+    t: "Live and test endpoints have separate secrets. Rotate a secret by adding the new one, deploying, then expiring the old one; for a day both signatures are sent so nothing fails in between.",
+  },
+  {
+    k: "p",
+    t: "Watch the failure rate for the first week. An endpoint that fails for three days straight is disabled, and the account owner gets an email naming it.",
+  },
+];
 
 // tree: a docs sidebar
 export type Node = { name: string; kids?: Node[] };

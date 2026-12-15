@@ -354,21 +354,92 @@ export const stations = [
 ];
 export const radioNow = "10:42"; // ponytail: fixed clock so server and browser renders match
 
-// wrapped: a year in review, one card at a time
-export const wrapped = {
-  year: 2026,
-  minutes: 48_210,
-  topGenre: "Coastal indie",
-  topArtists: [
-    "Halcyon Drift",
-    "Ines Morrow",
-    "The Quiet Fleet",
-    "Rafe Kalder",
-    "Lou Brandt",
-  ],
-  topSong: { t: "Salt Lines", a: "Halcyon Drift", plays: 312 },
-  percentile: 2,
+// setlist: one tour, what was played at each show (song ids into setSongs)
+export const setTour = { artist: "Halcyon Drift", name: "Low Tide Tour 2026" };
+export const setSongs: Record<string, { t: string; cover?: string }> = {
+  salt: { t: "Salt Lines" },
+  radio: { t: "Low Tide Radio" },
+  harbour: { t: "Harbour Lights" },
+  boats: { t: "Paper Boats" },
+  under: { t: "Undertow" },
+  shore: { t: "Shore Leave" },
+  glass: { t: "Glass Coast" },
+  swell: { t: "Northern Swell" },
+  drift: { t: "Driftwood" },
+  vane: { t: "Weather Vane" },
+  kites: { t: "Kites over Brine" },
+  ferry: { t: "Slow Ferry" },
+  lantern: { t: "Lanterns", cover: "Ines Morrow" },
+  fleet: { t: "Quiet Water", cover: "The Quiet Fleet" },
 };
+const setVenues = [
+  "The Lantern Hall",
+  "Harbour Ballroom",
+  "Old Mill Theatre",
+  "Pier Pavilion",
+];
+const setDates = ["Nov 28", "Dec 1", "Dec 4", "Dec 6"];
+const setMain = [
+  [
+    "radio",
+    "harbour",
+    "boats",
+    "glass",
+    "under",
+    "drift",
+    "swell",
+    "vane",
+    "shore",
+  ],
+  [
+    "radio",
+    "harbour",
+    "glass",
+    "boats",
+    "kites",
+    "under",
+    "swell",
+    "drift",
+    "vane",
+  ],
+  [
+    "radio",
+    "glass",
+    "harbour",
+    "under",
+    "boats",
+    "drift",
+    "lantern",
+    "swell",
+    "vane",
+    "shore",
+  ],
+  [
+    "harbour",
+    "radio",
+    "glass",
+    "boats",
+    "under",
+    "ferry",
+    "drift",
+    "swell",
+    "vane",
+  ],
+];
+const setEncore = [
+  ["fleet", "salt"],
+  ["shore", "salt"],
+  ["kites", "salt"],
+  ["shore", "kites", "salt"],
+];
+export const setShows = fakeList(7761, 4, (f, i) => ({
+  id: "s" + i,
+  city: f.location.city(),
+  venue: setVenues[i],
+  date: setDates[i] + ", 2026",
+  main: setMain[i],
+  encore: setEncore[i],
+}));
 
 // releases: out now and upcoming
 export const releases = [
