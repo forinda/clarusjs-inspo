@@ -54,6 +54,7 @@ export type SectionKind =
   | "automation"
   | "files"
   | "aichat"
+  | "helpbot"
   | "forex"
   | "clocks"
   | "wayfinding"
@@ -3415,6 +3416,111 @@ export const catalog: Record<
       },
     ],
   },
+  helpbot: {
+    label: "Website helper bots",
+    variants: [
+      {
+        id: "launcher",
+        label: "Launcher with proactive greeting",
+        note: "A corner bubble with an unread badge and a proactive greeting plus reply chips (Intercom, Drift): a question already asked gets far more replies than an empty launcher. One tap dismisses it, and opening the chat clears the badge.",
+      },
+      {
+        id: "home",
+        label: "Messenger home screen",
+        note: "Open the widget on a home, not a blank chat (Intercom Messenger, HubSpot): last conversation, help search and a status card answer most visits before anyone types. Home, Messages and Help tabs switch with arrow keys.",
+      },
+      {
+        id: "answer",
+        label: "AI answer with cited sources",
+        note: "The bot answers from the help centre and footnotes every claim (Intercom Fin, Zendesk AI): a numbered citation opens the exact passage, so visitors can check it. A thumbs-down asks why, which is what feeds the content team.",
+      },
+      {
+        id: "helpcenter",
+        label: "Help centre with an AI answer box",
+        note: "A full-page help centre where the search box answers first and lists the articles under it (Zendesk Guide, Intercom Help Center): the summary handles the quick question, the article list the long one. Topics filter the list.",
+      },
+      {
+        id: "askai",
+        label: "Docs “Ask AI” side panel",
+        note: "On a docs site the assistant docks beside the page rather than covering it (Kapa.ai, Mintlify): the answer carries a copyable code block and links to the sections it read, so developers keep their place.",
+      },
+      {
+        id: "finder",
+        label: "Product finder quiz",
+        note: "Three tappable questions, then two or three matches with a reason each (Shopify quiz apps, Shopify Inbox): a guided choice converts better than a search box when shoppers don't know the product names. Back keeps earlier answers.",
+      },
+      {
+        id: "booking",
+        label: "Booking bot with time slots",
+        note: "Service, day, slot, details, confirmed, all inside the chat (Calendly embeds, clinic booking bots): days with no slots are disabled rather than empty, and the email is validated before the booking goes through.",
+      },
+      {
+        id: "tracking",
+        label: "Order tracking bot",
+        note: "Order number and email in, a delivery timeline out, with the next sensible actions (Shopify Inbox, Gorgias): redirecting to a pickup point from the chat saves a ticket that would otherwise go to a person.",
+      },
+      {
+        id: "lead",
+        label: "Book-a-demo qualification",
+        note: "Three questions route the visitor (Drift, HubSpot chatflows): small teams get a self-serve trial, larger ones a rep's calendar. Asking before booking keeps sales calendars for buyers; showing the route keeps it honest.",
+      },
+      {
+        id: "handoff",
+        label: "Handoff with queue position",
+        note: "When the bot can't act, it hands over with a summary and shows the queue position and wait time counting down (Zendesk, Intercom): visible progress is what keeps people waiting instead of opening a second ticket.",
+      },
+      {
+        id: "offline",
+        label: "Offline: leave a message",
+        note: "Out of hours the widget says so, shows opening hours and takes a message with an email to reply to (Crisp, Tidio): a promise of a reply time beats a bot pretending someone is there. The form validates before it sends.",
+      },
+      {
+        id: "multilingual",
+        label: "Multilingual with RTL",
+        note: 'The widget follows the visitor\'s language, including right-to-left (Intercom, Zendesk): switching flips layout with dir="rtl" and logical spacing, not just the strings. The picker names each language in its own script.',
+      },
+      {
+        id: "consent",
+        label: "Consent before chatting",
+        note: "A short notice before the first message: what's stored, that an AI replies first, and what not to share (GDPR-minded widgets such as Crisp and Tidio). The composer unlocks on accept; declining offers email instead of a dead end.",
+      },
+      {
+        id: "carousel",
+        label: "Quick replies and carousels",
+        note: "Chips for the likely next step and a swipeable card carousel for results (Messenger-style bots, Tidio): tapping beats typing on small screens, and cards keep products in the chat instead of sending visitors away.",
+      },
+      {
+        id: "upload",
+        label: "Screenshot and file upload",
+        note: "Attach or drop a screenshot with a preview, size check and progress (Intercom, Crisp): a picture of the problem replaces three rounds of “what do you see?”. Files over the limit are refused with the limit named.",
+      },
+      {
+        id: "csat",
+        label: "CSAT rating at the end",
+        note: "Rate the chat with five faces, then one tap on why, then an optional comment (Intercom, Zendesk CSAT): asking inside the closed conversation gets more answers than a follow-up email, and the reason chips change with the score.",
+      },
+      {
+        id: "inline",
+        label: "Embedded inline on a page",
+        note: "The chat lives in the page, not over it, on a contact-sales page (HubSpot embedded chat, Intercom inline): no launcher to find, and suggested questions sit where a form would be. Good for pages whose whole job is the conversation.",
+      },
+      {
+        id: "mobile",
+        label: "Mobile bottom sheet",
+        note: "On phones the widget opens as a bottom sheet at half height, dragged or tapped up to full (Shopify Inbox, Tidio mobile): the page stays visible behind it, and the chips sit in the thumb zone.",
+      },
+      {
+        id: "minimised",
+        label: "Minimised to a pill",
+        note: "A chat in progress folds to a pill that shows the latest reply and an unread count (Zendesk Web Widget, LiveChat): visitors keep browsing without losing the conversation. Close asks first, and offers minimise instead.",
+      },
+      {
+        id: "context",
+        label: "Cart-aware helper",
+        note: "The helper knows the page: on checkout it lists the cart and offers questions about each item (Shopify Inbox, Gorgias): answering the doubt that's blocking the purchase, right where it's blocking, rescues the sale.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -3484,6 +3590,7 @@ const groupList: [string, string[]][] = [
       "automation",
       "files",
       "aichat",
+      "helpbot",
       "clocks",
     ],
   ],
@@ -3776,6 +3883,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "automation",
     "files",
     "aichat",
+    "helpbot",
     "clocks",
     "wayfinding",
     "filters",
