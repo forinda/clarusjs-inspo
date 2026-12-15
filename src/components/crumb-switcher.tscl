@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { tree, icons, uid } from "~/data/wayfinding.ts";
+  import { tree, icons } from "~/data/wayfinding.ts";
+  // uid: unique per instance (page-preview passes ns + section id); ids wire the combobox.
+  const { uid = "" } = defProps<{ uid?: string | number }>();
+  const cid = "cs" + uid;
   // Path switcher: each level of the breadcrumb is also a menu of its siblings (team, project, environment),
   // as in deployment and repo tools. Picking a sibling resets the levels below it to that item's defaults.
   // Menus filter as you type; arrows move, Enter picks, Escape closes.
@@ -22,7 +25,7 @@
           o.toLowerCase().includes(q.toLowerCase()),
         ),
   );
-  const optId = (i: number) => uid + "-o" + i;
+  const optId = (i: number) => cid + "-o" + i;
   // closing removes the focused search box: give focus back to that level's switch button
   const refocus = (root: Element | null, lvl: number) =>
     root?.querySelectorAll<HTMLElement>("[data-switch]")[lvl]?.focus();
@@ -128,7 +131,7 @@
                 role="combobox"
                 aria-expanded="true"
                 aria-autocomplete="list"
-                [aria-controls]="uid + '-list'"
+                [aria-controls]="cid + '-list'"
                 [aria-activedescendant]="matches.length ? optId(hi) : null"
                 [aria-label]="
                   'Find ' + ['team', 'project', 'environment'][$index]
@@ -138,7 +141,7 @@
                 [use]="focusEl"
                 data-find
               />
-              <ul class="grid" role="listbox" [id]="uid + '-list'">
+              <ul class="grid" role="listbox" [id]="cid + '-list'">
                 @for (o of matches; track o) {
                   <!-- Combobox model: focus stays in the search box, aria-activedescendant names the active option. -->
                   <li
