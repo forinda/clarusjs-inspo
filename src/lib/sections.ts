@@ -2047,6 +2047,61 @@ export const catalog: Record<
         label: "New-hire checklist",
         note: "Phases with progress and owners; open phases start expanded.",
       },
+      {
+        id: "profile",
+        label: "Employee profile",
+        note: "BambooHR and Rippling: one record in tabs (personal, job, time off, documents); arrow keys move tabs, documents to sign carry a count.",
+      },
+      {
+        id: "pipeline",
+        label: "Hiring pipeline",
+        note: "Ashby and Greenhouse: a column per stage with days in stage and score; advance or reject in place, rejected ones restorable.",
+      },
+      {
+        id: "review",
+        label: "Self review",
+        note: "Lattice and Culture Amp: a 5-step scale per competency as a radio group with arrow keys; submit waits for every rating and a real example.",
+      },
+      {
+        id: "kudos",
+        label: "Kudos wall",
+        note: "Bonusly: a monthly allowance, points tied to a company value, and a public feed others can cheer. Amounts over what's left are disabled.",
+      },
+      {
+        id: "pulse",
+        label: "Engagement results",
+        note: "Culture Amp: eNPS plus favourable, neutral and unfavourable per question with the change since last time; filter by team, lowest first.",
+      },
+      {
+        id: "expenses",
+        label: "Expense report",
+        note: "Expensify and Ramp: policy checks inline on the line they concern (missing receipt, meal over limit needs a reason); submit counts what's left to fix.",
+      },
+      {
+        id: "clock",
+        label: "Time clock",
+        note: "Homebase and Deputy: one big next action (clock in, break, clock out), hours worked so far, and today's punches with lateness flagged.",
+      },
+      {
+        id: "comp",
+        label: "Merit raises",
+        note: "Pave and Carta: each raise shown inside the role's pay band with compa-ratio, against a shared budget that turns red when spent.",
+      },
+      {
+        id: "oneonone",
+        label: "1:1 agenda",
+        note: "Fellow and Lattice 1:1s: a shared agenda either side adds to, tick off as discussed, promote a point to an action item; private notes stay private.",
+      },
+      {
+        id: "benefits",
+        label: "Benefits enrollment",
+        note: "Gusto and Justworks: plan cards show your monthly cost, coverage tier changes it, and the summary gives the per-paycheck number people decide on.",
+      },
+      {
+        id: "skills",
+        label: "Skills matrix",
+        note: "Team skills grid: click a cell to set a level; the footer counts who can teach each skill and flags any with fewer than two.",
+      },
     ],
   },
   transport: {
