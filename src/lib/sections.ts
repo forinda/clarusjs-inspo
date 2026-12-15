@@ -234,6 +234,66 @@ export const catalog: Record<
         label: "Feature checklist",
         note: "Copy left, long checklist right. Everything visible; suits a single-plan message (25% of pricing pages hide features).",
       },
+      {
+        id: "accordion",
+        label: "Accordion + visual",
+        note: "One feature open at a time, its screenshot beside it. Tabs that still read top to bottom; on phones the visual moves inside the open item.",
+      },
+      {
+        id: "index",
+        label: "Feature index",
+        note: "A long list of feature names; pointing at one swaps the preview. Shows breadth at a glance, depth on demand, as support-platform sites do.",
+      },
+      {
+        id: "oldnew",
+        label: "Old way / new way",
+        note: "One toggle flips the same chores from pain to fix. The reader supplies the 'before' from memory, so the contrast lands harder than a feature list.",
+      },
+      {
+        id: "roles",
+        label: "Pick your role",
+        note: "Role chips re-cut the same product for each buyer. Use when several teams buy it and each needs a different first reason.",
+      },
+      {
+        id: "metrics",
+        label: "Metric-led",
+        note: "Each feature leads with the outcome it moves, with a source line under it. Numbers before names, for buyers who have to justify the spend.",
+      },
+      {
+        id: "widgets",
+        label: "Live widget bento",
+        note: "Each tile is the feature, working: drag a threshold, toggle a segment, pick a format. Trying beats reading about it.",
+      },
+      {
+        id: "shortcuts",
+        label: "Keyboard shortcuts",
+        note: "Keys listed beside a panel that reacts to them. For tools sold on speed to people who live in them; rows are tappable on phones.",
+      },
+      {
+        id: "changelog",
+        label: "Changelog feed",
+        note: "Features as dated releases, filterable by type. Proves the product is moving, which a static grid can't.",
+      },
+      {
+        id: "hotspots",
+        label: "Annotated screenshot",
+        note: "Numbered dots on one screenshot, a note per dot, stepped in order. A guided tour without a video; keep it to 3–5 dots.",
+      },
+      {
+        id: "carousel",
+        label: "Card carousel",
+        note: "Feature cards with visuals in a snap-scrolling row. Many features in little height, but later cards get fewer views.",
+      },
+      {
+        id: "categories",
+        label: "Grouped, expandable",
+        note: "Features grouped into a few jobs, four shown per group and the rest a click away. A long list that still scans.",
+      },
+      {
+        id: "search",
+        label: "Searchable directory",
+        note: "Search and filter every feature, with the plan it's on. Answers 'can it do X?' directly, and an empty result turns into a request.",
+      },
     ],
   },
   stats: {
