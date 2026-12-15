@@ -1,0 +1,774 @@
+<script lang="ts">
+  // Data-table variants you work in, not just read: inline edits, an add row, reorder, a keyboard grid,
+  // a detail panel, a tree with roll-ups and a frozen first column.
+  import {
+    accounts,
+    activity,
+    backlog,
+    budget,
+    budgetCols,
+    ledger,
+    monthly,
+    MONTHS,
+    PLANS,
+    type Account,
+  } from "~/data/table.ts";
+
+  const { variant = "inline", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const th = "px-4 py-2.5 text-left text-xs font-medium text-muted";
+  const frame = "rounded-theme border-border bg-bg overflow-hidden border";
+  const iconBtn =
+    "grid size-7 place-items-center rounded-[calc(var(--radius)/1.5)] text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-30";
+  const focusSoon = (sel: string) =>
+    setTimeout(
+      () =>
+        document
+          .querySelector<HTMLElement>(sel)
+          ?.focus({ preventScroll: true }),
+      0,
+    );
+  const ns = (s: string) => s + "-" + (uid || "t");
+
+  // inline: click a cell, Enter saves, Escape cancels
+  let rows = state<Account[]>(accounts.slice(0, 6));
+  let editing = state(""); // "<id>:<field>"
+  let draft = state("");
+  let saved = state("");
+  const startEdit = (a: Account, key: "name" | "owner") => {
+    editing = a.id + ":" + key;
+    draft = a[key];
+    focusSoon("#" + ns("edit"));
+  };
+  const commit = () => {
+    if (!editing) return;
+    const [id, key] = editing.split(":");
+    const v = draft.trim();
+    if (v) rows = rows.map((r) => (r.id === id ? { ...r, [key]: v } : r));
+    saved = v ? "Saved" : "Empty values are not saved";
+    editing = "";
+    focusSoon(`[data-cell="${id}:${key}"]`);
+  };
+  const onEditKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") commit();
+    if (e.key === "Escape") {
+      const at = editing;
+      editing = "";
+      focusSoon(`[data-cell="${at}"]`);
+    }
+  };
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+  const isEditing = (a: Account, key: string) => editing === a.id + ":" + key;
+
+  // add: an inline new-row form with validation
+  let list = state<Account[]>(accounts.slice(0, 4));
+  let nName = state("");
+  let nPlan = state<Account["plan"]>("Pro");
+  let nSeats = state("5");
+  let err = state<{ name?: string; seats?: string }>({});
+  let fresh = state("");
+  const addRow = () => {
+    const name = nName.trim();
+    const seats = Number(nSeats);
+    const e: { name?: string; seats?: string } = {};
+    if (!name) e.name = "Name the account";
+    else if (list.some((r) => r.name.toLowerCase() === name.toLowerCase()))
+      e.name = "That account already exists";
+    if (!Number.isInteger(seats) || seats < 1) e.seats = "1 or more";
+    err = e;
+    if (e.name || e.seats) return;
+    const id = "n" + list.length;
+    list = [
+      ...list,
+      {
+        id,
+        name,
+        owner: "You",
+        plan: nPlan,
+        status: "Trial",
+        region: "EMEA",
+        mrr: 0,
+        seats,
+        growth: 0,
+      },
+    ];
+    fresh = id;
+    nName = "";
+    nSeats = "5";
+    focusSoon("#" + ns("new-name"));
+  };
+  const errText = derived(() =>
+    [err.name, err.seats ? "Seats: " + err.seats : ""]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  const onName = (e: Event) => (nName = (e.target as HTMLInputElement).value);
+  const onSeats = (e: Event) => (nSeats = (e.target as HTMLInputElement).value);
+  const onPlan = (e: Event) =>
+    (nPlan = (e.target as HTMLSelectElement).value as Account["plan"]);
+
+  // reorder: drag a row, or use the arrow buttons / Alt+Arrow
+  let order = state<string[]>([...backlog]);
+  let dragFrom = state(-1);
+  let moved = state("");
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= order.length || from === to) return;
+    const next = [...order];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    order = next;
+    moved = `${item} moved to position ${to + 1}`;
+  };
+  const moveBy = (i: number, d: number) => {
+    move(i, i + d);
+    focusSoon(`[data-rank="${i + d}"] [data-handle]`);
+  };
+  const onHandleKey = (e: KeyboardEvent, i: number) => {
+    if (!e.altKey) return;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      moveBy(i, e.key === "ArrowUp" ? -1 : 1);
+    }
+  };
+  const onDragStart = (e: DragEvent, i: number) => {
+    dragFrom = i;
+    e.dataTransfer?.setData("text/plain", String(i));
+  };
+  const onDragOver = (e: DragEvent) => e.preventDefault();
+  const onDrop = (e: DragEvent, i: number) => {
+    e.preventDefault();
+    move(dragFrom, i);
+    dragFrom = -1;
+  };
+
+  // grid: arrow keys move, Enter edits, totals follow
+  let sheet = state(budget.map((b) => [...b.q]));
+  let at = state([0, 0]);
+  let typing = state(false);
+  let cellDraft = state("");
+  const rowTotal = (r: number) => sheet[r].reduce((s, v) => s + v, 0);
+  const colTotal = (c: number) => sheet.reduce((s, r) => s + r[c], 0);
+  const grand = derived(() => sheet.flat().reduce((s, v) => s + v, 0));
+  const isAt = (r: number, c: number) => at[0] === r && at[1] === c;
+  const goCell = (r: number, c: number) => {
+    at = [r, c];
+    focusSoon(`[data-grid="${ns("g")}"] [data-cell="${r}-${c}"]`);
+  };
+  const onGridKey = (e: KeyboardEvent) => {
+    if (typing) return;
+    const [r, c] = at;
+    const R = sheet.length - 1;
+    const C = budgetCols.length - 1;
+    const map: Record<string, [number, number]> = {
+      ArrowUp: [r > 0 ? r - 1 : 0, c],
+      ArrowDown: [r < R ? r + 1 : R, c],
+      ArrowLeft: [r, c > 0 ? c - 1 : 0],
+      ArrowRight: [r, c < C ? c + 1 : C],
+      Home: [r, 0],
+      End: [r, C],
+    };
+    if (map[e.key]) {
+      e.preventDefault();
+      goCell(map[e.key][0], map[e.key][1]);
+    } else if (e.key === "Enter" || e.key === "F2") {
+      e.preventDefault();
+      editCell(r, c);
+    }
+  };
+  const onCellDraft = (e: Event) =>
+    (cellDraft = (e.target as HTMLInputElement).value);
+  const onCellKey = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const [r, c] = at;
+    const v = Number(cellDraft.replace(/[^\d.]/g, ""));
+    if (e.key === "Enter" && Number.isFinite(v))
+      sheet = sheet.map((row, i) =>
+        i === r ? row.map((x, k) => (k === c ? v : x)) : row,
+      );
+    typing = false;
+    goCell(r, c);
+  };
+  const lines = budget.map((b, r) => ({ line: b.line, r }));
+  const quarters = budgetCols.map((c, k) => ({ c, k }));
+  const editCell = (r: number, c: number) => {
+    at = [r, c];
+    typing = true;
+    cellDraft = String(sheet[r][c]);
+    focusSoon("#" + ns("cell"));
+  };
+  const cellCls = (r: number, c: number) =>
+    "num px-3 py-2 text-right outline-none " +
+    (isAt(r, c) ? "ring-2 ring-inset ring-accent bg-accent-soft/40" : "");
+
+  // detail: a row opens a side panel
+  let openId = state("");
+  const current = derived(() => accounts.find((a) => a.id === openId));
+  const openRow = (id: string) => {
+    openId = id;
+    focusSoon("#" + ns("panel"));
+  };
+  const closePanel = () => {
+    const id = openId;
+    openId = "";
+    focusSoon(`[data-open="${id}"]`);
+  };
+  const step = (d: number) => {
+    const i = accounts.findIndex((a) => a.id === openId) + d;
+    if (i >= 0 && i < accounts.length) openId = accounts[i].id;
+  };
+  const isFirst = derived(() => accounts[0].id === openId);
+  const isLast = derived(() => accounts[accounts.length - 1].id === openId);
+  const onPanelKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closePanel();
+  };
+  const feed = (a: Account) =>
+    activity.slice(0, 2 + (a.seats % 3)).map((t, i) => ({
+      t,
+      when: i + 1 + "d ago",
+    }));
+
+  // tree: parents roll up their children
+  let shut = state<string[]>(["6200"]);
+  const kids = (id: string) => ledger.filter((l) => l.parent === id);
+  const sum = (id: string): number => {
+    const own = ledger.find((l) => l.id === id)?.amount ?? 0;
+    return own + kids(id).reduce((s, k) => s + sum(k.id), 0);
+  };
+  const depth = (id: string): number => {
+    const p = ledger.find((l) => l.id === id)?.parent;
+    return p ? depth(p) + 1 : 0;
+  };
+  const hidden = (id: string): boolean => {
+    const p = ledger.find((l) => l.id === id)?.parent ?? "";
+    return p ? shut.includes(p) || hidden(p) : false;
+  };
+  const visible = derived(() => ledger.filter((l) => !hidden(l.id)));
+  const parents = ledger.filter((l) => kids(l.id).length).map((l) => l.id);
+  const toggleNode = (id: string) =>
+    (shut = shut.includes(id) ? shut.filter((x) => x !== id) : [...shut, id]);
+  const indent = (id: string) => "padding-left:" + (16 + depth(id) * 20) + "px";
+  const expandedAttr = (id: string) =>
+    parents.includes(id) ? String(!shut.includes(id)) : undefined;
+  const expandAll = () => (shut = []);
+  const collapseAll = () => (shut = [...parents]);
+
+  // pinned: first column frozen, pick a month to total it
+  let month = state(11);
+  let scrolled = state(false);
+  const onScroll = (e: Event) =>
+    (scrolled = (e.target as HTMLElement).scrollLeft > 0);
+  const monthTotal = derived(() =>
+    monthly.reduce((s, r) => s + r.cells[month], 0),
+  );
+  const stick = derived(
+    () =>
+      "bg-bg sticky left-0 z-[1] px-4 py-2 text-left font-medium whitespace-nowrap " +
+      (scrolled
+        ? "shadow-[4px_0_6px_-4px_var(--border)] border-r border-border"
+        : ""),
+  );
+  const colCls = (m: number) =>
+    "num px-3 py-2 text-right " + (m === month ? "bg-accent-soft/60" : "");
+</script>
+
+<div [class]="frame">
+  @if (variant === "inline") {
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            <th [class]="th">Owner</th>
+            <th [class]="th + ' text-right'">MRR</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of rows; track a.id) {
+            <tr class="border-border border-b last:border-0">
+              @for (key of ["name", "owner"]; track key) {
+                <td class="px-2 py-1.5 whitespace-nowrap">
+                  @if (isEditing(a, key)) {
+                    <input
+                      [id]="ns('edit')"
+                      class="input w-full py-1"
+                      [value]="draft"
+                      [aria-label]="'Edit ' + key"
+                      (input)="onDraft($event)"
+                      (keydown)="onEditKey($event)"
+                      (blur)="commit()"
+                    />
+                  } @else {
+                    <button
+                      type="button"
+                      [data-cell]="a.id + ':' + key"
+                      [class]="
+                        'group hover:border-border flex w-full items-center gap-2 rounded-[calc(var(--radius)/1.5)] border border-transparent px-2 py-1 text-left ' +
+                        (key === 'name' ? 'font-medium' : 'text-muted')
+                      "
+                      (click)="startEdit(a, key === 'name' ? 'name' : 'owner')"
+                    >
+                      <span class="flex-1">{{
+                        key === "name" ? a.name : a.owner
+                      }}</span>
+                      <icon
+                        name="lucide:pencil"
+                        class="text-muted size-3.5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+                      />
+                    </button>
+                  }
+                </td>
+              }
+              <td class="num px-4 text-right">{{ money(a.mrr) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p
+      class="text-muted border-border border-t px-4 py-2 text-xs"
+      aria-live="polite"
+    >
+      {{
+        saved || "Click a name or owner to edit. Enter saves, Escape cancels."
+      }}
+    </p>
+  } @else if (variant === "add") {
+    <form
+      class="border-border bg-surface-2 flex flex-wrap items-start gap-2 border-b px-4 py-3"
+      (submit.prevent)="addRow()"
+    >
+      <div class="grid min-w-40 flex-1">
+        <input
+          [id]="ns('new-name')"
+          class="input py-1.5"
+          placeholder="New account"
+          aria-label="New account name"
+          [value]="nName"
+          [aria-invalid]="String(!!err.name)"
+          (input)="onName($event)"
+        />
+      </div>
+      <select
+        class="input w-auto flex-none py-1.5"
+        aria-label="Plan"
+        (change)="onPlan($event)"
+      >
+        @for (p of PLANS; track p) {
+          <option [value]="p" [selected]="p === nPlan">{{ p }}</option>
+        }
+      </select>
+      <div class="grid gap-1">
+        <input
+          class="input num w-20 flex-none py-1.5 text-right"
+          type="number"
+          min="1"
+          aria-label="Seats"
+          [value]="nSeats"
+          [aria-invalid]="String(!!err.seats)"
+          (input)="onSeats($event)"
+        />
+      </div>
+      <button class="btn btn-primary py-1.5">
+        <icon name="lucide:plus" class="size-4" /> Add
+      </button>
+      @if (err.name || err.seats) {
+        <p class="text-danger basis-full text-xs" role="alert">
+          {{ errText }}
+        </p>
+      }
+    </form>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Account</th>
+            <th [class]="th">Plan</th>
+            <th [class]="th + ' text-right'">Seats</th>
+            <th class="w-24"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of list; track a.id) {
+            <tr
+              [class]="
+                'border-border border-b ' +
+                (a.id === fresh ? 'bg-success-soft' : '')
+              "
+            >
+              <td class="px-4 py-2.5 font-medium">{{ a.name }}</td>
+              <td class="text-muted px-4 py-2.5">{{ a.plan }}</td>
+              <td class="num px-4 py-2.5 text-right">{{ a.seats }}</td>
+              <td class="px-4 py-2.5 text-right">
+                @if (a.id === fresh) {
+                  <span class="text-success text-xs font-medium">Added</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else if (variant === "reorder") {
+    <div
+      class="border-border flex items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <b class="text-sm">Roadmap priority</b>
+      <span class="text-muted text-xs @max-md:hidden"
+        >Drag, or focus a handle and press Alt+↑/↓</span
+      >
+    </div>
+    <table class="w-full text-sm">
+      <tbody>
+        @for (item of order; track $index) {
+          <tr
+            [class]="
+              'border-border border-b last:border-0 ' +
+              (dragFrom === $index ? 'opacity-50' : '')
+            "
+            [data-rank]="$index"
+            draggable="true"
+            (dragstart)="onDragStart($event, $index)"
+            (dragover)="onDragOver($event)"
+            (drop)="onDrop($event, $index)"
+            (dragend)="dragFrom = -1"
+          >
+            <td class="w-10 py-2 pl-2">
+              <button
+                type="button"
+                data-handle
+                class="text-muted hover:text-fg grid size-7 cursor-grab place-items-center"
+                [aria-label]="'Reorder ' + item + ', position ' + ($index + 1)"
+                (keydown)="onHandleKey($event, $index)"
+              >
+                <icon name="lucide:grip-vertical" class="size-4" />
+              </button>
+            </td>
+            <td class="text-muted num w-8 py-2 text-xs">{{ $index + 1 }}</td>
+            <td class="py-2 font-medium">{{ item }}</td>
+            <td class="w-20 py-2 pr-2">
+              <span class="flex justify-end gap-0.5">
+                <button
+                  type="button"
+                  [class]="iconBtn"
+                  aria-label="Move up"
+                  [disabled]="$index === 0"
+                  (click)="moveBy($index, -1)"
+                >
+                  <icon name="lucide:arrow-up" class="size-4" />
+                </button>
+                <button
+                  type="button"
+                  [class]="iconBtn"
+                  aria-label="Move down"
+                  [disabled]="$index === order.length - 1"
+                  (click)="moveBy($index, 1)"
+                >
+                  <icon name="lucide:arrow-down" class="size-4" />
+                </button>
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="sr-only" aria-live="polite">{{ moved }}</p>
+  } @else if (variant === "grid") {
+    <div class="overflow-x-auto">
+      <table
+        class="w-full text-sm"
+        role="grid"
+        aria-label="Budget"
+        [data-grid]="ns('g')"
+        (keydown)="onGridKey($event)"
+      >
+        <thead>
+          <tr class="border-border border-b">
+            <th [class]="th">Line</th>
+            @for (c of budgetCols; track c) {
+              <th [class]="th + ' text-right'">{{ c }}</th>
+            }
+            <th [class]="th + ' text-right'">Year</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of lines; track b.line) {
+            <tr class="border-border border-b">
+              <th class="px-4 py-2 text-left font-medium" scope="row">
+                {{ b.line }}
+              </th>
+              @for (q of quarters; track q.k) {
+                <td
+                  role="gridcell"
+                  [class]="cellCls(b.r, q.k)"
+                  [data-cell]="b.r + '-' + q.k"
+                  [tabindex]="isAt(b.r, q.k) && !typing ? 0 : -1"
+                  (click)="goCell(b.r, q.k)"
+                  (dblclick)="editCell(b.r, q.k)"
+                >
+                  @if (typing && isAt(b.r, q.k)) {
+                    <input
+                      [id]="ns('cell')"
+                      class="input num w-24 flex-none py-0.5 text-right"
+                      inputmode="numeric"
+                      [value]="cellDraft"
+                      aria-label="Edit value"
+                      (input)="onCellDraft($event)"
+                      (keydown)="onCellKey($event)"
+                    />
+                  } @else {
+                    {{ money(sheet[b.r][q.k]) }}
+                  }
+                </td>
+              }
+              <td class="num text-muted px-4 py-2 text-right">
+                {{ money(rowTotal(b.r)) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+        <tfoot>
+          <tr class="bg-surface-2 font-semibold">
+            <th class="px-4 py-2 text-left" scope="row">Total</th>
+            @for (c of budgetCols; track c) {
+              <td class="num px-3 py-2 text-right">
+                {{ money(colTotal($index)) }}
+              </td>
+            }
+            <td class="num px-4 py-2 text-right" data-grand>
+              {{ money(grand) }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="text-muted border-border border-t px-4 py-2 text-xs">
+      Arrow keys move, Enter edits, Enter again saves.
+    </p>
+  } @else if (variant === "detail") {
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] @max-2xl:grid-cols-1">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-border border-b">
+              <th [class]="th">Account</th>
+              <th [class]="th + ' @max-md:hidden'">Plan</th>
+              <th [class]="th + ' text-right'">MRR</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of accounts.slice(0, 8); track a.id) {
+              <tr
+                [class]="
+                  'border-border border-b last:border-0 ' +
+                  (openId === a.id ? 'bg-accent-soft/60' : 'hover:bg-surface')
+                "
+              >
+                <td class="px-2 py-1">
+                  <button
+                    type="button"
+                    class="w-full px-2 py-1.5 text-left font-medium"
+                    [data-open]="a.id"
+                    [aria-expanded]="String(openId === a.id)"
+                    (click)="openRow(a.id)"
+                  >
+                    {{ a.name }}
+                  </button>
+                </td>
+                <td class="text-muted px-4 @max-md:hidden">{{ a.plan }}</td>
+                <td class="num px-4 text-right">{{ money(a.mrr) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (current) {
+        <aside
+          [id]="ns('panel')"
+          tabindex="-1"
+          class="border-border bg-surface grid w-72 content-start gap-4 border-l p-4 outline-none @max-2xl:w-auto @max-2xl:border-t @max-2xl:border-l-0"
+          [aria-label]="current.name + ' details'"
+          (keydown)="onPanelKey($event)"
+        >
+          <div class="flex items-center gap-1">
+            <h3 class="flex-1 font-semibold">{{ current.name }}</h3>
+            <button
+              type="button"
+              [class]="iconBtn"
+              aria-label="Previous account"
+              [disabled]="isFirst"
+              (click)="step(-1)"
+            >
+              <icon name="lucide:chevron-up" class="size-4" />
+            </button>
+            <button
+              type="button"
+              [class]="iconBtn"
+              aria-label="Next account"
+              [disabled]="isLast"
+              (click)="step(1)"
+            >
+              <icon name="lucide:chevron-down" class="size-4" />
+            </button>
+            <button
+              type="button"
+              [class]="iconBtn"
+              aria-label="Close"
+              (click)="closePanel()"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </div>
+          <dl class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <dt class="text-muted text-xs">Owner</dt>
+              <dd>{{ current.owner }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted text-xs">Plan</dt>
+              <dd>{{ current.plan }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted text-xs">Seats</dt>
+              <dd class="num">{{ current.seats }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted text-xs">Region</dt>
+              <dd>{{ current.region }}</dd>
+            </div>
+          </dl>
+          <div class="grid gap-2">
+            <p class="text-muted text-xs font-medium">Activity</p>
+            @for (f of feed(current); track f.t) {
+              <p class="flex justify-between gap-3 text-sm">
+                <span>{{ f.t }}</span><span class="text-muted text-xs">{{
+                  f.when
+                }}</span>
+              </p>
+            }
+          </div>
+        </aside>
+      } @else {
+        <aside
+          class="border-border text-muted grid w-72 place-items-center border-l p-6 text-center text-sm @max-2xl:hidden"
+        >
+          Pick an account to see its details here.
+        </aside>
+      }
+    </div>
+  } @else if (variant === "tree") {
+    <div
+      class="border-border flex items-center justify-between gap-3 border-b px-4 py-2.5"
+    >
+      <b class="text-sm">Chart of accounts</b>
+      <span class="flex gap-3 text-sm">
+        <button type="button" class="text-accent" (click)="expandAll()">
+          Expand all
+        </button>
+        <button type="button" class="text-accent" (click)="collapseAll()">
+          Collapse all
+        </button>
+      </span>
+    </div>
+    <table class="w-full text-sm" role="treegrid" aria-label="Accounts">
+      <tbody>
+        @for (l of visible; track l.id) {
+          <tr
+            class="border-border border-b last:border-0"
+            [aria-level]="depth(l.id) + 1"
+            [aria-expanded]="expandedAttr(l.id)"
+          >
+            <td class="py-2" [style]="indent(l.id)">
+              @if (parents.includes(l.id)) {
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1.5 font-semibold"
+                  [data-node]="l.id"
+                  (click)="toggleNode(l.id)"
+                >
+                  <icon
+                    name="lucide:chevron-down"
+                    [class]="
+                      'text-muted size-4 transition-transform ' +
+                      (shut.includes(l.id) ? '-rotate-90' : '')
+                    "
+                  />
+                  {{ l.name }}
+                </button>
+              } @else {
+                <span class="inline-flex items-center gap-1.5 pl-5.5">{{
+                  l.name
+                }}</span>
+              }
+            </td>
+            <td class="text-muted num py-2 text-xs @max-md:hidden">
+              {{ l.id }}
+            </td>
+            <td
+              [class]="
+                'num py-2 pr-4 text-right ' +
+                (parents.includes(l.id) ? 'font-semibold' : '')
+              "
+            >
+              {{ money(sum(l.id)) }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    {{-- pinned --}}
+    <div
+      class="border-border flex items-center justify-between gap-3 border-b px-4 py-2.5 text-sm"
+    >
+      <b>Revenue by month</b>
+      <span class="text-muted num" aria-live="polite" data-month
+        >{{ MONTHS[month] }} total {{ money(monthTotal) }}</span
+      >
+    </div>
+    <div
+      class="max-h-[360px] overflow-x-auto overflow-y-auto"
+      (scroll)="onScroll($event)"
+    >
+      <table class="w-max min-w-full text-sm">
+        <thead class="bg-bg sticky top-0 z-[2]">
+          <tr class="border-border border-b">
+            <th [class]="stick + ' text-muted text-xs'">Account</th>
+            @for (m of MONTHS; track m) {
+              <th class="px-1 py-1.5 text-right">
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-[calc(var(--radius)/1.5)] px-2 py-1 text-xs font-medium ' +
+                    ($index === month
+                      ? 'bg-accent text-on-accent'
+                      : 'text-muted hover:bg-surface-2')
+                  "
+                  [aria-pressed]="String($index === month)"
+                  (click)="month = $index"
+                >
+                  {{ m }}
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of monthly; track r.name) {
+            <tr class="border-border border-b last:border-0">
+              <th [class]="stick" scope="row">{{ r.name }}</th>
+              @for (v of r.cells; track $index) {
+                <td [class]="colCls($index)">{{ money(v) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

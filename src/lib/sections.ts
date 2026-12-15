@@ -3267,6 +3267,81 @@ export const catalog: Record<
         label: "Subject enrolment",
         note: "A student list whose Subjects action opens a dropdown table of Taking boxes: core subjects locked, electives capped with the reason shown, and the same panel edits a selection with mixed states left alone.",
       },
+      {
+        id: "sortable",
+        label: "Sortable columns",
+        note: "Header buttons sort, a second click flips, and aria-sort says which way. Text sorts A to Z first, numbers largest first (Stripe, Linear).",
+      },
+      {
+        id: "columns",
+        label: "Column picker",
+        note: "A Columns menu shows or hides fields and keeps their order, with a count of what's showing. Let people trim a wide table to the job (Expensify, Airtable).",
+      },
+      {
+        id: "density",
+        label: "Row density",
+        note: "Compact, Default and Relaxed restyle every row's padding. Scanners want more rows, readers want air; let them choose (Gmail, Jasper grids).",
+      },
+      {
+        id: "search",
+        label: "Search with highlight",
+        note: "Search across account, owner and plan, with the match marked in each cell, a live count and an empty state that clears. Shows why a row matched (GitHub, Stripe).",
+      },
+      {
+        id: "faceted",
+        label: "Faceted filters",
+        note: "Dashed Status and Plan buttons open checkbox lists with counts; the count badge and Reset show what's applied. Filters that preview their result (Linear, shadcn tasks).",
+      },
+      {
+        id: "grouped",
+        label: "Group by",
+        note: "Pick a field to group by; each group folds and carries its count and MRR subtotal. The table becomes its own summary (Airtable, Notion).",
+      },
+      {
+        id: "range",
+        label: "Shift-click range",
+        note: "Tick one row, Shift-click another to take the run between, and a status bar sums the selection. The spreadsheet habit people already have (Gmail, Google Sheets).",
+      },
+      {
+        id: "bars",
+        label: "In-cell bars",
+        note: "Each row carries a bar scaled to the top value, re-ranked by the metric you pick; negative growth turns red. Read magnitude before digits (Google Analytics, Plausible).",
+      },
+      {
+        id: "inline",
+        label: "Inline editing",
+        note: "Click a cell to turn it into a field; Enter saves, Escape cancels and focus returns to the cell. Fixes a typo without a form (Airtable, Notion).",
+      },
+      {
+        id: "add",
+        label: "Add row",
+        note: "A form above the rows adds an account in place, checking for a name, duplicates and a seat count; the new row lights up. Data entry where the data lives (n8n tables, Airtable).",
+      },
+      {
+        id: "reorder",
+        label: "Drag to reorder",
+        note: "Rows drag by their handle, or move with arrow buttons and Alt+Arrow from the keyboard; rank numbers follow. For lists where order is the data (Linear backlog, Jira).",
+      },
+      {
+        id: "grid",
+        label: "Keyboard grid",
+        note: "A budget sheet with one focused cell: arrows and Home/End move, Enter edits, totals recompute. A role=grid that works like a spreadsheet (Google Sheets, Excel).",
+      },
+      {
+        id: "detail",
+        label: "Row detail panel",
+        note: "A row opens a side panel with details and activity; up and down step through rows without closing it. Keeps the list in view while you inspect (Stripe, Figma CMS).",
+      },
+      {
+        id: "tree",
+        label: "Tree with roll-ups",
+        note: "Accounts nest under parents that sum their children; groups fold and Expand all opens them. Hierarchy without a second table (Xero chart of accounts, Finder list).",
+      },
+      {
+        id: "pinned",
+        label: "Frozen first column",
+        note: "A twelve-month sheet scrolls sideways under a pinned name column and header; pick a month to total it. Wide data that keeps its labels (Google Sheets freeze).",
+      },
     ],
   },
   shop: {
