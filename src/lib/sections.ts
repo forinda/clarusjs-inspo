@@ -526,6 +526,76 @@ export const catalog: Record<
         label: "Animated accordion",
         note: "Same accordion, smooth open/close, one item at a time. Polish only.",
       },
+      {
+        id: "sidebar",
+        label: "Topic sidebar",
+        note: "Topics in a side list, that topic's questions beside it; chips replace the list on phones. Good once there are more than about eight questions.",
+      },
+      {
+        id: "cards",
+        label: "Answer cards",
+        note: "Each question is a card that turns over to its answer in place. Scannable at a glance; keep answers to two lines.",
+      },
+      {
+        id: "feedback",
+        label: "With helpful votes",
+        note: "Accordion that asks “Was this helpful?” under each answer. The votes show which answers to rewrite.",
+      },
+      {
+        id: "split",
+        label: "Split with contact",
+        note: "Heading, a line of reassurance and a contact button on the left; questions on the right. The way out is always in view.",
+      },
+      {
+        id: "numbered",
+        label: "Numbered list",
+        note: "Large numerals and question headings, answers open in place. Editorial; suits a short, ordered list.",
+      },
+      {
+        id: "chat",
+        label: "Chat",
+        note: "Suggested questions as chips; each one asked adds the exchange as chat bubbles. Friendly, and only shows what's asked.",
+      },
+      {
+        id: "expandall",
+        label: "Expand all",
+        note: "Several answers open at once, with an Expand all / Collapse all switch and a count. For readers who compare answers or search the page.",
+      },
+      {
+        id: "popular",
+        label: "Most read",
+        note: "The three most-read questions as cards with their read counts, the rest as links. Leads with what most people need.",
+      },
+      {
+        id: "plans",
+        label: "Answers by plan",
+        note: "A plan switch rewrites every answer for that plan. One list instead of a question per plan.",
+      },
+      {
+        id: "permalinks",
+        label: "With permalinks",
+        note: "Every question has a copy-link button, so support can send the exact answer. All answers stay open for search.",
+      },
+      {
+        id: "ask",
+        label: "Ask a question",
+        note: "Accordion beside a form to send a new question, naming who answers and how fast. Catches what the list misses.",
+      },
+      {
+        id: "glossary",
+        label: "Glossary",
+        note: "Product terms with short definitions, filtered by first letter. For products with their own vocabulary.",
+      },
+      {
+        id: "native",
+        label: "Native details",
+        note: "Built on <details name>: opening one closes the others, with no script at all. Works before anything loads.",
+      },
+      {
+        id: "nested",
+        label: "Nested topics",
+        note: "Topics with an icon and question count open into their own question list. Two short levels instead of one long one.",
+      },
     ],
   },
   cta: {
