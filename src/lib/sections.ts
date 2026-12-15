@@ -3217,6 +3217,71 @@ export const catalog: Record<
         label: "Pull to refresh",
         note: "Drag the list down (or press Refresh): the arrow turns to a spinner, then new rows slide in.",
       },
+      {
+        id: "vote",
+        label: "Upvote and downvote",
+        note: "The score rolls in from the direction you voted, Reddit- and Product Hunt-style; voting again undoes it, and the arrow pops so the press registers.",
+      },
+      {
+        id: "reactions",
+        label: "Emoji reactions",
+        note: "Slack-style reactions: the picker fans out, a new chip pops in, and tapping a chip toggles your own; Escape closes the picker.",
+      },
+      {
+        id: "rating",
+        label: "Star rating with follow-up",
+        note: "Stars fill in sequence like the App Store prompt; four or five says thanks, three or fewer slides in a question. Arrow keys move the rating.",
+      },
+      {
+        id: "hold",
+        label: "Hold to confirm",
+        note: "A fill grows while you hold, as on Uber's and Robinhood's destructive actions; letting go early drains it and says how long to hold. Space or Enter holds too.",
+      },
+      {
+        id: "slide",
+        label: "Slide to pay",
+        note: "An Apple-style slide-to-confirm: the knob follows the pointer and snaps back short of the end; arrow keys or End complete it from the keyboard.",
+      },
+      {
+        id: "stepper",
+        label: "Add to quantity stepper",
+        note: "Uber Eats' Add button grows into minus/count/plus, the count rolls, and the last minus becomes a bin; the basket bar always holds its space.",
+      },
+      {
+        id: "subscribe",
+        label: "Inline subscribe",
+        note: "Invalid email shakes the form and says why; a valid one shows a spinner, then the form gives way to a confirmation, as on Substack.",
+      },
+      {
+        id: "pin",
+        label: "Passcode pad",
+        note: "iOS-style passcode: dots fill per digit, a wrong code shakes and clears, the right one opens the lock. Typing digits works on the focused pad.",
+      },
+      {
+        id: "download",
+        label: "Get, progress, Open",
+        note: "The App Store button: Get becomes a spinner, then a progress ring you can tap to stop, then Open; one slot, so nothing shifts.",
+      },
+      {
+        id: "reorder",
+        label: "Reorder with FLIP",
+        note: "Move buttons or Alt+Arrow reorder an agenda and every row glides from where it was (FLIP via the Web Animations API), as in Todoist; reduced motion skips the glide.",
+      },
+      {
+        id: "complete",
+        label: "Complete and tidy away",
+        note: "Things-style completion: the strike draws, then the row collapses into a Completed group you can open and undo from.",
+      },
+      {
+        id: "fab",
+        label: "Speed-dial button",
+        note: "Material's speed dial: the plus turns to a cross and actions fan up with labels; Escape or the scrim closes it and a toast confirms.",
+      },
+      {
+        id: "bell",
+        label: "Notification bell",
+        note: "The bell swings once and the badge count rolls when something arrives, as in GitHub and Linear; Mark all read shrinks the badge away.",
+      },
     ],
   },
   parallax: {
