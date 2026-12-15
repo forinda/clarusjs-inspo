@@ -244,3 +244,113 @@ export const ovPlans = [
 export const ovStart = { plan: 0, use: 12000, cap: "100" };
 
 export const teamSizes = ["50–200", "201–1,000", "1,001–5,000", "5,000+"];
+
+export const plans = [
+  {
+    name: "Free",
+    price: "$0",
+    unit: "forever",
+    blurb: "For side projects.",
+    cta: "Start free",
+    points: ["1 project", "10k events / month", "7-day history"],
+  },
+  {
+    name: "Pro",
+    price: "$29",
+    unit: "per seat / month",
+    blurb: "For growing teams.",
+    cta: "Start trial",
+    points: [
+      "Unlimited projects",
+      "1M events / month",
+      "Funnels & retention",
+      "Alerts",
+    ],
+  },
+  {
+    name: "Business",
+    price: "$79",
+    unit: "per seat / month",
+    blurb: "For teams at scale.",
+    cta: "Start trial",
+    points: [
+      "Everything in Pro",
+      "10M events / month",
+      "SSO",
+      "Warehouse export",
+    ],
+  },
+  {
+    name: "Enterprise",
+    price: "Custom",
+    unit: "annual contract",
+    blurb: "For complex orgs.",
+    cta: "Contact sales",
+    points: [
+      "Everything in Business",
+      "Unlimited events",
+      "Dedicated support",
+      "Custom contract",
+    ],
+  },
+];
+
+export const groups = [
+  {
+    name: "Usage",
+    rows: [
+      ["Projects", "1", "Unlimited", "Unlimited", "Unlimited"],
+      ["Events / month", "10k", "1M", "10M", "Unlimited"],
+      ["History", "7 days", "1 year", "3 years", "Custom"],
+    ],
+  },
+  {
+    name: "Analysis",
+    rows: [
+      ["Dashboards", "✓", "✓", "✓", "✓"],
+      ["Funnels & retention", "—", "✓", "✓", "✓"],
+      ["Alerts", "—", "✓", "✓", "✓"],
+    ],
+  },
+  {
+    name: "Admin",
+    rows: [
+      ["SSO", "—", "—", "✓", "✓"],
+      ["Warehouse export", "—", "—", "✓", "✓"],
+      ["Dedicated support", "—", "—", "—", "✓"],
+    ],
+  },
+];
+
+export const monthly: Record<string, number> = {
+  Free: 0,
+  Pro: 29,
+  Business: 79,
+};
+
+// Slider: usage-based, the value metric is tracked events per month.
+export const steps = [
+  { events: "10k", price: 0 },
+  { events: "100k", price: 19 },
+  { events: "250k", price: 29 },
+  { events: "500k", price: 49 },
+  { events: "1M", price: 79 },
+  { events: "2.5M", price: 149 },
+  { events: "5M", price: 249 },
+  { events: "10M", price: 399 },
+  { events: "25M+", price: -1 },
+];
+
+export const included = [
+  "Unlimited projects & dashboards",
+  "Funnels, retention & paths",
+  "Alerts to Slack and email",
+  "3-year history",
+  "Warehouse export",
+  "SSO and roles",
+  "Unlimited seats",
+  "Priority support",
+];
+
+// Carousel: native scroll-snap; buttons and dots scroll the track, scrolling moves the dots.
+export const carPlans = [plans[0], starterPlan, plans[1], plans[2], plans[3]];
