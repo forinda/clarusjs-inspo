@@ -1,0 +1,710 @@
+<script lang="ts">
+  // Helper bot entry points: the launcher with a proactive greeting, the Messenger-style home screen, a chat
+  // folded to a pill while you browse, and the phone bottom sheet.
+  import { tick } from "clarusjs/runtime";
+  import {
+    greeting,
+    launcherChips,
+    recent,
+    status,
+    homeArticles,
+    messages,
+    team,
+    agents,
+    minLog,
+    minIncoming,
+    mobileChips,
+    mobileReplies,
+    hosts,
+  } from "~/data/helpbot.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "launcher", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const me =
+    "bg-accent text-on-accent ml-auto max-w-[80%] rounded-2xl rounded-br-sm px-3 py-2";
+  const bot = "bg-surface-2 max-w-[85%] rounded-2xl rounded-bl-sm px-3 py-2";
+  const chip =
+    "border-accent hover:bg-accent-soft shrink-0 rounded-full border px-3 py-1 text-xs";
+  const iconBtn =
+    "grid size-8 place-items-center rounded-full hover:bg-on-accent/15";
+  type Msg = { id: number; me: boolean; text: string };
+  let n = 100;
+
+  // launcher
+  let open = state(false);
+  let nudge = state(true);
+  let unread = state(2);
+  let lLog = state<Msg[]>(
+    greeting.lines.map((t, i) => ({ id: i, me: false, text: t })),
+  );
+  const toggle = () => {
+    open = !open;
+    unread = 0;
+    nudge = false;
+  };
+  const lAsk = (t: string) => {
+    open = true;
+    nudge = false;
+    unread = 0;
+    lLog = [
+      ...lLog,
+      { id: n++, me: true, text: t },
+      {
+        id: n++,
+        me: false,
+        text:
+          t === "Returns"
+            ? "Returns are free for 60 days. Want me to start one?"
+            : t === "Track my order"
+              ? "Sure, what's your order number? It starts with HW-."
+              : "Our Ember mug set ($38) and the linen pillowcases ($32) are the most gifted this month.",
+      },
+    ];
+  };
+  const onEsc = (e: KeyboardEvent) => {
+    if (e.key === "Escape") open = false;
+  };
+
+  // home
+  let tab = state("home");
+  const tabs = [
+    { id: "home", label: "Home" },
+    { id: "messages", label: "Messages" },
+    { id: "help", label: "Help" },
+  ];
+  let hq = state("");
+  let thread = state(-1);
+  const found = derived(() =>
+    homeArticles.filter((a) =>
+      (a.title + " " + a.cat).toLowerCase().includes(hq.trim().toLowerCase()),
+    ),
+  );
+  const tabKey = (e: KeyboardEvent) => {
+    const i = tabs.findIndex((t) => t.id === tab);
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    tab = tabs[(i + d + tabs.length) % tabs.length].id;
+    tick().then(() =>
+      document
+        .getElementById(uid + "-tab-" + tab)
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  const openRecent = () => {
+    tab = "messages";
+    thread = 0;
+  };
+  const searchHelp = () => {
+    tab = "help";
+    tick().then(() =>
+      document.getElementById(uid + "-hq")?.focus({ preventScroll: true }),
+    );
+  };
+
+  // minimised
+  let folded = state(false);
+  let mLog = state<Msg[]>(minLog.map((m, i) => ({ id: i, ...m })));
+  let mUnread = state(0);
+  let ending = state(false);
+  let ended = state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fold = () => {
+    folded = true;
+    clearTimeout(timer);
+    // ponytail: the agent's next reply is a fixed timer, no real transport
+    if (mLog.length === minLog.length)
+      timer = setTimeout(() => {
+        mLog = [...mLog, { id: n++, me: false, text: minIncoming }];
+        mUnread = 1;
+      }, 900);
+  };
+  const keep = () => {
+    ending = false;
+    fold();
+  };
+  const unfold = () => {
+    folded = false;
+    mUnread = 0;
+  };
+  const lastBot = derived(
+    () => [...mLog].reverse().find((m) => !m.me)?.text ?? "",
+  );
+
+  // mobile
+  let sheet = state<"closed" | "half" | "full">("closed");
+  let mobLog = state<Msg[]>([]);
+  let typing = state(false);
+  const mobAsk = (q: string) => {
+    mobLog = [...mobLog, { id: n++, me: true, text: q }];
+    typing = true;
+    setTimeout(() => {
+      typing = false;
+      mobLog = [...mobLog, { id: n++, me: false, text: mobileReplies[q] }];
+    }, 600);
+  };
+  let dragY = 0;
+  let dragged = false;
+  const down = (e: PointerEvent) => {
+    dragY = e.clientY;
+    dragged = false;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const up = (e: PointerEvent) => {
+    const dy = e.clientY - dragY;
+    if (Math.abs(dy) < 30) return;
+    dragged = true;
+    sheet = dy < 0 ? "full" : sheet === "full" ? "half" : "closed";
+  };
+  const handle = () => {
+    if (dragged) return void (dragged = false);
+    sheet = sheet === "full" ? "half" : "full";
+  };
+  const sheetEsc = (e: KeyboardEvent) => {
+    if (e.key === "Escape") sheet = "closed";
+  };
+</script>
+
+@if (variant === "launcher") {
+  <helpbot-host site="shop">
+    <div (keydown)="onEsc($event)">
+      @if (nudge && !open) {
+        <div
+          class="animate-fade-up absolute right-4 bottom-22 z-10 grid w-72 max-w-[calc(100%-2rem)] justify-items-end gap-2"
+          data-nudge
+        >
+          <div
+            class="bg-surface border-border rounded-theme relative grid gap-2 border p-3 pr-8 text-sm shadow-xl"
+          >
+            <button
+              type="button"
+              class="text-muted hover:text-fg absolute top-2 right-2"
+              aria-label="Dismiss greeting"
+              (click)="nudge = false"
+              data-dismiss
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+            <p class="flex items-center gap-2 text-xs">
+              <span
+                class="bg-accent-soft text-accent grid size-6 place-items-center rounded-full text-[10px] font-semibold"
+                >{{ agents[0].initials }}</span><b>{{ greeting.from }}</b
+              ><span class="text-muted">from Hearthwell</span>
+            </p>
+            @for (l of greeting.lines; track l) {
+              <p>{{ l }}</p>
+            }
+          </div>
+          <div class="flex flex-wrap justify-end gap-1.5">
+            @for (c of launcherChips; track c) {
+              <button
+                type="button"
+                class="bg-surface border-accent text-accent hover:bg-accent-soft rounded-full border px-3 py-1 text-xs shadow"
+                (click)="lAsk(c)"
+              >
+                {{ c }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+      @if (open) {
+        <div
+          class="bg-bg border-border rounded-theme animate-fade-up absolute right-4 bottom-22 z-10 flex h-[26rem] w-80 max-w-[calc(100%-2rem)] flex-col overflow-hidden border shadow-2xl [animation-duration:180ms]"
+          role="dialog"
+          aria-label="Chat with Hearthwell"
+          data-panel
+        >
+          <header
+            class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+          >
+            <span class="flex -space-x-1.5">
+              @for (t of team; track t) {
+                <span
+                  class="bg-surface text-fg ring-accent grid size-7 place-items-center rounded-full text-[10px] font-semibold ring-2"
+                  >{{ t }}</span
+                >
+              }
+            </span>
+            <span class="grid flex-1 text-sm leading-tight"
+              ><b>Hearthwell</b
+              ><span class="text-xs opacity-85"
+                >Replies in a few minutes</span
+              ></span
+            >
+          </header>
+          <ul
+            class="grid flex-1 content-start gap-2 overflow-y-auto p-3 text-sm"
+            aria-live="polite"
+          >
+            @for (m of lLog; track m.id) {
+              <li [class]="m.me ? me : bot">{{ m.text }}</li>
+            }
+          </ul>
+          <div class="border-border flex gap-1.5 overflow-x-auto border-t p-2">
+            @for (c of launcherChips; track c) {
+              <button type="button" [class]="chip" (click)="lAsk(c)">
+                {{ c }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+      <button
+        type="button"
+        class="bg-accent text-on-accent absolute right-4 bottom-4 z-20 grid size-14 place-items-center rounded-full shadow-lg transition-transform hover:scale-105"
+        [aria-label]="open ? 'Close chat' : 'Open chat'"
+        [aria-expanded]="open"
+        (click)="toggle()"
+        data-launcher
+      >
+        @if (open) {
+          <icon name="lucide:chevron-down" class="size-6" />
+        } @else {
+          <icon name="lucide:message-circle" class="size-6" />
+        }
+        @if (unread) {
+          <span
+            class="bg-danger ring-bg absolute -top-0.5 -right-0.5 grid size-5 place-items-center rounded-full text-[11px] font-semibold text-white ring-2"
+            data-badge
+            >{{ unread }}</span
+          >
+        }
+      </button>
+    </div>
+  </helpbot-host>
+} @else if (variant === "home") {
+  <helpbot-host site="shop">
+    <div
+      class="bg-bg border-border rounded-theme absolute top-4 right-4 bottom-4 z-10 flex w-[22rem] flex-col overflow-hidden border shadow-2xl @max-xl:inset-2 @max-xl:w-auto"
+      role="dialog"
+      aria-label="Hearthwell help"
+    >
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        @if (tab === "home") {
+          <div class="bg-accent text-on-accent grid gap-3 px-5 pt-5 pb-14">
+            <div class="flex items-center gap-2">
+              <b class="font-heading flex-1">Hearthwell</b>
+              <span class="flex -space-x-1.5">
+                @for (t of team; track t) {
+                  <span
+                    class="bg-surface text-fg grid size-7 place-items-center rounded-full text-[10px] font-semibold"
+                    >{{ t }}</span
+                  >
+                }
+              </span>
+            </div>
+            <p class="t-h3 leading-tight">
+              Hi Sam 👋<br /><span class="opacity-80">How can we help?</span>
+            </p>
+          </div>
+          <div class="-mt-10 grid gap-3 px-3 pb-3 text-sm">
+            <button
+              type="button"
+              class="bg-surface border-border rounded-theme hover:border-accent grid gap-1 border p-3 text-left shadow-sm"
+              (click)="openRecent()"
+              data-recent
+            >
+              <span class="text-muted text-xs">Recent message</span>
+              <span class="flex items-center gap-2">
+                <span
+                  class="bg-accent-soft text-accent grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                  >{{ agents[1].initials }}</span
+                >
+                <span class="grid min-w-0 flex-1">
+                  <span class="truncate">{{ recent.preview }}</span>
+                  <span class="text-muted text-xs"
+                    >{{ recent.who }} · {{ recent.when }}</span
+                  >
+                </span>
+                <icon name="lucide:chevron-right" class="text-muted size-4" />
+              </span>
+            </button>
+            <button
+              type="button"
+              class="bg-surface border-border rounded-theme hover:border-accent flex items-center gap-3 border p-3 text-left shadow-sm"
+              (click)="openRecent()"
+            >
+              <span class="grid flex-1">
+                <b>Send us a message</b>
+                <span class="text-muted text-xs"
+                  >We typically reply in under 5 minutes</span
+                >
+              </span>
+              <icon name="lucide:send-horizontal" class="text-accent size-4" />
+            </button>
+            <div
+              class="bg-surface border-border rounded-theme grid gap-1 border p-2 shadow-sm"
+            >
+              <button
+                type="button"
+                class="bg-surface-2 rounded-theme text-muted flex items-center gap-2 px-3 py-2 text-left"
+                (click)="searchHelp()"
+                data-search
+              >
+                <span class="flex-1">Search for help</span>
+                <icon name="lucide:search" class="size-4" />
+              </button>
+              @for (a of homeArticles.slice(0, 3); track a.id) {
+                <span class="flex items-center gap-2 px-3 py-1.5">
+                  <span class="flex-1">{{ a.title }}</span>
+                  <icon name="lucide:chevron-right" class="text-muted size-4" />
+                </span>
+              }
+            </div>
+            <p
+              class="bg-surface border-border rounded-theme flex items-center gap-3 border p-3 shadow-sm"
+            >
+              <span
+                class="bg-success-soft text-success grid size-8 place-items-center rounded-full"
+                ><icon name="lucide:check" class="size-4"
+              /></span>
+              <span class="grid"
+                ><b>{{ status.text }}</b
+                ><span class="text-muted text-xs">{{ status.sub }}</span></span
+              >
+            </p>
+          </div>
+        } @else if (tab === "messages") {
+          <header
+            class="border-border border-b px-4 py-3 text-center font-semibold"
+          >
+            Messages
+          </header>
+          @if (thread >= 0) {
+            <div class="grid gap-2 p-3 text-sm" data-thread>
+              <button
+                type="button"
+                class="text-muted hover:text-fg flex items-center gap-1 text-xs"
+                (click)="thread = -1"
+              >
+                <icon name="lucide:arrow-left" class="size-3.5" /> All messages
+              </button>
+              <p [class]="me">My lid cracked in the dishwasher 😕</p>
+              <p [class]="bot">{{ messages[thread].text }}</p>
+              <p class="text-muted text-xs">
+                {{ messages[thread].who }} · {{ messages[thread].when }} ago
+              </p>
+            </div>
+          } @else {
+            <ul class="divide-border divide-y text-sm">
+              @for (m of messages; track m.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="hover:bg-surface-2 flex w-full items-center gap-3 px-4 py-3 text-left"
+                    (click)="thread = m.id"
+                  >
+                    <span
+                      class="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                      >{{ m.who.slice(0, 2).toUpperCase() }}</span
+                    >
+                    <span class="grid min-w-0 flex-1">
+                      <span class="truncate">{{ m.text }}</span>
+                      <span class="text-muted text-xs"
+                        >{{ m.who }} · {{ m.when }}</span
+                      >
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        } @else {
+          <header class="border-border grid gap-2 border-b p-3">
+            <b class="text-center">Help</b>
+            <label class="relative">
+              <span class="sr-only">Search for help</span>
+              <input
+                [id]="uid + '-hq'"
+                class="input w-full pr-9"
+                placeholder="Search for help"
+                [(value)]="hq"
+                data-hq
+              />
+              <icon
+                name="lucide:search"
+                class="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+              />
+            </label>
+          </header>
+          <ul class="divide-border divide-y text-sm" data-results>
+            @for (a of found; track a.id) {
+              <li class="flex items-center gap-2 px-4 py-3">
+                <span class="grid flex-1"
+                  >{{ a.title
+                  }}<span class="text-muted text-xs">{{ a.cat }}</span></span
+                >
+                <icon name="lucide:chevron-right" class="text-muted size-4" />
+              </li>
+            } @empty {
+              <li class="text-muted p-4">
+                No articles match “{{ hq }}”.
+                <button
+                  type="button"
+                  class="text-accent underline"
+                  (click)="openRecent()"
+                >
+                  Ask the team
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+      <nav
+        class="border-border grid grid-cols-3 border-t"
+        role="tablist"
+        aria-label="Help sections"
+        (keydown)="tabKey($event)"
+      >
+        @for (t of tabs; track t.id) {
+          <button
+            type="button"
+            role="tab"
+            [id]="uid + '-tab-' + t.id"
+            [aria-selected]="tab === t.id"
+            [tabindex]="tab === t.id ? 0 : -1"
+            [class]="
+              'grid justify-items-center gap-0.5 py-2 text-xs ' +
+              (tab === t.id ? 'text-accent font-semibold' : 'text-muted')
+            "
+            (click)="tab = t.id"
+          >
+            @if (t.id === "home") {
+              <icon name="lucide:house" class="size-5" />
+            } @else if (t.id === "messages") {
+              <icon name="lucide:messages-square" class="size-5" />
+            } @else {
+              <icon name="lucide:circle-help" class="size-5" />
+            }
+            {{ t.label }}
+          </button>
+        }
+      </nav>
+    </div>
+  </helpbot-host>
+} @else if (variant === "minimised") {
+  <helpbot-host site="shop">
+    @if (ended) {
+      <p
+        class="bg-surface border-border rounded-theme absolute right-4 bottom-4 z-10 flex items-center gap-2 border px-4 py-3 text-sm shadow-lg"
+        role="status"
+        data-ended
+      >
+        <icon name="lucide:circle-check" class="text-success size-4" /> Chat
+        ended. A transcript is on its way to your inbox.
+      </p>
+    } @else if (folded) {
+      <button
+        type="button"
+        class="bg-surface border-border animate-fade-up absolute right-4 bottom-4 z-10 flex w-80 max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border py-2 pr-4 pl-2 text-left text-sm shadow-xl [animation-duration:200ms]"
+        (click)="unfold()"
+        aria-label="Restore chat"
+        data-pill
+      >
+        <span
+          class="bg-accent text-on-accent relative grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold"
+          >{{ agents[2].initials }}
+          @if (mUnread) {
+            <span
+              class="bg-danger ring-surface absolute -top-1 -right-1 grid size-4 place-items-center rounded-full text-[10px] text-white ring-2"
+              >{{ mUnread }}</span
+            >
+          }
+        </span>
+        <span class="grid min-w-0 flex-1 leading-tight">
+          <b class="text-xs">{{ agents[2].name }} · Hearthwell</b>
+          <span class="text-muted truncate">{{ lastBot }}</span>
+        </span>
+        <icon name="lucide:chevron-up" class="text-muted size-4" />
+      </button>
+    } @else {
+      <div
+        class="bg-bg border-border rounded-theme absolute right-4 bottom-4 z-10 flex h-[26rem] w-80 max-w-[calc(100%-2rem)] flex-col overflow-hidden border shadow-2xl"
+        role="dialog"
+        aria-label="Chat with Hearthwell"
+        data-panel
+      >
+        <header
+          class="bg-accent text-on-accent flex items-center gap-2 px-3 py-2"
+        >
+          <span
+            class="bg-surface text-fg grid size-8 place-items-center rounded-full text-xs font-semibold"
+            >{{ agents[2].initials }}</span
+          >
+          <span class="grid flex-1 text-sm leading-tight"
+            ><b>{{ agents[2].name }}</b
+            ><span class="text-xs opacity-85">Hearthwell support</span></span
+          >
+          <button
+            type="button"
+            [class]="iconBtn"
+            aria-label="Minimise chat"
+            (click)="fold()"
+            data-fold
+          >
+            <icon name="lucide:minus" class="size-4" />
+          </button>
+          <button
+            type="button"
+            [class]="iconBtn"
+            aria-label="End chat"
+            (click)="ending = true"
+            data-end
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </header>
+        @if (ending) {
+          <div
+            class="grid flex-1 content-center gap-3 p-5 text-center text-sm"
+            data-confirm
+          >
+            <p class="font-semibold">End this chat?</p>
+            <p class="text-muted">
+              Minimise keeps it open while you browse. Ending sends you a
+              transcript.
+            </p>
+            <div class="flex justify-center gap-2">
+              <button type="button" class="btn btn-ghost" (click)="keep()">
+                Minimise
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="ended = true"
+              >
+                End chat
+              </button>
+            </div>
+          </div>
+        } @else {
+          <ul
+            class="grid flex-1 content-start gap-2 overflow-y-auto p-3 text-sm"
+            aria-live="polite"
+            data-log
+          >
+            @for (m of mLog; track m.id) {
+              <li [class]="m.me ? me : bot">{{ m.text }}</li>
+            }
+          </ul>
+          <p class="border-border text-muted border-t px-3 py-2 text-xs">
+            Minimise to keep browsing; replies show on the pill.
+          </p>
+        }
+      </div>
+    }
+  </helpbot-host>
+} @else {
+  {{-- mobile: a phone-sized host with a bottom sheet --}}
+  <div class="bg-surface-2 rounded-theme grid place-items-center p-4">
+    <div
+      class="border-border bg-bg relative h-[40rem] w-full max-w-[22rem] overflow-hidden rounded-[2rem] border-8 shadow-xl"
+      (keydown)="sheetEsc($event)"
+    >
+      <div class="pointer-events-none opacity-60" aria-hidden="true">
+        <header
+          class="border-border flex items-center gap-2 border-b px-4 py-3"
+        >
+          <icon name="lucide:menu" class="size-5" />
+          <b class="font-heading flex-1 text-center">{{ hosts.shop.brand }}</b>
+          <icon name="lucide:shopping-bag" class="size-5" />
+        </header>
+        <img
+          [src]="pic('helpbot-mobile', 400, 300)"
+          alt=""
+          class="bg-surface-2 aspect-[4/3] w-full object-cover"
+        />
+        <div class="grid gap-2 p-4">
+          <p class="eyebrow">{{ hosts.shop.eyebrow }}</p>
+          <p class="t-h3">{{ hosts.shop.title }}</p>
+          <p class="text-muted text-sm">{{ hosts.shop.body }}</p>
+        </div>
+      </div>
+      @if (sheet === "closed") {
+        <button
+          type="button"
+          class="bg-accent text-on-accent absolute right-4 bottom-4 flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold shadow-lg"
+          (click)="sheet = 'half'"
+          data-open
+        >
+          <icon name="lucide:message-circle" class="size-5" /> Help
+        </button>
+      } @else {
+        <div class="bg-fg/30 absolute inset-0" (click)="sheet = 'closed'"></div>
+        <div
+          [class]="
+            'bg-bg absolute inset-x-0 bottom-0 flex flex-col rounded-t-2xl shadow-2xl transition-[height] duration-300 ' +
+            (sheet === 'full' ? 'h-[calc(100%-1.5rem)]' : 'h-[55%]')
+          "
+          role="dialog"
+          aria-label="Hearthwell help"
+          data-sheet
+          [data-state]="sheet"
+        >
+          <button
+            type="button"
+            class="grid touch-none justify-items-center py-2"
+            [aria-label]="sheet === 'full' ? 'Collapse' : 'Expand'"
+            (pointerdown)="down($event)"
+            (pointerup)="up($event)"
+            (click)="handle()"
+            data-handle
+          >
+            <span class="bg-border h-1.5 w-10 rounded-full"></span>
+          </button>
+          <header class="flex items-center gap-2 px-4 pb-2">
+            <span
+              class="bg-accent text-on-accent grid size-8 place-items-center rounded-full"
+              ><icon name="lucide:bot" class="size-4"
+            /></span>
+            <span class="grid flex-1 text-sm leading-tight"
+              ><b>Hearthwell help</b
+              ><span class="text-muted text-xs"
+                >Bot · people reply in ~3 min</span
+              ></span
+            >
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+              aria-label="Close"
+              (click)="sheet = 'closed'"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </header>
+          <ul
+            class="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-4 text-sm"
+            aria-live="polite"
+          >
+            <li [class]="bot">Hi! Pick a topic or type below.</li>
+            @for (m of mobLog; track m.id) {
+              <li [class]="m.me ? me : bot">{{ m.text }}</li>
+            }
+            @if (typing) {
+              <li class="text-muted animate-pulse text-xs">Typing…</li>
+            }
+          </ul>
+          <div class="flex gap-1.5 overflow-x-auto px-4 py-2">
+            @for (c of mobileChips; track c) {
+              <button type="button" [class]="chip" (click)="mobAsk(c)">
+                {{ c }}
+              </button>
+            }
+          </div>
+          <div class="border-border flex items-center gap-2 border-t p-3">
+            <span
+              class="bg-surface-2 text-muted flex-1 rounded-full px-4 py-2 text-sm"
+              >Message…</span
+            >
+            <icon name="lucide:mic" class="text-muted size-5" />
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+}

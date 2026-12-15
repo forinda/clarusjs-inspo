@@ -1,0 +1,650 @@
+<script lang="ts">
+  // The human side of a helper bot: handoff with a live queue, offline message capture, a CSAT rating when the
+  // chat closes, and a consent notice before the first message.
+  import { tick } from "clarusjs/runtime";
+  import {
+    handoffLog,
+    handoffSummary,
+    queueStart,
+    agents,
+    hours,
+    offlineTopics,
+    homeArticles,
+    csatFaces,
+    csatReasons,
+    csatLog,
+    consentPoints,
+  } from "~/data/helpbot.ts";
+  const { variant = "handoff", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const panel =
+    "bg-bg border-border rounded-theme absolute top-4 right-4 bottom-4 z-10 flex w-[23rem] flex-col overflow-hidden border shadow-2xl @max-xl:inset-2 @max-xl:w-auto";
+  const me =
+    "bg-accent text-on-accent ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2";
+  const bot = "bg-surface-2 max-w-[90%] rounded-2xl rounded-bl-sm px-3 py-2";
+  const pill = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:border-accent");
+  const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  type Msg = { id: number; me: boolean; text: string };
+  let n = 100;
+
+  // handoff
+  let pos = state(queueStart);
+  let emailMode = state(false);
+  let hMail = state("");
+  let hTried = state(false);
+  let hSaved = state(false);
+  let queued = state(false);
+  const TICK = 1200;
+  let qTimer: ReturnType<typeof setInterval> | undefined;
+  // ponytail: queue moves on a fixed timer; a real widget gets position from the routing service
+  const connect = () => {
+    queued = true;
+    clearInterval(qTimer);
+    qTimer = setInterval(() => {
+      if (emailMode || hSaved) return;
+      pos = pos - 1;
+      if (pos <= 0) clearInterval(qTimer);
+    }, TICK);
+  };
+  const waitMin = derived(() => pos * 2);
+  const saveMail = (e: SubmitEvent) => {
+    e.preventDefault();
+    hTried = true;
+    if (emailOk(hMail)) hSaved = true;
+  };
+
+  // offline
+  let oTopic = state("");
+  let oMsg = state("");
+  let oMail = state("");
+  let oTried = state(false);
+  let oSent = state(false);
+  // ponytail: fixed "now" (Sunday evening) so server and browser agree; row 2 of hours is Sunday
+  const todayRow = 2;
+  const oErrs = derived(() => ({
+    topic: oTopic ? "" : "Pick a topic",
+    msg:
+      oMsg.trim().length >= 10 ? "" : "Tell us a little more (10+ characters)",
+    mail: emailOk(oMail) ? "" : "We need an email to reply to",
+  }));
+  const oValid = derived(() => !oErrs.topic && !oErrs.msg && !oErrs.mail);
+  const sendOffline = (e: SubmitEvent) => {
+    e.preventDefault();
+    oTried = true;
+    if (oValid) oSent = true;
+  };
+  const isToday = (i: number) => i === todayRow;
+
+  // csat
+  let score = state(0);
+  let reasons = state<string[]>([]);
+  let note = state("");
+  let cSent = state(false);
+  let transcript = state(false);
+  const reasonList = derived(() =>
+    score >= 4 ? csatReasons.high : csatReasons.low,
+  );
+  const rate = (s: number) => {
+    if (s !== score) reasons = [];
+    score = s;
+  };
+  const toggleReason = (r: string) =>
+    (reasons = reasons.includes(r)
+      ? reasons.filter((x) => x !== r)
+      : [...reasons, r]);
+  const rateKey = (e: KeyboardEvent) => {
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowUp"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowDown"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    rate(Math.min(5, Math.max(1, (score || 3) + (score ? d : 0))));
+    tick().then(() =>
+      document
+        .getElementById(uid + "-face-" + score)
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  const faceTab = (i: number) =>
+    score ? (score === i ? 0 : -1) : i === 3 ? 0 : -1;
+
+  // consent
+  let consent = state<"" | "yes" | "no">("");
+  let draft = state("");
+  let cLog = state<Msg[]>([]);
+  const send = (e: SubmitEvent) => {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t || consent !== "yes") return;
+    cLog = [
+      ...cLog,
+      { id: n++, me: true, text: t },
+      {
+        id: n++,
+        me: false,
+        text: "Thanks! I'm the Northdesk assistant. A teammate can join if I get stuck.",
+      },
+    ];
+    draft = "";
+  };
+  const accept = () => {
+    consent = "yes";
+    tick().then(() =>
+      document.getElementById(uid + "-draft")?.focus({ preventScroll: true }),
+    );
+  };
+</script>
+
+@if (variant === "handoff") {
+  <helpbot-host site="saas">
+    <div [class]="panel" role="dialog" aria-label="Northdesk support">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:headset" class="size-5" />
+        <span class="grid flex-1 leading-tight"
+          ><b>Billing team</b
+          ><span class="text-xs opacity-85">{{
+            !queued
+              ? "Bot · people on hand"
+              : pos
+                ? "Waiting for a person"
+                : agents[0].name + " is here"
+          }}</span></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        @for (m of handoffLog; track $index) {
+          <p [class]="m.me ? me : bot">{{ m.text }}</p>
+        }
+        <details
+          class="bg-surface border-border rounded-theme border p-3 text-xs"
+        >
+          <summary class="cursor-pointer font-semibold">
+            Summary the team sees
+          </summary>
+          <ul class="text-muted mt-2 grid list-disc gap-0.5 pl-4">
+            @for (s of handoffSummary; track s) {
+              <li>{{ s }}</li>
+            }
+          </ul>
+        </details>
+        @if (!queued) {
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="connect()"
+              data-connect
+            >
+              <icon name="lucide:user-round" class="size-4" /> Connect me
+            </button>
+            <span class="text-muted self-center text-xs"
+              >{{ queueStart }} people ahead · about
+              {{ queueStart * 2 }} min</span
+            >
+          </div>
+        } @else if (hSaved) {
+          <p
+            class="bg-success-soft text-success rounded-theme p-3"
+            role="status"
+            data-saved
+          >
+            We'll email {{ hMail }} as soon as someone replies. You can close
+            this.
+          </p>
+        } @else if (pos > 0) {
+          <div
+            class="bg-surface border-border rounded-theme grid gap-2 border p-3"
+            role="status"
+            aria-live="polite"
+            data-queue
+          >
+            <p class="flex items-baseline gap-2">
+              <b class="text-step-2" data-pos>#{{ pos }}</b>
+              <span class="flex-1">in line</span>
+              <span class="text-muted text-xs">about {{ waitMin }} min</span>
+            </p>
+            <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+              ><span
+                class="bg-accent block h-full transition-[width] duration-700"
+                [style]="
+                  'width:' +
+                  ((queueStart - pos + 1) / (queueStart + 1)) * 100 +
+                  '%'
+                "
+              ></span
+            ></span>
+            @if (emailMode) {
+              <form
+                class="grid gap-2 pt-1"
+                (submit)="saveMail($event)"
+                novalidate
+              >
+                <label class="grid gap-1 text-xs"
+                  >Email<input
+                    class="input"
+                    type="email"
+                    [(value)]="hMail"
+                    data-hmail
+                /></label>
+                @if (hTried && !emailOk(hMail)) {
+                  <p class="text-danger text-xs" role="alert">
+                    Enter a valid email
+                  </p>
+                }
+                <span class="flex gap-2">
+                  <button class="btn btn-primary" type="submit">
+                    Email me
+                  </button>
+                  <button
+                    class="btn btn-ghost"
+                    type="button"
+                    (click)="emailMode = false"
+                  >
+                    Keep waiting
+                  </button>
+                </span>
+              </form>
+            } @else {
+              <button
+                type="button"
+                class="text-accent justify-self-start text-xs underline"
+                (click)="emailMode = true"
+                data-emailme
+              >
+                Don't wait, email me instead
+              </button>
+            }
+          </div>
+        } @else {
+          <p
+            class="text-muted flex items-center gap-2 text-xs"
+            role="status"
+            data-joined
+          >
+            <span class="bg-border h-px flex-1"></span
+            >{{ agents[0].name }} joined<span
+              class="bg-border h-px flex-1"
+            ></span>
+          </p>
+          <p [class]="bot">
+            Hi, I'm {{ agents[0].name }}. I've refunded the second $49 charge;
+            it'll show on your card in 3–5 days.
+          </p>
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else if (variant === "offline") {
+  <helpbot-host site="saas">
+    <div [class]="panel" role="dialog" aria-label="Leave a message">
+      <header class="bg-surface-2 flex items-center gap-2 px-4 py-3">
+        <span class="relative">
+          <icon name="lucide:moon" class="text-muted size-5" />
+        </span>
+        <span class="grid flex-1 leading-tight"
+          ><b>We're away right now</b
+          ><span class="text-muted text-xs"
+            >Back Monday at 8:00 · replies by 10:00</span
+          ></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        @if (oSent) {
+          <div
+            class="bg-success-soft rounded-theme grid gap-1 p-4"
+            role="status"
+            data-sent
+          >
+            <b class="text-success flex items-center gap-1.5"
+              ><icon name="lucide:circle-check" class="size-4" /> Message
+              received</b
+            >
+            <span>Ticket #48120 · {{ oTopic }}</span>
+            <span class="text-muted text-xs"
+              >We'll reply to {{ oMail }} by Monday 10:00.</span
+            >
+          </div>
+          <p class="text-muted text-xs font-semibold">
+            Meanwhile, these may help
+          </p>
+          @for (a of homeArticles.slice(0, 3); track a.id) {
+            <p
+              class="border-border rounded-theme flex items-center gap-2 border px-3 py-2"
+            >
+              <icon name="lucide:file-text" class="text-muted size-4" />{{
+                a.title
+              }}
+            </p>
+          }
+        } @else {
+          <dl
+            class="bg-surface border-border rounded-theme grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border p-3 text-xs"
+          >
+            @for (h of hours; track h.d) {
+              <dt [class]="isToday($index) ? 'font-semibold' : 'text-muted'">
+                {{ h.d }}{{ isToday($index) ? " (today)" : "" }}
+              </dt>
+              <dd [class]="isToday($index) ? 'font-semibold' : 'text-muted'">
+                {{ h.h }}
+              </dd>
+            }
+          </dl>
+          <form
+            class="grid gap-3"
+            (submit)="sendOffline($event)"
+            novalidate
+            data-form
+          >
+            <fieldset class="grid gap-1.5">
+              <legend class="mb-1 text-xs">What's it about?</legend>
+              <div class="flex flex-wrap gap-1.5">
+                @for (t of offlineTopics; track t) {
+                  <button
+                    type="button"
+                    [class]="pill(oTopic === t)"
+                    [aria-pressed]="oTopic === t"
+                    (click)="oTopic = t"
+                    data-topic
+                  >
+                    {{ t }}
+                  </button>
+                }
+              </div>
+              <p class="text-danger min-h-4 text-xs">
+                {{ oTried ? oErrs.topic : "" }}
+              </p>
+            </fieldset>
+            <label class="grid gap-1 text-xs"
+              >Message<textarea
+                class="input min-h-20 resize-none"
+                [(value)]="oMsg"
+                data-msg
+              ></textarea>
+            </label>
+            <p class="text-danger -mt-2 min-h-4 text-xs" data-err>
+              {{ oTried ? oErrs.msg : "" }}
+            </p>
+            <label class="grid gap-1 text-xs"
+              >Your email<input
+                class="input"
+                type="email"
+                [(value)]="oMail"
+                data-mail
+            /></label>
+            <p class="text-danger -mt-2 min-h-4 text-xs">
+              {{ oTried ? oErrs.mail : "" }}
+            </p>
+            <button type="submit" class="btn btn-primary" data-send>
+              Send message
+            </button>
+          </form>
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else if (variant === "csat") {
+  <helpbot-host site="shop">
+    <div [class]="panel" role="dialog" aria-label="Chat with Hearthwell">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <span
+          class="bg-surface text-fg grid size-8 place-items-center rounded-full text-xs font-semibold"
+          >{{ agents[1].initials }}</span
+        >
+        <b class="flex-1">{{ agents[1].name }}</b>
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        @for (m of csatLog; track $index) {
+          <p [class]="m.me ? me : bot">{{ m.text }}</p>
+        }
+        <p class="text-muted flex items-center gap-2 text-xs">
+          <span class="bg-border h-px flex-1"></span>{{ agents[1].name }} closed
+          the conversation<span class="bg-border h-px flex-1"></span>
+        </p>
+        <div
+          class="bg-surface border-border rounded-theme grid gap-3 border p-4"
+          data-csat
+        >
+          @if (cSent) {
+            <p
+              class="grid justify-items-center gap-1 text-center"
+              role="status"
+              data-thanks
+            >
+              <icon name="lucide:heart" class="text-accent size-6" />
+              <b>Thanks for rating us {{ score }}/5</b>
+              <span class="text-muted text-xs">{{
+                transcript
+                  ? "Transcript sent to your email."
+                  : "It goes straight to " + agents[1].name + "."
+              }}</span>
+            </p>
+          } @else {
+            <p class="text-center font-semibold">
+              How did {{ agents[1].name }} do?
+            </p>
+            <div
+              class="flex justify-center gap-1"
+              role="radiogroup"
+              aria-label="Rating"
+              (keydown)="rateKey($event)"
+            >
+              @for (f of csatFaces; track f) {
+                <button
+                  type="button"
+                  role="radio"
+                  [id]="uid + '-face-' + ($index + 1)"
+                  [aria-checked]="score === $index + 1"
+                  [aria-label]="f"
+                  [tabindex]="faceTab($index + 1)"
+                  [class]="
+                    'grid size-11 place-items-center rounded-full border transition-transform ' +
+                    (score === $index + 1
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border text-muted hover:text-fg')
+                  "
+                  (click)="rate($index + 1)"
+                  data-face
+                >
+                  @if ($index === 0) {
+                    <icon name="lucide:angry" class="size-6" />
+                  } @else if ($index === 1) {
+                    <icon name="lucide:frown" class="size-6" />
+                  } @else if ($index === 2) {
+                    <icon name="lucide:meh" class="size-6" />
+                  } @else if ($index === 3) {
+                    <icon name="lucide:smile" class="size-6" />
+                  } @else {
+                    <icon name="lucide:laugh" class="size-6" />
+                  }
+                </button>
+              }
+            </div>
+            @if (score) {
+              <p class="text-muted text-center text-xs" data-label>
+                {{ csatFaces[score - 1] }}
+              </p>
+              <p class="text-xs">
+                {{ score >= 4 ? "What went well?" : "What could be better?" }}
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                @for (r of reasonList; track r) {
+                  <button
+                    type="button"
+                    [class]="pill(reasons.includes(r))"
+                    [aria-pressed]="reasons.includes(r)"
+                    (click)="toggleReason(r)"
+                    data-reason
+                  >
+                    {{ r }}
+                  </button>
+                }
+              </div>
+              <label class="grid gap-1 text-xs"
+                >Anything else? (optional)<textarea
+                  class="input min-h-16 resize-none"
+                  [(value)]="note"
+                ></textarea>
+              </label>
+              <label class="relative flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  [checked]="transcript"
+                  (change)="transcript = !transcript"
+                />
+                Email me the transcript
+              </label>
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="cSent = true"
+                data-submit
+              >
+                Send rating
+              </button>
+            }
+          }
+        </div>
+      </div>
+    </div>
+  </helpbot-host>
+} @else {
+  {{-- consent before chatting --}}
+  <helpbot-host site="saas">
+    <div [class]="panel" role="dialog" aria-label="Chat with Northdesk">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:bot" class="size-5" />
+        <span class="grid flex-1 leading-tight"
+          ><b>Northdesk assistant</b
+          ><span class="text-xs opacity-85"
+            >AI first, people on hand</span
+          ></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+        aria-live="polite"
+      >
+        @if (consent === "") {
+          <div
+            class="bg-surface border-border rounded-theme grid gap-3 border p-4"
+            data-notice
+          >
+            <p class="flex items-center gap-2 font-semibold">
+              <icon name="lucide:shield-check" class="text-accent size-5" />
+              Before we chat
+            </p>
+            <ul class="grid gap-1.5">
+              @for (p of consentPoints; track p) {
+                <li class="flex gap-2">
+                  <icon
+                    name="lucide:check"
+                    class="text-muted mt-0.5 size-4 shrink-0"
+                  />{{ p }}
+                </li>
+              }
+            </ul>
+            <p class="text-muted text-xs">
+              Read the
+              <span class="text-accent underline">privacy notice</span> for
+              details.
+            </p>
+            <span class="flex gap-2">
+              <button
+                type="button"
+                class="btn btn-primary flex-1"
+                (click)="accept()"
+                data-accept
+              >
+                Accept and chat
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                (click)="consent = 'no'"
+                data-decline
+              >
+                No thanks
+              </button>
+            </span>
+          </div>
+        } @else if (consent === "no") {
+          <div class="grid gap-2" role="status" data-declined>
+            <p [class]="bot">
+              No problem. Nothing was saved. You can still reach us by email at
+              help@northdesk.example or browse the help centre.
+            </p>
+            <button
+              type="button"
+              class="text-accent justify-self-start text-xs underline"
+              (click)="consent = ''"
+            >
+              I've changed my mind
+            </button>
+          </div>
+        } @else {
+          <p class="text-muted flex items-center gap-1.5 text-xs" data-accepted>
+            <icon name="lucide:shield-check" class="size-3.5" /> You agreed to
+            the chat notice ·
+            <button type="button" class="underline" (click)="consent = ''">
+              Review
+            </button>
+          </p>
+          <p [class]="bot">Hi! What can I help with today?</p>
+          @for (m of cLog; track m.id) {
+            <p [class]="m.me ? me : bot">{{ m.text }}</p>
+          }
+        }
+      </div>
+      <form
+        class="border-border flex gap-2 border-t p-3"
+        (submit)="send($event)"
+      >
+        <label class="relative flex-1">
+          <span class="sr-only">Message</span>
+          <input
+            [id]="uid + '-draft'"
+            class="input w-full"
+            [placeholder]="
+              consent === 'yes'
+                ? 'Type a message…'
+                : 'Accept the notice to start'
+            "
+            [disabled]="consent !== 'yes'"
+            [(value)]="draft"
+            data-draft
+          />
+        </label>
+        <button
+          class="btn btn-primary flex-none px-3"
+          type="submit"
+          [disabled]="consent !== 'yes'"
+          aria-label="Send"
+        >
+          <icon name="lucide:send-horizontal" class="size-4" />
+        </button>
+      </form>
+    </div>
+  </helpbot-host>
+}

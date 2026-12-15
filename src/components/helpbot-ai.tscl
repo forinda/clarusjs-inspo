@@ -1,0 +1,790 @@
+<script lang="ts">
+  // Helper bots that answer from content: a cited AI answer in the widget, a help centre whose search answers
+  // first, a docs "Ask AI" side panel, and a checkout helper that knows the cart.
+  import { tick } from "clarusjs/runtime";
+  import {
+    answerQ,
+    answerParts,
+    sources,
+    notHelpful,
+    centreTopics,
+    centreArticles,
+    centreSuggest,
+    centreAnswers,
+    docsNav,
+    askaiSuggest,
+    askaiAnswer,
+    hosts,
+    cart,
+    cartQs,
+    freeShip,
+  } from "~/data/helpbot.ts";
+  import { copyText } from "~/lib/copy.ts";
+  const { variant = "answer", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const me =
+    "bg-accent text-on-accent ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2";
+  const chip =
+    "border-border bg-surface hover:border-accent rounded-full border px-3 py-1 text-xs";
+
+  // answer
+  let cite = state(-1);
+  let vote = state<"" | "up" | "down" | "sent">("");
+  let why = state("");
+  const pickCite = (i: number) => (cite = cite === i ? -1 : i);
+
+  // helpcenter
+  let cq = state("");
+  let asked = state("");
+  let thinking = state(false);
+  let topic = state("");
+  let cVote = state("");
+  const keyFor = (q: string) => {
+    const t = q.toLowerCase();
+    if (/rout|language|assign/.test(t)) return "route";
+    if (/pause|plan|cancel|downgrade/.test(t)) return "plan";
+    if (/domain|dns|email address/.test(t)) return "domain";
+    return "";
+  };
+  const cAnswer = derived(() =>
+    asked ? centreAnswers[keyFor(asked)] : undefined,
+  );
+  const cList = derived(() => {
+    const words = cq
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length > 3);
+    return centreArticles.filter(
+      (a) =>
+        (!topic || a.topic === topic) &&
+        (!words.length ||
+          words.some((w) => a.title.toLowerCase().includes(w.slice(0, 5)))),
+    );
+  });
+  const ask = (q: string) => {
+    cq = q;
+    if (!q.trim()) return;
+    asked = "";
+    cVote = "";
+    thinking = true;
+    // ponytail: a fixed pause stands in for retrieval; answers are canned per keyword
+    setTimeout(() => {
+      thinking = false;
+      asked = q;
+    }, 500);
+  };
+  const cSubmit = (e: SubmitEvent) => {
+    e.preventDefault();
+    ask(cq);
+  };
+  const topicName = (id: string) =>
+    centreTopics.find((t) => t.id === id)?.name ?? "All topics";
+
+  // askai
+  let panel = state(true);
+  let aq = state("");
+  let shownQ = state("");
+  let chars = state(0);
+  let copied = state(false);
+  let miss = state(false);
+  let streamId: ReturnType<typeof setInterval> | undefined;
+  const full = askaiAnswer.intro.length;
+  const streamed = derived(() => askaiAnswer.intro.slice(0, chars));
+  const done = derived(() => chars >= full);
+  const askDocs = (q: string) => {
+    if (!q.trim()) return;
+    shownQ = q;
+    aq = "";
+    copied = false;
+    clearInterval(streamId);
+    miss = !/webhook|signature|verify/i.test(q) && q !== askaiAnswer.q;
+    if (miss) return;
+    chars = 0;
+    // ponytail: client-side reveal fakes token streaming
+    streamId = setInterval(() => {
+      chars = Math.min(full, chars + 9);
+      if (chars >= full) clearInterval(streamId);
+    }, 30);
+  };
+  const aSubmit = (e: SubmitEvent) => {
+    e.preventDefault();
+    askDocs(aq);
+  };
+  const copyCode = async () => (copied = await copyText(askaiAnswer.code));
+  const panelKey = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "i") {
+      e.preventDefault();
+      togglePanel();
+    } else if (e.key === "Escape") panel = false;
+  };
+  const togglePanel = () => {
+    panel = !panel;
+    if (panel)
+      tick().then(() =>
+        document.getElementById(uid + "-aq")?.focus({ preventScroll: true }),
+      );
+  };
+
+  // context
+  let lines = state(cart.map((c) => ({ ...c })));
+  let item = state(cart[0].id);
+  let qa = state("");
+  let swapped = state(false);
+  let ctxOpen = state(true);
+  const subtotal = derived(() => lines.reduce((s, l) => s + l.price, 0));
+  const itemQs = derived(() => cartQs[item] ?? []);
+  const answerFor = derived(() => itemQs.find((x) => x.q === qa)?.a ?? "");
+  const swap = () => {
+    lines = lines.map((l) =>
+      l.id === "duvet"
+        ? { ...l, detail: "Super king · Oat", price: l.price + 8 }
+        : l,
+    );
+    swapped = true;
+  };
+  const pickItem = (id: string) => {
+    item = id;
+    qa = "";
+  };
+  const itemKey = (e: KeyboardEvent) => {
+    const i = lines.findIndex((l) => l.id === item);
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    pickItem(lines[(i + d + lines.length) % lines.length].id);
+    tick().then(() =>
+      document
+        .getElementById(uid + "-it-" + item)
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  const money = (n: number) => "$" + n.toFixed(2);
+</script>
+
+@if (variant === "answer") {
+  <helpbot-host site="shop">
+    <div
+      class="bg-bg border-border rounded-theme absolute top-4 right-4 bottom-4 z-10 flex w-[24rem] flex-col overflow-hidden border shadow-2xl @max-xl:inset-2 @max-xl:w-auto"
+      role="dialog"
+      aria-label="Hearthwell assistant"
+    >
+      <header class="border-border flex items-center gap-2 border-b px-4 py-3">
+        <span
+          class="bg-accent text-on-accent grid size-8 place-items-center rounded-full"
+          ><icon name="lucide:sparkles" class="size-4"
+        /></span>
+        <span class="grid flex-1 text-sm leading-tight"
+          ><b>Hearthwell assistant</b
+          ><span class="text-muted text-xs"
+            >AI · answers from our help centre</span
+          ></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        <p [class]="me">{{ answerQ }}</p>
+        <div class="bg-surface-2 rounded-2xl rounded-bl-sm p-3" data-answer>
+          <p class="leading-relaxed">
+            @for (p of answerParts; track $index) {
+              {{ p.text }}
+              <button
+                type="button"
+                [class]="
+                  'mx-0.5 inline-grid size-4 place-items-center rounded align-super text-[10px] font-semibold ' +
+                  (cite === p.cite
+                    ? 'bg-accent text-on-accent'
+                    : 'bg-accent-soft text-accent')
+                "
+                [aria-label]="'Source ' + (p.cite + 1)"
+                [aria-pressed]="cite === p.cite"
+                (click)="pickCite(p.cite)"
+                data-cite
+              >
+                {{ p.cite + 1 }}
+              </button>
+            }
+          </p>
+          @if (cite >= 0) {
+            <blockquote
+              class="border-accent bg-surface animate-fade-up mt-3 border-l-2 p-2 text-xs [animation-duration:160ms]"
+              data-quote
+            >
+              <b class="block">{{ sources[cite].title }}</b>
+              “{{ sources[cite].quote }}”
+            </blockquote>
+          }
+        </div>
+        <div class="grid gap-1">
+          <p class="text-muted text-xs font-semibold">Sources</p>
+          @for (s of sources; track s.title) {
+            <button
+              type="button"
+              [class]="
+                'rounded-theme flex items-center gap-2 border px-2 py-1.5 text-left text-xs ' +
+                (cite === $index
+                  ? 'border-accent bg-accent-soft'
+                  : 'border-border bg-surface')
+              "
+              (click)="pickCite($index)"
+            >
+              <span class="text-accent font-semibold">{{ $index + 1 }}</span>
+              <span class="grid min-w-0 flex-1"
+                ><span class="truncate">{{ s.title }}</span
+                ><span class="text-muted">{{ s.path }}</span></span
+              >
+              <icon name="lucide:file-text" class="text-muted size-3.5" />
+            </button>
+          }
+        </div>
+        <div class="border-border grid gap-2 border-t pt-3" data-feedback>
+          @if (vote === "") {
+            <p class="flex items-center gap-2">
+              <span class="flex-1">Was this helpful?</span>
+              <button
+                type="button"
+                class="btn btn-ghost px-2 py-1"
+                aria-label="Helpful"
+                (click)="vote = 'up'"
+                data-up
+              >
+                <icon name="lucide:thumbs-up" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost px-2 py-1"
+                aria-label="Not helpful"
+                (click)="vote = 'down'"
+                data-down
+              >
+                <icon name="lucide:thumbs-down" class="size-4" />
+              </button>
+            </p>
+          } @else if (vote === "up") {
+            <p class="text-success flex items-center gap-2" role="status">
+              <icon name="lucide:circle-check" class="size-4" /> Glad it helped.
+            </p>
+          } @else if (vote === "down") {
+            <p>What went wrong?</p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (r of notHelpful; track r) {
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-full border px-3 py-1 text-xs ' +
+                    (why === r
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border')
+                  "
+                  [aria-pressed]="why === r"
+                  (click)="why = r"
+                >
+                  {{ r }}
+                </button>
+              }
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary justify-self-start"
+              [disabled]="!why"
+              (click)="vote = 'sent'"
+              data-send
+            >
+              Send feedback
+            </button>
+          } @else {
+            <p class="grid gap-2" role="status">
+              <span
+                >Thanks, that goes to the team who write these articles.</span
+              >
+              <span class="btn btn-ghost justify-self-start"
+                ><icon name="lucide:user-round" class="size-4" /> Talk to a
+                person</span
+              >
+            </p>
+          }
+        </div>
+      </div>
+      <p class="border-border text-muted border-t px-4 py-2 text-[11px]">
+        AI answers can be wrong. Check the sources for anything important.
+      </p>
+    </div>
+  </helpbot-host>
+} @else if (variant === "helpcenter") {
+  <div class="rounded-theme border-border bg-bg overflow-hidden border">
+    <header
+      class="bg-accent text-on-accent grid justify-items-center gap-4 px-6 py-10 text-center"
+    >
+      <p class="text-sm opacity-90">
+        <b class="font-heading">Northdesk</b> Help Center
+      </p>
+      <h3 class="t-h2">How can we help?</h3>
+      <form class="flex w-full max-w-xl gap-2" (submit)="cSubmit($event)">
+        <label class="relative flex-1">
+          <span class="sr-only">Ask a question or search</span>
+          <icon
+            name="lucide:sparkles"
+            class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          />
+          <input
+            class="input bg-bg text-fg w-full pl-9"
+            placeholder="Ask a question or search articles"
+            [(value)]="cq"
+            data-cq
+          />
+        </label>
+        <button class="btn btn-on-accent flex-none" type="submit">Ask</button>
+      </form>
+      <div class="flex flex-wrap justify-center gap-1.5">
+        @for (s of centreSuggest; track s) {
+          <button
+            type="button"
+            class="bg-on-accent/15 hover:bg-on-accent/25 rounded-full px-3 py-1 text-xs"
+            (click)="ask(s)"
+          >
+            {{ s }}
+          </button>
+        }
+      </div>
+    </header>
+    <div class="mx-auto grid max-w-3xl gap-6 p-6 @max-xl:p-4">
+      @if (thinking) {
+        <p class="text-muted flex items-center gap-2 text-sm" role="status">
+          <icon name="lucide:loader-circle" class="size-4 animate-spin" />
+          Reading 53 articles…
+        </p>
+      } @else if (asked) {
+        <article
+          class="bg-surface border-border rounded-theme animate-fade-up grid gap-3 border p-5 [animation-duration:200ms]"
+          aria-live="polite"
+          data-ai
+        >
+          <p
+            class="text-accent flex items-center gap-1.5 text-xs font-semibold"
+          >
+            <icon name="lucide:sparkles" class="size-3.5" /> AI answer
+          </p>
+          @if (cAnswer) {
+            <p class="font-semibold">{{ cAnswer.text }}</p>
+            <ol class="grid list-decimal gap-1 pl-5 text-sm">
+              @for (s of cAnswer.steps; track s) {
+                <li>{{ s }}</li>
+              }
+            </ol>
+            <p class="text-muted text-xs">
+              From: {{ cAnswer.refs.join(" · ") }}
+            </p>
+            <p class="flex items-center gap-2 text-sm">
+              @if (cVote) {
+                <span class="text-success" role="status"
+                  >Thanks for the feedback.</span
+                >
+              } @else {
+                Did this answer it?
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1"
+                  (click)="cVote = 'yes'"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1"
+                  (click)="cVote = 'no'"
+                >
+                  No
+                </button>
+              }
+            </p>
+          } @else {
+            <p data-miss>
+              I couldn't find a confident answer to “{{ asked }}”. Try the
+              articles below, or
+              <span class="text-accent underline">contact support</span>.
+            </p>
+          }
+        </article>
+      }
+      <div class="grid gap-3">
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Topics">
+          <button
+            type="button"
+            [class]="
+              chip + (topic === '' ? ' border-accent bg-accent-soft' : '')
+            "
+            [aria-pressed]="topic === ''"
+            (click)="topic = ''"
+          >
+            All
+          </button>
+          @for (t of centreTopics; track t.id) {
+            <button
+              type="button"
+              [class]="
+                chip + (topic === t.id ? ' border-accent bg-accent-soft' : '')
+              "
+              [aria-pressed]="topic === t.id"
+              (click)="topic = t.id"
+            >
+              {{ t.name }} <span class="text-muted">{{ t.count }}</span>
+            </button>
+          }
+        </div>
+        <p class="text-muted text-xs" data-count>
+          {{ cList.length }} articles · {{ topicName(topic) }}
+        </p>
+        <ul class="divide-border border-border rounded-theme divide-y border">
+          @for (a of cList; track a.title) {
+            <li class="flex items-center gap-3 px-4 py-3 text-sm">
+              <icon
+                name="lucide:file-text"
+                class="text-muted size-4 shrink-0"
+              />
+              <span class="flex-1">{{ a.title }}</span>
+              <span class="text-muted text-xs">{{ a.mins }} min</span>
+            </li>
+          } @empty {
+            <li class="text-muted px-4 py-3 text-sm">No articles match.</li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "askai") {
+  <div
+    class="rounded-theme border-border bg-bg relative h-[38rem] overflow-hidden border"
+    (keydown)="panelKey($event)"
+  >
+    <header
+      class="border-border flex items-center gap-3 border-b px-4 py-2.5 text-sm"
+    >
+      <b class="font-heading">{{ hosts.docs.brand }}</b>
+      <span class="text-muted @max-xl:hidden">Docs</span>
+      <span class="flex-1"></span>
+      <span
+        class="bg-surface-2 text-muted rounded-theme px-3 py-1.5 text-xs @max-xl:hidden"
+        >Search docs ⌘K</span
+      >
+      <button
+        type="button"
+        [class]="
+          'rounded-theme flex items-center gap-1.5 border px-3 py-1.5 text-xs font-semibold ' +
+          (panel ? 'border-accent bg-accent-soft text-accent' : 'border-border')
+        "
+        [aria-expanded]="panel"
+        (click)="togglePanel()"
+        data-toggle
+      >
+        <icon name="lucide:sparkles" class="size-3.5" /> Ask AI
+        <kbd class="text-muted font-mono text-[10px] @max-xl:hidden">⌘I</kbd>
+      </button>
+    </header>
+    <div
+      [class]="
+        'grid h-[calc(100%-2.75rem)] ' +
+        (panel
+          ? 'grid-cols-[10rem_minmax(0,1fr)_22rem] @max-4xl:grid-cols-[minmax(0,1fr)_20rem] @max-xl:grid-cols-1'
+          : 'grid-cols-[10rem_minmax(0,1fr)] @max-xl:grid-cols-1')
+      "
+    >
+      <ul
+        [class]="
+          'border-border grid content-start gap-2 border-r p-4 text-sm @max-xl:hidden ' +
+          (panel ? '@max-4xl:hidden' : '')
+        "
+      >
+        @for (d of docsNav; track d) {
+          <li
+            [class]="
+              d === 'Webhooks' ? 'text-accent font-semibold' : 'text-muted'
+            "
+          >
+            {{ d }}
+          </li>
+        }
+      </ul>
+      <article
+        [class]="
+          'grid content-start gap-3 overflow-y-auto p-6 ' +
+          (panel ? '@max-xl:hidden' : '')
+        "
+      >
+        <p class="eyebrow">Webhooks</p>
+        <h3 class="t-h2">Receiving events</h3>
+        <p class="text-muted">
+          Quanta sends a POST to your endpoint for every event. Respond with a
+          2xx within ten seconds, or we retry with backoff for three days.
+        </p>
+        <pre
+          class="bg-surface-2 rounded-theme overflow-x-auto p-3 font-mono text-xs"
+        >
+POST /hooks/quanta
+Quanta-Signature: t=1734260000,v1=5f2c…</pre>
+        <h4 class="font-semibold">Verifying signatures</h4>
+        <p class="text-muted">
+          Each request is signed with your endpoint's secret. Check the
+          signature before trusting the payload.
+        </p>
+      </article>
+      @if (panel) {
+        <aside
+          class="border-border bg-surface flex min-h-0 flex-col border-l"
+          aria-label="Ask AI"
+          data-aside
+        >
+          <header
+            class="border-border flex items-center gap-2 border-b px-4 py-2.5"
+          >
+            <icon name="lucide:sparkles" class="text-accent size-4" />
+            <b class="flex-1 text-sm">Ask Quanta AI</b>
+            <button
+              type="button"
+              class="hover:bg-surface-2 grid size-7 place-items-center rounded"
+              aria-label="Close Ask AI"
+              (click)="panel = false"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </header>
+          <div
+            class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+          >
+            @if (!shownQ) {
+              <p class="text-muted">
+                Answers come from these docs and link to the sections they used.
+              </p>
+              @for (s of askaiSuggest; track s) {
+                <button
+                  type="button"
+                  class="border-border bg-bg hover:border-accent rounded-theme border px-3 py-2 text-left"
+                  (click)="askDocs(s)"
+                  data-suggest
+                >
+                  {{ s }}
+                </button>
+              }
+            } @else {
+              <p class="font-semibold">{{ shownQ }}</p>
+              @if (miss) {
+                <p data-miss>
+                  I couldn't find that in the docs. Try rephrasing, or search
+                  the API reference.
+                </p>
+              } @else {
+                <p aria-live="polite" data-stream>{{ streamed }}</p>
+                @if (done) {
+                  <div class="relative">
+                    <pre
+                      class="bg-bg border-border rounded-theme overflow-x-auto border p-3 pr-10 font-mono text-[11px]"
+                      >{{ askaiAnswer.code }}</pre>
+                    <button
+                      type="button"
+                      class="bg-surface border-border absolute top-2 right-2 grid size-7 place-items-center rounded border"
+                      [aria-label]="copied ? 'Copied' : 'Copy code'"
+                      (click)="copyCode()"
+                      data-copy
+                    >
+                      @if (copied) {
+                        <icon
+                          name="lucide:check"
+                          class="text-success size-3.5"
+                        />
+                      } @else {
+                        <icon name="lucide:copy" class="size-3.5" />
+                      }
+                    </button>
+                  </div>
+                  <p>{{ askaiAnswer.after }}</p>
+                  <ul class="grid gap-1" data-refs>
+                    @for (r of askaiAnswer.refs; track r.path) {
+                      <li class="text-accent flex items-center gap-1.5 text-xs">
+                        <icon name="lucide:link" class="size-3" />{{ r.title }}
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            }
+          </div>
+          <form
+            class="border-border flex gap-2 border-t p-3"
+            (submit)="aSubmit($event)"
+          >
+            <label class="relative flex-1">
+              <span class="sr-only">Ask a question about the docs</span>
+              <input
+                [id]="uid + '-aq'"
+                class="input w-full"
+                placeholder="Ask a question…"
+                [(value)]="aq"
+                data-aq
+              />
+            </label>
+            <button
+              class="btn btn-primary flex-none px-3"
+              type="submit"
+              aria-label="Send"
+            >
+              <icon name="lucide:arrow-up" class="size-4" />
+            </button>
+          </form>
+        </aside>
+      }
+    </div>
+  </div>
+} @else {
+  {{-- context: checkout page with a cart-aware helper --}}
+  <div
+    class="rounded-theme border-border bg-bg relative h-[40rem] overflow-hidden border"
+  >
+    <header
+      class="border-border flex items-center gap-2 border-b px-4 py-3 text-sm"
+    >
+      <b class="font-heading flex-1">{{ hosts.shop.brand }}</b>
+      <span class="text-muted flex items-center gap-1"
+        ><icon name="lucide:lock" class="size-3.5" /> Secure checkout</span
+      >
+    </header>
+    <div
+      class="grid grid-cols-[minmax(0,1fr)_18rem] gap-6 p-6 @max-2xl:grid-cols-1 @max-xl:p-4"
+    >
+      <div class="grid content-start gap-3 opacity-60" aria-hidden="true">
+        <p class="font-semibold">Delivery</p>
+        <span class="input pointer-events-none">Sam Rivera</span>
+        <span class="input pointer-events-none">14 Orchard Lane</span>
+        <span class="btn btn-primary pointer-events-none justify-self-start"
+          >Continue to payment</span
+        >
+      </div>
+      <div
+        class="bg-surface border-border rounded-theme grid content-start gap-2 border p-4 text-sm"
+        data-cart
+      >
+        <p class="font-semibold">Your cart</p>
+        @for (l of lines; track l.id) {
+          <p class="flex gap-2">
+            <span class="grid flex-1"
+              >{{ l.name
+              }}<span class="text-muted text-xs">{{ l.detail }}</span></span
+            ><span>{{ money(l.price) }}</span>
+          </p>
+        }
+        <p class="border-border flex border-t pt-2 font-semibold">
+          <span class="flex-1">Subtotal</span
+          ><span data-subtotal>{{ money(subtotal) }}</span>
+        </p>
+        @if (subtotal >= freeShip) {
+          <p class="text-success text-xs">Free delivery unlocked</p>
+        }
+      </div>
+    </div>
+    @if (ctxOpen) {
+      <div
+        class="bg-bg border-border rounded-theme animate-fade-up absolute top-16 right-4 z-10 grid w-80 max-w-[calc(100%-2rem)] gap-3 border p-4 text-sm shadow-2xl [animation-duration:200ms]"
+        role="dialog"
+        aria-label="Questions about your cart"
+        data-helper
+      >
+        <div class="flex items-center gap-2">
+          <span
+            class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+            ><icon name="lucide:sparkles" class="size-3.5"
+          /></span>
+          <b class="flex-1">Questions before you buy?</b>
+          <button
+            type="button"
+            class="text-muted hover:text-fg"
+            aria-label="Close helper"
+            (click)="ctxOpen = false"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <div
+          class="flex gap-1.5 overflow-x-auto"
+          role="tablist"
+          aria-label="Cart items"
+          (keydown)="itemKey($event)"
+        >
+          @for (l of lines; track l.id) {
+            <button
+              type="button"
+              role="tab"
+              [id]="uid + '-it-' + l.id"
+              [aria-selected]="item === l.id"
+              [tabindex]="item === l.id ? 0 : -1"
+              [class]="
+                'shrink-0 rounded-full border px-3 py-1 text-xs ' +
+                (item === l.id
+                  ? 'border-accent bg-accent-soft'
+                  : 'border-border')
+              "
+              (click)="pickItem(l.id)"
+            >
+              {{ l.name }}
+            </button>
+          }
+        </div>
+        <div class="grid gap-1.5" role="tabpanel">
+          @for (x of itemQs; track x.q) {
+            <button
+              type="button"
+              [class]="
+                'rounded-theme border px-3 py-2 text-left ' +
+                (qa === x.q
+                  ? 'border-accent'
+                  : 'border-border hover:border-accent')
+              "
+              (click)="qa = x.q"
+              data-q
+            >
+              {{ x.q }}
+            </button>
+          }
+        </div>
+        @if (answerFor) {
+          <div
+            class="bg-surface-2 rounded-theme grid gap-2 p-3"
+            aria-live="polite"
+            data-a
+          >
+            <p>{{ answerFor }}</p>
+            @if (qa === itemQs[0].q && item === "duvet") {
+              @if (swapped) {
+                <p
+                  class="text-success flex items-center gap-1.5 text-xs"
+                  role="status"
+                >
+                  <icon name="lucide:check" class="size-3.5" /> Swapped in your
+                  cart
+                </p>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-primary justify-self-start"
+                  (click)="swap()"
+                  data-swap
+                >
+                  Swap to Super king (+$8)
+                </button>
+              }
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <button
+        type="button"
+        class="bg-accent text-on-accent absolute right-4 bottom-4 grid size-12 place-items-center rounded-full shadow-lg"
+        aria-label="Questions about your cart"
+        (click)="ctxOpen = true"
+      >
+        <icon name="lucide:message-circle-question" class="size-5" />
+      </button>
+    }
+  </div>
+}

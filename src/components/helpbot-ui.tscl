@@ -1,0 +1,520 @@
+<script lang="ts">
+  // Helper bot building blocks: language switch with right-to-left, quick replies with a card carousel,
+  // screenshot upload, and a chat embedded in the page instead of floating over it.
+  import { tick } from "clarusjs/runtime";
+  import {
+    langs,
+    carouselChips,
+    cards,
+    uploadIntro,
+    maxMb,
+    inlineIntro,
+    inlineQA,
+    agents,
+  } from "~/data/helpbot.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "multilingual", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const panel =
+    "bg-bg border-border rounded-theme absolute top-4 right-4 bottom-4 z-10 flex w-[23rem] flex-col overflow-hidden border shadow-2xl @max-xl:inset-2 @max-xl:w-auto";
+  // logical sides (ms/ee/es), so bubbles flip with dir="rtl"
+  const me =
+    "bg-accent text-on-accent ms-auto max-w-[85%] rounded-2xl rounded-ee-sm px-3 py-2";
+  const bot = "bg-surface-2 max-w-[90%] rounded-2xl rounded-es-sm px-3 py-2";
+  const chip =
+    "border-accent hover:bg-accent-soft shrink-0 rounded-full border px-3 py-1 text-xs";
+  type Msg = { id: number; me: boolean; text: string };
+  let n = 100;
+
+  // multilingual
+  let lang = state("en");
+  let lLog = state<Msg[]>([]);
+  const L = derived(() => langs.find((l) => l.id === lang) ?? langs[0]);
+  const pickLang = (e: Event) => {
+    lang = (e.target as HTMLSelectElement).value;
+    lLog = [];
+  };
+  const askL = () =>
+    (lLog = [
+      ...lLog,
+      { id: n++, me: true, text: L.ask },
+      { id: n++, me: false, text: L.reply },
+    ]);
+
+  // carousel
+  let picked = state("");
+  let bag = state<string[]>([]);
+  const items = derived(() => (picked ? cards[picked] : []));
+  const scrollCards = (dir: number) => {
+    const el = document.getElementById(uid + "-track");
+    el?.scrollBy({ left: dir * 180, behavior: "smooth" });
+  };
+  const trackKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") scrollCards(1);
+    else if (e.key === "ArrowLeft") scrollCards(-1);
+  };
+  const toBag = (name: string) =>
+    (bag = bag.includes(name) ? bag.filter((x) => x !== name) : [...bag, name]);
+
+  // upload
+  type Up = { name: string; size: string; src: string; pct: number };
+  let up = state<Up | null>(null);
+  let upErr = state("");
+  let over = state(false);
+  let replied = state(false);
+  const mb = (b: number) => (b / 1048576).toFixed(b < 1048576 ? 2 : 1) + " MB";
+  const start = (u: Up) => {
+    up = u;
+    upErr = "";
+    replied = false;
+    // ponytail: simulated upload progress, nothing leaves the browser
+    const id = setInterval(() => {
+      if (!up) return clearInterval(id);
+      const pct = Math.min(100, up.pct + 20);
+      up = { ...up, pct };
+      if (pct >= 100) {
+        clearInterval(id);
+        setTimeout(() => (replied = true), 300);
+      }
+    }, 120);
+  };
+  const take = (f: File | undefined) => {
+    if (!f) return;
+    if (!/^image\/|pdf$/.test(f.type))
+      return void (upErr = f.name + " isn't an image or PDF.");
+    if (f.size > maxMb * 1048576)
+      return void (upErr =
+        f.name + " is " + mb(f.size) + "; the limit is " + maxMb + " MB.");
+    start({
+      name: f.name,
+      size: mb(f.size),
+      src: f.type.startsWith("image/") ? URL.createObjectURL(f) : "",
+      pct: 0,
+    });
+  };
+  const onPick = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    take(input.files?.[0]);
+    input.value = "";
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    over = false;
+    take(e.dataTransfer?.files[0]);
+  };
+  const onOver = (e: DragEvent) => {
+    e.preventDefault();
+    over = true;
+  };
+  const sample = () =>
+    start({
+      name: "checkout-error.png",
+      size: "0.84 MB",
+      src: pic("hb-shot", 480, 300),
+      pct: 0,
+    });
+  const removeUp = () => {
+    up = null;
+    replied = false;
+  };
+
+  // inline
+  let iLog = state<Msg[]>([]);
+  let iq = state("");
+  const qs = Object.keys(inlineQA);
+  const asked = derived(() => iLog.filter((m) => m.me).map((m) => m.text));
+  const askI = (q: string) => {
+    const t = q.trim();
+    if (!t) return;
+    iLog = [
+      ...iLog,
+      { id: n++, me: true, text: t },
+      {
+        id: n++,
+        me: false,
+        text:
+          inlineQA[t] ??
+          "Good question for the team. Leave your email below and " +
+            agents[2].name +
+            " will reply within a working day.",
+      },
+    ];
+    iq = "";
+    tick().then(() => {
+      const el = document.getElementById(uid + "-ilog");
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  };
+  const iSubmit = (e: SubmitEvent) => {
+    e.preventDefault();
+    askI(iq);
+  };
+</script>
+
+@if (variant === "multilingual") {
+  <helpbot-host site="shop">
+    <div
+      [class]="panel"
+      role="dialog"
+      aria-label="Hearthwell chat"
+      [dir]="L.dir"
+      [lang]="L.id"
+      data-panel
+    >
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:languages" class="size-5" />
+        <b class="flex-1">Hearthwell</b>
+        <label class="relative">
+          <span class="sr-only">Language</span>
+          <select
+            class="bg-on-accent/15 rounded-theme py-1 ps-2 pe-6 text-xs"
+            [value]="lang"
+            (change)="pickLang($event)"
+            data-lang
+          >
+            @for (l of langs; track l.id) {
+              <option [value]="l.id" class="text-fg bg-bg">{{ l.name }}</option>
+            }
+          </select>
+        </label>
+      </header>
+      <ul
+        class="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-4 text-sm"
+        aria-live="polite"
+        data-log
+      >
+        <li [class]="bot">{{ L.hi }}</li>
+        @for (m of lLog; track m.id) {
+          <li [class]="m.me ? me : bot">{{ m.text }}</li>
+        }
+      </ul>
+      <div class="flex gap-1.5 overflow-x-auto px-4 pb-2">
+        @for (c of L.chips; track c) {
+          <button type="button" [class]="chip" (click)="askL()" data-chip>
+            {{ c }}
+          </button>
+        }
+      </div>
+      <div class="border-border flex items-center gap-2 border-t p-3">
+        <span
+          class="bg-surface-2 text-muted flex-1 rounded-full px-4 py-2 text-sm"
+          >{{ L.ph }}</span
+        >
+        <span class="btn btn-primary px-3 text-xs">{{ L.send }}</span>
+      </div>
+      <p class="text-muted px-4 pb-2 text-[11px]">
+        Detected from your browser · replies are machine-translated, a person
+        reads the original.
+      </p>
+    </div>
+  </helpbot-host>
+} @else if (variant === "carousel") {
+  <helpbot-host site="shop">
+    <div [class]="panel" role="dialog" aria-label="Hearthwell shopping help">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:bot" class="size-5" />
+        <b class="flex-1">Hearthwell</b>
+        <span class="flex items-center gap-1 text-xs" data-bag
+          ><icon name="lucide:shopping-bag" class="size-4" />{{
+            bag.length
+          }}</span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        <p [class]="bot">Hi! Want some ideas? Pick one:</p>
+        <div
+          class="flex flex-wrap gap-1.5"
+          role="group"
+          aria-label="Quick replies"
+        >
+          @for (c of carouselChips; track c) {
+            <button
+              type="button"
+              [class]="chip + (picked === c ? ' bg-accent text-on-accent' : '')"
+              [aria-pressed]="picked === c"
+              (click)="picked = c"
+              data-chip
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+        @if (picked) {
+          <p [class]="me">{{ picked }}</p>
+          <p [class]="bot">Here are a few. Swipe for more →</p>
+          <div class="relative">
+            <ul
+              [id]="uid + '-track'"
+              class="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2"
+              tabindex="0"
+              aria-label="Products"
+              (keydown)="trackKey($event)"
+              data-track
+            >
+              @for (c of items; track c.name) {
+                <li
+                  class="bg-surface border-border rounded-theme grid w-40 shrink-0 snap-start overflow-hidden border"
+                >
+                  <img
+                    [src]="pic(c.img, 320, 240)"
+                    alt=""
+                    class="bg-surface-2 aspect-[4/3] w-full object-cover"
+                  />
+                  <span class="grid gap-1 p-2">
+                    <b class="truncate text-xs">{{ c.name }}</b>
+                    <span class="text-muted text-xs">${{ c.price }}</span>
+                    <button
+                      type="button"
+                      [class]="
+                        'rounded-full border px-2 py-1 text-xs ' +
+                        (bag.includes(c.name)
+                          ? 'border-accent bg-accent text-on-accent'
+                          : 'border-border hover:border-accent')
+                      "
+                      [aria-pressed]="bag.includes(c.name)"
+                      (click)="toBag(c.name)"
+                      data-add
+                    >
+                      {{ bag.includes(c.name) ? "In bag" : "Add" }}
+                    </button>
+                  </span>
+                </li>
+              }
+            </ul>
+            <span class="flex justify-end gap-1">
+              <button
+                type="button"
+                class="border-border hover:bg-surface-2 grid size-7 place-items-center rounded-full border"
+                aria-label="Previous"
+                (click)="scrollCards(-1)"
+              >
+                <icon name="lucide:chevron-left" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="border-border hover:bg-surface-2 grid size-7 place-items-center rounded-full border"
+                aria-label="Next"
+                (click)="scrollCards(1)"
+                data-next
+              >
+                <icon name="lucide:chevron-right" class="size-4" />
+              </button>
+            </span>
+          </div>
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else if (variant === "upload") {
+  <helpbot-host site="saas">
+    <div
+      [class]="panel + (over ? ' ring-accent ring-2' : '')"
+      role="dialog"
+      aria-label="Northdesk support"
+      (dragover)="onOver($event)"
+      (dragleave)="over = false"
+      (drop)="onDrop($event)"
+    >
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:life-buoy" class="size-5" />
+        <b class="flex-1">Northdesk support</b>
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        <p [class]="bot">{{ uploadIntro }}</p>
+        @if (up) {
+          <figure
+            class="bg-accent ms-auto grid w-56 gap-1 overflow-hidden rounded-2xl rounded-ee-sm p-1"
+            data-file
+          >
+            @if (up.src) {
+              <img
+                [src]="up.src"
+                alt="Your screenshot"
+                class="bg-surface-2 aspect-[16/10] w-full rounded-xl object-cover"
+              />
+            }
+            <figcaption
+              class="text-on-accent flex items-center gap-2 px-2 py-1 text-xs"
+            >
+              <icon name="lucide:paperclip" class="size-3.5" />
+              <span class="min-w-0 flex-1 truncate">{{ up.name }}</span>
+              <span class="opacity-80">{{ up.size }}</span>
+            </figcaption>
+            @if (up.pct < 100) {
+              <span
+                class="bg-on-accent/25 mx-2 mb-2 h-1 overflow-hidden rounded-full"
+                role="progressbar"
+                [aria-valuenow]="up.pct"
+                aria-label="Uploading"
+              >
+                <span
+                  class="bg-on-accent block h-full transition-[width]"
+                  [style]="'width:' + up.pct + '%'"
+                ></span>
+              </span>
+            }
+          </figure>
+          @if (up.pct >= 100) {
+            <p class="text-muted text-end text-[11px]" data-uploaded>
+              Sent ·
+              <button type="button" class="underline" (click)="removeUp()">
+                Remove
+              </button>
+            </p>
+          }
+          @if (replied) {
+            <p [class]="bot" data-reply>
+              Thanks, got it. That checkout error means the card needs 3-D
+              Secure; I've sent a fresh payment link to your email.
+            </p>
+          }
+        } @else {
+          <div
+            [class]="
+              'rounded-theme grid justify-items-center gap-1 border-2 border-dashed p-5 text-center ' +
+              (over ? 'border-accent bg-accent-soft' : 'border-border')
+            "
+          >
+            <icon name="lucide:image-up" class="text-muted size-6" />
+            <span>Drop a screenshot here</span>
+            <span class="text-muted text-xs"
+              >PNG, JPG or PDF up to {{ maxMb }} MB</span
+            >
+            <button
+              type="button"
+              class="text-accent text-xs underline"
+              (click)="sample()"
+              data-sample
+            >
+              Use a sample screenshot
+            </button>
+          </div>
+        }
+        @if (upErr) {
+          <p
+            class="bg-danger-soft text-danger rounded-theme p-2 text-xs"
+            role="alert"
+            data-err
+          >
+            {{ upErr }}
+          </p>
+        }
+      </div>
+      <div class="border-border flex items-center gap-2 border-t p-3">
+        <label
+          class="hover:bg-surface-2 relative grid size-9 cursor-pointer place-items-center rounded-full"
+          title="Attach a file"
+        >
+          <span class="sr-only">Attach a file</span>
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            class="sr-only"
+            (change)="onPick($event)"
+            data-file-input
+          />
+          <icon name="lucide:paperclip" class="size-5" />
+        </label>
+        <span
+          class="bg-surface-2 text-muted flex-1 rounded-full px-4 py-2 text-sm"
+          >Message…</span
+        >
+      </div>
+    </div>
+  </helpbot-host>
+} @else {
+  {{-- inline: the chat is part of a contact-sales page --}}
+  <div class="rounded-theme border-border bg-bg border p-8 @max-xl:p-4">
+    <div
+      class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-start gap-8 @max-3xl:grid-cols-1"
+    >
+      <div class="grid gap-4">
+        <p class="eyebrow">Northdesk for teams</p>
+        <h3 class="t-h1">{{ inlineIntro.title }}</h3>
+        <p class="text-muted">{{ inlineIntro.body }}</p>
+        <ul class="grid gap-2 text-sm">
+          @for (f of inlineIntro.facts; track f) {
+            <li class="flex items-center gap-2">
+              <icon name="lucide:check" class="text-success size-4" />{{ f }}
+            </li>
+          }
+        </ul>
+      </div>
+      <div
+        class="bg-surface border-border rounded-theme flex h-[26rem] flex-col overflow-hidden border"
+        data-inline
+      >
+        <header
+          class="border-border flex items-center gap-2 border-b px-4 py-3"
+        >
+          <span
+            class="bg-accent-soft text-accent grid size-8 place-items-center rounded-full text-xs font-semibold"
+            >{{ agents[2].initials }}</span
+          >
+          <span class="grid flex-1 text-sm leading-tight"
+            ><b>Ask us anything</b
+            ><span class="text-muted flex items-center gap-1 text-xs"
+              ><i class="bg-success size-2 rounded-full"></i>Assistant online ·
+              {{ agents[2].name }} follows up</span
+            ></span
+          >
+        </header>
+        <ul
+          [id]="uid + '-ilog'"
+          class="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-4 text-sm"
+          aria-live="polite"
+          data-log
+        >
+          <li [class]="bot">
+            Hi! Ask about plans, security or moving over. Some common ones:
+          </li>
+          @for (m of iLog; track m.id) {
+            <li [class]="m.me ? me : bot">{{ m.text }}</li>
+          }
+          @for (q of qs; track q) {
+            @if (!asked.includes(q)) {
+              <li>
+                <button
+                  type="button"
+                  class="border-border bg-bg hover:border-accent rounded-theme border px-3 py-1.5 text-left text-xs"
+                  (click)="askI(q)"
+                  data-q
+                >
+                  {{ q }}
+                </button>
+              </li>
+            }
+          }
+        </ul>
+        <form
+          class="border-border flex gap-2 border-t p-3"
+          (submit)="iSubmit($event)"
+        >
+          <label class="relative flex-1">
+            <span class="sr-only">Your question</span>
+            <input
+              class="input w-full"
+              placeholder="Type your question…"
+              [(value)]="iq"
+              data-iq
+            />
+          </label>
+          <button class="btn btn-primary flex-none" type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </div>
+}
