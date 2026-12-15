@@ -2202,6 +2202,66 @@ export const catalog: Record<
         label: "Public status page",
         note: "One plain status sentence first, then components with 90-day bars and past incidents by day. Subscribe in the header.",
       },
+      {
+        id: "oncall",
+        label: "On-call schedule",
+        note: "Who's on now up top, the week as layers below (incident.io, PagerDuty). Pick a shift to hand it over; overrides show dashed and leave the rotation intact.",
+      },
+      {
+        id: "alerts",
+        label: "Alert triage inbox",
+        note: "Firing, acknowledged and resolved as tabs with counts; select rows for bulk ack or resolve, as in PagerDuty and Grafana Alerting. Severity chip leads each row.",
+      },
+      {
+        id: "deploys",
+        label: "Deployments with instant rollback",
+        note: "Newest first with commit, author and build time; roll back confirms inline and pins production until you undo, the way Vercel's instant rollback works.",
+      },
+      {
+        id: "traces",
+        label: "Trace waterfall",
+        note: "Spans as bars on one time axis, nested by parent with collapse (Jaeger, Honeycomb). Errors read red at a glance; pick a span for its attributes.",
+      },
+      {
+        id: "slo",
+        label: "SLO error budget",
+        note: "Budget left, events used and burn rate, then the budget drawn down over 30 days (Google SRE workbook, Nobl9). Change the target and the verdict follows.",
+      },
+      {
+        id: "errors",
+        label: "Error tracking issue",
+        note: "Grouped exceptions with a 14-day sparkline and users hit, then stack trace with in-app frames first and breadcrumbs, as Sentry does. Resolve or ignore moves the issue.",
+      },
+      {
+        id: "envs",
+        label: "Environment promotion",
+        note: "Services by environment with versions side by side; amber marks what the next column lacks and Promote moves it one step right (Argo CD, Humanitec).",
+      },
+      {
+        id: "uptime",
+        label: "Synthetic check by region",
+        note: "One endpoint from six regions with DNS, connect, TLS, wait and download stacked per bar (Checkly, Pingdom). Assertions say which rule failed; run it again on demand.",
+      },
+      {
+        id: "runbook",
+        label: "Incident runbook",
+        note: "Steps as an accordion that advances on done, each with its command to copy and a progress bar on top, like FireHydrant and Rootly runbooks.",
+      },
+      {
+        id: "plan",
+        label: "Infrastructure plan review",
+        note: "Add, change and destroy counts first, then each resource's attribute diff on expand. Apply needs the workspace name typed, as Terraform Cloud asks when something gets destroyed.",
+      },
+      {
+        id: "queue",
+        label: "Background job queues",
+        note: "Queues with size, latency and failures in one table, then the failed set with its error, retry and delete, as in the Sidekiq and BullMQ dashboards. Pause a queue in place.",
+      },
+      {
+        id: "topology",
+        label: "Service dependency map",
+        note: "Services as nodes with their calls drawn between them; pick one to light up its edges and list callers and callees (Datadog service map, Kiali). Erroring nodes are ringed.",
+      },
     ],
   },
   devtools: {

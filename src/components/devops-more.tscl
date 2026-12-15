@@ -1,0 +1,1761 @@
+<script lang="ts">
+  import {
+    oncallPeople,
+    oncallDays,
+    oncallLayers,
+    ONCALL_NOW_DAY,
+    ONCALL_NOW_TIME,
+    alertSeed,
+    deployHistory,
+    spans,
+    TRACE_MS,
+    sloList,
+    sloTargets,
+    errorGroups,
+    breadcrumbs,
+    envCols,
+    envRows,
+    checkPhases,
+    checkRuns,
+    CHECK_LIMIT,
+    runbookSteps,
+    planWorkspace,
+    planResources,
+    queues,
+    failedJobs,
+    topoNodes,
+    topoEdges,
+  } from "~/data/devops.ts";
+  import type { Alert } from "~/data/devops.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page (see page-preview); unused while no variant needs ids.
+  const { variant = "oncall" } = defProps<{ variant?: string; uid?: string }>();
+
+  const card = "rounded-theme border-border bg-bg border text-sm";
+  const segCls = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const seg = "bg-surface-2 inline-flex flex-wrap gap-0.5 rounded-theme p-0.5";
+  const tabCls = (on: boolean) =>
+    "-mb-px border-b-2 px-3 py-2.5 text-sm whitespace-nowrap transition-colors " +
+    (on
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+  const soft = (s: string) =>
+    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-step-xs font-medium whitespace-nowrap " +
+    (s === "danger"
+      ? "bg-danger-soft text-danger"
+      : s === "warning"
+        ? "bg-warning-soft text-warning"
+        : s === "success"
+          ? "bg-success-soft text-success"
+          : s === "accent"
+            ? "bg-accent-soft text-accent"
+            : "bg-surface-2 text-muted");
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-fg",
+    "bg-accent-3/22 text-fg",
+    "bg-accent-4/22 text-fg",
+    "bg-surface-2 text-fg",
+  ];
+  const fmt = (n: number) => n.toLocaleString("en-US");
+
+  // ---------- oncall ----------
+  let overrides = state<Record<string, number>>({});
+  let shift = state("");
+  let shiftPick = state(0);
+  const whoAt = (layer: string, day: number) => {
+    const k = layer + "|" + day;
+    if (k in overrides) return overrides[k];
+    return oncallLayers.find((l) => l.id === layer)?.who[day] ?? 0;
+  };
+  const isOverride = (layer: string, day: number) =>
+    layer + "|" + day in overrides;
+  const shiftCls = (layer: string, day: number) =>
+    "grid w-full min-w-0 gap-0.5 rounded-theme px-2 py-1.5 text-left text-xs transition-shadow " +
+    tints[whoAt(layer, day) % tints.length] +
+    (isOverride(layer, day) ? " border border-dashed border-fg/50" : "") +
+    (shift === layer + "|" + day ? " ring-2 ring-accent" : "") +
+    (day < ONCALL_NOW_DAY ? " opacity-60" : "");
+  const pickShift = (layer: string, day: number) => {
+    shift = shift === layer + "|" + day ? "" : layer + "|" + day;
+    shiftPick = whoAt(layer, day);
+  };
+  const shiftLabel = () => {
+    const [l, d] = shift.split("|");
+    return (
+      (oncallLayers.find((x) => x.id === l)?.name ?? "") +
+      " · " +
+      oncallDays[Number(d)]
+    );
+  };
+  const shiftIsOverride = () => shift in overrides;
+  const setShiftPick = (e: Event) =>
+    (shiftPick = Number((e.target as HTMLSelectElement).value));
+  const applyOverride = () => {
+    overrides = { ...overrides, [shift]: shiftPick };
+    shift = "";
+  };
+  const removeOverride = () => {
+    const next = { ...overrides };
+    delete next[shift];
+    overrides = next;
+    shift = "";
+  };
+  const first = (n: string) => n.split(" ")[0];
+
+  // ---------- alerts ----------
+  let alerts = state<Alert[]>(alertSeed.map((a) => ({ ...a })));
+  let alertTab = state("firing");
+  let alertSel = state<string[]>([]);
+  const alertTabs = [
+    { id: "firing", label: "Firing" },
+    { id: "acked", label: "Acknowledged" },
+    { id: "resolved", label: "Resolved" },
+  ];
+  const alertCount = (s: string) => alerts.filter((a) => a.state === s).length;
+  const shownAlerts = derived(() => alerts.filter((a) => a.state === alertTab));
+  const setAlertTab = (t: string) => {
+    alertTab = t;
+    alertSel = [];
+  };
+  const toggleAlert = (id: string) =>
+    (alertSel = alertSel.includes(id)
+      ? alertSel.filter((x) => x !== id)
+      : [...alertSel, id]);
+  const allAlertsOn = () =>
+    shownAlerts.length > 0 && alertSel.length === shownAlerts.length;
+  const toggleAllAlerts = () =>
+    (alertSel = allAlertsOn() ? [] : shownAlerts.map((a) => a.id));
+  const moveAlerts = (ids: string[], to: Alert["state"]) => {
+    alerts = alerts.map((a) => (ids.includes(a.id) ? { ...a, state: to } : a));
+    alertSel = alertSel.filter((x) => !ids.includes(x));
+  };
+  const sevCls = (s: string) =>
+    soft(s === "P1" ? "danger" : s === "P2" ? "warning" : "muted");
+
+  // ---------- deploys ----------
+  let liveDeploy = state(deployHistory[0].id);
+  let pinned = state(false);
+  let confirmDeploy = state("");
+  let deployEnv = state("production");
+  const shownDeploys = derived(() =>
+    deployEnv === "all"
+      ? deployHistory
+      : deployHistory.filter((d) => d.env === deployEnv),
+  );
+  const canRollback = (d: (typeof deployHistory)[number]) =>
+    d.env === "production" && d.ok && d.id !== liveDeploy;
+  const rollback = (id: string) => {
+    liveDeploy = id;
+    pinned = id !== deployHistory[0].id;
+    confirmDeploy = "";
+  };
+  const undoPin = () => {
+    liveDeploy = deployHistory[0].id;
+    pinned = false;
+  };
+
+  // ---------- traces ----------
+  let collapsed = state<string[]>([]);
+  let selSpan = state("s6");
+  const depthOf = (id: string): number => {
+    const s = spans.find((x) => x.id === id);
+    return s && s.parent ? 1 + depthOf(s.parent) : 0;
+  };
+  const hiddenBy = (id: string): boolean => {
+    const s = spans.find((x) => x.id === id);
+    if (!s || !s.parent) return false;
+    return collapsed.includes(s.parent) || hiddenBy(s.parent);
+  };
+  const visibleSpans = derived(() => spans.filter((s) => !hiddenBy(s.id)));
+  const hasKids = (id: string) => spans.some((s) => s.parent === id);
+  const kidCount = (id: string) => spans.filter((s) => s.parent === id).length;
+  const toggleSpan = (id: string) =>
+    (collapsed = collapsed.includes(id)
+      ? collapsed.filter((x) => x !== id)
+      : [...collapsed, id]);
+  const spanBar = (s: (typeof spans)[number]) =>
+    "left:" +
+    (s.start / TRACE_MS) * 100 +
+    "%;width:" +
+    Math.max((s.dur / TRACE_MS) * 100, 0.8) +
+    "%";
+  const indent = (id: string) => "padding-left:" + depthOf(id) * 0.9 + "rem";
+  const span = derived(() => spans.find((s) => s.id === selSpan) ?? spans[0]);
+  const ticks = [0, 120, 240, 360, 480];
+  const tickPos = (t: number) => "left:" + (t / TRACE_MS) * 100 + "%";
+
+  // ---------- slo ----------
+  let sloId = state("avail");
+  let sloTarget = state(99.9);
+  const slo = derived(() => sloList.find((s) => s.id === sloId) ?? sloList[0]);
+  const allowed = derived(() => Math.round(slo.total * (1 - sloTarget / 100)));
+  const consumed = derived(() => slo.bad.reduce((a, b) => a + b, 0));
+  const remaining = derived(
+    () => Math.round((1 - consumed / allowed) * 1000) / 10,
+  );
+  // burn rate over the last day: 1x spends the budget exactly over the 30-day window
+  const burn = derived(
+    () => Math.round((slo.bad[slo.bad.length - 1] / (allowed / 30)) * 10) / 10,
+  );
+  const sloState = derived(() =>
+    remaining <= 0 ? "danger" : remaining < 25 ? "warning" : "success",
+  );
+  const sloWord = derived(() =>
+    remaining <= 0
+      ? "Budget exhausted: freeze risky deploys"
+      : remaining < 25
+        ? "Budget low: slow down"
+        : "Healthy: ship as usual",
+  );
+  // remaining budget per day, clamped to -100..100 and drawn 0..100 top to bottom
+  const burnPoints = derived(() => {
+    let run = 0;
+    return slo.bad
+      .map((b, i) => {
+        run += b;
+        const rem = Math.max(-100, Math.min(100, (1 - run / allowed) * 100));
+        return (i / 29) * 300 + "," + (50 - rem / 2);
+      })
+      .join(" ");
+  });
+  const targetLabel = (t: number) => t + "%";
+
+  // ---------- errors ----------
+  let errOpen = state(errorGroups[0].id);
+  let errState = state<Record<string, string>>({});
+  let errTab = state("unresolved");
+  let libFrames = state(false);
+  const errStatus = (id: string) => errState[id] ?? "unresolved";
+  const errCount = (s: string) =>
+    errorGroups.filter((e) => errStatus(e.id) === s).length;
+  // the list is fixed when you pick a tab, so resolving a row doesn't pull the page up under you
+  let errList = state(errorGroups.map((e) => e.id));
+  const shownErrors = derived(() =>
+    errorGroups.filter((e) => errList.includes(e.id)),
+  );
+  const setErrTab = (t: string) => {
+    errTab = t;
+    errList = errorGroups.filter((e) => errStatus(e.id) === t).map((e) => e.id);
+  };
+  const err = derived(
+    () => errorGroups.find((e) => e.id === errOpen) ?? errorGroups[0],
+  );
+  const setErr = (id: string, s: string) =>
+    (errState = { ...errState, [id]: errStatus(id) === s ? "unresolved" : s });
+  const frames = derived(() =>
+    libFrames ? err.frames : err.frames.filter((f) => f.app),
+  );
+  // one scale for every row, so a flat low trend reads as small
+  const sparkMax = Math.max(...errorGroups.flatMap((e) => e.trend));
+  const sparkH = (v: number) =>
+    "height:" + Math.max(4, (v / sparkMax) * 100) + "%";
+  const errRow = (id: string) =>
+    "grid w-full gap-1 p-3 text-left transition-colors " +
+    (errOpen === id ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- envs ----------
+  let envVers = state<string[][]>(envRows.map((r) => [...r.v]));
+  let envLog = state<string[]>([]);
+  const drift = (r: number, c: number) => envVers[r][c] !== envVers[r][c + 1];
+  const ri = (svc: string) => envRows.findIndex((r) => r.svc === svc);
+  const ver = (svc: string, c: number) => envVers[ri(svc)][c];
+  // amber: this column holds a version the next one hasn't got yet
+  const verCls = (svc: string, c: number) =>
+    "rounded-theme px-1.5 py-0.5 font-mono text-xs " +
+    (c < 2 && drift(ri(svc), c)
+      ? "bg-warning-soft text-warning"
+      : "bg-surface-2");
+  const driftCount = derived(() => envVers.filter((v) => v[1] !== v[2]).length);
+  const promote = (r: number, c: number) => {
+    envVers = envVers.map((v, i) =>
+      i === r ? v.map((x, j) => (j === c + 1 ? v[c] : x)) : v,
+    );
+    envLog = [
+      "Promoted " +
+        envRows[r].svc +
+        " " +
+        envVers[r][c] +
+        " to " +
+        envCols[c + 1],
+      ...envLog,
+    ].slice(0, 4);
+  };
+  const promoteAll = () => {
+    envVers.forEach((v, r) => {
+      if (v[1] !== v[2]) promote(r, 1);
+    });
+  };
+
+  // ---------- uptime ----------
+  let runIdx = state(0);
+  let running = state(false);
+  let ranAt = state("10:04:12");
+  const run = derived(() => checkRuns[runIdx]);
+  const total = (ph: number[]) => ph.reduce((a, b) => a + b, 0);
+  const maxTotal = 1400;
+  const phaseCls = [
+    "bg-accent-3",
+    "bg-accent-4",
+    "bg-accent-2",
+    "bg-accent",
+    "bg-fg/40",
+  ];
+  const phaseW = (ms: number) => "width:" + (ms / maxTotal) * 100 + "%";
+  const failing = derived(() => run.filter((r) => total(r.ph) > CHECK_LIMIT));
+  // ponytail: two canned runs alternate; a real check would poll the runner
+  const runNow = () => {
+    running = true;
+    setTimeout(() => {
+      runIdx = runIdx ? 0 : 1;
+      ranAt = runIdx ? "10:05:40" : "10:07:02";
+      running = false;
+    }, 900);
+  };
+
+  // ---------- runbook ----------
+  let rbDone = state<number[]>([]);
+  let rbOpen = state(0);
+  let rbCopied = state(-1);
+  const rbStep = (i: number) => {
+    rbDone = rbDone.includes(i) ? rbDone : [...rbDone, i];
+    const next = runbookSteps.findIndex((_, j) => !rbDone.includes(j));
+    rbOpen = next;
+  };
+  const rbUndo = (i: number) => (rbDone = rbDone.filter((x) => x !== i));
+  const rbToggle = (i: number) => (rbOpen = rbOpen === i ? -1 : i);
+  const rbCopy = async (i: number) => {
+    if (await copyText(runbookSteps[i].cmd)) {
+      rbCopied = i;
+      setTimeout(() => {
+        if (rbCopied === i) rbCopied = -1;
+      }, 1400);
+    }
+  };
+  const rbPct = () =>
+    "width:" + (rbDone.length / runbookSteps.length) * 100 + "%";
+  const rbDot = (i: number) =>
+    "grid size-6 flex-none place-items-center rounded-full border text-xs font-semibold " +
+    (rbDone.includes(i)
+      ? "border-success bg-success text-bg"
+      : rbOpen === i
+        ? "border-accent text-accent"
+        : "border-border text-muted");
+
+  // ---------- plan ----------
+  let planOpen = state<string[]>(["aws_db_instance.ledger"]);
+  let planConfirm = state("");
+  let planApplied = state(false);
+  const planCount = (a: string) =>
+    planResources.filter((r) => r.a === a).length;
+  const actCls = (a: string) =>
+    "w-4 flex-none text-center font-mono font-bold " +
+    (a === "+" ? "text-success" : a === "-" ? "text-danger" : "text-warning");
+  const togglePlan = (addr: string) =>
+    (planOpen = planOpen.includes(addr)
+      ? planOpen.filter((x) => x !== addr)
+      : [...planOpen, addr]);
+  const setPlanConfirm = (e: Event) =>
+    (planConfirm = (e.target as HTMLInputElement).value);
+  const applyPlan = (e: Event) => {
+    e.preventDefault();
+    if (planConfirm === planWorkspace) planApplied = true;
+  };
+  const q = (v: string) => (v ? '"' + v + '"' : "(null)");
+
+  // ---------- queue ----------
+  let qs = state(queues.map((x) => ({ ...x })));
+  let failed = state(failedJobs.map((x) => ({ ...x })));
+  let paused = state<string[]>([]);
+  let qNote = state("");
+  const retry = (id: string) => {
+    const j = failed.find((x) => x.id === id);
+    if (!j) return;
+    qs = qs.map((x) =>
+      x.name === j.q ? { ...x, done: x.done + 1, failed: x.failed - 1 } : x,
+    );
+    failed = failed.filter((x) => x.id !== id);
+    qNote = j.job + " re-enqueued on " + j.q;
+  };
+  const discard = (id: string) => {
+    const j = failed.find((x) => x.id === id);
+    if (!j) return;
+    qs = qs.map((x) => (x.name === j.q ? { ...x, failed: x.failed - 1 } : x));
+    failed = failed.filter((x) => x.id !== id);
+    qNote = j.job + " deleted";
+  };
+  const retryAll = () => {
+    const n = failed.length;
+    failed.map((j) => j.id).forEach(retry);
+    qNote = n + " jobs re-enqueued";
+  };
+  const togglePause = (n: string) =>
+    (paused = paused.includes(n)
+      ? paused.filter((x) => x !== n)
+      : [...paused, n]);
+  const latCls = (size: number) =>
+    "num " + (size > 1000 ? "text-warning font-medium" : "text-muted");
+
+  // ---------- topology ----------
+  let topoSel = state("checkout");
+  const node = (id: string) =>
+    topoNodes.find((n) => n.id === id) ?? topoNodes[0];
+  const selNode = derived(() => node(topoSel));
+  const callees = derived(() =>
+    topoEdges.filter((e) => e[0] === topoSel).map((e) => node(e[1])),
+  );
+  const callers = derived(() =>
+    topoEdges.filter((e) => e[1] === topoSel).map((e) => node(e[0])),
+  );
+  const edgeOn = (e: [string, string]) => e[0] === topoSel || e[1] === topoSel;
+  const edgeCls = (e: [string, string]) =>
+    edgeOn(e) ? "stroke-accent" : "stroke-border";
+  const nodePos = (n: (typeof topoNodes)[number]) =>
+    "left:" + n.x + "%;top:" + n.y + "%";
+  const nodeCls = (n: (typeof topoNodes)[number]) =>
+    "absolute grid -translate-x-1/2 -translate-y-1/2 justify-items-center gap-0.5 rounded-theme border bg-bg px-2.5 py-1.5 text-xs shadow-sm transition-colors " +
+    (topoSel === n.id
+      ? "border-accent ring-2 ring-accent"
+      : n.err > 1
+        ? "border-danger"
+        : "border-border hover:border-fg/40") +
+    (topoSel === n.id || edgeOn([topoSel, n.id]) || edgeOn([n.id, topoSel])
+      ? ""
+      : " opacity-60");
+  const errCls = (e: number) =>
+    "num " + (e > 1 ? "text-danger font-semibold" : "text-muted");
+</script>
+
+<div>
+  @if (variant === "oncall") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="grid gap-0.5">
+          <h3 class="text-base font-semibold">Payments on-call</h3>
+          <p class="text-muted text-xs">
+            Weekly rotation, handover Mondays 09:00 · Europe/London
+          </p>
+        </div>
+        <div class="ml-auto flex flex-wrap gap-2 @max-md:ml-0">
+          @for (l of oncallLayers; track l.id) {
+            <span
+              class="border-border inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs"
+            >
+              <span
+                class="bg-accent text-on-accent grid size-6 place-items-center rounded-full text-[10px] font-bold"
+                >{{ initials(oncallPeople[whoAt(l.id, ONCALL_NOW_DAY)]) }}</span
+              >
+              <span
+                ><span class="text-muted">{{ l.name }} now:</span>
+                {{ oncallPeople[whoAt(l.id, ONCALL_NOW_DAY)] }}</span
+              >
+            </span>
+          }
+        </div>
+      </header>
+      <div class="overflow-x-auto">
+        <div
+          class="grid min-w-[640px] grid-cols-[6.5rem_repeat(7,minmax(0,1fr))] gap-1"
+        >
+          <span></span>
+          @for (d of oncallDays; track d) {
+            <span
+              [class]="
+                'px-1 pb-1 text-xs ' +
+                ($index === ONCALL_NOW_DAY
+                  ? 'text-accent font-semibold'
+                  : 'text-muted')
+              "
+              >{{ d }}
+              @if ($index === ONCALL_NOW_DAY) {
+                <span class="block text-[10px] font-normal">{{
+                  ONCALL_NOW_TIME
+                }}</span>
+              }
+            </span>
+          }
+          @for (l of oncallLayers; track l.id) {
+            <span class="self-center text-xs font-medium">{{ l.name }}</span>
+            @for (d of oncallDays; track d) {
+              <button
+                type="button"
+                [class]="shiftCls(l.id, $index)"
+                [aria-pressed]="shift === l.id + '|' + $index"
+                [aria-label]="
+                  l.name + ' ' + d + ': ' + oncallPeople[whoAt(l.id, $index)]
+                "
+                (click)="pickShift(l.id, $index)"
+              >
+                <span class="truncate font-medium">{{
+                  first(oncallPeople[whoAt(l.id, $index)])
+                }}</span>
+                @if (isOverride(l.id, $index)) {
+                  <span class="text-[10px] opacity-80">override</span>
+                }
+              </button>
+            }
+          }
+        </div>
+      </div>
+      @if (shift) {
+        <div
+          class="rounded-theme bg-surface-2 flex flex-wrap items-center gap-3 p-3"
+        >
+          <p class="font-medium">{{ shiftLabel() }}</p>
+          <select
+            class="input flex-none py-1.5 text-sm"
+            aria-label="Who covers this shift"
+            (change)="setShiftPick($event)"
+          >
+            @for (p of oncallPeople; track p) {
+              <option [value]="$index" [selected]="$index === shiftPick">
+                {{ p }}
+              </option>
+            }
+          </select>
+          <button
+            type="button"
+            class="btn btn-primary text-xs"
+            (click)="applyOverride()"
+          >
+            Create override
+          </button>
+          @if (shiftIsOverride()) {
+            <button
+              type="button"
+              class="btn btn-ghost text-xs"
+              (click)="removeOverride()"
+            >
+              Remove override
+            </button>
+          }
+          <button
+            type="button"
+            class="text-muted hover:text-fg ml-auto text-xs"
+            (click)="shift = ''"
+          >
+            Cancel
+          </button>
+        </div>
+      } @else {
+        <p class="text-muted text-xs">
+          Select a shift to hand it to someone else. Overrides show dashed and
+          leave the rotation untouched.
+        </p>
+      }
+    </div>
+  } @else if (variant === "alerts") {
+    <div [class]="card + ' mx-auto max-w-4xl overflow-hidden'">
+      <div
+        class="border-border flex items-center gap-1 overflow-x-auto border-b px-3"
+        role="tablist"
+        aria-label="Alert state"
+      >
+        @for (t of alertTabs; track t.id) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="alertTab === t.id"
+            [class]="tabCls(alertTab === t.id)"
+            (click)="setAlertTab(t.id)"
+          >
+            {{ t.label }}
+            <span class="text-muted num ml-1 text-xs">{{
+              alertCount(t.id)
+            }}</span>
+          </button>
+        }
+      </div>
+      <div
+        class="bg-surface-2 border-border flex min-h-14 flex-wrap items-center gap-3 border-b px-4 py-2"
+      >
+        <label class="flex items-center gap-2 text-xs">
+          <input
+            type="checkbox"
+            [checked]="allAlertsOn()"
+            [disabled]="shownAlerts.length === 0"
+            (change)="toggleAllAlerts()"
+          />
+          @if (alertSel.length) {
+            {{ alertSel.length }} selected
+          } @else {
+            Select all
+          }
+        </label>
+        @if (alertSel.length) {
+          <div class="ml-auto flex gap-2">
+            @if (alertTab === "firing") {
+              <button
+                type="button"
+                class="btn btn-ghost text-xs"
+                (click)="moveAlerts(alertSel, 'acked')"
+              >
+                Acknowledge
+              </button>
+            }
+            @if (alertTab !== "resolved") {
+              <button
+                type="button"
+                class="btn btn-primary text-xs"
+                (click)="moveAlerts(alertSel, 'resolved')"
+              >
+                Resolve
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <ul class="divide-border divide-y" aria-live="polite">
+        @for (a of shownAlerts; track a.id) {
+          <li class="flex items-start gap-3 px-4 py-3">
+            <input
+              type="checkbox"
+              class="mt-1"
+              [aria-label]="'Select ' + a.id"
+              [checked]="alertSel.includes(a.id)"
+              (change)="toggleAlert(a.id)"
+            />
+            <div class="grid min-w-0 flex-1 gap-1">
+              <p class="flex flex-wrap items-center gap-2">
+                <span [class]="sevCls(a.sev)">{{ a.sev }}</span>
+                <span class="font-medium">{{ a.title }}</span>
+              </p>
+              <p class="text-muted text-xs">
+                {{ a.id }} · {{ a.svc }} · {{ a.since }}
+                @if (a.n > 1) {
+                  · fired {{ a.n }} times
+                }
+              </p>
+            </div>
+            <div class="flex flex-none gap-1 @max-md:flex-col">
+              @if (a.state === "firing") {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="moveAlerts([a.id], 'acked')"
+                >
+                  Ack
+                </button>
+              }
+              @if (a.state !== "resolved") {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="moveAlerts([a.id], 'resolved')"
+                >
+                  Resolve
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="moveAlerts([a.id], 'firing')"
+                >
+                  Reopen
+                </button>
+              }
+            </div>
+          </li>
+        } @empty {
+          <li class="text-muted grid place-items-center gap-2 p-10 text-center">
+            <icon name="lucide:bell-off" class="size-6" />
+            Nothing here. Quiet is good.
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "deploys") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-3 p-4">
+        <h3 class="text-base font-semibold">Deployments</h3>
+        <span class="text-muted text-xs">checkout-api</span>
+        <div [class]="seg + ' ml-auto'" role="group" aria-label="Environment">
+          @for (e of ["production", "preview", "all"]; track e) {
+            <button
+              type="button"
+              [class]="segCls(deployEnv === e)"
+              [aria-pressed]="deployEnv === e"
+              (click)="deployEnv = e"
+            >
+              {{
+                e === "all" ? "All" : e === "preview" ? "Preview" : "Production"
+              }}
+            </button>
+          }
+        </div>
+      </header>
+      @if (pinned) {
+        <div
+          class="bg-warning-soft border-warning/40 flex flex-wrap items-center gap-2 border-y px-4 py-2.5 text-xs"
+        >
+          <icon name="lucide:pin" class="text-warning size-4" />
+          <span class="flex-1"
+            >Production is pinned to {{ liveDeploy }}. New deploys won't go live
+            until you unpin.</span
+          >
+          <button
+            type="button"
+            class="btn btn-ghost px-2 py-1 text-xs"
+            (click)="undoPin()"
+          >
+            Undo rollback
+          </button>
+        </div>
+      }
+      <ul class="divide-border border-border divide-y border-t">
+        @for (d of shownDeploys; track d.id) {
+          <li class="grid gap-2 px-4 py-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                [class]="
+                  'size-2 flex-none rounded-full ' +
+                  (d.ok ? 'bg-success' : 'bg-danger')
+                "
+              ></span>
+              <span class="min-w-0 flex-1 font-medium">{{ d.msg }}</span>
+              @if (d.id === liveDeploy) {
+                <span [class]="soft('accent')"
+                  ><icon name="lucide:radio" class="size-3" />Current</span
+                >
+              }
+              @if (!d.ok) {
+                <span [class]="soft('danger')">Failed</span>
+              }
+              @if (d.env === "preview") {
+                <span [class]="soft('muted')">Preview</span>
+              }
+              @if (canRollback(d) && confirmDeploy !== d.id) {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="confirmDeploy = d.id"
+                >
+                  <icon name="lucide:undo-2" class="size-3.5" />
+                  {{ d.id === deployHistory[0].id ? "Promote" : "Roll back" }}
+                </button>
+              }
+            </div>
+            <p class="text-muted flex flex-wrap gap-x-3 pl-5 text-xs">
+              <span class="font-mono">{{ d.sha }}</span><span>{{ d.who }}</span
+              ><span>{{ d.ago }}</span
+              ><span>built in {{ d.dur }}</span>
+            </p>
+            @if (confirmDeploy === d.id) {
+              <div
+                class="rounded-theme bg-surface-2 ml-5 flex flex-wrap items-center gap-2 p-3 text-xs"
+              >
+                <span class="flex-1"
+                  >Serve {{ d.id }} on production now? It's instant: the build
+                  is already there.</span
+                >
+                <button
+                  type="button"
+                  class="btn btn-primary px-2 py-1 text-xs"
+                  (click)="rollback(d.id)"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="confirmDeploy = ''"
+                >
+                  Cancel
+                </button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "traces") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-3'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 class="text-base font-semibold">POST /v2/checkout</h3>
+        <span [class]="soft('danger')">502</span>
+        <span class="text-muted text-xs"
+          >trace 4f9a…c21 · {{ spans.length }} spans · {{ TRACE_MS }} ms</span
+        >
+      </header>
+      <div class="grid gap-1">
+        <div
+          class="text-muted grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)] gap-3 text-[10px] @max-md:grid-cols-[minmax(0,1fr)]"
+        >
+          <span class="@max-md:hidden">Span</span>
+          <div class="relative h-4">
+            @for (t of ticks; track t) {
+              <span
+                class="absolute -translate-x-1/2 first:translate-x-0"
+                [style]="tickPos(t)"
+                >{{ t }}ms</span
+              >
+            }
+          </div>
+        </div>
+        @for (s of visibleSpans; track s.id) {
+          <div
+            [class]="
+              'rounded-theme grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-1 py-1 @max-md:grid-cols-[minmax(0,1fr)] ' +
+              (selSpan === s.id ? 'bg-accent-soft' : 'hover:bg-surface-2')
+            "
+          >
+            <div class="flex min-w-0 items-center gap-1" [style]="indent(s.id)">
+              @if (hasKids(s.id)) {
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg grid size-5 flex-none place-items-center"
+                  [aria-expanded]="!collapsed.includes(s.id)"
+                  [aria-label]="
+                    (collapsed.includes(s.id) ? 'Expand ' : 'Collapse ') +
+                    s.name
+                  "
+                  (click)="toggleSpan(s.id)"
+                >
+                  @if (collapsed.includes(s.id)) {
+                    <icon name="lucide:chevron-right" class="size-3.5" />
+                  } @else {
+                    <icon name="lucide:chevron-down" class="size-3.5" />
+                  }
+                </button>
+              } @else {
+                <span class="size-5 flex-none"></span>
+              }
+              <button
+                type="button"
+                class="grid min-w-0 text-left"
+                [aria-pressed]="selSpan === s.id"
+                (click)="selSpan = s.id"
+              >
+                <span class="truncate text-xs font-medium"
+                  >{{ s.name }} @if (collapsed.includes(s.id)) {
+                    <span class="text-muted font-normal"
+                      >+{{ kidCount(s.id) }}</span
+                    >
+                  }</span
+                >
+                <span class="text-muted truncate text-[10px]"
+                  >{{ s.svc }} · {{ s.dur }}ms</span
+                >
+              </button>
+            </div>
+            <div class="bg-surface-2 relative h-5 rounded-sm">
+              <span
+                [class]="
+                  'absolute inset-y-0.5 rounded-sm ' +
+                  (s.err ? 'bg-danger' : 'bg-accent')
+                "
+                [style]="spanBar(s)"
+              ></span>
+            </div>
+          </div>
+        }
+      </div>
+      <div class="rounded-theme border-border grid gap-2 border p-4">
+        <p class="flex flex-wrap items-center gap-2">
+          <span class="font-semibold">{{ span.name }}</span>
+          <span class="text-muted text-xs"
+            >{{ span.svc }} · starts at {{ span.start }}ms ·
+            {{ span.dur }}ms</span
+          >
+          @if (span.err) {
+            <span [class]="soft('danger')">error</span>
+          }
+        </p>
+        <dl
+          class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs @max-md:grid-cols-[minmax(0,1fr)]"
+        >
+          @for (a of span.attrs; track a[0]) {
+            <dt class="text-muted font-mono">{{ a[0] }}</dt>
+            <dd class="font-mono break-all @max-md:mb-1">{{ a[1] }}</dd>
+          }
+        </dl>
+      </div>
+    </div>
+  } @else if (variant === "slo") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-5 p-5 @max-md:p-4'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div [class]="seg" role="group" aria-label="SLO">
+          @for (s of sloList; track s.id) {
+            <button
+              type="button"
+              [class]="segCls(sloId === s.id)"
+              [aria-pressed]="sloId === s.id"
+              (click)="sloId = s.id"
+            >
+              {{ s.name }}
+            </button>
+          }
+        </div>
+        <div class="ml-auto flex items-center gap-2 @max-md:ml-0">
+          <span class="text-muted text-xs">Target</span>
+          <div [class]="seg" role="group" aria-label="Target">
+            @for (t of sloTargets; track t) {
+              <button
+                type="button"
+                [class]="segCls(sloTarget === t)"
+                [aria-pressed]="sloTarget === t"
+                (click)="sloTarget = t"
+              >
+                {{ targetLabel(t) }}
+              </button>
+            }
+          </div>
+        </div>
+      </header>
+      <p class="text-muted text-xs">
+        SLI: {{ slo.sli }} · rolling 30 days · {{ fmt(slo.total) }} events
+      </p>
+      <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
+        <div class="rounded-theme bg-surface-2 grid gap-1 p-4">
+          <span class="text-muted text-xs">Error budget left</span>
+          <span
+            [class]="
+              'num text-step-2 font-semibold ' +
+              (sloState === 'danger'
+                ? 'text-danger'
+                : sloState === 'warning'
+                  ? 'text-warning'
+                  : 'text-success')
+            "
+            >{{ remaining }}%</span
+          >
+        </div>
+        <div class="rounded-theme bg-surface-2 grid gap-1 p-4">
+          <span class="text-muted text-xs">Bad events used</span>
+          <span class="num text-step-1 font-semibold"
+            >{{ fmt(consumed) }}
+            <span class="text-muted text-sm font-normal"
+              >of {{ fmt(allowed) }}</span
+            ></span
+          >
+        </div>
+        <div class="rounded-theme bg-surface-2 grid gap-1 p-4">
+          <span class="text-muted text-xs">Burn rate, last 24 h</span>
+          <span class="num text-step-1 font-semibold"
+            >{{ burn }}×
+            <span class="text-muted text-sm font-normal"
+              >of budget pace</span
+            ></span
+          >
+        </div>
+      </div>
+      <p [class]="soft(sloState) + ' w-fit text-xs'">{{ sloWord }}</p>
+      <figure class="grid gap-1">
+        <svg
+          viewBox="0 0 300 100"
+          preserveAspectRatio="none"
+          class="block h-40 w-full overflow-visible"
+          role="img"
+          [aria-label]="'Error budget over 30 days, ' + remaining + '% left'"
+        >
+          <line
+            x1="0"
+            x2="300"
+            y1="50"
+            y2="50"
+            class="stroke-border"
+            stroke-dasharray="4 4"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            [points]="burnPoints"
+            fill="none"
+            stroke-width="2"
+            vector-effect="non-scaling-stroke"
+            [class]="
+              sloState === 'danger'
+                ? 'stroke-danger'
+                : sloState === 'warning'
+                  ? 'stroke-warning'
+                  : 'stroke-accent'
+            "
+          />
+        </svg>
+        <figcaption class="text-muted flex justify-between text-[10px]">
+          <span>30 days ago · 100%</span><span>dashed line = budget spent</span
+          ><span>Today</span>
+        </figcaption>
+      </figure>
+    </div>
+  } @else if (variant === "errors") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] overflow-hidden @max-3xl:grid-cols-[minmax(0,1fr)]'
+      "
+    >
+      <div class="border-border border-r @max-3xl:border-r-0 @max-3xl:border-b">
+        <div
+          class="border-border flex gap-1 overflow-x-auto border-b px-2"
+          role="tablist"
+          aria-label="Issue state"
+        >
+          @for (t of ["unresolved", "resolved", "ignored"]; track t) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="errTab === t"
+              [class]="tabCls(errTab === t) + ' capitalize'"
+              (click)="setErrTab(t)"
+            >
+              {{ t }}
+              <span class="text-muted num ml-1 text-xs">{{ errCount(t) }}</span>
+            </button>
+          }
+        </div>
+        <ul class="divide-border divide-y">
+          @for (e of shownErrors; track e.id) {
+            <li>
+              <button
+                type="button"
+                [class]="errRow(e.id)"
+                [aria-pressed]="errOpen === e.id"
+                (click)="errOpen = e.id"
+              >
+                <span class="flex items-center gap-2">
+                  <span class="text-danger font-semibold">{{ e.type }}</span>
+                  @if (errStatus(e.id) !== errTab) {
+                    <span class="text-muted text-[10px] capitalize">{{
+                      errStatus(e.id)
+                    }}</span>
+                  }
+                  <span class="text-muted ml-auto font-mono text-[10px]">{{
+                    e.id
+                  }}</span>
+                </span>
+                <span class="line-clamp-1 text-xs">{{ e.msg }}</span>
+                <span class="flex items-end gap-3">
+                  <span
+                    class="flex h-6 flex-1 items-end gap-px"
+                    aria-hidden="true"
+                  >
+                    @for (v of e.trend; track $index) {
+                      <i
+                        class="bg-accent/60 flex-1 rounded-[1px]"
+                        [style]="sparkH(v)"
+                      ></i>
+                    }
+                  </span>
+                  <span class="text-muted num text-[10px] whitespace-nowrap"
+                    >{{ fmt(e.events) }} events · {{ e.users }} users</span
+                  >
+                </span>
+              </button>
+            </li>
+          } @empty {
+            <li class="text-muted p-8 text-center text-xs">No issues here.</li>
+          }
+        </ul>
+      </div>
+      <div class="grid content-start gap-4 p-4">
+        <div class="grid gap-1">
+          <p class="flex flex-wrap items-center gap-2">
+            <span class="text-base font-semibold">{{ err.type }}</span>
+            @if (errStatus(err.id) !== "unresolved") {
+              <span
+                [class]="
+                  soft(errStatus(err.id) === 'resolved' ? 'success' : 'muted') +
+                  ' capitalize'
+                "
+                >{{ errStatus(err.id) }}</span
+              >
+            }
+          </p>
+          <p class="text-xs">{{ err.msg }}</p>
+          <p class="text-muted text-xs">
+            {{ err.where }} · first seen {{ err.first }}
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="btn btn-primary text-xs"
+            [aria-pressed]="errStatus(err.id) === 'resolved'"
+            (click)="setErr(err.id, 'resolved')"
+          >
+            <icon name="lucide:check" class="size-3.5" />{{
+              errStatus(err.id) === "resolved" ? "Unresolve" : "Resolve"
+            }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost text-xs"
+            [aria-pressed]="errStatus(err.id) === 'ignored'"
+            (click)="setErr(err.id, 'ignored')"
+          >
+            <icon name="lucide:eye-off" class="size-3.5" />{{
+              errStatus(err.id) === "ignored" ? "Stop ignoring" : "Ignore"
+            }}
+          </button>
+          <label class="text-muted ml-auto flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              [checked]="libFrames"
+              (change)="libFrames = !libFrames"
+            />
+            Library frames
+          </label>
+        </div>
+        <ol class="rounded-theme border-border divide-border divide-y border">
+          @for (f of frames; track f.file + f.line) {
+            <li [class]="'grid gap-1 px-3 py-2 ' + (f.app ? '' : 'text-muted')">
+              <p class="text-xs break-all">
+                <span class="font-semibold">{{ f.fn }}</span> in
+                <span class="font-mono">{{ f.file }}:{{ f.line }}</span>
+                @if (f.app) {
+                  <span [class]="soft('accent') + ' ml-1'">in app</span>
+                }
+              </p>
+              @if (f.code) {
+                <code
+                  class="bg-surface-2 rounded-theme block overflow-x-auto px-2 py-1 font-mono text-[11px] whitespace-pre"
+                  >{{ f.line }} {{ f.code }}</code
+                >
+              }
+            </li>
+          }
+        </ol>
+        <div class="grid gap-2">
+          <p class="text-muted text-xs font-medium">Breadcrumbs</p>
+          <ol class="grid gap-1 text-xs">
+            @for (b of breadcrumbs; track $index) {
+              <li class="grid grid-cols-[4.5rem_3.5rem_minmax(0,1fr)] gap-2">
+                <span class="text-muted num">{{ b.t }}</span>
+                <span
+                  [class]="b.k === 'error' ? 'text-danger' : 'text-muted'"
+                  >{{ b.k }}</span
+                >
+                <span class="truncate">{{ b.text }}</span>
+              </li>
+            }
+          </ol>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "envs") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="grid gap-0.5">
+          <h3 class="text-base font-semibold">Environments</h3>
+          <p class="text-muted text-xs">
+            @if (driftCount) {
+              {{ driftCount }} services differ between staging and production
+            } @else {
+              Staging and production match
+            }
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary ml-auto text-xs"
+          [disabled]="driftCount === 0"
+          (click)="promoteAll()"
+        >
+          Promote all to production
+        </button>
+      </header>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[560px] text-sm">
+          <thead class="text-muted text-left text-xs">
+            <tr>
+              <th class="py-2 font-medium">Service</th>
+              @for (c of envCols; track c) {
+                <th
+                  class="py-2 font-medium capitalize"
+                  [colSpan]="$index < 2 ? 2 : 1"
+                >
+                  {{ c }}
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            @for (r of envRows; track r.svc) {
+              <tr>
+                <td class="py-2.5 font-medium">{{ r.svc }}</td>
+                @for (c of envCols; track c) {
+                  <td class="py-2.5">
+                    <span [class]="verCls(r.svc, $index)">{{
+                      ver(r.svc, $index)
+                    }}</span>
+                  </td>
+                  @if ($index < 2) {
+                    <td class="py-2.5 pr-2">
+                      @if (drift(ri(r.svc), $index)) {
+                        <button
+                          type="button"
+                          class="text-accent hover:bg-accent-soft rounded-theme inline-flex items-center gap-1 px-1.5 py-0.5 text-xs"
+                          [aria-label]="
+                            'Promote ' + r.svc + ' to ' + envCols[$index + 1]
+                          "
+                          (click)="promote(ri(r.svc), $index)"
+                        >
+                          <icon
+                            name="lucide:arrow-right"
+                            class="size-3.5"
+                          />Promote
+                        </button>
+                      } @else {
+                        <icon name="lucide:equal" class="text-muted size-3.5" />
+                      }
+                    </td>
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <ul class="text-muted grid gap-1 text-xs" aria-live="polite">
+        @for (l of envLog; track l) {
+          <li class="flex items-center gap-2">
+            <icon name="lucide:check" class="text-success size-3.5" />{{ l }}
+          </li>
+        } @empty {
+          <li>
+            Amber versions haven't reached the next environment yet. Promote
+            moves them one step right.
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "uptime") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-3">
+        <div class="grid min-w-0 gap-0.5">
+          <h3 class="flex items-center gap-2 text-base font-semibold">
+            <span [class]="soft('accent')">GET</span>
+            <span class="truncate font-mono text-sm"
+              >api.halyard.dev/healthz</span
+            >
+          </h3>
+          <p class="text-muted text-xs">
+            Every 1 min from 6 regions · last run {{ ranAt }} UTC
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary ml-auto text-xs"
+          [disabled]="running"
+          (click)="runNow()"
+        >
+          <icon name="lucide:play" class="size-3.5" />{{
+            running ? "Running…" : "Run now"
+          }}
+        </button>
+      </header>
+      <div
+        [class]="
+          'rounded-theme flex items-center gap-2 p-3 text-sm ' +
+          (failing.length
+            ? 'bg-danger-soft text-danger'
+            : 'bg-success-soft text-success')
+        "
+        aria-live="polite"
+      >
+        @if (failing.length) {
+          <icon name="lucide:circle-x" class="size-4" />{{ failing.length }} of
+          {{ run.length }} regions failing: {{ failing[0].r }} over
+          {{ CHECK_LIMIT }} ms
+        } @else {
+          <icon name="lucide:circle-check" class="size-4" />All {{ run.length }}
+          regions passing
+        }
+      </div>
+      <ul class="grid gap-2" [aria-busy]="running">
+        @for (r of run; track r.code) {
+          <li
+            [class]="
+              'grid grid-cols-[8rem_minmax(0,1fr)_4.5rem] items-center gap-3 @max-md:grid-cols-[minmax(0,1fr)_4.5rem] ' +
+              (running ? 'opacity-50' : '')
+            "
+          >
+            <span class="grid">
+              <span class="text-xs font-medium">{{ r.r }}</span>
+              <span class="text-muted text-[10px]">{{ r.code }}</span>
+            </span>
+            <span
+              class="bg-surface-2 flex h-4 overflow-hidden rounded-sm @max-md:order-last @max-md:col-span-2"
+            >
+              @for (p of r.ph; track $index) {
+                <i
+                  [class]="phaseCls[$index]"
+                  [style]="phaseW(p)"
+                  [title]="checkPhases[$index] + ' ' + p + 'ms'"
+                ></i>
+              }
+            </span>
+            <span
+              [class]="
+                'num flex items-center justify-end gap-1 text-xs ' +
+                (total(r.ph) > CHECK_LIMIT ? 'text-danger font-semibold' : '')
+              "
+              >{{ total(r.ph) }} ms</span
+            >
+          </li>
+        }
+      </ul>
+      <p class="text-muted flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+        @for (p of checkPhases; track p) {
+          <span class="inline-flex items-center gap-1.5"
+            ><i [class]="'size-2.5 rounded-sm ' + phaseCls[$index]"></i
+            >{{ p }}</span
+          >
+        }
+      </p>
+      <ul class="border-border grid gap-1 border-t pt-3 text-xs">
+        <li class="flex items-center gap-2">
+          <icon name="lucide:check" class="text-success size-3.5" />Status code
+          equals 200
+        </li>
+        <li class="flex items-center gap-2">
+          <icon name="lucide:check" class="text-success size-3.5" />Body
+          contains "ok"
+        </li>
+        <li class="flex items-center gap-2">
+          @if (failing.length) {
+            <icon name="lucide:x" class="text-danger size-3.5" />
+          } @else {
+            <icon name="lucide:check" class="text-success size-3.5" />
+          }
+          Response time under {{ CHECK_LIMIT }} ms in every region
+        </li>
+      </ul>
+    </div>
+  } @else if (variant === "runbook") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <header class="grid gap-2">
+        <p class="text-muted text-xs">
+          Runbook for <span class="font-mono">CheckoutErrorRateHigh</span> ·
+          INC-212
+        </p>
+        <div class="flex items-center gap-3">
+          <div class="bg-surface-2 h-1.5 flex-1 overflow-hidden rounded-full">
+            <div
+              class="bg-success h-full transition-all"
+              [style]="rbPct()"
+            ></div>
+          </div>
+          <span class="num text-xs"
+            >{{ rbDone.length }} of {{ runbookSteps.length }} done</span
+          >
+        </div>
+      </header>
+      <ol class="grid grid-cols-[minmax(0,1fr)] gap-2">
+        @for (s of runbookSteps; track s.title) {
+          <li class="rounded-theme border-border border">
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 p-3 text-left"
+              [aria-expanded]="rbOpen === $index"
+              (click)="rbToggle($index)"
+            >
+              <span [class]="rbDot($index)">
+                @if (rbDone.includes($index)) {
+                  <icon name="lucide:check" class="size-3.5" />
+                } @else {
+                  {{ $index + 1 }}
+                }
+              </span>
+              <span
+                [class]="
+                  'flex-1 font-medium ' +
+                  (rbDone.includes($index) ? 'text-muted line-through' : '')
+                "
+                >{{ s.title }}</span
+              >
+              <icon name="lucide:chevron-down" class="text-muted size-4" />
+            </button>
+            @if (rbOpen === $index) {
+              <div
+                class="grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-3 pl-12 @max-md:pl-3"
+              >
+                <p class="text-muted">{{ s.body }}</p>
+                @if (s.cmd) {
+                  <div
+                    class="rounded-theme bg-surface-2 flex items-start gap-2 p-2"
+                  >
+                    <code
+                      class="min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-pre"
+                      >$ {{ s.cmd }}</code
+                    >
+                    <button
+                      type="button"
+                      class="text-muted hover:text-fg flex-none text-xs"
+                      (click)="rbCopy($index)"
+                    >
+                      {{ rbCopied === $index ? "Copied" : "Copy" }}
+                    </button>
+                  </div>
+                }
+                <div class="flex gap-2">
+                  @if (rbDone.includes($index)) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost text-xs"
+                      (click)="rbUndo($index)"
+                    >
+                      Mark not done
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-primary text-xs"
+                      (click)="rbStep($index)"
+                    >
+                      Done, next step
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ol>
+      @if (rbDone.length === runbookSteps.length) {
+        <p [class]="soft('success') + ' w-fit'">
+          Runbook complete. Hand over to the incident lead.
+        </p>
+      }
+    </div>
+  } @else if (variant === "plan") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <header class="flex flex-wrap items-center gap-2">
+        <h3 class="text-base font-semibold">Plan for {{ planWorkspace }}</h3>
+        <span class="text-muted text-xs"
+          >run-7Qx2 · triggered by merge #482</span
+        >
+        <span class="ml-auto flex flex-wrap gap-1.5 @max-md:ml-0">
+          <span [class]="soft('success')">+{{ planCount("+") }} to add</span>
+          <span [class]="soft('warning')">~{{ planCount("~") }} to change</span>
+          <span [class]="soft('danger')">-{{ planCount("-") }} to destroy</span>
+        </span>
+      </header>
+      <ul class="rounded-theme border-border divide-border divide-y border">
+        @for (r of planResources; track r.addr) {
+          <li>
+            <button
+              type="button"
+              class="flex w-full items-center gap-2 px-3 py-2.5 text-left"
+              [aria-expanded]="planOpen.includes(r.addr)"
+              (click)="togglePlan(r.addr)"
+            >
+              <span [class]="actCls(r.a)">{{ r.a }}</span>
+              <span class="min-w-0 flex-1 truncate font-mono text-xs">{{
+                r.addr
+              }}</span>
+              <span class="text-muted text-[10px]"
+                >{{ r.diff.length }} attr</span
+              >
+            </button>
+            @if (planOpen.includes(r.addr)) {
+              <div
+                class="bg-surface-2 overflow-x-auto px-3 py-2 font-mono text-[11px]"
+              >
+                @for (d of r.diff; track d[0]) {
+                  <p class="whitespace-pre">
+                    <span [class]="actCls(r.a) + ' inline-block'">{{
+                      r.a
+                    }}</span>
+                    {{ d[0] }} =
+                    @if (r.a === "~") {
+                      <span class="text-danger">{{ q(d[1]) }}</span> →
+                      <span class="text-success">{{ q(d[2]) }}</span>
+                    } @else if (r.a === "+") {
+                      <span class="text-success">{{ q(d[2]) }}</span>
+                    } @else {
+                      <span class="text-danger">{{ q(d[1]) }}</span>
+                    }
+                  </p>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+      @if (planApplied) {
+        <p [class]="soft('success') + ' w-fit'" aria-live="polite">
+          <icon name="lucide:check" class="size-3.5" />Apply complete:
+          {{ planCount("+") }} added, {{ planCount("~") }} changed,
+          {{ planCount("-") }} destroyed.
+        </p>
+      } @else {
+        <form
+          class="rounded-theme bg-danger-soft/50 border-danger/30 grid gap-2 border p-3"
+          (submit)="applyPlan($event)"
+        >
+          <p class="text-xs">
+            This destroys 1 resource. Type
+            <span class="font-mono font-semibold">{{ planWorkspace }}</span> to
+            apply.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <input
+              class="input min-w-0 flex-1 font-mono text-sm"
+              aria-label="Workspace name"
+              autocomplete="off"
+              [value]="planConfirm"
+              (input)="setPlanConfirm($event)"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary text-xs"
+              [disabled]="planConfirm !== planWorkspace"
+            >
+              Confirm and apply
+            </button>
+          </div>
+        </form>
+      }
+    </div>
+  } @else if (variant === "queue") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 p-5 @max-md:p-4'
+      "
+    >
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[520px] text-sm">
+          <thead class="text-muted text-left text-xs">
+            <tr>
+              <th class="py-2 font-medium">Queue</th>
+              <th class="py-2 text-right font-medium">Size</th>
+              <th class="py-2 text-right font-medium">Latency</th>
+              <th class="py-2 text-right font-medium">Processed</th>
+              <th class="py-2 text-right font-medium">Failed</th>
+              <th class="py-2"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-border divide-y">
+            @for (x of qs; track x.name) {
+              <tr>
+                <td class="py-2.5 font-medium">
+                  {{ x.name }}
+                  @if (paused.includes(x.name)) {
+                    <span [class]="soft('warning') + ' ml-1'">paused</span>
+                  }
+                </td>
+                <td class="num py-2.5 text-right">{{ fmt(x.size) }}</td>
+                <td [class]="latCls(x.size) + ' py-2.5 text-right'">
+                  {{ x.latency }}
+                </td>
+                <td class="num text-muted py-2.5 text-right">
+                  {{ fmt(x.done) }}
+                </td>
+                <td
+                  [class]="
+                    'num py-2.5 text-right ' +
+                    (x.failed ? 'text-danger' : 'text-muted')
+                  "
+                >
+                  {{ x.failed }}
+                </td>
+                <td class="py-2.5 text-right">
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg text-xs"
+                    [aria-pressed]="paused.includes(x.name)"
+                    (click)="togglePause(x.name)"
+                  >
+                    {{ paused.includes(x.name) ? "Resume" : "Pause" }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="grid gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="font-semibold">Failed jobs</h3>
+          <span class="text-muted text-xs" aria-live="polite">{{ qNote }}</span>
+          <button
+            type="button"
+            class="btn btn-ghost ml-auto text-xs"
+            [disabled]="failed.length === 0"
+            (click)="retryAll()"
+          >
+            Retry all
+          </button>
+        </div>
+        <ul class="rounded-theme border-border divide-border divide-y border">
+          @for (j of failed; track j.id) {
+            <li class="flex flex-wrap items-start gap-x-3 gap-y-2 p-3">
+              <div class="grid min-w-0 flex-1 gap-0.5">
+                <p class="font-medium">
+                  {{ j.job }}
+                  <span class="text-muted text-xs font-normal"
+                    >{{ j.q }} · try {{ j.tries }} · {{ j.at }}</span
+                  >
+                </p>
+                <p class="text-danger font-mono text-xs break-all">
+                  {{ j.err }}
+                </p>
+              </div>
+              <div class="flex gap-1">
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="retry(j.id)"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost text-danger px-2 py-1 text-xs"
+                  (click)="discard(j.id)"
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          } @empty {
+            <li class="text-muted p-6 text-center text-xs">
+              No failed jobs. Everything retried or cleared.
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  } @else if (variant === "topology") {
+    <div
+      [class]="
+        card +
+        ' mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_16rem] overflow-hidden @max-3xl:grid-cols-[minmax(0,1fr)]'
+      "
+    >
+      <div class="overflow-x-auto p-4">
+        <div class="relative aspect-[16/9] min-w-[560px]">
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            class="absolute inset-0 size-full"
+            aria-hidden="true"
+          >
+            @for (e of topoEdges; track e[0] + e[1]) {
+              <line
+                [x1]="node(e[0]).x"
+                [y1]="node(e[0]).y"
+                [x2]="node(e[1]).x"
+                [y2]="node(e[1]).y"
+                [class]="edgeCls(e)"
+                [stroke-width]="edgeOn(e) ? 2 : 1"
+                vector-effect="non-scaling-stroke"
+              />
+            }
+          </svg>
+          @for (n of topoNodes; track n.id) {
+            <button
+              type="button"
+              [class]="nodeCls(n)"
+              [style]="nodePos(n)"
+              [aria-pressed]="topoSel === n.id"
+              (click)="topoSel = n.id"
+            >
+              <span class="font-medium whitespace-nowrap">{{ n.name }}</span>
+              <span [class]="errCls(n.err) + ' text-[10px]'"
+                >{{ n.err }}% err</span
+              >
+            </button>
+          }
+        </div>
+      </div>
+      <aside
+        class="border-border grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+        aria-live="polite"
+      >
+        <div class="grid gap-1">
+          <h3 class="font-semibold">{{ selNode.name }}</h3>
+          <dl class="grid grid-cols-3 gap-2 text-xs">
+            <div>
+              <dt class="text-muted">Req/s</dt>
+              <dd class="num font-semibold">{{ selNode.rps }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">Errors</dt>
+              <dd [class]="errCls(selNode.err)">{{ selNode.err }}%</dd>
+            </div>
+            <div>
+              <dt class="text-muted">p95</dt>
+              <dd class="num font-semibold">{{ selNode.p95 }} ms</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="grid gap-1.5 text-xs">
+          <p class="text-muted font-medium">Calls</p>
+          @for (c of callees; track c.id) {
+            <button
+              type="button"
+              class="hover:bg-surface-2 rounded-theme flex items-center gap-2 px-2 py-1 text-left"
+              (click)="topoSel = c.id"
+            >
+              <icon name="lucide:arrow-right" class="text-muted size-3.5" />{{
+                c.name
+              }}<span [class]="errCls(c.err) + ' ml-auto'">{{ c.err }}%</span>
+            </button>
+          } @empty {
+            <p class="text-muted px-2">Nothing downstream.</p>
+          }
+          <p class="text-muted mt-2 font-medium">Called by</p>
+          @for (c of callers; track c.id) {
+            <button
+              type="button"
+              class="hover:bg-surface-2 rounded-theme flex items-center gap-2 px-2 py-1 text-left"
+              (click)="topoSel = c.id"
+            >
+              <icon name="lucide:arrow-left" class="text-muted size-3.5" />{{
+                c.name
+              }}<span [class]="errCls(c.err) + ' ml-auto'">{{ c.err }}%</span>
+            </button>
+          } @empty {
+            <p class="text-muted px-2">Entry point.</p>
+          }
+        </div>
+      </aside>
+    </div>
+  }
+</div>
