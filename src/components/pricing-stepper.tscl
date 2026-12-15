@@ -1,0 +1,55 @@
+<script lang="ts">
+  // Minus / number / plus for quantities in pricing calculators. [(value)] two-way; typed values clamp to min..max.
+  const {
+    min = 0,
+    max = 999,
+    label = "",
+  } = defProps<{ min?: number; max?: number; label?: string }>();
+  let value = defModel<number>(() => 0);
+  const clamp = (v: number) =>
+    Math.min(max, Math.max(min, Number.isFinite(v) ? Math.round(v) : min));
+  const typed = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    const v = clamp(+el.value);
+    value = v;
+    el.value = String(v);
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    value = clamp(value + (e.key === "ArrowUp" ? 1 : -1));
+  };
+</script>
+
+<span
+  class="border-border bg-surface inline-flex flex-none items-center rounded-full border p-0.5"
+  role="group"
+  [aria-label]="label"
+>
+  <button
+    type="button"
+    class="hover:bg-surface-2 grid size-7 place-items-center rounded-full disabled:opacity-40"
+    [aria-label]="'Fewer ' + label.toLowerCase()"
+    [disabled]="value <= min"
+    (click)="value = clamp(value - 1)"
+  >
+    <icon name="lucide:minus" class="size-3.5" />
+  </button>
+  <input
+    class="num w-10 bg-transparent text-center font-semibold"
+    inputmode="numeric"
+    [aria-label]="label"
+    [value]="value"
+    (change)="typed($event)"
+    (keydown)="key($event)"
+  />
+  <button
+    type="button"
+    class="hover:bg-surface-2 grid size-7 place-items-center rounded-full disabled:opacity-40"
+    [aria-label]="'More ' + label.toLowerCase()"
+    [disabled]="value >= max"
+    (click)="value = clamp(value + 1)"
+  >
+    <icon name="lucide:plus" class="size-3.5" />
+  </button>
+</span>
