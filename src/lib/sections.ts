@@ -3622,6 +3622,66 @@ export const catalog: Record<
         label: "Cash-flow insights",
         note: "Money in vs out by month plus notable changes. Business banking.",
       },
+      {
+        id: "split",
+        label: "Split a bill",
+        note: "Evenly, by amount or by shares on one list; the remainder is written out until it hits zero (Splitwise, Venmo).",
+      },
+      {
+        id: "goals",
+        label: "Savings goals",
+        note: "Progress against a target and date, the monthly amount to get there, one-tap top-ups (Monzo Pots, Qapital).",
+      },
+      {
+        id: "subscriptions",
+        label: "Subscriptions",
+        note: "Monthly total up top; cancelling shows the yearly saving and stays undoable (Rocket Money).",
+      },
+      {
+        id: "request",
+        label: "Request money",
+        note: "The amount is the screen: keypad or typed digits, then who and what for, then a link to share (Cash App, Venmo).",
+      },
+      {
+        id: "bills",
+        label: "Bill calendar",
+        note: "Month grid for when, list for what; autopay vs manual and the next-7-days total (Monarch, Copilot).",
+      },
+      {
+        id: "networth",
+        label: "Net worth",
+        note: "One number, its change over the chosen range, then assets and liabilities that make it up (Monarch, Empower).",
+      },
+      {
+        id: "approvals",
+        label: "Spend approvals",
+        note: "Policy flags beside the amount; approve the clean ones in bulk, undo from the other tabs (Ramp, Brex).",
+      },
+      {
+        id: "receipt",
+        label: "Payment detail",
+        note: "One payment and everything you can do to it: recategorise, note, exclude, dispute (Monzo, Copilot).",
+      },
+      {
+        id: "loan",
+        label: "Loan calculator",
+        note: "Monthly payment answers first; a term table shows what a longer loan costs in interest (NerdWallet, SoFi).",
+      },
+      {
+        id: "portfolio",
+        label: "Holdings",
+        note: "Allocation bar sums the whole; one toggle swaps returns between dollars and percent (Wealthfront, Robinhood).",
+      },
+      {
+        id: "credit",
+        label: "Credit score",
+        note: "Score on a banded gauge, then factors by impact, each with what to do about it (Credit Karma, Experian).",
+      },
+      {
+        id: "paycheck",
+        label: "Paycheck split",
+        note: "Percentages per account with a remainder account, so the split always sums to 100 (N26 Spaces, Ally).",
+      },
     ],
   },
   forex: {
