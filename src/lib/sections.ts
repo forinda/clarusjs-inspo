@@ -2112,6 +2112,46 @@ export const catalog: Record<
         label: "Fleet tracking",
         note: "Status filter drives table and map together; exceptions (idle, late) sort to the top.",
       },
+      {
+        id: "rental",
+        label: "Car rental results",
+        note: "Kayak and Hertz: class chips, a free-cancellation filter and a sort; the total for the trip leads, the day rate sits under it.",
+      },
+      {
+        id: "fares",
+        label: "Low-fare calendar",
+        note: "Ryanair and Google Flights: a month of prices with the cheapest day marked in green; arrow keys move between days.",
+      },
+      {
+        id: "line",
+        label: "Live line diagram",
+        note: "Transit and Citymapper: the line as a strip of stops with trains drawn where they are; your stop pinned with next arrivals.",
+      },
+      {
+        id: "status",
+        label: "Service status",
+        note: "TfL and MTA: one status word per line, details on demand, and a star to follow your lines with a My lines filter.",
+      },
+      {
+        id: "checkin",
+        label: "Bags at check-in",
+        note: "Airline check-in: a stepper per passenger and bag type, with the running total on the button that pays it.",
+      },
+      {
+        id: "parking",
+        label: "Parking session",
+        note: "EasyPark and ParkMobile: set the end time with ±15 min, see the cost before starting; extend or stop once it runs.",
+      },
+      {
+        id: "pass",
+        label: "Transit card and fare cap",
+        note: "TfL and OMNY: balance on the card, preset top-ups, and progress to the weekly cap so riders see when rides turn free.",
+      },
+      {
+        id: "carpool",
+        label: "Carpool results",
+        note: "BlaBlaCar: pick-up and drop-off with walking distance, seats left, and a seat count that filters out rides too full.",
+      },
     ],
   },
   analytics: {
