@@ -11,8 +11,10 @@
     passSteps,
     departures,
     arrivals,
-    orderSteps,
-    orderItems,
+    formTrain,
+    sectors,
+    perks,
+    coaches,
     vehicles,
     flights,
     plugs,
@@ -49,6 +51,59 @@
     (id === ride
       ? "border-accent bg-accent-soft"
       : "border-transparent hover:bg-surface-2");
+
+  // formation: coaches against platform sectors; a reversed formation flips the order on the same platform
+  let reversed = state(false);
+  let coachPick = state(formTrain.myCoach);
+  let perkOn = state<string[]>([]);
+  const lineup = derived(() => (reversed ? [...coaches].reverse() : coaches));
+  const sectorOf = (n: number) =>
+    sectors[Math.floor(lineup.findIndex((c) => c.n === n) / 2)];
+  const pickedCoach = derived(() => coaches.find((c) => c.n === coachPick)!);
+  const perkLabel = (id: string) => perks.find((p) => p.id === id)?.label ?? id;
+  const matches = (c: (typeof coaches)[number]) =>
+    perkOn.every((p) => c.perks.some((x) => x === p));
+  const perkMatches = derived(() =>
+    perkOn.length ? lineup.filter((c) => c.n && matches(c)) : [],
+  );
+  const perkText = () =>
+    pickedCoach.perks.length
+      ? pickedCoach.perks.map(perkLabel).join(" · ")
+      : "2nd class";
+  const matchText = () =>
+    !perkOn.length
+      ? ""
+      : perkMatches.length
+        ? "Coach " +
+          perkMatches.map((c) => c.n).join(", ") +
+          " · sector " +
+          [...new Set(perkMatches.map((c) => sectorOf(c.n)))].join(", ")
+        : "No coach has all of these.";
+  const togglePerk = (id: string) =>
+    (perkOn = perkOn.includes(id)
+      ? perkOn.filter((p) => p !== id)
+      : [...perkOn, id]);
+  const coachCls = (c: (typeof coaches)[number]) =>
+    "relative grid h-16 min-w-[4.25rem] flex-1 content-center justify-items-center gap-0.5 border-2 text-xs transition-colors " +
+    (c.n === coachPick
+      ? "border-accent bg-accent-soft z-10"
+      : "border-border bg-surface hover:border-fg/40") +
+    (perkOn.length && !matches(c) ? " opacity-40" : "");
+  const coachKeys = (e: KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const seats = lineup.filter((c) => c.n);
+    const i = seats.findIndex((c) => c.n === coachPick);
+    const next = seats[Math.min(seats.length - 1, Math.max(0, i + d))];
+    coachPick = next.n;
+    const strip = e.currentTarget as HTMLElement;
+    setTimeout(() => {
+      const el = strip.querySelector<HTMLElement>(`[data-coach="${next.n}"]`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  };
 
   let day = state("Tue 15");
   const fastest = Math.min(...journeys.map((j) => j.mins));
@@ -1127,163 +1182,177 @@
           </table>
         </div>
       </div>
-    } @else if (variant === "delivery") {
+    } @else if (variant === "formation") {
       <div
-        class="rounded-theme border-border bg-bg grid min-h-[540px] grid-cols-[1fr_22rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+        class="rounded-theme border-border bg-bg grid gap-4 overflow-hidden border p-4 text-sm"
       >
-        <div class="relative min-h-72">
-          <svg
-            viewBox="0 0 800 500"
-            preserveAspectRatio="xMidYMid slice"
-            class="absolute inset-0 size-full overflow-x-clip"
-            aria-hidden="true"
-          >
-            <use href="#move-map-t" width="800" height="500" />
-            <path
-              [d]="route"
-              fill="none"
-              stroke-width="6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="stroke-fg/25"
-            />
-            <path
-              d="M250 180 L440 180 L444 90"
-              fill="none"
-              stroke-width="6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="stroke-accent"
-            />
-            <g transform="translate(354 440)">
-              <circle r="16" class="fill-bg stroke-border" stroke-width="2" />
-              <path
-                d="M-6 -6 h12 v4 h-12 z M-5 -2 h10 v8 h-10 z"
-                class="fill-fg"
-              />
-            </g>
-            <circle
-              cx="250"
-              cy="180"
-              r="18"
-              class="fill-accent/30 origin-center animate-ping [transform-box:fill-box]"
-            />
-            <g transform="translate(250 180)">
-              <circle r="15" class="fill-accent stroke-bg" stroke-width="4" />
-              <circle r="4" class="fill-on-accent" />
-            </g>
-            <g transform="translate(444 90)">
-              <circle r="16" class="fill-fg" />
-              <path d="M-6 1 L0 -6 L6 1 V7 H-6 Z" class="fill-bg" />
-            </g>
-          </svg>
-          <div
-            class="rounded-theme bg-bg absolute top-4 left-4 px-3 py-2 shadow"
-          >
-            <p class="text-muted text-xs">Arriving</p>
-            <p class="num text-lg font-bold">12:34–12:40</p>
+        <header class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <span
+              class="bg-fg text-bg grid size-10 place-items-center rounded-full"
+              ><icon name="lucide:train-front" class="size-5"
+            /></span>
+            <div>
+              <p class="font-semibold">
+                {{ formTrain.name }} to {{ formTrain.to }}
+              </p>
+              <p class="text-muted text-xs">
+                Platform {{ formTrain.platform }} · departs
+                <span class="num">{{ formTrain.dep }}</span> · your seat: coach
+                {{ formTrain.myCoach }}, seat {{ formTrain.mySeat }}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-muted">Reversed formation</span>
+            <button
+              type="button"
+              role="switch"
+              [aria-checked]="reversed ? 'true' : 'false'"
+              aria-label="Reversed formation"
+              [class]="
+                'relative h-6 w-11 flex-none rounded-full transition-colors ' +
+                (reversed ? 'bg-warning' : 'bg-border')
+              "
+              (click)="reversed = !reversed"
+            >
+              <span
+                [class]="
+                  'bg-surface absolute top-1 size-4 rounded-full shadow transition-all ' +
+                  (reversed ? 'left-6' : 'left-1')
+                "
+              ></span>
+            </button>
+          </div>
+        </header>
+        {{-- one line either way, so the strip below never moves --}}
+        <p
+          [class]="
+            'rounded-theme flex min-h-9 items-center gap-2 px-3 py-1.5 text-xs ' +
+            (reversed ? 'bg-warning-soft' : 'bg-surface-2 text-muted')
+          "
+          role="status"
+        >
+          <span
+            [class]="
+              'inline-flex flex-none ' + (reversed ? 'text-warning' : '')
+            "
+            ><icon name="lucide:info" class="size-4"
+          /></span>
+          {{
+            reversed
+              ? "Reversed today: coach 1 stops at sector " +
+                sectorOf(1) +
+                ", coach 10 at sector " +
+                sectorOf(10) +
+                "."
+              : "Usual order: coach 1 at the front, in sector " +
+                sectorOf(1) +
+                "."
+          }}
+        </p>
+        <div class="overflow-x-auto pb-1" data-track>
+          <div class="grid min-w-[52rem] gap-1.5">
+            <div class="grid grid-cols-6" aria-hidden="true">
+              @for (s of sectors; track s) {
+                <span
+                  class="border-border text-muted border-l px-2 text-xs font-semibold first:border-l-0"
+                  >{{ s }}</span
+                >
+              }
+            </div>
+            <div
+              class="flex"
+              role="group"
+              aria-label="Coaches in platform order, left to right"
+              (keydown)="coachKeys($event)"
+            >
+              @for (c of lineup; track c.id) {
+                @if (c.n) {
+                  <button
+                    type="button"
+                    [class]="coachCls(c) + ' -ml-0.5 first:ml-0'"
+                    [data-coach]="c.n"
+                    [aria-pressed]="c.n === coachPick ? 'true' : 'false'"
+                    [aria-label]="
+                      'Coach ' +
+                      c.n +
+                      ', sector ' +
+                      sectorOf(c.n) +
+                      (c.n === formTrain.myCoach ? ', your seat' : '')
+                    "
+                    (click)="coachPick = c.n"
+                  >
+                    @if (c.n === formTrain.myCoach) {
+                      <icon
+                        name="lucide:ticket"
+                        class="text-accent absolute top-1 right-1 size-3.5"
+                      />
+                    }
+                    <span class="num text-base font-bold">{{ c.n }}</span>
+                    <span class="text-muted flex gap-0.5">
+                      @for (p of c.perks; track p) {
+                        <transport-perk [name]="p" />
+                      }
+                      @if (!c.perks.length) {
+                        <span class="text-step-xs">2nd</span>
+                      }
+                    </span>
+                  </button>
+                } @else {
+                  <span
+                    [class]="
+                      'bg-fg text-bg -ml-0.5 grid h-16 min-w-[4.25rem] flex-1 place-items-center first:ml-0 ' +
+                      ($first ? 'rounded-l-[2rem]' : 'rounded-r-[2rem]')
+                    "
+                    aria-hidden="true"
+                    ><icon name="lucide:zap" class="size-4"
+                  /></span>
+                }
+              }
+            </div>
           </div>
         </div>
-        <div
-          class="border-border flex flex-col gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
-        >
-          <div class="flex items-center justify-between">
-            <p class="font-semibold">Order #4821 · Umbrella Kitchen</p>
-            <span
-              class="rounded-theme bg-accent-soft px-2 py-0.5 text-xs font-medium"
-              >On time</span
-            >
-          </div>
-          <ol class="grid">
-            @for (s of orderSteps; track s.label) {
-              <li class="grid grid-cols-[1.25rem_1fr_auto] gap-x-3">
-                <span class="flex flex-col items-center">
-                  @if (s.state === "done") {
-                    <i
-                      class="bg-fg text-bg grid size-5 place-items-center rounded-full"
-                      ><icon name="lucide:check" class="size-3"
-                    /></i>
-                  } @else if (s.state === "now") {
-                    <i
-                      class="bg-accent ring-accent-soft size-5 rounded-full ring-4"
-                    ></i>
-                  } @else {
-                    <i class="border-border size-5 rounded-full border-2"></i>
-                  }
-                  @if (!$last) {
-                    <i
-                      [class]="
-                        'min-h-5 w-0.5 flex-1 ' +
-                        (s.state === 'done' ? 'bg-fg' : 'bg-border')
-                      "
-                    ></i>
-                  }
-                </span>
-                <span
-                  [class]="
-                    'pb-4 ' +
-                    (s.state === 'next'
-                      ? 'text-muted'
-                      : s.state === 'now'
-                        ? 'font-semibold'
-                        : '')
-                  "
-                  >{{ s.label }}</span
-                >
-                <span class="num text-muted text-xs">{{ s.time }}</span>
-              </li>
-            }
-          </ol>
+        <div class="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div
-            class="rounded-theme border-border bg-surface flex items-center gap-3 border p-3"
+            class="rounded-theme border-border bg-surface grid gap-1 border p-3"
           >
-            <span
-              class="bg-surface-2 grid size-10 place-items-center rounded-full font-semibold"
-              >SO</span
-            >
-            <span class="flex-1"
-              ><b class="font-medium">Sam Osei</b
-              ><span class="text-muted block text-xs"
-                >Courier · bike · 1.2 km away</span
-              ></span
-            >
-            <button
-              type="button"
-              class="btn btn-ghost size-9 p-0"
-              aria-label="Message courier"
-            >
-              <icon name="lucide:message-circle" class="size-4" />
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost size-9 p-0"
-              aria-label="Call courier"
-            >
-              <icon name="lucide:phone" class="size-4" />
-            </button>
-          </div>
-          <details class="group">
-            <summary
-              class="flex cursor-pointer list-none items-center justify-between font-medium"
-            >
-              Order details<icon
-                name="lucide:chevron-down"
-                class="size-4 transition-transform group-open:rotate-180"
-              />
-            </summary>
-            <ul class="mt-2 grid gap-1.5">
-              @for (i of orderItems; track i.name) {
-                <li class="flex gap-2">
-                  <span class="text-muted num">{{ i.q }}×</span
-                  ><span class="flex-1">{{ i.name }}</span
-                  ><span class="num">{{ i.price }}</span>
-                </li>
+            <p class="font-semibold">
+              Coach {{ pickedCoach.n }}
+              @if (pickedCoach.n === formTrain.myCoach) {
+                <span class="text-accent font-normal">
+                  · seat {{ formTrain.mySeat }} is here</span
+                >
               }
-            </ul>
-          </details>
-          <p class="text-muted mt-auto text-xs">
-            Leave at the door · 48 Harbor St, 3rd floor
-          </p>
+            </p>
+            <p class="t-h3">Stand at sector {{ sectorOf(pickedCoach.n) }}</p>
+            <p class="text-muted text-xs">
+              {{ perkText() }}
+            </p>
+          </div>
+          <div class="grid content-start gap-2">
+            <p class="text-muted text-xs">Find on the train</p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (p of perks; track p.id) {
+                <button
+                  type="button"
+                  [class]="
+                    'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ' +
+                    (perkOn.includes(p.id)
+                      ? 'border-accent bg-accent-soft text-fg'
+                      : 'border-border hover:border-fg/40')
+                  "
+                  [aria-pressed]="perkOn.includes(p.id) ? 'true' : 'false'"
+                  (click)="togglePerk(p.id)"
+                >
+                  <transport-perk [name]="p.id" />{{ p.label }}
+                </button>
+              }
+            </div>
+            <p class="text-muted h-4 truncate text-xs" aria-live="polite">
+              {{ matchText() }}
+            </p>
+          </div>
         </div>
       </div>
     } @else if (variant === "scooter") {

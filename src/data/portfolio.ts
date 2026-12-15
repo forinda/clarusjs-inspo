@@ -94,6 +94,31 @@ export const industryOf: Record<string, string> = {
 };
 export const industryList = ["Retail", "Travel", "Media", "Health", "Software"];
 
+// canvas: where each project sits on the pannable board (px on a 1600×1100 plane), plus two notes
+export const plane = { w: 1600, h: 1100 };
+export const spots = [
+  { x: 560, y: 380, w: 420 },
+  { x: 160, y: 140, w: 300 },
+  { x: 1060, y: 120, w: 340 },
+  { x: 1120, y: 560, w: 300 },
+  { x: 180, y: 640, w: 320 },
+  { x: 620, y: 800, w: 260 },
+];
+export const notes = [
+  {
+    x: 640,
+    y: 150,
+    t: "Studio Kade",
+    d: "Brand and product design for teams who ship. Drag around; everything here is real work.",
+  },
+  {
+    x: 1000,
+    y: 900,
+    t: "Say hello",
+    d: "hello@kade.studio · booking projects from April",
+  },
+];
+
 // case-study: one project told in full
 export const study = {
   project: "Harbor",

@@ -1166,9 +1166,9 @@ export const catalog: Record<
         note: "Each step card sticks and the next slides over it as you scroll, as on Kalstore. Pure CSS sticky; the heading stays beside it.",
       },
       {
-        id: "checklist",
-        label: "Setup checklist",
-        note: "Tick steps off and the progress bar fills, like the setup lists in Stripe and Linear. The process as something the visitor starts.",
+        id: "dates",
+        label: "Plan from a date",
+        note: "Asana's templates schedule every task from one start or due date; here, pick either and each step gets real weekdays, with a warning when a deadline is too close.",
       },
       {
         id: "duration",
@@ -2021,9 +2021,9 @@ export const catalog: Record<
         note: "A point of view first, then a scroll-snap row of projects with arrows, as Wild does. Many projects in one band.",
       },
       {
-        id: "stack",
-        label: "Stacking cards",
-        note: "Project cards stick and stack as you scroll, each a little lower. Feels like flipping a deck without any script.",
+        id: "canvas",
+        label: "Pannable work canvas",
+        note: "Projects scattered on a board you drag around, the infinite-canvas portfolio from Framer templates and Codrops demos; arrow keys pan, Tab finds each tile, Re-centre brings you home.",
       },
       {
         id: "case-study",
@@ -2726,9 +2726,9 @@ export const catalog: Record<
         note: "High-contrast board with statuses. Only where a board is expected.",
       },
       {
-        id: "delivery",
-        label: "Order tracking",
-        note: "Step timeline carries meaning; map and courier support it.",
+        id: "formation",
+        label: "Train formation",
+        note: "DB Navigator's coach sequence and SBB's train formation: coaches drawn against platform sectors A–F with your reserved coach marked, amenity chips that light the coaches with bikes or a quiet zone, and a reversed formation that moves every coach to the other end.",
       },
       {
         id: "scooter",
@@ -3026,9 +3026,9 @@ export const catalog: Record<
         note: "Endpoints grouped with method chips, request builder tabs, then status, timing and a JSON response that folds per node.",
       },
       {
-        id: "keys",
-        label: "API keys",
-        note: "Secret shown once with copy, masked after; revoke confirms inline and the row stays struck through for the audit trail.",
+        id: "conflicts",
+        label: "Merge conflict resolver",
+        note: "VS Code and GitHub's conflict editor: each conflict sits between its markers with Accept current, incoming or both above it; the counter and next/previous walk what's left, and Mark as resolved waits for zero.",
       },
       {
         id: "flags",
@@ -3596,9 +3596,9 @@ export const catalog: Record<
         note: "TuneIn and BBC Sounds: genre filter, stations with what's on and how many are listening, a LIVE badge and what's next.",
       },
       {
-        id: "wrapped",
-        label: "Year in review",
-        note: "Spotify Wrapped: one stat per card, arrow keys and dots to move, and a share card at the end.",
+        id: "setlist",
+        label: "Concert setlist",
+        note: "setlist.fm: one tour's shows as tabs, each night's songs in the order played with the encore split out, covers credited, tour debuts and rarities marked by how many nights a song came up, and save the night as a playlist.",
       },
       {
         id: "releases",
@@ -3776,9 +3776,9 @@ export const catalog: Record<
         note: "Enrolments, completion funnel and the lesson where people drop off.",
       },
       {
-        id: "certificate",
-        label: "Certificate",
-        note: "Name, course, date and a verify ID; share and download beside it.",
+        id: "grader",
+        label: "Rubric grading",
+        note: "Canvas SpeedGrader: one submission beside its rubric; click a rating per criterion and the score totals itself with the late penalty applied, then Submit moves on to the next ungraded student.",
       },
       {
         id: "flashcards",
@@ -4456,9 +4456,9 @@ export const catalog: Record<
         note: "Cart › Information › Shipping › Payment as breadcrumbs: done steps link back, steps ahead are plain text, and Continue validates before moving on, so the trail doubles as progress (Shopify checkout).",
       },
       {
-        id: "drill",
-        label: "Drill-down list",
-        note: "One level at a time with the back button labelled with the parent's name, so on a phone the header is the breadcrumb (iOS and Android Settings).",
+        id: "minimap",
+        label: "Document minimap",
+        note: "The whole guide drawn to scale in a strip beside the text, with a window over what's on screen: click or drag the strip to move, and find marks every match on it, so you see where they cluster before scrolling (VS Code and Sublime Text minimaps).",
       },
       {
         id: "tree",
@@ -5126,9 +5126,9 @@ export const catalog: Record<
         note: "Few destinations (Deel, Plausible); breaks past 5–6 tabs.",
       },
       {
-        id: "collapsible",
-        label: "Collapsible sidebar",
-        note: "Linear and Notion fold the sidebar to an icon rail on demand; the toggle keeps its place and says which way it goes.",
+        id: "tv",
+        label: "TV mode playlist",
+        note: "Grafana playlists and TV mode: chrome hidden, big numbers, boards rotate on a timer with a visible countdown; pause, step or press arrow keys. Starts paused under reduced motion.",
       },
       {
         id: "command",
@@ -5676,14 +5676,14 @@ export const catalog: Record<
         note: "The score rolls in from the direction you voted, Reddit- and Product Hunt-style; voting again undoes it, and the arrow pops so the press registers.",
       },
       {
-        id: "reactions",
-        label: "Emoji reactions",
-        note: "Slack-style reactions: the picker fans out, a new chip pops in, and tapping a chip toggles your own; Escape closes the picker.",
+        id: "deck",
+        label: "Swipe deck",
+        note: "Tinder's card stack: the top card follows the pointer and tilts, a Save or Skip stamp fades in with distance, past the threshold it flies off and short of it springs back; arrow keys and buttons decide, and Undo brings the last card back.",
       },
       {
-        id: "rating",
-        label: "Star rating with follow-up",
-        note: "Stars fill in sequence like the App Store prompt; four or five says thanks, three or fewer slides in a question. Arrow keys move the rating.",
+        id: "autosave",
+        label: "Autosave status",
+        note: "Google Docs and Notion: no Save button, a status beside the title goes Saving… then Saved; offline it counts edits kept on this device and syncs them when the connection returns.",
       },
       {
         id: "hold",
@@ -5781,9 +5781,9 @@ export const catalog: Record<
         note: "Apple's product-page copy: each word brightens as it reaches the middle of the view, pacing the reader. Plain text without support.",
       },
       {
-        id: "stack",
-        label: "Stacking cards",
-        note: "Steps pin one after another and the ones underneath shrink back, as on Linear's and Stripe's how-it-works decks. Sticky alone still stacks.",
+        id: "tint",
+        label: "Backdrop shifts per chapter",
+        note: "Apple's product pages going dark for the camera chapter: the whole band takes each chapter's colour as it reaches the middle of the view; focus or click a chapter to set it too.",
       },
       {
         id: "marquee",
@@ -6137,9 +6137,9 @@ export const catalog: Record<
         note: "A nested folder tree with label colours and counts, as Fastmail and Outlook draw it; filter by a label, add labels to a message from a checklist, and create a new one inline.",
       },
       {
-        id: "zero",
-        label: "Inbox zero",
-        note: "The last few messages with a progress count, then the reward Superhuman and Spark show at zero: a calm photo, a line of praise and an undo for the last archive.",
+        id: "masks",
+        label: "Masked addresses",
+        note: "Firefox Relay and Fastmail Masked Email: a made-up address per site, generated and copied in one step, so a leak names the culprit; each mask forwards all, blocks promotions or blocks everything.",
       },
       {
         id: "signature",
@@ -6635,7 +6635,7 @@ export const presets: Record<string, Preset> = {
       ["devops", "pipeline"],
       ["devtools", "pr"],
       ["devtools", "flags"],
-      ["devtools", "keys"],
+      ["devtools", "conflicts"],
     ],
   },
   ops: {

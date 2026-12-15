@@ -305,15 +305,100 @@ export const dropoff = [
   { lesson: "1.2 Setting up your editor", left: 7, mins: 9 },
 ];
 
-export const certId = "LMA-7Q4K-2291-TS";
-
-export const skills = [
-  "Type narrowing",
-  "Generics",
-  "Discriminated unions",
-  "Strict mode",
-  "API typing",
+// grader: one assignment's submissions, marked against a rubric
+export const gradeTask = {
+  title: "Essay: Designing for trust",
+  course: "UX Writing",
+  due: "Dec 8, 2026",
+  latePenalty: 0.1,
+};
+export const rubric = [
+  {
+    id: "argument",
+    name: "Argument",
+    desc: "One clear claim, kept to the end",
+    ratings: [
+      { label: "Sharp", pts: 5 },
+      { label: "Clear", pts: 3 },
+      { label: "Vague", pts: 1 },
+      { label: "None", pts: 0 },
+    ],
+  },
+  {
+    id: "evidence",
+    name: "Evidence",
+    desc: "Examples from real products, cited",
+    ratings: [
+      { label: "Rich", pts: 5 },
+      { label: "Some", pts: 3 },
+      { label: "Thin", pts: 1 },
+      { label: "None", pts: 0 },
+    ],
+  },
+  {
+    id: "structure",
+    name: "Structure",
+    desc: "Each paragraph moves the argument on",
+    ratings: [
+      { label: "Tight", pts: 5 },
+      { label: "Mostly", pts: 3 },
+      { label: "Loose", pts: 1 },
+      { label: "None", pts: 0 },
+    ],
+  },
+  {
+    id: "mechanics",
+    name: "Mechanics",
+    desc: "Spelling, grammar, within the word limit",
+    ratings: [
+      { label: "Clean", pts: 5 },
+      { label: "Minor", pts: 3 },
+      { label: "Many", pts: 1 },
+      { label: "Poor", pts: 0 },
+    ],
+  },
 ];
+const essays = [
+  [
+    "Trust is built in the moments a product could take advantage of you and doesn't. A cancel button that is as easy to find as the sign-up button says more than any privacy page.",
+    "Take the bank that shows the exchange fee before you confirm. Nothing about it is clever; it simply refuses to surprise you, and that refusal is the design.",
+  ],
+  [
+    "Most apps ask for trust before they have earned it. Permission prompts on first launch are the clearest case: the app wants your location before it has shown you a single thing.",
+    "The better pattern waits. A map app that asks only when you tap Near me gets a yes because the reason is on screen.",
+  ],
+  [
+    "I think trust is about colours and fonts because people judge quickly. Blue feels safe and that is why banks use it.",
+    "Also reviews are important and so is having a nice logo, and security badges at checkout help a lot.",
+  ],
+  [
+    "Undo is the most trustworthy button in software. When an email client lets you take back a sent message for ten seconds, it admits people make mistakes and plans for them.",
+    "Compare a form that wipes every field after one error. The cost of a mistake decides how carefully people move, and careful users are not relaxed users.",
+  ],
+  [
+    "A product earns trust when what it says matches what it does. If a plan says cancel anytime, the cancel flow is where that promise is checked.",
+    "Dark patterns borrow trust they cannot repay: the extra screen of offers, the guilt-trip button. Each one wins a metric and loses a customer later.",
+  ],
+];
+export const submissions = fakeList(8401, 5, (f, i) => ({
+  id: "st" + i,
+  name: f.person.fullName(),
+  at: [
+    "Dec 7, 21:14",
+    "Dec 8, 09:02",
+    "Dec 8, 23:41",
+    "Dec 9, 10:15",
+    "Dec 6, 18:30",
+  ][i],
+  late: i === 3,
+  words: f.number.int({ min: 820, max: 1240 }),
+  body: essays[i],
+}));
+// already marked when the grader opens: rating index per criterion, by submission
+export const seedGrades: Record<string, Record<string, number>> = {
+  st0: { argument: 0, evidence: 1, structure: 0, mechanics: 0 },
+  st4: { argument: 1, evidence: 0, structure: 1, mechanics: 1 },
+};
 
 // ---------- lms-more.tscl ----------
 

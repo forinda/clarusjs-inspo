@@ -21,8 +21,10 @@
     snippets,
     qsSteps,
     sampleResp,
+    mergeFile,
+    mergeSegs,
   } from "~/data/devtools.ts";
-  import { fake, fakeList, initials } from "~/lib/fake.ts";
+  import { fakeList, initials } from "~/lib/fake.ts";
   const { variant = "pr", uid = "" } = defProps<{
     variant?: string;
     uid?: string | number;
@@ -443,66 +445,94 @@
   const sizeOf = (b: unknown) =>
     (JSON.stringify(b).length / 1024).toFixed(1) + " KB";
 
-  // ---------- keys: create, reveal once, copy, revoke with confirm ----------
-  type Key = {
-    id: string;
-    name: string;
-    secret: string;
-    scope: string;
-    created: string;
-    used: string;
-    revoked: boolean;
+  // ---------- conflicts: pick a side per hunk, then mark the file resolved ----------
+  type Pick = "ours" | "theirs" | "both";
+  type MRow = {
+    t: "ctx" | "ours" | "theirs" | "mark" | "res" | "bar";
+    s: string;
+    n: number;
+    cid: string;
   };
-  const fakeKey = (seed: number) =>
-    fake(seed, (f) => "sk_test_" + f.string.alphanumeric(28));
-  let keys = state<Key[]>(
-    fakeList(4301, 4, (f, i) => ({
-      id: "k" + i,
-      name: [
-        "Production server",
-        "CI pipeline",
-        "Analytics export",
-        "Local dev (Ana)",
-      ][i],
-      secret: "sk_test_" + f.string.alphanumeric(28),
-      scope: ["Full access", "Read only", "Read only", "Full access"][i],
-      created: ["Mar 3, 2026", "Jun 18, 2026", "Sep 2, 2026", "Nov 27, 2026"][
-        i
-      ],
-      used: ["2 min ago", "1 hour ago", "12 days ago", "Never"][i],
-      revoked: false,
-    })),
+  const conflictIds = mergeSegs.flatMap((g) =>
+    g.k === "conflict" ? [g.id] : [],
   );
-  let newName = state("");
-  let newScope = state("Read only");
-  let revealed = state<Key | null>(null);
-  let confirmRevoke = state("");
-  let keySeed = 4400;
-  const mask = (s: string) => "sk_test_••••" + s.slice(-4);
-  const onNewName = (e: Event) =>
-    (newName = (e.target as HTMLInputElement).value);
-  const onScope = (e: Event) =>
-    (newScope = (e.target as HTMLSelectElement).value);
-  const createKey = (e: Event) => {
-    e.preventDefault();
-    const k: Key = {
-      id: "k" + keySeed,
-      name: newName.trim() || "Untitled key",
-      secret: fakeKey(keySeed++),
-      scope: newScope,
-      created: "Just now",
-      used: "Never",
-      revoked: false,
-    };
-    keys = [k, ...keys];
-    revealed = k;
-    newName = "";
+  const pickLabel: Record<string, string> = {
+    ours: "Accepted current",
+    theirs: "Accepted incoming",
+    both: "Accepted both",
   };
-  const revoke = (id: string) => {
-    keys = keys.map((k) => (k.id === id ? { ...k, revoked: true } : k));
-    confirmRevoke = "";
+  let picks = state<Record<string, Pick>>({});
+  let mergeDone = state(false);
+  const left = derived(() => conflictIds.filter((c) => !picks[c]).length);
+  // the file as it reads now: line numbers count conflict markers, as an editor would
+  const mergeRows = derived(() => {
+    const out: MRow[] = [];
+    let n = 1;
+    const add = (t: MRow["t"], s: string, cid = "") =>
+      out.push({ t, s, n: n++, cid });
+    for (const g of mergeSegs) {
+      if (g.k === "ctx") {
+        g.lines.forEach((l) => add("ctx", l));
+        continue;
+      }
+      const p = picks[g.id];
+      out.push({ t: "bar", s: p ?? "", n: 0, cid: g.id });
+      if (p)
+        (p === "ours"
+          ? g.ours
+          : p === "theirs"
+            ? g.theirs
+            : [...g.ours, ...g.theirs]
+        ).forEach((l) => add("res", l, g.id));
+      else {
+        add("mark", "<<<<<<< " + mergeFile.ours + " (current change)", g.id);
+        g.ours.forEach((l) => add("ours", l, g.id));
+        add("mark", "=======", g.id);
+        g.theirs.forEach((l) => add("theirs", l, g.id));
+        add("mark", ">>>>>>> " + mergeFile.theirs + " (incoming change)", g.id);
+      }
+    }
+    return out;
+  });
+  const pickSide = (cid: string, p: Pick) => {
+    picks = { ...picks, [cid]: p };
+    mergeDone = false;
   };
-  const activeKeys = derived(() => keys.filter((k) => !k.revoked).length);
+  const undoPick = (cid: string) => {
+    const { [cid]: _, ...rest } = picks;
+    picks = rest;
+    mergeDone = false;
+  };
+  const mRowCls = (t: string) =>
+    "flex min-w-max " +
+    (t === "ours"
+      ? "bg-success-soft"
+      : t === "theirs"
+        ? "bg-accent-soft"
+        : t === "mark"
+          ? "bg-surface-2 text-muted"
+          : "");
+  // next / previous unresolved conflict, scrolling the file pane only
+  const jumpConflict = (e: Event, d: number) => {
+    const pane = (e.currentTarget as HTMLElement)
+      .closest("[data-merge-root]")
+      ?.querySelector<HTMLElement>("[data-merge-pane]");
+    if (!pane) return;
+    const top0 = pane.getBoundingClientRect().top - pane.scrollTop;
+    const ys = conflictIds
+      .filter((c) => !picks[c])
+      .map((c) => {
+        const el = pane.querySelector<HTMLElement>(`[data-bar="${c}"]`);
+        return el ? el.getBoundingClientRect().top - top0 - 8 : 0;
+      });
+    if (!ys.length) return;
+    const cur = pane.scrollTop;
+    const to =
+      d > 0
+        ? (ys.find((y) => y > cur + 4) ?? ys[0])
+        : ([...ys].reverse().find((y) => y < cur - 4) ?? ys[ys.length - 1]);
+    pane.scrollTop = to;
+  };
 
   // ---------- flags: per-env switches, rollout slider ----------
   type Flag = {
@@ -1537,158 +1567,143 @@
         </div>
       </div>
     </div>
-  } @else if (variant === "keys") {
+  } @else if (variant === "conflicts") {
     <div
-      class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm"
+      class="rounded-theme border-border bg-bg grid overflow-hidden border text-sm"
+      data-merge-root
     >
-      <header class="flex flex-wrap items-end gap-3">
-        <div class="min-w-0 flex-1">
-          <h2 class="text-step-2 font-semibold tracking-tight">API keys</h2>
-          <p class="text-muted">
-            Secret keys can act on your account. Keep them on the server.
-            <span class="text-fg">{{ activeKeys }} active</span>
-          </p>
-        </div>
-        <span
-          class="bg-warning-soft text-warning rounded-full px-2.5 py-1 text-xs font-medium"
-          >Test mode</span
-        >
-      </header>
-      <form
-        class="rounded-theme border-border bg-surface flex flex-wrap items-end gap-2 border p-3"
-        (submit)="createKey($event)"
+      <header
+        class="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b p-4"
       >
-        <label class="grid min-w-48 flex-1 gap-1 text-xs font-medium"
-          >Key name<input
-            class="input"
-            placeholder="e.g. Billing worker"
-            [value]="newName"
-            (input)="onNewName($event)"
-        /></label>
-        <label class="grid gap-1 text-xs font-medium"
-          >Permissions
-          <select class="input" (change)="onScope($event)">
-            <option value="Read only" [selected]="newScope === 'Read only'">
-              Read only
-            </option>
-            <option value="Full access" [selected]="newScope === 'Full access'">
-              Full access
-            </option>
-          </select>
-        </label>
-        <button type="submit" class="btn btn-primary">
-          <icon name="lucide:plus" class="size-4" />Create key
-        </button>
-      </form>
-      @if (revealed) {
-        <div
-          class="rounded-theme border-warning bg-warning-soft grid gap-2 border p-3"
-          role="status"
-        >
-          <p class="flex items-center gap-2 font-medium">
-            <icon
-              name="lucide:triangle-alert"
-              class="text-warning size-4"
-            />Copy "{{ revealed.name }}" now. You won't be able to see it again.
+        <icon name="lucide:git-merge" class="text-muted size-5 flex-none" />
+        <div class="min-w-0 flex-1 basis-48">
+          <h2 class="truncate font-mono text-sm font-semibold">
+            {{ mergeFile.path }}
+          </h2>
+          <p class="text-muted truncate text-xs">
+            Merging <code>{{ mergeFile.theirs }}</code> into
+            <code>{{ mergeFile.ours }}</code>
           </p>
-          <div class="flex flex-wrap items-center gap-2">
-            <code
-              class="rounded-theme border-border bg-bg min-w-0 flex-1 border px-3 py-2 text-xs break-all"
-              >{{ revealed.secret }}</code
-            >
-            <button
-              type="button"
-              class="btn btn-ghost"
-              (click)="copy('new-key', revealed.secret)"
-            >
-              @if (copied === "new-key") {
-                <icon name="lucide:check" class="text-success size-4" />Copied
-              } @else {
-                <icon name="lucide:copy" class="size-4" />Copy
-              }
-            </button>
-            <button
-              type="button"
-              class="btn btn-primary"
-              (click)="revealed = null"
-            >
-              Done
-            </button>
-          </div>
         </div>
-      }
-      <div class="rounded-theme border-border overflow-x-auto border">
-        <table class="w-full min-w-[40rem] text-left">
-          <thead class="bg-surface text-muted text-xs">
-            <tr>
-              <th class="px-3 py-2 font-medium">Name</th>
-              <th class="px-3 py-2 font-medium">Secret key</th>
-              <th class="px-3 py-2 font-medium">Permissions</th>
-              <th class="px-3 py-2 font-medium">Last used</th>
-              <th class="px-3 py-2 font-medium">Created</th>
-              <th class="px-3 py-2"><span class="sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (k of keys; track k.id) {
-              <tr
-                [class]="
-                  'border-border border-t ' + (k.revoked ? 'text-muted' : '')
-                "
+        <span [class]="chip(left ? 'failed' : 'passed')" data-left>{{
+          left
+            ? left + " of " + conflictIds.length + " conflicts left"
+            : "No conflicts left"
+        }}</span>
+        <div class="flex gap-1">
+          <button
+            type="button"
+            class="btn btn-ghost px-2"
+            aria-label="Previous conflict"
+            [disabled]="!left"
+            (click)="jumpConflict($event, -1)"
+          >
+            <icon name="lucide:chevron-up" class="size-4" />
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost px-2"
+            aria-label="Next conflict"
+            [disabled]="!left"
+            (click)="jumpConflict($event, 1)"
+            data-next-conflict
+          >
+            <icon name="lucide:chevron-down" class="size-4" />
+          </button>
+        </div>
+      </header>
+      <div
+        class="h-80 overflow-auto font-mono text-xs leading-6"
+        tabindex="0"
+        aria-label="File with conflicts"
+        data-merge-pane
+      >
+        <div class="min-w-max py-2">
+          @for (r of mergeRows; track $index) {
+            @if (r.t === "bar") {
+              <div
+                class="sticky left-0 flex w-fit items-center gap-2 px-3 pt-2 font-sans whitespace-nowrap"
+                role="group"
+                [aria-label]="'Conflict ' + (conflictIds.indexOf(r.cid) + 1)"
+                [data-bar]="r.cid"
               >
-                <td class="px-3 py-2.5 font-medium">{{ k.name }}</td>
-                <td class="px-3 py-2.5">
-                  <code
-                    [class]="'text-xs ' + (k.revoked ? 'line-through' : '')"
-                    >{{ mask(k.secret) }}</code
+                @if (r.s) {
+                  <span class="text-success inline-flex items-center gap-1"
+                    ><icon name="lucide:check" class="size-3.5" />{{
+                      pickLabel[r.s]
+                    }}</span
+                  ><button
+                    type="button"
+                    class="text-accent rounded-theme px-1 hover:underline"
+                    (click)="undoPick(r.cid)"
                   >
-                </td>
-                <td class="px-3 py-2.5 text-xs">{{ k.scope }}</td>
-                <td class="num px-3 py-2.5 text-xs">{{ k.used }}</td>
-                <td class="num px-3 py-2.5 text-xs">{{ k.created }}</td>
-                <td class="px-3 py-2.5 text-right whitespace-nowrap">
-                  @if (k.revoked) {
-                    <span
-                      class="bg-danger-soft text-danger text-step-xs rounded-full px-2 py-0.5 font-medium"
-                      >Revoked</span
-                    >
-                  } @else if (confirmRevoke === k.id) {
-                    <span class="inline-flex items-center gap-1.5 text-xs"
-                      >Revoke?
-                      <button
-                        type="button"
-                        class="btn btn-ghost px-2 py-1 text-xs"
-                        (click)="confirmRevoke = ''"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        class="bg-danger rounded-theme px-2 py-1 text-xs font-medium text-white"
-                        (click)="revoke(k.id)"
-                      >
-                        Revoke key
-                      </button>
-                    </span>
-                  } @else {
-                    <button
-                      type="button"
-                      class="text-danger rounded-theme hover:bg-danger-soft inline-flex items-center gap-1 px-2 py-1 text-xs"
-                      (click)="confirmRevoke = k.id"
-                    >
-                      <icon name="lucide:trash-2" class="size-3.5" />Revoke
-                    </button>
-                  }
-                </td>
-              </tr>
+                    Undo
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="text-accent rounded-theme px-1 hover:underline"
+                    (click)="pickSide(r.cid, 'ours')"
+                  >
+                    Accept current</button
+                  ><span class="text-muted" aria-hidden="true">|</span
+                  ><button
+                    type="button"
+                    class="text-accent rounded-theme px-1 hover:underline"
+                    (click)="pickSide(r.cid, 'theirs')"
+                  >
+                    Accept incoming</button
+                  ><span class="text-muted" aria-hidden="true">|</span
+                  ><button
+                    type="button"
+                    class="text-accent rounded-theme px-1 hover:underline"
+                    (click)="pickSide(r.cid, 'both')"
+                  >
+                    Accept both
+                  </button>
+                }
+              </div>
+            } @else {
+              <div [class]="mRowCls(r.t)">
+                <span
+                  class="text-muted w-10 flex-none pr-3 text-right select-none"
+                  >{{ r.n }}</span><span class="pr-4 whitespace-pre">{{
+                  r.s
+                }}</span>
+              </div>
             }
-          </tbody>
-        </table>
+          }
+        </div>
       </div>
-      <p class="text-muted text-xs">
-        Revoking is immediate: requests signed with that key get
-        <code>401</code> within a minute.
-      </p>
+      <footer
+        class="border-border flex flex-wrap items-center gap-3 border-t p-4"
+      >
+        <p
+          class="text-muted min-h-8 min-w-48 flex-1 text-xs"
+          aria-live="polite"
+        >
+          {{
+            mergeDone
+              ? "Resolved. Stage the file and commit the merge."
+              : left
+                ? "Pick a side for each conflict; the markers go as you do."
+                : "Every conflict has a side. Read the result, then mark it resolved."
+          }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="left > 0 || mergeDone"
+          (click)="mergeDone = true"
+          data-resolve
+        >
+          @if (mergeDone) {
+            <icon name="lucide:check" class="size-4" />Resolved
+          } @else {
+            Mark as resolved
+          }
+        </button>
+      </footer>
     </div>
   } @else if (variant === "flags") {
     <div

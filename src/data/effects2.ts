@@ -152,7 +152,8 @@ export const hasAddons = ["SMS reminders", "Waitlists", "Gift cards"];
 
 // text-wrap: one headline and one paragraph under each wrap mode
 export const wrapModes = ["wrap", "balance", "pretty"];
-export const wrapHeadline = "Bookings, reminders and invoices for studios that would rather teach";
+export const wrapHeadline =
+  "Bookings, reminders and invoices for studios that would rather teach";
 export const wrapBody =
   "Clients pick a slot from your live calendar, get a reminder two hours before, and pay when they book, so the only thing left for you is the class itself.";
 

@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
     steps,
-    checklist,
+    plan,
+    planToday,
+    planDefault,
     timed,
     shots,
     duties,
@@ -51,11 +53,68 @@
   // stacked: each card sticks a little lower than the last
   const stickTop = (i: number) => "top:" + (6 + i * 1.25) + "rem";
 
-  // checklist
-  let done = state([0]);
-  const flipDone = (i: number) =>
-    (done = done.includes(i) ? done.filter((x) => x !== i) : [...done, i]);
-  const pct = derived(() => Math.round((done.length / checklist.length) * 100));
+  // dates: every step gets weekdays from one anchor date, forwards from a start or backwards from a launch
+  let anchor = state<"start" | "due">("start");
+  let anchorDate = state(planDefault);
+  const DAY = 86400000;
+  const utc = (s: string) => new Date(s + "T00:00:00Z").getTime();
+  const weekend = (t: number) => {
+    const d = new Date(t).getUTCDay();
+    return d === 0 || d === 6;
+  };
+  // step one working day at a time in direction dir, landing on a weekday
+  const nextWork = (t: number, dir: number) => {
+    let x = t + dir * DAY;
+    while (weekend(x)) x += dir * DAY;
+    return x;
+  };
+  const onWork = (t: number, dir: number) =>
+    weekend(t) ? nextWork(t, dir) : t;
+  const forward = (from: number) => {
+    let at = onWork(from, 1);
+    return plan.map((p) => {
+      const start = at;
+      let end = start;
+      for (let i = 1; i < p.days; i++) end = nextWork(end, 1);
+      at = nextWork(end, 1);
+      return { ...p, start, end };
+    });
+  };
+  const schedule = derived(() => {
+    if (anchor === "start") return forward(utc(anchorDate));
+    let at = onWork(utc(anchorDate), -1);
+    return [...plan]
+      .reverse()
+      .map((p) => {
+        const end = at;
+        let start = end;
+        for (let i = 1; i < p.days; i++) start = nextWork(start, -1);
+        at = nextWork(start, -1);
+        return { ...p, start, end };
+      })
+      .reverse();
+  });
+  const workDays = plan.reduce((n, p) => n + p.days, 0);
+  const planWeeks = Math.ceil(workDays / 5);
+  const seg = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-sm font-medium transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+  const fmt = (t: number) =>
+    new Date(t).toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    });
+  const tooSoon = derived(() => schedule[0].start <= utc(planToday));
+  const earliest = derived(() => {
+    const s = forward(nextWork(utc(planToday), 1));
+    return s[s.length - 1].end;
+  });
+  const setAnchorDate = (e: Event) => {
+    const v = (e.target as HTMLInputElement).value;
+    if (v) anchorDate = v;
+  };
 
   // duration
   let skipped = state<number[]>([]);
@@ -176,76 +235,99 @@
           }
         </ol>
       </div>
-    } @else if (variant === "checklist") {
-      <div class="mx-auto grid max-w-[640px] gap-5">
+    } @else if (variant === "dates") {
+      <div class="mx-auto grid max-w-[760px] gap-6">
         <div class="grid gap-2">
-          <p class="eyebrow">Getting started</p>
-          <h2 class="t-h2">Set up in five steps</h2>
+          <p class="eyebrow">Your timeline</p>
+          <h2 class="t-h2">
+            @if (anchor === "start") {
+              Live by {{ fmt(schedule[schedule.length - 1].end) }}
+            } @else {
+              Start by {{ fmt(schedule[0].start) }}
+            }
+          </h2>
+          <p class="muted">
+            {{ workDays }} working days, about {{ planWeeks }}
+            weeks. Weekends are skipped.
+          </p>
         </div>
-        <div class="grid gap-2" aria-live="polite">
-          <div class="flex justify-between text-sm">
-            <span class="font-semibold"
-              >{{ done.length }} of {{ checklist.length }} done</span
-            >
-            <span class="muted num">{{ pct }}%</span>
-          </div>
+        <div class="card flex flex-wrap items-center gap-3 p-3">
           <div
-            class="bg-surface-2 h-2 overflow-hidden rounded-full"
-            role="progressbar"
-            aria-label="Setup progress"
-            [aria-valuenow]="String(pct)"
-            aria-valuemin="0"
-            aria-valuemax="100"
+            class="bg-surface-2 rounded-theme flex flex-none p-1"
+            role="group"
+            aria-label="Plan from"
           >
-            <div
-              class="bg-accent h-full rounded-full transition-all duration-300"
-              [style]="'width:' + pct + '%'"
-            ></div>
+            <button
+              type="button"
+              [class]="seg(anchor === 'start')"
+              [aria-pressed]="anchor === 'start'"
+              (click)="anchor = 'start'"
+            >
+              Start on
+            </button>
+            <button
+              type="button"
+              [class]="seg(anchor === 'due')"
+              [aria-pressed]="anchor === 'due'"
+              (click)="anchor = 'due'"
+            >
+              Launch by
+            </button>
           </div>
+          <input
+            type="date"
+            class="input w-auto flex-none"
+            [id]="nid('plan-date')"
+            [aria-label]="anchor === 'start' ? 'Start date' : 'Launch date'"
+            [value]="anchorDate"
+            (change)="setAnchorDate($event)"
+          />
         </div>
-        <ul class="card divide-border grid divide-y p-0">
-          @for (c of checklist; track c.title) {
-            <li>
-              <label
-                class="hover:bg-surface-2 relative flex cursor-pointer items-start gap-3 p-4"
-              >
-                <input
-                  type="checkbox"
-                  class="peer sr-only"
-                  [checked]="done.includes($index)"
-                  (change)="flipDone($index)"
-                />
-                <span
-                  [class]="
-                    'peer-focus-visible:ring-accent grid size-6 flex-none place-items-center rounded-full border-2 transition-colors peer-focus-visible:ring-2 ' +
-                    (done.includes($index)
-                      ? 'border-success bg-success text-on-accent'
-                      : 'border-border')
-                  "
-                >
-                  @if (done.includes($index)) {
-                    <icon name="lucide:check" class="size-3.5" />
-                  }
-                </span>
-                <span class="grid gap-0.5">
-                  <b
-                    [class]="
-                      done.includes($index) ? 'text-muted line-through' : ''
-                    "
-                    >{{ c.title }}</b
+        <p
+          [class]="
+            'flex min-h-[3rem] items-start gap-2 text-sm ' +
+            (tooSoon ? 'text-danger' : 'muted')
+          "
+          aria-live="polite"
+        >
+          @if (tooSoon) {
+            <icon
+              name="lucide:triangle-alert"
+              class="mt-0.5 size-4 flex-none"
+            />
+            That would mean starting before today. The earliest launch is
+            {{ fmt(earliest) }}.
+          } @else {
+            <icon
+              name="lucide:calendar-check"
+              class="mt-0.5 size-4 flex-none"
+            />
+            Dates move with your pick; change it and every step follows.
+          }
+        </p>
+        <ol class="grid gap-0">
+          @for (s of schedule; track s.title) {
+            <li
+              class="border-border grid grid-cols-[12rem_minmax(0,1fr)] gap-4 border-t py-4 @max-md:grid-cols-1 @max-md:gap-1"
+            >
+              <p class="num text-sm font-semibold">
+                {{ fmt(s.start) }}
+                @if (s.days > 1) {
+                  <span class="muted font-normal">– {{ fmt(s.end) }}</span>
+                }
+              </p>
+              <div class="grid gap-0.5">
+                <p class="flex flex-wrap items-baseline gap-x-2">
+                  <b>{{ s.title }}</b>
+                  <span class="t-small muted"
+                    >{{ s.days }} {{ s.days === 1 ? "day" : "days" }}</span
                   >
-                  <span class="t-small muted">{{ c.desc }}</span>
-                </span>
-              </label>
+                </p>
+                <p class="t-small muted">{{ s.desc }}</p>
+              </div>
             </li>
           }
-        </ul>
-        @if (done.length === checklist.length) {
-          <p class="text-success flex items-center gap-2 font-semibold">
-            <icon name="lucide:party-popper" class="size-5" /> All set. You're
-            live.
-          </p>
-        }
+        </ol>
       </div>
     } @else if (variant === "duration") {
       <div class="mx-auto grid max-w-[720px] gap-6">
@@ -279,7 +361,7 @@
                 <label class="t-small flex cursor-pointer items-center gap-2">
                   <input
                     type="checkbox"
-                    class="accent-[var(--color-accent)]"
+                    class="accent-accent"
                     [checked]="skipped.includes($index)"
                     (change)="flipSkip($index)"
                   />
