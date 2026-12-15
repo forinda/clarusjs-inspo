@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "clarusjs/runtime";
   // Streak and badge unlock (Duolingo, Canva certificates, NYT games stats): a week of days, one lesson a day,
   // and at seven days a badge unlocks in a panel over the card with the numbers behind it and a way to share.
   // Focus moves into the panel and back to the button that opened it; Escape closes it.
@@ -57,13 +58,11 @@
       }
     }
   };
-  const close = () => {
+  const close = async () => {
     open = false;
-    // the button sits in the [inert] area, which updates after this handler (clarusjs 0.26 batching)
-    // ponytail: await tick() once https://github.com/forinda/clarusjs/issues/1324 lands
-    setTimeout(() =>
-      root?.querySelector<HTMLElement>("[data-complete]")?.focus(),
-    );
+    // the button sits in the [inert] area: wait for that update before focusing it
+    await tick();
+    root?.querySelector<HTMLElement>("[data-complete]")?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && open) close();
@@ -82,7 +81,7 @@
 </script>
 
 <div
-  class="rounded-theme border-border bg-bg relative grid grid-cols-[minmax(0,1fr)] min-h-[24rem] overflow-hidden border p-6"
+  class="rounded-theme border-border bg-bg relative grid min-h-[24rem] grid-cols-[minmax(0,1fr)] overflow-hidden border p-6"
   (keydown)="onKey($event)"
   [use]="setRoot"
 >

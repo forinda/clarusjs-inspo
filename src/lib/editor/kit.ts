@@ -18,9 +18,6 @@ import {
   type Editor,
   type Extension,
 } from "@clarusjs/editor";
-import { setBlockType } from "prosemirror-commands";
-import { DOMSerializer } from "prosemirror-model";
-import { liftListItem, splitListItem } from "prosemirror-schema-list";
 import {
   NodeSelection,
   PluginKey,
@@ -210,15 +207,6 @@ export function setLink(
       ),
     );
   }
-  const at = linkAt(v.state);
-  // the caret's own link: a collapsed unlink would also take an adjacent link with another href
-  // ponytail: remove the unlink half when https://github.com/forinda/clarusjs/issues/1232 lands
-  if (v.state.selection.empty && at)
-    v.dispatch(
-      v.state.tr.setSelection(
-        TextSelection.create(v.state.doc, at.from, at.to),
-      ),
-    );
   const ok = href
     ? ed.run(
         "link",
@@ -279,66 +267,10 @@ export function watch(
 
 // ── behaviour the package doesn't have yet ──────────────────────────────────
 
-/**
- * The doc as HTML, the way the package serializes its value. Read it in `watch` callbacks: they run inside the view
- * update, before the package publishes `ed.value`.
- */
-// ponytail: remove when https://github.com/forinda/clarusjs/issues/1233 lands
-export function htmlOf(ed: Editor) {
-  const div = document.createElement("div");
-  div.append(
-    DOMSerializer.fromSchema(ed.schema).serializeFragment(
-      ed.view.state.doc.content,
-    ),
-  );
-  return div.innerHTML;
-}
-
 /** Turns editing off until the returned function is called. */
 // ponytail: remove when https://github.com/forinda/clarusjs/issues/1141 lands (a plugin's editable: false wins over the view's)
 export const readOnly = (ed: Editor) =>
   ed.addPlugin({ props: { editable: () => false } });
-
-/**
- * Enter in a list item splits it (an empty one leaves the list); in a to-do it starts the next to-do. Added with
- * addPlugin so it runs before the editor's own Enter (send, or a plain split).
- */
-// ponytail: remove when https://github.com/forinda/clarusjs/issues/1142 lands (an extension's keys can't bind Enter)
-export function blockEnter(ed: Editor) {
-  const s = ed.schema;
-  return ed.addPlugin({
-    props: {
-      handleKeyDown(view, e) {
-        if (e.key !== "Enter" || e.shiftKey || e.metaKey || e.ctrlKey)
-          return false;
-        if (e.isComposing || e.keyCode === 229 || view.composing) return false; // the package's IME guard, copied
-        const { $from } = view.state.selection;
-        const li = s.nodes.list_item;
-        if (li && $from.depth > 1 && $from.node(-1).type === li)
-          return (
-            splitListItem(li)(view.state, view.dispatch) ||
-            liftListItem(li)(view.state, view.dispatch)
-          );
-        if (s.nodes.todo && $from.parent.type === s.nodes.todo) {
-          // a selection across blocks takes the editor's own Enter
-          if (!$from.sameParent(view.state.selection.$to)) return false;
-          if (!$from.parent.content.size)
-            return setBlockType(s.nodes.paragraph!)(view.state, view.dispatch);
-          const tr = view.state.tr.deleteSelection();
-          view.dispatch(
-            tr
-              .split(tr.selection.from, 1, [
-                { type: s.nodes.todo, attrs: { checked: false } },
-              ])
-              .scrollIntoView(),
-          );
-          return true;
-        }
-        return false;
-      },
-    },
-  });
-}
 
 /**
  * Enter (or ⌘Enter) in a blank doc calls `send` when `hasFiles()`: the package's send() refuses a blank doc, so a message
@@ -534,7 +466,7 @@ export type Option = { id: string; label: string; [k: string]: unknown };
  * The package's suggestion() behaviour, with a trigger it doesn't type yet (#, {{) and options decorated after it
  * renders them as text (icons, avatars, hints). Also keeps the active option scrolled into view.
  */
-// ponytail: remove the cast when https://github.com/forinda/clarusjs/issues/1144 lands, and the MutationObserver when https://github.com/forinda/clarusjs/issues/1145 lands
+// ponytail: remove the MutationObserver when https://github.com/forinda/clarusjs/issues/1145 lands
 export function suggest<T extends Option>(
   list: HTMLElement,
   editorEl: Element,
@@ -549,7 +481,7 @@ export function suggest<T extends Option>(
   const byLabel = new Map<string, T>();
   const stop = suggestion(list, {
     editor: editorEl,
-    char: o.char as "@",
+    char: o.char,
     minLength: o.minLength,
     search: async (q) => {
       const items = await o.search(q);

@@ -249,8 +249,3 @@ export const T = {
     video: "فيديو التعريف",
   },
 };
-
-// In the script, not the template: the Prettier plugin reads a tag inside a {{ }} string as markup
-// (ponytail: inline it again when https://github.com/forinda/clarusjs/issues/1225 lands).
-export const rtlKeepsLtr =
-  'Card number, expiry, phone and prices (dir="ltr" / <bdi>), right-aligned in RTL';
