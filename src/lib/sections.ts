@@ -3252,6 +3252,76 @@ export const catalog: Record<
         label: "Zoom on scroll",
         note: "An inset photo grows to full width as it crosses the view, then the caption fades in.",
       },
+      {
+        id: "fixedbg",
+        label: "Fixed background bands",
+        note: "The original parallax from Squarespace-era templates: background-attachment fixed, so the page slides over still photos. Hover devices only, since iOS ignores it.",
+      },
+      {
+        id: "words",
+        label: "Words light up as you read",
+        note: "Apple's product-page copy: each word brightens as it reaches the middle of the view, pacing the reader. Plain text without support.",
+      },
+      {
+        id: "stack",
+        label: "Stacking cards",
+        note: "Steps pin one after another and the ones underneath shrink back, as on Linear's and Stripe's how-it-works decks. Sticky alone still stacks.",
+      },
+      {
+        id: "marquee",
+        label: "Scroll-linked type rows",
+        note: "Two rows of giant type slide in opposite directions with the scroll, the agency-site staple (Locomotive, Basement Studio). Clipped, never overflows.",
+      },
+      {
+        id: "columns",
+        label: "Columns at different speeds",
+        note: "A photo grid whose middle column runs against the others, the lag effect from portfolio sites; depth without a single hero image.",
+      },
+      {
+        id: "count",
+        label: "Numbers that count in",
+        note: "Stat bands like Stripe's and Vercel's: an @property integer counts up on a view() timeline. The real number is in the markup for readers and fallbacks.",
+      },
+      {
+        id: "route",
+        label: "Route draws as you scroll",
+        note: "Strava and Komoot trip stories: the path draws itself beside the waypoints as you read; stroke-dashoffset on a scroll timeline.",
+      },
+      {
+        id: "masktext",
+        label: "Photo inside the type",
+        note: "A huge word cut out of a photo (background-clip: text) whose image pans as you scroll; the travel and fashion-campaign headline.",
+      },
+      {
+        id: "curtain",
+        label: "Next panel slides over",
+        note: "The first chapter pins and dims while the next one rises over it, as on Apple Newsroom features and Arc's site. Sticky does the work.",
+      },
+      {
+        id: "story",
+        label: "Scrollytelling chart",
+        note: "The NYT and Pudding pattern: a pinned chart redraws as each step of the text reaches the middle; steps are also buttons for keyboard and quick jumps.",
+      },
+      {
+        id: "ambient",
+        label: "Ambient drift with pause",
+        note: "Slow time-based drift (Headspace, Apple Vision Pro hero) with a Pause control as WCAG 2.2.2 asks; off from the start with reduced motion.",
+      },
+      {
+        id: "posters",
+        label: "Focus parallax posters",
+        note: "tvOS and Apple TV+ posters: the focused one lifts, the photo shifts and a shine follows the pointer. Arrow keys move focus across the grid.",
+      },
+      {
+        id: "explode",
+        label: "Exploded view on scroll",
+        note: "Phone launch pages (Nothing, Apple) take the device apart as you scroll; the parts settle into an isometric stack with numbered callouts.",
+      },
+      {
+        id: "snap",
+        label: "Snap pages with drifting photos",
+        note: "Tesla's homepage: full-height pages snap one by one while each photo drifts inside its frame; arrow buttons and a counter page the inner scroller.",
+      },
     ],
   },
   footer: {

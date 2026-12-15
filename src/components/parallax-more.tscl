@@ -1,0 +1,891 @@
+<script lang="ts">
+  import { browser } from "clarusjs/runtime";
+  import {
+    bands,
+    readCopy,
+    stackCards,
+    marqueeRows,
+    columnPics,
+    counts,
+    waypoints,
+    curtain,
+    storySteps,
+    storyModes,
+    posters,
+    deviceLayers,
+    snapPages,
+    ambient,
+    maskWord,
+  } from "~/data/parallax.ts";
+  const { variant = "fixedbg" } = defProps<{ variant?: string }>();
+  // Scroll effects are CSS view()/scroll timelines wrapped in @supports + prefers-reduced-motion: no-preference,
+  // so the static layout is the default. JS only where a control needs state (story, ambient, posters, snap).
+
+  const reduced = () =>
+    browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bg = (url: string) => "background-image:url(" + url + ")";
+  const words = readCopy.split(" ");
+  const stackStyle = (i: number) =>
+    // 72px clears the floating site header in the app; harmless in an export
+    "--i:" +
+    i +
+    ";--n:" +
+    (stackCards.length - 1) +
+    ";top:" +
+    (72 + i * 22) +
+    "px";
+  // px, not %: a percentage of an auto-height grid cell resolves to nothing
+  const barH = (n: number) => "height:" + n * 3 + "px";
+
+  // story: the step nearest the middle of the viewport drives the chart; clicking a step does too
+  let step = state(0);
+  const watchStep = (el: HTMLElement) => {
+    if (!browser) return;
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const x of es)
+          if (x.isIntersecting)
+            step = Number((x.target as HTMLElement).dataset.i);
+      },
+      { rootMargin: "-45% 0px -45% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  };
+  const stepCls = (i: number) =>
+    "rounded-theme border p-5 text-left transition-colors " +
+    (step === i
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface opacity-70 hover:opacity-100");
+
+  // ambient: drifting layers with a pause control; starts paused under reduced motion
+  let paused = state(false);
+  let still = state(false);
+  const initAmbient = () => {
+    // deferred: state set during hydration doesn't reach the template (#1134)
+    setTimeout(() => {
+      if (reduced()) {
+        still = true;
+        paused = true;
+      }
+    });
+  };
+
+  // posters: roving tabindex, arrows move by the grid's live column count
+  let cur = state(0);
+  const pickPoster = (i: number) => (cur = i);
+  function posterKeys(e: KeyboardEvent) {
+    const grid = e.currentTarget as HTMLElement;
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+    const moves: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowLeft: -1,
+      ArrowDown: cols,
+      ArrowUp: -cols,
+    };
+    if (!(e.key in moves)) return;
+    e.preventDefault();
+    const next = cur + moves[e.key];
+    if (next < 0 || next >= posters.length) return;
+    cur = next;
+    grid.querySelectorAll<HTMLElement>("button")[next]?.focus();
+  }
+  const posterMove = (e: PointerEvent) => {
+    if (e.pointerType === "touch" || reduced()) return;
+    const el = e.currentTarget as HTMLElement;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty(
+      "--mx",
+      (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3),
+    );
+    el.style.setProperty(
+      "--my",
+      (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3),
+    );
+  };
+  const posterLeave = (e: PointerEvent) => {
+    const el = e.currentTarget as HTMLElement;
+    el.style.setProperty("--mx", "0");
+    el.style.setProperty("--my", "0");
+  };
+
+  // snap: an inner snapping scroller; buttons page it without moving the page
+  let page = state(0);
+  let snapper: HTMLElement | null = null;
+  const setSnap = (el: HTMLElement) => {
+    snapper = el;
+  };
+  const onSnap = (e: Event) => {
+    const el = e.currentTarget as HTMLElement;
+    page = Math.round(el.scrollTop / el.clientHeight);
+  };
+  const go = (d: number) => {
+    const next = Math.min(snapPages.length - 1, Math.max(0, page + d));
+    page = next;
+    snapper?.scrollTo({
+      top: next * (snapper?.clientHeight ?? 0),
+      behavior: reduced() ? "auto" : "smooth",
+    });
+  };
+  const round =
+    "grid size-10 place-items-center rounded-full bg-surface/90 text-fg shadow transition-opacity disabled:opacity-40";
+</script>
+
+<section class="section">
+  @if (variant === "fixedbg") {
+    <div class="mx-auto grid max-w-[1180px]">
+      @for (b of bands; track b.t) {
+        <div
+          class="px-fixed rounded-theme bg-surface-2 grid h-[420px] place-items-center bg-cover bg-center @max-md:h-[320px]"
+          [style]="bg(b.img)"
+        >
+          <div
+            class="rounded-theme grid justify-items-center gap-2 bg-black/45 px-8 py-6 text-center text-white"
+          >
+            <p
+              class="text-step-xs font-semibold tracking-[0.16em] uppercase opacity-85"
+            >
+              {{ b.k }}
+            </p>
+            <h3 class="t-h2">{{ b.t }}</h3>
+          </div>
+        </div>
+        <p class="wrap muted mx-auto max-w-[56ch] py-14 text-center text-lg">
+          {{ b.d }}
+        </p>
+      }
+    </div>
+  } @else if (variant === "words") {
+    <div class="px-read wrap max-w-[880px]">
+      <p class="eyebrow mb-4">Why Halden</p>
+      <p class="text-step-4 font-heading leading-snug">
+        @for (w of words; track $index) {
+          <span class="px-word mr-[0.28em] inline-block">{{ w }}</span>
+        }
+      </p>
+    </div>
+  } @else if (variant === "stack") {
+    <div class="wrap max-w-[860px]">
+      <div class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2 class="t-h2">Four steps, one stack</h2>
+      </div>
+      <ul class="px-stack grid gap-[140px] pb-10">
+        @for (c of stackCards; track c.k) {
+          <li
+            class="px-sc card bg-surface sticky grid min-h-[220px] grid-cols-[auto_1fr] items-start gap-6 p-8 shadow-xl @max-md:grid-cols-1 @max-md:p-6"
+            [style]="stackStyle($index)"
+          >
+            <span class="text-accent t-display leading-none">{{ c.k }}</span>
+            <div class="grid gap-2">
+              <h3 class="t-h3">{{ c.t }}</h3>
+              <p class="muted text-lg">{{ c.d }}</p>
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "marquee") {
+    <div class="px-mq grid gap-2 overflow-x-clip py-6">
+      @for (r of marqueeRows; track r) {
+        <p
+          [class]="
+            'px-row font-heading text-[11cqi] leading-none font-bold whitespace-nowrap ' +
+            ($index ? 'px-row-r px-outline' : '')
+          "
+        >
+          {{ r }} {{ r }} {{ r }}
+        </p>
+      }
+    </div>
+    <p class="wrap muted mt-6 max-w-[60ch]">
+      Northwind Studio: brand, product and motion for teams who ship.
+    </p>
+  } @else if (variant === "columns") {
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Selected work</p>
+        <h2 class="t-h2">Three columns, three speeds</h2>
+      </div>
+      <div
+        class="px-cols grid h-[640px] grid-cols-3 gap-4 overflow-hidden @max-md:h-[480px] @max-md:grid-cols-2"
+      >
+        @for (col of columnPics; track $index) {
+          <div
+            [class]="
+              'px-col grid content-start gap-4 ' +
+              ($index === 1 ? 'px-col-fast ' : '') +
+              ($index === 2 ? '@max-md:hidden' : '')
+            "
+          >
+            @for (src of col; track src) {
+              <img
+                [src]="src"
+                alt=""
+                loading="lazy"
+                class="rounded-theme bg-surface-2 aspect-[4/5] w-full object-cover"
+              />
+            }
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "count") {
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">By the numbers</p>
+        <h2 class="t-h2">Halden in 2026</h2>
+      </div>
+      <dl class="grid grid-cols-4 gap-6 @max-3xl:grid-cols-2">
+        @for (c of counts; track c.label) {
+          <div class="card grid gap-1 p-6 text-center">
+            <dt class="muted order-2 text-sm">{{ c.label }}</dt>
+            <dd class="t-display order-1 tabular-nums">
+              <span class="sr-only">{{ c.to }}{{ c.suffix }}</span>
+              <span
+                class="px-num"
+                aria-hidden="true"
+                [style]="'--to:' + c.to"
+              ></span
+              ><span class="text-accent" aria-hidden="true">{{
+                c.suffix
+              }}</span>
+            </dd>
+          </div>
+        }
+      </dl>
+    </div>
+  } @else if (variant === "route") {
+    <div
+      class="px-route wrap grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-10 @max-3xl:grid-cols-1"
+    >
+      <svg
+        viewBox="0 0 300 520"
+        class="mx-auto h-[520px] w-auto max-w-full @max-md:h-[360px]"
+        aria-hidden="true"
+      >
+        <path
+          d="M60 20 C 220 60, 240 150, 150 190 S 40 300, 140 340 S 280 430, 230 500"
+          fill="none"
+          stroke="var(--border)"
+          stroke-width="6"
+          stroke-linecap="round"
+        />
+        <path
+          class="px-line"
+          d="M60 20 C 220 60, 240 150, 150 190 S 40 300, 140 340 S 280 430, 230 500"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="6"
+          stroke-linecap="round"
+          pathLength="1"
+        />
+        <circle cx="60" cy="20" r="9" fill="var(--accent)" />
+        <circle
+          cx="150"
+          cy="190"
+          r="8"
+          fill="var(--surface)"
+          stroke="var(--accent)"
+          stroke-width="4"
+        />
+        <circle
+          cx="140"
+          cy="340"
+          r="8"
+          fill="var(--surface)"
+          stroke="var(--accent)"
+          stroke-width="4"
+        />
+        <circle cx="230" cy="500" r="9" fill="var(--accent)" />
+      </svg>
+      <div class="grid gap-6">
+        <div>
+          <p class="eyebrow">The coast route</p>
+          <h2 class="t-h2">52 km in a day</h2>
+        </div>
+        <ol class="grid gap-5">
+          @for (w of waypoints; track w.t) {
+            <li class="grid grid-cols-[4rem_1fr] gap-3">
+              <span class="text-accent font-semibold tabular-nums"
+                >{{ w.km }} km</span
+              >
+              <div>
+                <p class="font-semibold">{{ w.t }}</p>
+                <p class="muted text-sm">{{ w.d }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+    </div>
+  } @else if (variant === "masktext") {
+    <div class="px-mask wrap grid justify-items-center gap-4 text-center">
+      <h2
+        class="px-mask-word font-heading text-[19cqi] leading-[0.9] font-black tracking-tight"
+        [style]="bg(maskWord.img)"
+      >
+        {{ maskWord.word }}
+      </h2>
+      <p class="muted max-w-[48ch] text-lg">
+        Trips for people who would rather walk the long way. The photo drifts
+        inside the letters as you scroll.
+      </p>
+      <a href="#" class="btn btn-primary">See the routes</a>
+    </div>
+  } @else if (variant === "curtain") {
+    <div class="px-curtain relative mx-auto max-w-[1180px]">
+      <div
+        class="rounded-theme bg-surface-2 sticky top-0 h-[520px] overflow-hidden @max-md:h-[420px]"
+      >
+        <img
+          [src]="curtain.under.img"
+          alt=""
+          class="absolute inset-0 size-full object-cover"
+        />
+        <div
+          class="px-under-dim absolute inset-0 bg-black"
+          aria-hidden="true"
+        ></div>
+        <div class="absolute inset-x-0 bottom-0 grid gap-1 p-8 text-white">
+          <p
+            class="text-step-xs font-semibold tracking-[0.16em] uppercase opacity-85"
+          >
+            {{ curtain.under.k }}
+          </p>
+          <h3 class="t-h2 max-w-[18ch] drop-shadow-lg">
+            {{ curtain.under.t }}
+          </h3>
+        </div>
+      </div>
+      <article
+        class="bg-surface rounded-theme relative z-10 mt-[160px] grid min-h-[420px] content-center gap-3 p-10 shadow-2xl @max-md:p-6"
+      >
+        <p class="eyebrow">{{ curtain.over.k }}</p>
+        <h3 class="t-h2 max-w-[20ch]">{{ curtain.over.t }}</h3>
+        <p class="muted max-w-[60ch] text-lg">{{ curtain.over.d }}</p>
+      </article>
+    </div>
+  } @else if (variant === "story") {
+    <div
+      class="wrap grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-10 @max-3xl:grid-cols-1 @max-3xl:gap-6"
+    >
+      <figure
+        class="card bg-surface sticky top-16 z-10 grid h-fit gap-4 p-6 @max-3xl:p-4"
+      >
+        <figcaption class="grid gap-1">
+          <span class="eyebrow">Share of trips</span>
+          <span class="font-semibold" aria-live="polite">{{
+            storySteps[step].t
+          }}</span>
+        </figcaption>
+        <div
+          class="border-border grid h-[190px] grid-cols-3 items-end gap-6 border-b px-2 @max-md:h-[170px]"
+        >
+          @for (m of storyModes; track m) {
+            <div class="grid h-full content-end justify-items-center gap-2">
+              <span class="text-sm font-semibold tabular-nums"
+                >{{ storySteps[step].bars[$index] }}%</span
+              >
+              <span
+                class="px-bar bg-accent rounded-t-theme w-full"
+                [style]="barH(storySteps[step].bars[$index])"
+              ></span>
+            </div>
+          }
+        </div>
+        <div class="grid grid-cols-3 gap-6 px-2 text-center text-sm">
+          @for (m of storyModes; track m) {
+            <span class="muted">{{ m }}</span>
+          }
+        </div>
+      </figure>
+      <ol class="grid gap-[45vh] py-[10vh] @max-3xl:gap-[30vh]">
+        @for (s of storySteps; track s.t) {
+          <li [use]="watchStep" [data-i]="$index">
+            <button
+              type="button"
+              [class]="stepCls($index)"
+              [aria-pressed]="step === $index"
+              (click)="step = $index"
+            >
+              <span class="font-semibold">{{ s.t }}</span>
+              <span class="muted mt-1 block">{{ s.d }}</span>
+            </button>
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (variant === "ambient") {
+    <div
+      [class]="
+        'px-amb rounded-theme bg-accent-soft relative isolate mx-auto grid h-[480px] max-w-[1180px] place-items-center overflow-hidden text-center @max-md:h-[400px] ' +
+        (paused ? 'px-paused' : '')
+      "
+      [use]="initAmbient"
+    >
+      <span
+        class="px-drift px-drift-a bg-accent/35 absolute top-[-10%] left-[-6%] -z-10 size-[46%] rounded-full blur-2xl"
+        aria-hidden="true"
+      ></span>
+      <span
+        class="px-drift px-drift-b bg-accent-2/35 absolute right-[10%] bottom-[-12%] -z-10 size-[52%] rounded-full blur-2xl"
+        aria-hidden="true"
+      ></span>
+      <span
+        class="px-drift px-drift-c bg-accent-3/30 absolute top-[30%] left-[40%] -z-10 size-[28%] rounded-full blur-xl"
+        aria-hidden="true"
+      ></span>
+      <div class="grid justify-items-center gap-3 px-6">
+        <p class="eyebrow">{{ ambient.k }}</p>
+        <h2 class="t-display max-w-[14ch]">{{ ambient.t }}</h2>
+        <p class="muted max-w-[40ch]">{{ ambient.d }}</p>
+      </div>
+      <button
+        type="button"
+        class="btn bg-surface absolute right-4 bottom-4 text-sm"
+        [aria-pressed]="paused"
+        [disabled]="still"
+        (click)="paused = !paused"
+      >
+        @if (still) {
+          <icon name="lucide:pause" class="size-4" />Reduced motion is on
+        } @else if (paused) {
+          <icon name="lucide:play" class="size-4" />Play motion
+        } @else {
+          <icon name="lucide:pause" class="size-4" />Pause motion
+        }
+      </button>
+    </div>
+  } @else if (variant === "posters") {
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Up next</p>
+        <h2 class="t-h2">Pick something to watch</h2>
+        <p class="muted" aria-live="polite">
+          Selected: <strong class="text-fg">{{ posters[cur].t }}</strong>
+        </p>
+      </div>
+      <div
+        class="grid grid-cols-6 gap-5 @max-3xl:grid-cols-3 @max-md:gap-3"
+        role="group"
+        aria-label="Posters"
+        (keydown)="posterKeys($event)"
+      >
+        @for (p of posters; track p.t) {
+          <button
+            type="button"
+            [class]="
+              'px-poster rounded-theme block text-left ' +
+              (cur === $index ? 'px-poster-on' : '')
+            "
+            [tabindex]="cur === $index ? 0 : -1"
+            [aria-label]="p.t"
+            [aria-pressed]="cur === $index"
+            (focus)="pickPoster($index)"
+            (click)="pickPoster($index)"
+            (pointermove)="posterMove($event)"
+            (pointerleave)="posterLeave($event)"
+          >
+            {{-- the lift is on this inner card, so the button itself never moves under the pointer --}}
+            <span class="px-lift rounded-theme relative block overflow-hidden">
+              <img
+                [src]="p.img"
+                alt=""
+                loading="lazy"
+                class="px-poster-img bg-surface-2 aspect-[2/3] w-full object-cover"
+              />
+              <span
+                class="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/75 to-transparent p-3 pt-8 text-sm font-semibold text-white"
+                >{{ p.t }}</span
+              >
+              <span class="px-shine absolute inset-0" aria-hidden="true"></span>
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+  } @else if (variant === "explode") {
+    <div
+      class="px-explode wrap grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-10 @max-3xl:grid-cols-1"
+    >
+      <div class="grid h-[460px] place-items-center @max-md:h-[380px]">
+        <div class="px-stage relative h-[150px] w-[220px] @max-md:w-[180px]">
+          @for (l of deviceLayers; track l.t) {
+            <div
+              [class]="
+                'px-layer rounded-theme border-border absolute inset-0 border shadow-lg ' +
+                ($index === 1
+                  ? 'bg-accent'
+                  : $index === 3
+                    ? 'bg-accent-soft'
+                    : 'bg-surface')
+              "
+              [style]="'--i:' + $index + ';z-index:' + (10 - $index)"
+            ></div>
+          }
+        </div>
+      </div>
+      <div class="grid gap-5">
+        <div>
+          <p class="eyebrow">Inside Orbit 2</p>
+          <h2 class="t-h2">Five layers, 7.4 mm</h2>
+        </div>
+        <ol class="grid gap-3">
+          @for (l of deviceLayers; track l.t) {
+            <li class="px-label grid grid-cols-[2rem_1fr] gap-3">
+              <span
+                class="bg-accent-soft text-accent grid size-7 place-items-center rounded-full text-xs font-bold"
+                >{{ $index + 1 }}</span
+              >
+              <div>
+                <p class="font-semibold">{{ l.t }}</p>
+                <p class="muted text-sm">{{ l.d }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+    </div>
+  } @else {
+    <div class="relative mx-auto max-w-[1180px]">
+      <div
+        class="rounded-theme bg-surface-2 h-[520px] snap-y snap-mandatory overflow-y-auto overscroll-contain @max-md:h-[440px]"
+        tabindex="0"
+        aria-label="Lineup, scroll to page"
+        [use]="setSnap"
+        (scroll)="onSnap($event)"
+      >
+        @for (s of snapPages; track s.t) {
+          <article
+            class="relative grid h-full snap-start place-items-center overflow-clip text-center text-white"
+          >
+            <img
+              [src]="s.img"
+              alt=""
+              loading="lazy"
+              class="px-snap-img absolute inset-x-0 top-[-15%] h-[130%] w-full object-cover"
+            />
+            <div
+              class="absolute inset-0 bg-linear-to-b from-black/50 via-transparent to-black/40"
+              aria-hidden="true"
+            ></div>
+            <div class="relative grid gap-2 px-6">
+              <h3 class="t-display">{{ s.t }}</h3>
+              <p class="text-lg opacity-90">{{ s.d }}</p>
+            </div>
+          </article>
+        }
+      </div>
+      <div
+        class="absolute right-4 bottom-4 flex items-center gap-2 text-sm font-semibold"
+      >
+        <span class="bg-surface/90 rounded-full px-3 py-2 tabular-nums"
+          >{{ page + 1 }} / {{ snapPages.length }}</span
+        >
+        <button
+          type="button"
+          [class]="round"
+          aria-label="Previous"
+          [disabled]="page === 0"
+          (click)="go(-1)"
+        >
+          <icon name="lucide:chevron-up" class="size-5" />
+        </button>
+        <button
+          type="button"
+          [class]="round"
+          aria-label="Next"
+          [disabled]="page === snapPages.length - 1"
+          (click)="go(1)"
+        >
+          <icon name="lucide:chevron-down" class="size-5" />
+        </button>
+      </div>
+    </div>
+  }
+</section>
+
+<style scoped>
+  @property --px-n {
+    syntax: "<integer>";
+    inherits: false;
+    initial-value: 0;
+  }
+  .px-num {
+    --px-n: var(--to);
+    counter-reset: px-n var(--px-n);
+  }
+  .px-num::before {
+    content: counter(px-n);
+  }
+  .px-mask-word {
+    background-size: cover;
+    background-position: 50% 30%;
+    color: var(--fg);
+  }
+  @supports (background-clip: text) {
+    .px-mask-word {
+      background-clip: text;
+      color: transparent;
+    }
+  }
+  .px-under-dim {
+    opacity: 0.15;
+  }
+  .px-outline {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--fg);
+  }
+  /* explode: a tilted stage; the static state is fully exploded so nothing is hidden without animation. */
+  .px-stage {
+    transform: rotateX(58deg) rotateZ(-38deg);
+    transform-style: preserve-3d;
+  }
+  .px-layer {
+    transform: translateZ(calc((2 - var(--i)) * 40px));
+  }
+  /* posters: focus lifts the poster; the photo and shine follow the pointer. */
+  .px-poster {
+    --mx: 0;
+    --my: 0;
+  }
+  .px-lift {
+    transition:
+      transform 0.25s ease-out,
+      box-shadow 0.25s ease-out;
+  }
+  .px-poster-img {
+    scale: 1.08;
+    transform: translate(calc(var(--mx) * -6px), calc(var(--my) * -6px));
+    transition: transform 0.2s ease-out;
+  }
+  .px-poster-on {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .px-shine {
+    background: radial-gradient(
+      circle at calc(50% + var(--mx) * 50%) calc(50% + var(--my) * 50%),
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    );
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .px-poster:hover .px-shine,
+  .px-poster:focus-visible .px-shine {
+    opacity: 1;
+  }
+  .px-poster:focus-visible .px-lift,
+  .px-poster:hover .px-lift {
+    transform: translateY(-4px) scale(1.03);
+    box-shadow: 0 18px 40px rgb(0 0 0 / 0.3);
+  }
+  .px-bar {
+    transition: height 0.4s ease-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .px-bar,
+    .px-lift,
+    .px-poster-img {
+      transition: none;
+    }
+    .px-poster:hover .px-lift,
+    .px-poster:focus-visible .px-lift {
+      transform: none;
+    }
+    .px-poster-img {
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* fixedbg: the classic. Touch browsers (iOS) ignore fixed, so it is limited to hover devices. */
+    @media (hover: hover) {
+      .px-fixed {
+        background-attachment: fixed;
+      }
+    }
+    /* ambient: time-based drift, paused by the button. */
+    .px-drift {
+      animation: px-drift 14s ease-in-out infinite alternate;
+    }
+    .px-drift-b {
+      animation-duration: 18s;
+      animation-direction: alternate-reverse;
+    }
+    .px-drift-c {
+      animation-duration: 11s;
+    }
+    .px-paused .px-drift {
+      animation-play-state: paused;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .px-word {
+        animation: px-lit linear both;
+        animation-timeline: view();
+        animation-range: cover 30% cover 50%;
+      }
+      .px-stack {
+        view-timeline: --px-stack block;
+      }
+      .px-sc {
+        transform-origin: 50% 0;
+        animation: px-shrink linear both;
+        animation-timeline: --px-stack;
+        animation-range: contain 0% contain 100%;
+      }
+      .px-mq {
+        view-timeline: --px-mq block;
+      }
+      .px-row {
+        animation: px-left linear both;
+        animation-timeline: --px-mq;
+        animation-range: cover 0% cover 100%;
+      }
+      .px-row-r {
+        animation-direction: reverse;
+      }
+      .px-cols {
+        view-timeline: --px-cols block;
+      }
+      .px-col {
+        --d: 40px;
+        animation: px-move linear both;
+        animation-timeline: --px-cols;
+        animation-range: cover 0% cover 100%;
+      }
+      .px-col-fast {
+        --d: -110px;
+      }
+      .px-num {
+        animation: px-count linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 45%;
+      }
+      .px-route {
+        view-timeline: --px-route block;
+      }
+      .px-line {
+        stroke-dasharray: 1;
+        animation: px-draw linear both;
+        animation-timeline: --px-route;
+        animation-range: cover 20% cover 75%;
+      }
+      .px-mask {
+        view-timeline: --px-mask block;
+      }
+      .px-mask-word {
+        animation: px-pan linear both;
+        animation-timeline: --px-mask;
+        animation-range: cover 0% cover 100%;
+      }
+      .px-curtain {
+        view-timeline: --px-curtain block;
+      }
+      .px-under-dim {
+        animation: px-dim2 linear both;
+        animation-timeline: --px-curtain;
+        animation-range: contain 0% contain 100%;
+      }
+      .px-explode {
+        view-timeline: --px-explode block;
+      }
+      .px-layer {
+        animation: px-close linear both;
+        animation-timeline: --px-explode;
+        animation-range: entry 40% cover 50%;
+      }
+      .px-label {
+        animation: px-lit linear both;
+        animation-timeline: --px-explode;
+        animation-range: entry 60% cover 50%;
+      }
+      .px-snap-img {
+        animation: px-drift-y linear both;
+        animation-timeline: view();
+      }
+    }
+  }
+
+  @keyframes px-lit {
+    from {
+      opacity: 0.18;
+    }
+  }
+  @keyframes px-shrink {
+    to {
+      scale: calc(1 - (var(--n) - var(--i)) * 0.04);
+    }
+  }
+  @keyframes px-left {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-33.33%);
+    }
+  }
+  @keyframes px-move {
+    from {
+      transform: translateY(calc(var(--d) * -1));
+    }
+    to {
+      transform: translateY(var(--d));
+    }
+  }
+  @keyframes px-count {
+    from {
+      --px-n: 0;
+    }
+  }
+  @keyframes px-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes px-pan {
+    from {
+      background-position: 50% 0%;
+    }
+    to {
+      background-position: 50% 100%;
+    }
+  }
+  @keyframes px-dim2 {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 0.55;
+    }
+  }
+  @keyframes px-close {
+    from {
+      transform: translateZ(calc((2 - var(--i)) * 6px));
+    }
+  }
+  @keyframes px-drift {
+    from {
+      transform: translate(-6%, -4%) scale(1);
+    }
+    to {
+      transform: translate(8%, 6%) scale(1.15);
+    }
+  }
+  @keyframes px-drift-y {
+    from {
+      transform: translateY(-12%);
+    }
+    to {
+      transform: translateY(12%);
+    }
+  }
+</style>
