@@ -1227,6 +1227,71 @@ export const catalog: Record<
         label: "Logo picker",
         note: "Click a company tile to read its story below. Many customers in little space.",
       },
+      {
+        id: "directory",
+        label: "Story directory",
+        note: "Search plus industry chips over a dense bordered index with a live count, as on Retool's customer page. For a library of dozens.",
+      },
+      {
+        id: "multi-filter",
+        label: "Filter bar + load more",
+        note: "Industry, size and region dropdowns, Clear all, and Load more with a running count, like Zendesk's story library. When visitors filter on several things at once.",
+      },
+      {
+        id: "bento",
+        label: "Metric bento",
+        note: "One accent tile leads with the before/after number; smaller logo tiles fill the grid, as on Mintlify's customer page.",
+      },
+      {
+        id: "photo-overlay",
+        label: "Photo stories",
+        note: "Team photos with the company and headline laid over them, one tall and two short, like Attio's customers page. People sell a story better than logos.",
+      },
+      {
+        id: "quote-stats",
+        label: "Quote with stats",
+        note: "Alternating rows pairing a named quote with two result numbers, as Customer.io does. Voice and proof in the same glance.",
+      },
+      {
+        id: "video",
+        label: "Video story",
+        note: "A recorded customer story with clickable chapters and a progress bar, as on Zendesk's story pages. Chapters let busy buyers skip to the part they care about.",
+      },
+      {
+        id: "calculator",
+        label: "Results calculator",
+        note: "A team-size slider projects hours and money saved from the stories' averages. Turns other people's results into the visitor's own number.",
+      },
+      {
+        id: "timeline",
+        label: "Rollout timeline",
+        note: "Steps from pilot to full rollout on a filling rail, one panel per step, arrow keys to move. Answers how long the switch will take.",
+      },
+      {
+        id: "impact",
+        label: "Before / after bars",
+        note: "One number per company as bars that animate between Before and After. The change itself is the proof.",
+      },
+      {
+        id: "accordion",
+        label: "Expanding stories",
+        note: "Each row opens into challenge, solution and results, and rows stay open so the one you click never moves. Many full stories without leaving the page.",
+      },
+      {
+        id: "carousel",
+        label: "Story carousel",
+        note: "A scroll-snap row of story cards with a peek of the next and arrow buttons. Many stories in one band; swipe on phones.",
+      },
+      {
+        id: "aggregate",
+        label: "Totals first",
+        note: "Customer-wide totals in big numbers, then three single-stat stories. Leads with scale when no one story is big enough alone.",
+      },
+      {
+        id: "gated",
+        label: "Gated case study",
+        note: "The full story as a PDF behind a validated work-email field, as B2B sites like Gong do. Trades depth for a lead.",
+      },
     ],
   },
   blog: {
