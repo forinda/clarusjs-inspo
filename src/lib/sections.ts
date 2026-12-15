@@ -1792,6 +1792,71 @@ export const catalog: Record<
         label: "Editorial index",
         note: "Year, project, client rows with a hover preview. Large archives.",
       },
+      {
+        id: "numbered",
+        label: "Numbered tiles",
+        note: "Big numbered photo tiles with the project's headline number in the corner, as on Cloudstudio. Leads with an outcome, not just a picture.",
+      },
+      {
+        id: "split",
+        label: "Split case cards",
+        note: "Stacked cards: year, title, line, tags and a Case study link beside a wide screenshot, as metic. does. One project per row reads like a short pitch.",
+      },
+      {
+        id: "filmstrip",
+        label: "Project filmstrips",
+        note: "One row per project with its tagline, feeling and industry over a scrollable strip of frames, as TinyWins does. Shows the breadth of a system, not one hero shot.",
+      },
+      {
+        id: "industry",
+        label: "Industry index",
+        note: "A plain text list of industries filters an uneven two-column grid, as MOUTHWASH Studio does. Quieter than chips for image-led work.",
+      },
+      {
+        id: "carousel",
+        label: "Work carousel",
+        note: "A point of view first, then a scroll-snap row of projects with arrows, as Wild does. Many projects in one band.",
+      },
+      {
+        id: "stack",
+        label: "Stacking cards",
+        note: "Project cards stick and stack as you scroll, each a little lower. Feels like flipping a deck without any script.",
+      },
+      {
+        id: "case-study",
+        label: "Case study page",
+        note: "Hero shot, a role/timeline/team column, brief, approach and outcome numbers. The shape of a full project page.",
+      },
+      {
+        id: "freelancer",
+        label: "Freelancer intro",
+        note: "Initials, an availability badge, a one-line pitch, copy-email and three recent projects. For a person, not a studio.",
+      },
+      {
+        id: "table",
+        label: "Sortable archive",
+        note: "Every project as a table; click a header to sort by year, client, discipline or length. For long archives and hiring managers.",
+      },
+      {
+        id: "density",
+        label: "Grid density",
+        note: "A 2/3/4 column switch, like Behance and Dribbble's view sizes, with captions dropping at the densest. Browse fast or look close.",
+      },
+      {
+        id: "device",
+        label: "Device preview",
+        note: "Switch a project between a browser frame and a phone frame. Shows responsive work on the screen it was made for.",
+      },
+      {
+        id: "awards",
+        label: "Awards list",
+        note: "Year, award, jury and project in rows, filterable by year. Recognition as proof, kept to one quiet list.",
+      },
+      {
+        id: "process",
+        label: "Process tabs",
+        note: "Four steps as tabs with arrow keys, each with its weeks, text and a picture. Answers how working together will go.",
+      },
     ],
   },
   auth: {
