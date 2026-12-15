@@ -2712,6 +2712,86 @@ export const catalog: Record<
         label: "Inbox zero",
         note: "Ticking the last task turns the list into an all-done state with a small soft burst, while an Undo toast stays a few seconds in case the tick was a slip (Fresha, Things).",
       },
+      {
+        id: "checkout",
+        label: "Payment received",
+        note: "Pay turns into a short processing state, then a drawn check, the order number and where the receipt went, with one small burst from the check and the next step beside it (Stripe Checkout, Shopify).",
+      },
+      {
+        id: "levelup",
+        label: "Level up",
+        note: "Each lesson fills an XP bar; crossing the line bumps the level badge, bursts from the button and lists what the new level unlocks, so the reward is concrete (Duolingo, Habitica).",
+      },
+      {
+        id: "sale",
+        label: "First sale",
+        note: "The first order gets cannons and a card of its own; every order after it just joins the list, because a party for every sale stops meaning anything (Shopify, Gumroad).",
+      },
+      {
+        id: "wrapped",
+        label: "Year in review",
+        note: "Story cards with progress segments, tap right or press the arrow for the next stat, building to a personality and a share; confetti waits for the last card (Spotify Wrapped, Strava Year in Sport).",
+      },
+      {
+        id: "kudos",
+        label: "Kudos and reactions",
+        note: "Reactions under an activity toggle with their counts, and adding one floats a few of the emoji up from the bar; the second press takes it back (Strava kudos, Slack, LinkedIn).",
+      },
+      {
+        id: "scratch",
+        label: "Scratch card",
+        note: "Scratch a canvas layer off with the pointer; past about 45% it clears itself, bursts and hands over a code to copy, and a Reveal button does it all from the keyboard (Google Pay rewards, Revolut).",
+      },
+      {
+        id: "certificate",
+        label: "Certificate",
+        note: "The certificate fills in as you type your name, is checked before it's issued, then celebrates once and offers a link to share (Coursera, Canva Design School, LinkedIn Learning).",
+      },
+      {
+        id: "launch",
+        label: "Launch countdown",
+        note: "A countdown from a fixed start that turns, at zero or on Skip, into the launch itself: cannons, a live dot and an upvote count that keeps climbing (Product Hunt launch day, Kickstarter).",
+      },
+      {
+        id: "fireworks",
+        label: "Fireworks",
+        note: "Click the night sky for a round, one-colour burst where you clicked, or play a finale of seven; the sky is the theme's accent mixed with black so it stays dark in any theme (New Year moments in Google, X).",
+      },
+      {
+        id: "emojirain",
+        label: "Emoji rain in chat",
+        note: "Send a message with congrats, happy birthday, thanks or snow and its emoji rains over the chat for a few seconds; suggestions send in one press and reduced motion keeps the message only (Microsoft Teams, iMessage, Google Chat).",
+      },
+      {
+        id: "record",
+        label: "Personal record",
+        note: "Log a set and it's judged by estimated one-rep max: a PR gets a burst, a trophy and a PR tag in the history, anything else an honest gap to your best (Strong, Hevy, Strava PRs).",
+      },
+      {
+        id: "deploy",
+        label: "Deploy is live",
+        note: "Deploy streams a build log line by line, then swaps it for the live site's preview, its URL to copy and cannons; Redeploy starts again (Vercel, Netlify).",
+      },
+      {
+        id: "referral",
+        label: "Referral reward",
+        note: "Three slots fill with each friend who joins, the count left is in words, and the third swaps the pitch for the reward under confetti rain (Dropbox, Revolut, Notion referrals).",
+      },
+      {
+        id: "league",
+        label: "League promotion",
+        note: "Each lesson adds XP and the leaderboard re-sorts with rows sliding to their new place; entering the dashed promotion zone fires once from your row (Duolingo leagues).",
+      },
+      {
+        id: "upgrade",
+        label: "Welcome to Pro",
+        note: "After upgrading, the plan card turns into a thank you and what just switched on, cards fading in one by one under confetti rain, with the first thing to do next (WeTransfer, Voicenotes, Monarch).",
+      },
+      {
+        id: "share",
+        label: "Shareable result",
+        note: "A solved puzzle's grid, stats and guess distribution with today's bar lit, and Share copies the result as emoji text anyone can paste, with a select-it fallback if copy is blocked (Wordle, NYT Games).",
+      },
     ],
   },
   wayfinding: {
