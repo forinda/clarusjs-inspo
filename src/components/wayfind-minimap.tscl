@@ -1,0 +1,256 @@
+<script lang="ts">
+  import { mapDoc, mapTitle } from "~/data/wayfinding.ts";
+  import { browser } from "clarusjs/runtime";
+  // Document minimap (VS Code, Sublime Text): the whole guide drawn to scale in a strip beside it, with a window
+  // over the part on screen. Click or drag the strip to move there; find marks every match on the strip, so you
+  // see where they cluster before you scroll. The strip is measured from the real layout, so it stays true at any width.
+  type Mark = { k: string; top: number; h: number; px: number };
+  // before the first measure (server render), an estimate from text length
+  const est = mapDoc.map((b) =>
+    b.k === "h" ? 3 : b.k === "code" ? 5 : 2 + b.t.length / 45,
+  );
+  const estTotal = est.reduce((a, b) => a + b, 0);
+  let marks = state<Mark[]>(
+    mapDoc.map((b, i) => ({
+      k: b.k,
+      top: (est.slice(0, i).reduce((a, x) => a + x, 0) / estTotal) * 100,
+      h: (est[i] / estTotal) * 90,
+      px: 0,
+    })),
+  );
+  let st = state(0);
+  let H = state(1000);
+  let ch = state(320);
+  let q = state("");
+  let root: HTMLElement | null = null;
+  const body = () => root?.querySelector<HTMLElement>("[data-body]") ?? null;
+
+  const measure = () => {
+    const box = body();
+    if (!box) return;
+    const top0 = box.getBoundingClientRect().top - box.scrollTop;
+    const full = box.scrollHeight;
+    marks = [...box.querySelectorAll<HTMLElement>("[data-blk]")].map(
+      (el, i) => {
+        const r = el.getBoundingClientRect();
+        return {
+          k: mapDoc[i].k,
+          top: ((r.top - top0) / full) * 100,
+          h: (r.height / full) * 100,
+          px: r.top - top0,
+        };
+      },
+    );
+    H = full;
+    ch = box.clientHeight;
+    st = box.scrollTop;
+  };
+  // re-measure when the layout changes width (window resize, a Composer device switch)
+  const watch = (el: HTMLElement) => {
+    root = el;
+    if (!browser) return;
+    new ResizeObserver(() => measure()).observe(el);
+  };
+  // text can reflow without the box resizing (late fonts, wrapping), so a changed height re-measures
+  const onScroll = (e: Event) => {
+    const box = e.currentTarget as HTMLElement;
+    if (box.scrollHeight !== H) measure();
+    else st = box.scrollTop;
+  };
+  const scrollTo = (y: number) => {
+    const box = body();
+    if (box) box.scrollTop = Math.max(0, y); // the browser clamps the bottom
+  };
+
+  const winTop = derived(() => (st / H) * 100);
+  const winH = derived(() => Math.min(100, (ch / H) * 100));
+  const pct = derived(() => (H > ch ? Math.round((st / (H - ch)) * 100) : 100));
+  // the section on screen: the last heading at or above the top edge
+  const here = derived(() => {
+    let t = mapDoc[0].t;
+    marks.forEach((m, i) => {
+      if (mapDoc[i].k === "h" && m.px <= st + 24) t = mapDoc[i].t;
+    });
+    return t;
+  });
+
+  // ---------- the strip: click or drag ----------
+  let drag = false;
+  let grab = 0;
+  const fracAt = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+  };
+  const down = (e: PointerEvent) => {
+    measure();
+    const f = fracAt(e);
+    const w0 = st / H;
+    const w1 = w0 + ch / H;
+    // grabbing the window keeps the pointer where it took hold; elsewhere centres the window on the pointer
+    grab = f >= w0 && f <= w1 ? f - w0 : ch / H / 2;
+    drag = true;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    scrollTo((f - grab) * H);
+  };
+  const move = (e: PointerEvent) => {
+    if (drag) scrollTo((fracAt(e) - grab) * H);
+  };
+  const up = () => (drag = false);
+  const key = (e: KeyboardEvent) => {
+    const step = (H - ch) / 20;
+    const to: Record<string, number> = {
+      ArrowDown: st + step,
+      ArrowUp: st - step,
+      PageDown: st + ch,
+      PageUp: st - ch,
+      Home: 0,
+      End: H,
+    };
+    if (!(e.key in to)) return;
+    e.preventDefault();
+    scrollTo(to[e.key]);
+  };
+
+  // ---------- find ----------
+  const term = derived(() => q.trim().toLowerCase());
+  const hits = derived(() =>
+    term.length < 2
+      ? []
+      : mapDoc.flatMap((b, i) => (b.t.toLowerCase().includes(term) ? [i] : [])),
+  );
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = (t: string) =>
+    term.length < 2
+      ? [{ s: t, hit: false }]
+      : t
+          .split(new RegExp("(" + esc(term) + ")", "i"))
+          .filter((s) => s)
+          .map((s) => ({ s, hit: s.toLowerCase() === term }));
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  // Enter jumps to the next match below the top of the view, wrapping to the first
+  const nextHit = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || !hits.length) return;
+    e.preventDefault();
+    measure();
+    const after = hits.find((i) => marks[i].px > st + 12);
+    scrollTo(marks[after ?? hits[0]].px - 12);
+  };
+  const hl = (hit: boolean) =>
+    hit ? "bg-warning-soft text-fg rounded-sm" : "";
+  const count = derived(() =>
+    term.length < 2
+      ? ""
+      : hits.length === 1
+        ? "1 block"
+        : hits.length + " blocks",
+  );
+  const barCls = (m: Mark) =>
+    "pointer-events-none absolute rounded-sm " +
+    (m.k === "h"
+      ? "bg-accent left-2 min-h-1"
+      : m.k === "code"
+        ? "bg-fg/20 left-3 right-3"
+        : "left-2 right-2 opacity-50");
+  // headings as wide as their text, roughly, so sections are told apart at a glance
+  const barStyle = (m: Mark, i: number) =>
+    "top:" +
+    m.top +
+    "%;height:" +
+    m.h +
+    "%" +
+    (m.k === "h"
+      ? ";width:" + Math.min(80, 15 + mapDoc[i].t.length * 3) + "%"
+      : m.k === "p"
+        ? ";background-image:repeating-linear-gradient(to bottom,var(--muted) 0 2px,transparent 2px 5px)"
+        : "");
+  const tickStyle = (i: number) =>
+    "top:" + (marks[i].top + marks[i].h / 2) + "%";
+  const winStyle = derived(() => "top:" + winTop + "%;height:" + winH + "%");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-4xl overflow-hidden border"
+  [use]="watch"
+>
+  <header
+    class="border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b p-3"
+  >
+    <p class="min-w-0 flex-1 basis-60 truncate text-sm">
+      <b>{{ mapTitle }}</b>
+      <span class="text-muted" data-here>· {{ here }} · {{ pct }}%</span>
+    </p>
+    <label
+      class="rounded-theme border-border bg-surface flex flex-none items-center gap-2 border px-2.5 py-1.5 text-sm @max-md:flex-auto"
+    >
+      <icon name="lucide:search" class="text-muted size-4" />
+      <input
+        class="w-36 min-w-0 flex-1 bg-transparent outline-none"
+        placeholder="Find in guide"
+        aria-label="Find in guide"
+        [value]="q"
+        (input)="onQ($event)"
+        (keydown)="nextHit($event)"
+        data-find
+      />
+      <span class="text-muted w-14 text-right text-xs" aria-live="polite">{{
+        count
+      }}</span>
+    </label>
+  </header>
+  <div class="grid grid-cols-[minmax(0,1fr)_4.5rem]">
+    <div
+      class="h-80 overflow-y-auto p-5 text-sm"
+      (scroll)="onScroll($event)"
+      tabindex="0"
+      aria-label="Guide text"
+      data-body
+    >
+      @for (b of mapDoc; track $index) {
+        @if (b.k === "h") {
+          <h3 class="t-h3 mt-6 mb-2 font-semibold first:mt-0" data-blk>
+            @for (x of parts(b.t); track $index) {<span [class]="hl(x.hit)">{{ x.s }}</span>}
+          </h3>
+        } @else if (b.k === "code") {
+          <pre
+            class="rounded-theme bg-surface border-border mb-3 overflow-x-auto border p-3 text-xs"
+            data-blk
+          ><code>@for (x of parts(b.t); track $index) {<span [class]="hl(x.hit)">{{ x.s }}</span>}</code></pre>
+        } @else {
+          <p class="text-muted mb-3 leading-relaxed" data-blk>@for (x of parts(b.t); track $index) {<span [class]="hl(x.hit)">{{ x.s }}</span>}</p>
+        }
+      }
+    </div>
+    <div
+      class="border-border bg-surface relative h-80 cursor-pointer touch-none border-l select-none"
+      (pointerdown)="down($event)"
+      (pointermove)="move($event)"
+      (pointerup)="up()"
+      (pointercancel)="up()"
+      data-map
+    >
+      @for (m of marks; track $index) {
+        <span [class]="barCls(m)" [style]="barStyle(m, $index)"></span>
+      }
+      @for (i of hits; track i) {
+        <span
+          class="bg-warning pointer-events-none absolute right-0 left-0 h-1 -translate-y-1/2"
+          [style]="tickStyle(i)"
+          data-tick
+        ></span>
+      }
+      <div
+        class="border-fg/30 bg-fg/10 hover:bg-fg/15 focus-visible:ring-accent absolute inset-x-0 border-y outline-none focus-visible:ring-2 focus-visible:ring-inset"
+        [style]="winStyle"
+        role="slider"
+        tabindex="0"
+        aria-label="Position in guide"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [aria-valuenow]="pct"
+        [aria-valuetext]="here + ', ' + pct + '%'"
+        (keydown)="key($event)"
+        data-window
+      ></div>
+    </div>
+  </div>
+</div>

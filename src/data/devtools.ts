@@ -219,6 +219,62 @@ export const qsSteps = [
 export const sampleResp =
   '{\n  "id": "cus_Q7wLx2Rk9mTn4B",\n  "object": "customer",\n  "email": "tessa@example.com"\n}';
 
+// conflicts: one file left with merge conflicts after merging the feature branch into main
+export const mergeFile = {
+  path: "src/payouts/retry.ts",
+  ours: "main",
+  theirs: "feat/idem-keys",
+};
+export type MergeSeg =
+  | { k: "ctx"; lines: string[] }
+  | { k: "conflict"; id: string; ours: string[]; theirs: string[] };
+export const mergeSegs: MergeSeg[] = [
+  { k: "ctx", lines: ['import { db } from "../db";'] },
+  {
+    k: "conflict",
+    id: "imports",
+    ours: ['import { ledger } from "../ledger";'],
+    theirs: [
+      'import { ledger } from "../ledger";',
+      'import { idempotencyKey } from "../lib/keys";',
+    ],
+  },
+  {
+    k: "ctx",
+    lines: [
+      "",
+      "export async function retryPayout(id: string) {",
+      "  const payout = await db.payouts.find(id);",
+      "  if (!payout) throw new NotFound(id);",
+    ],
+  },
+  {
+    k: "conflict",
+    id: "post",
+    ours: [
+      "  const attempt = payout.attempts + 1;",
+      "  const entry = await ledger.post(payout.amount, payout.account);",
+    ],
+    theirs: [
+      "  const key = idempotencyKey(payout.id, payout.attempts + 1);",
+      "  const existing = await ledger.findByKey(key);",
+      "  if (existing) return existing;",
+      "  const entry = await ledger.post(payout.amount, payout.account, { key });",
+    ],
+  },
+  { k: "ctx", lines: ["  await db.payouts.update(id, {"] },
+  {
+    k: "conflict",
+    id: "update",
+    ours: ["    attempts: attempt,", "    retriedAt: new Date(),"],
+    theirs: ["    attempts: payout.attempts + 1,", "    lastEntry: entry.id,"],
+  },
+  {
+    k: "ctx",
+    lines: ['    status: "pending",', "  });", "  return entry;", "}"],
+  },
+];
+
 // ---------- devtools-more.tscl ----------
 
 // envvars: project environment variables; sensitive ones never reveal again
