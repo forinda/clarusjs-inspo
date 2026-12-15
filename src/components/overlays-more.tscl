@@ -1,0 +1,1826 @@
+<script lang="ts">
+  import {
+    frames,
+    places,
+    sheetSnaps,
+    photos,
+    tourSteps,
+    repo,
+    mentionPeople,
+    mentionSeed,
+    notices,
+    dialActions,
+    driveFiles,
+    essay,
+    invoices,
+    draft,
+    mailList,
+    shortcutGroups,
+  } from "~/data/overlays.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "context", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => `ov-${uid}-${s}`;
+
+  // Every overlay lives inside .stage (position: relative), never fixed to the viewport,
+  // because sections render inside scaled previews.
+  // ponytail: pointer maths assumes an unscaled stage; previews at a CSS scale place menus slightly off.
+  const focusEl = (el: HTMLElement) => {
+    if (el.closest(".stage")?.contains(document.activeElement))
+      setTimeout(() => el.focus());
+  };
+  const kbd =
+    "border-border bg-surface text-muted rounded border px-1.5 py-px font-sans text-step-xs leading-4";
+  const panel = "rounded-theme border-border bg-surface border shadow-xl";
+  const menuItem = (hi: boolean, danger = false) =>
+    "flex w-full cursor-default items-center gap-2.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left text-sm outline-none " +
+    (hi ? "bg-surface-2 " : "") +
+    (danger ? "text-danger " : "") +
+    "hover:bg-surface-2 focus:bg-surface-2";
+  const clamp = (n: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, n));
+  const stageOf = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest(".stage") as HTMLElement;
+  const isPhone = variant === "sheet" || variant === "dial";
+
+  // ── context menu (Figma, Finder): right-click, Shift+F10 or the ⋯ button ──
+  let layers = state(frames.map((n, k) => ({ n, k, locked: false })));
+  let layerSeq = frames.length;
+  let ctx = state<{ i: number; x: number; y: number } | null>({
+    i: 0,
+    x: 236,
+    y: 100,
+  });
+  let ctxHi = state(0);
+  let ctxDone = state("");
+  const ctxItems = derived(() =>
+    ctx && layers[ctx.i]?.locked
+      ? ["Duplicate", "Move to top", "Unlock", "Delete"]
+      : ["Duplicate", "Move to top", "Lock", "Delete"],
+  );
+  const ctxAt = (stage: HTMLElement, i: number, cx: number, cy: number) => {
+    const r = stage.getBoundingClientRect();
+    ctx = {
+      i,
+      x: clamp(cx - r.left, 8, r.width - 216),
+      y: clamp(cy - r.top, 8, r.height - 190),
+    };
+    ctxHi = 0;
+  };
+  const ctxMouse = (e: MouseEvent, i: number) => {
+    e.preventDefault();
+    ctxAt(stageOf(e), i, e.clientX, e.clientY);
+  };
+  const ctxButton = (e: Event, i: number) => {
+    const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    ctxAt(stageOf(e), i, b.left, b.bottom + 4);
+  };
+  const ctxCardKey = (e: KeyboardEvent, i: number) => {
+    if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
+      e.preventDefault();
+      ctxButton(e, i);
+    }
+  };
+  const ctxRun = (label: string) => {
+    if (!ctx) return;
+    const i = ctx.i;
+    const l = layers[i];
+    if (label === "Duplicate")
+      layers = [
+        ...layers.slice(0, i + 1),
+        { n: l.n + " copy", k: layerSeq++, locked: false },
+        ...layers.slice(i + 1),
+      ];
+    else if (label === "Move to top")
+      layers = [l, ...layers.filter((_, j) => j !== i)];
+    else if (label === "Delete") layers = layers.filter((_, j) => j !== i);
+    else
+      layers = layers.map((x, j) =>
+        j === i ? { ...x, locked: !x.locked } : x,
+      );
+    ctxDone = `${label} · ${l.n}`;
+    ctx = null;
+  };
+  const ctxKey = (e: KeyboardEvent) => {
+    const n = ctxItems.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      ctxHi = (ctxHi + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    } else if (e.key === "Enter") ctxRun(ctxItems[ctxHi]);
+    else if (e.key === "Escape") ctx = null;
+  };
+  // the resting menu's spot is fixed for the server render; pull it inside narrow stages on mount
+  const menuMount = (el: HTMLElement) => {
+    focusEl(el);
+    setTimeout(() => {
+      const w = (el.closest(".stage") as HTMLElement).clientWidth;
+      if (ctx && ctx.x + 216 > w) ctx = { ...ctx, x: Math.max(8, w - 216) };
+    });
+  };
+  const ctxLabel = derived(() =>
+    ctx ? "Actions for " + (layers[ctx.i]?.n ?? "") : "",
+  );
+  // like a native context menu, pressing anywhere outside closes it
+  const ctxOutside = (e: PointerEvent) => {
+    if (
+      variant === "context" &&
+      !(e.target as HTMLElement).closest("[role=menu]")
+    )
+      ctx = null;
+  };
+  const ctxStyle = derived(() => (ctx ? `left:${ctx.x}px;top:${ctx.y}px` : ""));
+  const frameCls = (i: number) =>
+    "rounded-theme border bg-surface relative grid h-28 content-between p-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent " +
+    (ctx && ctx.i === i ? "border-accent" : "border-border");
+
+  // ── bottom sheet (Apple Maps, Google Maps): drag the handle between snap points ──
+  let snap = state(1);
+  let dragH = state<number | null>(null);
+  let place = state(-1);
+  let dragFrom = 0,
+    startH = 0,
+    maxH = 0,
+    dragged = false,
+    dragging = false;
+  const sheetDown = (e: PointerEvent) => {
+    const el = e.currentTarget as HTMLElement;
+    const sheet = el.closest("[data-sheet]") as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    dragFrom = e.clientY;
+    startH = sheet.offsetHeight;
+    maxH = (sheet.parentElement as HTMLElement).offsetHeight;
+    dragging = true;
+    dragged = false;
+  };
+  const sheetMove = (e: PointerEvent) => {
+    if (!dragging) return;
+    const dy = e.clientY - dragFrom;
+    if (Math.abs(dy) > 4) dragged = true;
+    if (dragged) dragH = clamp(startH - dy, maxH * 0.15, maxH * 0.94);
+  };
+  const sheetUp = () => {
+    dragging = false;
+    if (!dragged || dragH === null) return;
+    const pct = (dragH / maxH) * 100;
+    let best = 0;
+    sheetSnaps.forEach((s, i) => {
+      if (Math.abs(s.pct - pct) < Math.abs(sheetSnaps[best].pct - pct))
+        best = i;
+    });
+    snap = best;
+    dragH = null;
+  };
+  // a click without a drag steps to the next snap point
+  const sheetClick = () => {
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    snap = (snap + 1) % sheetSnaps.length;
+  };
+  const sheetKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      snap = clamp(snap + (e.key === "ArrowUp" ? 1 : -1), 0, 2);
+    }
+  };
+  const sheetStyle = derived(() =>
+    dragH !== null
+      ? `height:${dragH}px;transition:none`
+      : `height:${sheetSnaps[snap].pct}%`,
+  );
+  const pinStyle = (i: number) =>
+    `left:${12 + ((i * 37) % 72)}%;top:${10 + ((i * 23) % 40)}%`;
+  const pickPlace = (i: number) => {
+    place = i;
+    if (snap === 2) snap = 1;
+  };
+
+  // ── lightbox (Airbnb photo tour) ────────────────────────────────────
+  let lb = state(1);
+  const lbGo = (d: number) => (lb = (lb + d + photos.length) % photos.length);
+  const lbKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") lbGo(1);
+    else if (e.key === "ArrowLeft") lbGo(-1);
+    else if (e.key === "Escape") lb = -1;
+  };
+  const thumbCls = (i: number) =>
+    "size-14 flex-none overflow-hidden rounded-[calc(var(--radius)*0.6)] border-2 transition-opacity " +
+    (lb === i
+      ? "border-accent"
+      : "border-transparent opacity-60 hover:opacity-100");
+
+  // ── coachmark tour (Intercom product tours, Linear onboarding) ────────
+  let step = state(0);
+  const tourAt = derived(() => (step >= 0 ? tourSteps[step].at : ""));
+  const spot = (at: string) =>
+    "relative " +
+    (tourAt === at
+      ? "z-20 rounded-theme bg-bg ring-2 ring-accent ring-offset-4 ring-offset-bg"
+      : "");
+  const popPos = derived(() =>
+    step === 0
+      ? "left-3"
+      : step === 1
+        ? "left-1/2 -translate-x-1/2"
+        : "right-3",
+  );
+  const caretPos = derived(() =>
+    step === 0 ? "left-8" : step === 1 ? "left-1/2 -ml-1.5" : "right-8",
+  );
+  const tourKey = (e: KeyboardEvent) => {
+    if (step < 0) return;
+    if (e.key === "Escape") step = -1;
+    else if (e.key === "ArrowRight")
+      step = step === tourSteps.length - 1 ? -1 : step + 1;
+    else if (e.key === "ArrowLeft") step = Math.max(0, step - 1);
+  };
+  const dotCls = (i: number) =>
+    "h-1.5 rounded-full transition-all " +
+    (i === step ? "w-4 bg-accent" : "w-1.5 bg-border");
+
+  // ── type to confirm (GitHub, Plane, Braintrust) ──────────────────────
+  let tcOpen = state(true);
+  let typed = state("");
+  let deleted = state(false);
+  const canDelete = derived(() => typed.trim() === repo.name);
+  const tcClose = () => {
+    tcOpen = false;
+    typed = "";
+  };
+  const tcDelete = () => {
+    if (!canDelete) return;
+    deleted = true;
+    tcClose();
+  };
+
+  // ── @mention (Slack, GitHub): suggestions above the composer ──────────
+  let msg = state(mentionSeed);
+  let mq = state<string | null>("");
+  let mHi = state(0);
+  let sent = state<string[]>([]);
+  const matches = derived(() =>
+    mq === null
+      ? []
+      : mentionPeople
+          .filter((p) =>
+            (p.name + " " + p.handle)
+              .toLowerCase()
+              .includes((mq ?? "").toLowerCase()),
+          )
+          .slice(0, 5),
+  );
+  const caretQuery = (ta: HTMLTextAreaElement) => {
+    const m = ta.value.slice(0, ta.selectionStart).match(/(^|\s)@(\w*)$/);
+    mq = m ? m[2] : null;
+    mHi = 0;
+  };
+  const mInput = (e: Event) => {
+    const ta = e.target as HTMLTextAreaElement;
+    msg = ta.value;
+    caretQuery(ta);
+  };
+  const mPick = (e: Event, handle: string) => {
+    e.preventDefault();
+    const ta = stageOf(e).querySelector("textarea") as HTMLTextAreaElement;
+    const pos =
+      document.activeElement === ta ? ta.selectionStart : ta.value.length;
+    const head = ta.value.slice(0, pos).replace(/@\w*$/, "@" + handle + " ");
+    msg = head + ta.value.slice(pos);
+    mq = null;
+    setTimeout(() => {
+      ta.focus();
+      ta.setSelectionRange(head.length, head.length);
+    });
+  };
+  const mSend = () => {
+    if (!msg.trim()) return;
+    sent = [...sent, msg.trim()];
+    msg = "";
+    mq = null;
+  };
+  const mKey = (e: KeyboardEvent) => {
+    if (mq !== null && matches.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        mHi =
+          (mHi + (e.key === "ArrowDown" ? 1 : matches.length - 1)) %
+          matches.length;
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab")
+        return mPick(e, matches[mHi].handle);
+      if (e.key === "Escape") {
+        mq = null;
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      mSend();
+    }
+  };
+  const handles = mentionPeople.map((p) => p.handle);
+  const tokens = (s: string) =>
+    s
+      .split(/(@\w+)/)
+      .filter(Boolean)
+      .map((t) => ({ t, at: t[0] === "@" && handles.includes(t.slice(1)) }));
+
+  // ── notification centre (GitHub inbox, Linear) ────────────────────────
+  let nOpen = state(true);
+  let nList = state(notices);
+  let nTab = state("all");
+  const nShown = derived(() =>
+    nTab === "all" ? nList : nList.filter((n) => n.mention),
+  );
+  const nUnread = derived(() => nList.filter((n) => n.unread).length);
+  const nRead = (i: number) =>
+    (nList = nList.map((n) => (n.id === i ? { ...n, unread: false } : n)));
+  const nReadAll = () => (nList = nList.map((n) => ({ ...n, unread: false })));
+  const nArchive = (i: number) => (nList = nList.filter((n) => n.id !== i));
+  const nTabKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    nTab = nTab === "all" ? "mentions" : "all";
+    const tabs = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+      "[role=tab]",
+    );
+    tabs[nTab === "all" ? 0 : 1].focus();
+  };
+  const nTabCls = (t: string) =>
+    "border-b-2 px-1 pb-2 text-sm " +
+    (nTab === t
+      ? "border-accent font-medium"
+      : "border-transparent text-muted hover:text-fg");
+
+  // ── speed dial (Material FAB, Google Drive mobile) ─────────────────────
+  let dial = state(true);
+  let dFiles = state(driveFiles);
+  let dMade = state("");
+  const dialPick = (label: string, makes: string) => {
+    dFiles = [{ name: makes, when: "Just now" }, ...dFiles];
+    dMade = label;
+    dial = false;
+  };
+  const dialDelay = (i: number) =>
+    `animation-delay:${(dialActions.length - 1 - i) * 40}ms`;
+
+  // ── selection toolbar (Medium, Notion) ──────────────────────────────
+  let marks = state<string[]>([]);
+  let notes = state<string[]>([]);
+  let sel = state<{ t: string; x: number; y: number } | null>(null);
+  let seeded = state(true);
+  let copied = state(false);
+  const placeAt = (art: HTMLElement, r: DOMRect, t: string) => {
+    const a = art.getBoundingClientRect();
+    sel = {
+      t,
+      x: clamp(r.left + r.width / 2 - a.left, 116, a.width - 116),
+      y: r.top - a.top,
+    };
+  };
+  // the resting preview shows the toolbar over a seeded phrase, measured once it is in the page
+  const segCls = (k: string) =>
+    k === "mark"
+      ? "bg-accent-soft rounded-sm"
+      : k === "seed"
+        ? "bg-accent/25 rounded-sm"
+        : "";
+  const seedPos = (el: HTMLElement) =>
+    setTimeout(() => {
+      if (el.dataset.k !== "seed") return;
+      const art = el.closest("[data-art]") as HTMLElement;
+      if (seeded && art) placeAt(art, el.getClientRects()[0], essay.seeded);
+    }, 50);
+  const onSelect = (e: Event) => {
+    const art = e.currentTarget as HTMLElement;
+    const s = getSelection();
+    if (!s || s.isCollapsed || !art.contains(s.anchorNode)) {
+      if (!seeded) sel = null;
+      return;
+    }
+    const t = s.toString().trim();
+    if (t.length < 2 || t.includes("\n")) return;
+    seeded = false;
+    placeAt(art, s.getRangeAt(0).getBoundingClientRect(), t);
+  };
+  const keep = (e: Event) => e.preventDefault(); // keep the text selected while clicking the toolbar
+  const act = (kind: string) => {
+    if (!sel) return;
+    const t = sel.t;
+    if (kind === "hl" && !marks.includes(t)) marks = [...marks, t];
+    if (kind === "note") notes = [...notes, t];
+    if (kind === "copy") {
+      copyText(t);
+      copied = true;
+      setTimeout(() => (copied = false), 1400);
+      return;
+    }
+    sel = null;
+    seeded = false;
+    getSelection()?.removeAllRanges();
+  };
+  const segs = (p: string) => {
+    const needles = seeded ? [...marks, essay.seeded] : marks;
+    const out: { t: string; k: string }[] = [];
+    let rest = p;
+    while (rest) {
+      let at = -1,
+        hit = "";
+      for (const n of needles) {
+        const j = rest.indexOf(n);
+        if (j >= 0 && (at < 0 || j < at)) ((at = j), (hit = n));
+      }
+      if (at < 0) {
+        out.push({ t: rest, k: "" });
+        break;
+      }
+      if (at) out.push({ t: rest.slice(0, at), k: "" });
+      out.push({ t: hit, k: marks.includes(hit) ? "mark" : "seed" });
+      rest = rest.slice(at + hit.length);
+    }
+    return out;
+  };
+  const selStyle = derived(() => (sel ? `left:${sel.x}px;top:${sel.y}px` : ""));
+
+  // ── bulk action bar (Expensify, Dovetail, Gmail) ──────────────────────
+  let inv = state(invoices);
+  let picked = state<string[]>([invoices[1].id, invoices[2].id]);
+  let bulkMsg = state("");
+  const pick = (i: string) =>
+    (picked = picked.includes(i)
+      ? picked.filter((x) => x !== i)
+      : [...picked, i]);
+  const pickAll = () =>
+    (picked = picked.length === inv.length ? [] : inv.map((x) => x.id));
+  const markPaid = () => {
+    inv = inv.map((x) =>
+      picked.includes(x.id) ? { ...x, status: "Paid" } : x,
+    );
+    bulkMsg = `${picked.length} marked paid`;
+    picked = [];
+  };
+  const archiveSel = () => {
+    inv = inv.filter((x) => !picked.includes(x.id));
+    bulkMsg = `${picked.length} archived`;
+    picked = [];
+  };
+  const bulkKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") picked = [];
+  };
+  const money = (n: number) => "$" + n.toLocaleString("en-US");
+  const total = derived(() =>
+    inv.filter((x) => picked.includes(x.id)).reduce((s, x) => s + x.amount, 0),
+  );
+  const rowCls = (on: boolean) =>
+    "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2.5 text-sm @max-md:px-3 " +
+    (on ? "bg-accent-soft" : "");
+
+  // ── docked compose window (Gmail) ────────────────────────────────────
+  let cw = state("open");
+  let cTo = state(draft.to);
+  let cSub = state(draft.subject);
+  let cBody = state(draft.body);
+  let cSent = state(false);
+  const cwCls = derived(
+    () =>
+      panel +
+      " absolute z-20 flex flex-col overflow-hidden " +
+      (cw === "max"
+        ? "inset-4 @max-md:inset-2"
+        : cw === "min"
+          ? "bottom-0 right-4 w-64 rounded-b-none"
+          : "bottom-0 right-4 h-[22rem] w-[26rem] rounded-b-none @max-md:left-2 @max-md:right-2 @max-md:w-auto"),
+  );
+  const cSend = () => {
+    cw = "closed";
+    cSent = true;
+    setTimeout(() => (cSent = false), 4000);
+  };
+  const cKey = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") cSend();
+    else if (e.key === "Escape" && cw === "max") cw = "open";
+  };
+
+  // ── keyboard shortcuts sheet (Dovetail, VEED, GitHub) ─────────────────
+  let scOpen = state(true);
+  let scQ = state("");
+  let mac = state(true);
+  const scGroups = derived(() =>
+    shortcutGroups
+      .map((g) => ({
+        group: g.group,
+        items: g.items.filter((i) =>
+          i.label.toLowerCase().includes(scQ.trim().toLowerCase()),
+        ),
+      }))
+      .filter((g) => g.items.length),
+  );
+  const keyLabel = (k: string) =>
+    k === "Mod"
+      ? mac
+        ? "⌘"
+        : "Ctrl"
+      : k === "Shift"
+        ? mac
+          ? "⇧"
+          : "Shift"
+        : k;
+  const stageKey = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (variant !== "shortcuts" || t.closest("input,textarea")) return;
+    if (e.key === "?") scOpen = true;
+    else if (e.key === "Escape") scOpen = false;
+  };
+  const osCls = (on: boolean) =>
+    "rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs " +
+    (on ? "bg-surface shadow-sm font-medium" : "text-muted");
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    <div
+      [class]="
+        'stage rounded-theme border-border bg-bg text-step-0 relative isolate flex h-[560px] flex-col overflow-hidden border ' +
+        (isPhone ? 'mx-auto max-w-[400px]' : '')
+      "
+      (keydown)="stageKey($event)"
+      (pointerdown)="ctxOutside($event)"
+    >
+      @if (variant === "context") {
+        <header
+          class="border-border flex h-12 shrink-0 items-center gap-3 border-b px-4 text-sm"
+        >
+          <icon name="lucide:frame" class="text-muted size-4" />
+          <span class="font-semibold">Landing page</span>
+          <span class="text-muted ml-auto text-xs @max-md:hidden"
+            >Right-click a frame, or focus it and press Shift F10</span
+          >
+        </header>
+        <div
+          class="grid min-h-0 flex-1 grid-cols-[11rem_1fr] @max-md:grid-cols-1"
+        >
+          <aside
+            class="border-border bg-surface grid content-start gap-0.5 border-r p-2 text-sm @max-md:hidden"
+          >
+            <p class="text-muted px-2 py-1 text-xs font-medium">Layers</p>
+            @for (l of layers; track l.k) {
+              <span class="flex items-center gap-2 rounded px-2 py-1">
+                <icon name="lucide:frame" class="text-muted size-3.5" />
+                <span class="flex-1 truncate">{{ l.n }}</span>
+                @if (l.locked) {
+                  <icon name="lucide:lock" class="text-muted size-3" />
+                }
+              </span>
+            }
+          </aside>
+          <div
+            class="bg-surface-2/50 grid [grid-template-columns:repeat(auto-fill,minmax(9rem,1fr))] content-start gap-4 p-6 @max-md:p-4"
+          >
+            @for (l of layers; track l.k) {
+              <div
+                tabindex="0"
+                role="button"
+                [aria-label]="l.n + ' frame, press Shift F10 for actions'"
+                [class]="frameCls($index)"
+                (contextmenu)="ctxMouse($event, $index)"
+                (keydown)="ctxCardKey($event, $index)"
+              >
+                <span class="flex items-center gap-1.5 font-medium">
+                  {{ l.n }}
+                  @if (l.locked) {
+                    <icon name="lucide:lock" class="text-muted size-3" />
+                  }
+                </span>
+                <span class="grid gap-1">
+                  <i class="bg-border h-1.5 w-3/4 rounded-full"></i>
+                  <i class="bg-border h-1.5 w-1/2 rounded-full"></i>
+                </span>
+                <button
+                  type="button"
+                  class="text-muted hover:bg-surface-2 absolute top-2 right-2 grid size-6 place-items-center rounded"
+                  [aria-label]="'Actions for ' + l.n"
+                  (click)="ctxButton($event, $index)"
+                >
+                  <icon name="lucide:ellipsis" class="size-4" />
+                </button>
+              </div>
+            }
+            @if (ctxDone) {
+              <p class="text-muted col-span-full text-sm">
+                <icon name="lucide:check" class="text-success size-4" />
+                {{ ctxDone }}
+              </p>
+            }
+          </div>
+        </div>
+        @if (ctx) {
+          <div
+            role="menu"
+            tabindex="-1"
+            [aria-label]="ctxLabel"
+            [class]="panel + ' absolute z-20 w-52 p-1.5 outline-none'"
+            [style]="ctxStyle"
+            [use]="menuMount"
+            (keydown)="ctxKey($event)"
+          >
+            @for (c of ctxItems; track c) {
+              <button
+                type="button"
+                role="menuitem"
+                [class]="menuItem(ctxHi === $index, c === 'Delete')"
+                (mousemove)="ctxHi = $index"
+                (click)="ctxRun(c)"
+              >
+                <span class="flex-1">{{ c }}</span>
+                @if (c === "Duplicate") {
+                  <kbd [class]="kbd">⌘D</kbd>
+                } @else if (c === "Delete") {
+                  <kbd [class]="kbd">⌫</kbd>
+                } @else if (c === "Move to top") {
+                  <kbd [class]="kbd">⌘]</kbd>
+                }
+              </button>
+              @if (c === "Move to top") {
+                <hr class="border-border my-1" />
+              }
+            }
+          </div>
+        }
+      } @else if (variant === "sheet") {
+        <div class="bg-surface-2 absolute inset-0" aria-hidden="true">
+          <div
+            class="absolute inset-0 [background-image:linear-gradient(var(--border)_1px,transparent_1px),linear-gradient(90deg,var(--border)_1px,transparent_1px)] [background-size:56px_56px] opacity-70"
+          ></div>
+          <div
+            class="bg-surface absolute top-[38%] -right-4 -left-4 h-5 -rotate-6"
+          ></div>
+          <div
+            class="bg-surface absolute top-0 bottom-0 left-[58%] w-4 rotate-3"
+          ></div>
+        </div>
+        @for (p of places; track p.name) {
+          <button
+            type="button"
+            [class]="
+              'absolute z-0 -translate-x-1/2 -translate-y-full transition-transform ' +
+              (place === $index ? 'text-accent scale-125' : 'text-fg')
+            "
+            [style]="pinStyle($index)"
+            [aria-label]="p.name"
+            (click)="pickPlace($index)"
+          >
+            <icon name="lucide:map-pin" class="size-7 drop-shadow" />
+          </button>
+        }
+        <div
+          data-sheet
+          class="bg-surface border-border absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-[calc(var(--radius)*2)] border-t shadow-[0_-8px_30px_rgb(0_0_0/0.12)] transition-[height] duration-300"
+          [style]="sheetStyle"
+        >
+          <button
+            type="button"
+            class="grid w-full shrink-0 cursor-grab touch-none place-items-center gap-1 pt-2 pb-1 active:cursor-grabbing"
+            [aria-label]="'Resize sheet, now ' + sheetSnaps[snap].label"
+            (pointerdown)="sheetDown($event)"
+            (pointermove)="sheetMove($event)"
+            (pointerup)="sheetUp()"
+            (click)="sheetClick()"
+            (keydown)="sheetKey($event)"
+          >
+            <i class="bg-border h-1.5 w-10 rounded-full"></i>
+          </button>
+          <div class="flex items-center gap-2 px-4 pb-2">
+            <h3 class="flex-1 font-semibold">
+              @if (place >= 0) {
+                {{ places[place].name }}
+              } @else {
+                {{ places.length }} cafés nearby
+              }
+            </h3>
+            <span
+              class="text-muted bg-surface-2 rounded-full px-2 py-0.5 text-xs"
+              >{{ sheetSnaps[snap].label }} · drag or ↑↓</span
+            >
+          </div>
+          <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            @for (p of places; track p.name) {
+              <li>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme flex w-full items-center gap-3 p-2 text-left text-sm ' +
+                    (place === $index ? 'bg-accent-soft' : 'hover:bg-surface-2')
+                  "
+                  (click)="pickPlace($index)"
+                >
+                  <span
+                    class="bg-surface-2 grid size-10 flex-none place-items-center rounded-full"
+                    ><icon name="lucide:coffee" class="size-4"
+                  /></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-medium">{{ p.name }}</span>
+                    <span class="text-muted block truncate text-xs"
+                      >★ {{ p.rating }} · {{ p.street }}</span
+                    >
+                  </span>
+                  <span class="text-right text-xs">
+                    <span class="num block">{{ p.mins }} min</span>
+                    <span [class]="p.open ? 'text-success' : 'text-danger'">{{
+                      p.open ? "Open" : "Closed"
+                    }}</span>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (variant === "lightbox") {
+        <div class="min-h-0 flex-1 overflow-y-auto p-6 @max-md:p-4">
+          <h3 class="font-semibold">Autumn trip</h3>
+          <p class="text-muted mb-4 text-sm">
+            {{ photos.length }} photos · click one to open
+          </p>
+          <div class="grid grid-cols-3 gap-2 @max-md:grid-cols-2">
+            @for (p of photos; track p.seed) {
+              <button
+                type="button"
+                class="rounded-theme overflow-hidden"
+                [aria-label]="'Open photo ' + ($index + 1) + ': ' + p.caption"
+                (click)="lb = $index"
+              >
+                <img
+                  [src]="pic(p.seed, 480, 320)"
+                  alt=""
+                  class="aspect-[3/2] w-full object-cover transition-transform hover:scale-105"
+                />
+              </button>
+            }
+          </div>
+        </div>
+        @if (lb >= 0) {
+          <div
+            role="dialog"
+            aria-modal="true"
+            [aria-labelledby]="id('lb-cap')"
+            tabindex="-1"
+            class="bg-bg/95 animate-fade-up absolute inset-0 z-20 flex flex-col p-4 backdrop-blur outline-none [animation-duration:150ms]"
+            (keydown)="lbKey($event)"
+          >
+            <div class="flex items-center gap-3 text-sm">
+              <span class="num font-medium"
+                >{{ lb + 1 }} / {{ photos.length }}</span
+              >
+              <span [id]="id('lb-cap')" class="text-muted flex-1 truncate">{{
+                photos[lb].caption
+              }}</span>
+              <button
+                type="button"
+                class="btn btn-ghost px-2 py-1"
+                aria-label="Close"
+                [use]="focusEl"
+                (click)="lb = -1"
+              >
+                <icon name="lucide:x" class="size-4" />
+              </button>
+            </div>
+            <div class="relative grid min-h-0 flex-1 place-items-center py-3">
+              <img
+                [src]="pic(photos[lb].seed, 1200, 800)"
+                [alt]="photos[lb].caption"
+                class="rounded-theme max-h-full max-w-full object-contain shadow-xl"
+              />
+              <button
+                type="button"
+                class="bg-surface border-border absolute left-2 grid size-10 place-items-center rounded-full border shadow"
+                aria-label="Previous photo"
+                (click)="lbGo(-1)"
+              >
+                <icon name="lucide:chevron-left" class="size-5" />
+              </button>
+              <button
+                type="button"
+                class="bg-surface border-border absolute right-2 grid size-10 place-items-center rounded-full border shadow"
+                aria-label="Next photo"
+                (click)="lbGo(1)"
+              >
+                <icon name="lucide:chevron-right" class="size-5" />
+              </button>
+            </div>
+            <div class="flex justify-center-safe gap-2 overflow-x-auto pb-1">
+              @for (p of photos; track p.seed) {
+                <button
+                  type="button"
+                  [class]="thumbCls($index)"
+                  [aria-label]="'Photo ' + ($index + 1)"
+                  [aria-current]="lb === $index ? 'true' : 'false'"
+                  (click)="lb = $index"
+                >
+                  <img
+                    [src]="pic(p.seed, 120, 120)"
+                    alt=""
+                    class="size-full object-cover"
+                  />
+                </button>
+              }
+            </div>
+          </div>
+        }
+      } @else if (variant === "tour") {
+        <header
+          class="border-border flex h-14 shrink-0 items-center gap-3 border-b px-3"
+          (keydown)="tourKey($event)"
+        >
+          <div [class]="spot('new')">
+            <button type="button" class="btn btn-primary px-3 py-1.5 text-sm">
+              <icon name="lucide:plus" class="size-4" /><span
+                class="@max-md:sr-only"
+                >New booking</span
+              >
+            </button>
+          </div>
+          <div [class]="spot('search') + ' min-w-0 flex-1'">
+            <span
+              class="rounded-theme border-border bg-surface text-muted flex items-center gap-2 border px-3 py-1.5 text-sm"
+              ><icon name="lucide:search" class="size-4 flex-none" /><span
+                class="truncate"
+                >Search clients, bookings…</span
+              ></span
+            >
+          </div>
+          <div [class]="spot('filter')">
+            <button type="button" class="btn btn-ghost px-3 py-1.5 text-sm">
+              <icon name="lucide:list-filter" class="size-4" /><span
+                class="@max-md:sr-only"
+                >Filter</span
+              >
+            </button>
+          </div>
+        </header>
+        <div class="grid flex-1 content-start gap-2 p-6 @max-md:p-4">
+          @if (step < 0) {
+            <div
+              class="rounded-theme border-border bg-surface flex items-center gap-3 border p-4 text-sm @max-md:flex-wrap"
+            >
+              <icon name="lucide:party-popper" class="text-accent size-5" />
+              <span class="flex-1"
+                >You're set up. The tour is in Help any time.</span
+              >
+              <button
+                type="button"
+                class="btn btn-ghost px-3 py-1 text-sm"
+                (click)="step = 0"
+              >
+                Restart tour
+              </button>
+            </div>
+          }
+          @for (r of ["09:00", "10:30", "13:00", "15:30"]; track r) {
+            <div
+              class="rounded-theme border-border bg-surface flex items-center gap-3 border px-4 py-3 text-sm"
+            >
+              <span class="num text-muted">{{ r }}</span>
+              <i class="bg-border h-2 w-1/3 rounded-full"></i>
+            </div>
+          }
+        </div>
+        @if (step >= 0) {
+          <div class="bg-bg/75 absolute inset-0 z-10" (click)="step = -1"></div>
+          <div
+            role="dialog"
+            [aria-labelledby]="id('tour-title')"
+            [class]="
+              panel +
+              ' absolute top-[4.4rem] z-30 w-72 max-w-[calc(100%-1.5rem)] p-4 ' +
+              popPos
+            "
+            (keydown)="tourKey($event)"
+          >
+            <i
+              [class]="
+                'bg-surface border-border absolute -top-1.5 size-3 rotate-45 border-t border-l ' +
+                caretPos
+              "
+            ></i>
+            <p class="text-muted text-xs">
+              Step {{ step + 1 }} of {{ tourSteps.length }}
+            </p>
+            <h4 [id]="id('tour-title')" class="mt-1 font-semibold">
+              {{ tourSteps[step].title }}
+            </h4>
+            <p class="text-muted mt-1 text-sm">{{ tourSteps[step].body }}</p>
+            <div class="mt-4 flex items-center gap-2">
+              <span class="flex flex-1 gap-1">
+                @for (t of tourSteps; track t.at) {
+                  <i [class]="dotCls($index)"></i>
+                }
+              </span>
+              <button
+                type="button"
+                class="text-muted px-2 py-1 text-sm hover:underline"
+                (click)="step = -1"
+              >
+                Skip
+              </button>
+              @if (step > 0) {
+                <button
+                  type="button"
+                  class="btn btn-ghost px-3 py-1 text-sm"
+                  (click)="step = step - 1"
+                >
+                  Back
+                </button>
+              }
+              <button
+                type="button"
+                class="btn btn-primary px-3 py-1 text-sm"
+                (click)="step = step === tourSteps.length - 1 ? -1 : step + 1"
+              >
+                {{ step === tourSteps.length - 1 ? "Done" : "Next" }}
+              </button>
+            </div>
+          </div>
+        }
+      } @else if (variant === "type-confirm") {
+        <div class="grid flex-1 content-start gap-4 p-6 @max-md:p-4">
+          <h3 class="text-lg font-semibold">Repository settings</h3>
+          @if (deleted) {
+            <p
+              class="rounded-theme bg-danger-soft flex items-center gap-2 px-3 py-2 text-sm"
+            >
+              <icon name="lucide:trash-2" class="text-danger size-4" />
+              {{ repo.name }} was deleted.
+              <button
+                type="button"
+                class="ml-auto font-medium underline"
+                (click)="deleted = false"
+              >
+                Restore
+              </button>
+            </p>
+          }
+          <div class="rounded-theme border-danger/40 border">
+            <p
+              class="text-danger border-danger/40 border-b px-4 py-2 text-sm font-semibold"
+            >
+              Danger zone
+            </p>
+            <div class="flex items-center gap-3 p-4 text-sm @max-md:flex-wrap">
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium">Delete this repository</span>
+                <span class="text-muted"
+                  >Once deleted, it's gone after 90 days.</span
+                >
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost text-danger px-3 py-1.5 text-sm"
+                [disabled]="deleted"
+                (click)="tcOpen = true"
+              >
+                Delete repository
+              </button>
+            </div>
+          </div>
+        </div>
+        @if (tcOpen) {
+          <div
+            class="animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]"
+            (click.self)="tcClose()"
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              [aria-labelledby]="id('tc-title')"
+              [class]="panel + ' w-full max-w-md overflow-hidden'"
+              (keydown.esc)="tcClose()"
+            >
+              <div class="flex items-center gap-3 p-5 pb-3">
+                <span
+                  class="bg-danger-soft text-danger grid size-9 flex-none place-items-center rounded-full"
+                  ><icon name="lucide:triangle-alert" class="size-4"
+                /></span>
+                <h4 [id]="id('tc-title')" class="font-semibold">
+                  Delete {{ repo.name }}?
+                </h4>
+              </div>
+              <div class="grid gap-3 px-5 text-sm">
+                <p class="text-muted">This also deletes:</p>
+                <ul class="grid gap-1">
+                  @for (l of repo.loses; track l) {
+                    <li class="flex items-center gap-2">
+                      <icon
+                        name="lucide:minus"
+                        class="text-danger size-3.5"
+                      />{{ l }}
+                    </li>
+                  }
+                </ul>
+                <label class="grid gap-1.5">
+                  <span
+                    >Type <strong class="font-mono">{{ repo.name }}</strong> to
+                    confirm</span
+                  >
+                  <input
+                    class="input flex-none font-mono"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [value]="typed"
+                    [use]="focusEl"
+                    (input)="typed = $event.target.value"
+                    (keydown.enter)="tcDelete()"
+                  />
+                </label>
+              </div>
+              <div
+                class="bg-surface-2 border-border mt-5 flex justify-end gap-2 border-t px-5 py-3"
+              >
+                <button
+                  type="button"
+                  class="btn btn-ghost text-sm"
+                  (click)="tcClose()"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="btn bg-danger text-sm text-white hover:opacity-90 disabled:opacity-40"
+                  [disabled]="!canDelete"
+                  (click)="tcDelete()"
+                >
+                  Delete repository
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      } @else if (variant === "mention") {
+        <header
+          class="border-border flex h-12 shrink-0 items-center gap-2 border-b px-4 text-sm"
+        >
+          <icon name="lucide:hash" class="text-muted size-4" />
+          <span class="font-semibold">billing</span>
+        </header>
+        <div
+          class="flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-y-auto p-4"
+        >
+          <div class="flex gap-3 text-sm">
+            <span
+              class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-xs font-bold"
+              >{{ initials(mentionPeople[3].name) }}</span
+            >
+            <p>
+              <span class="font-semibold">{{
+                mentionPeople[3].name
+              }}</span><span class="text-muted block"
+                >Invoice INV-2042 is ready, deposit still says pending.</span
+              >
+            </p>
+          </div>
+          @for (m of sent; track $index) {
+            <div class="flex gap-3 text-sm">
+              <span
+                class="bg-surface-2 grid size-8 flex-none place-items-center rounded-full text-xs font-bold"
+                >MR</span
+              >
+              <p>
+                <span class="font-semibold">You</span>
+                <span class="block">
+                  @for (t of tokens(m); track $index) {
+                    @if (t.at) {
+                      <span
+                        class="bg-accent-soft text-accent rounded px-0.5 font-medium"
+                        >{{ t.t }}</span
+                      >
+                    } @else {
+                      {{ t.t }}
+                    }
+                  }
+                </span>
+              </p>
+            </div>
+          }
+        </div>
+        <div class="relative shrink-0 p-4 pt-0">
+          @if (mq !== null && matches.length) {
+            <div
+              role="listbox"
+              [id]="id('mention-list')"
+              [class]="
+                panel +
+                ' absolute bottom-full left-4 z-20 mb-2 w-72 max-w-[calc(100%-2rem)] p-1.5'
+              "
+            >
+              <p class="text-muted px-2.5 pt-1 pb-1.5 text-xs">People</p>
+              @for (p of matches; track p.handle) {
+                <div
+                  role="option"
+                  [aria-selected]="mHi === $index ? 'true' : 'false'"
+                  [class]="menuItem(mHi === $index)"
+                  (mousemove)="mHi = $index"
+                  (mousedown)="mPick($event, p.handle)"
+                >
+                  <span
+                    class="bg-accent-soft text-accent grid size-6 flex-none place-items-center rounded-full text-[10px] font-bold"
+                    >{{ initials(p.name) }}</span
+                  >
+                  <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+                  <span class="text-muted text-xs">@{{ p.handle }}</span>
+                </div>
+              }
+            </div>
+          }
+          <div
+            class="rounded-theme border-border bg-surface focus-within:border-accent flex items-end gap-2 border p-2"
+          >
+            <textarea
+              rows="2"
+              class="min-w-0 flex-1 resize-none bg-transparent px-1 text-sm outline-none"
+              aria-label="Message #billing"
+              role="combobox"
+              [aria-expanded]="mq !== null && matches.length ? 'true' : 'false'"
+              [aria-controls]="id('mention-list')"
+              [value]="msg"
+              (input)="mInput($event)"
+              (click)="caretQuery($event.target)"
+              (keydown)="mKey($event)"
+            ></textarea>
+            <button
+              type="button"
+              class="btn btn-primary px-2.5 py-1.5"
+              aria-label="Send"
+              (click)="mSend()"
+            >
+              <icon name="lucide:send-horizontal" class="size-4" />
+            </button>
+          </div>
+          <p class="text-muted mt-1.5 text-xs">
+            Type @ to mention · ↑↓ then Enter or Tab · Esc dismisses
+          </p>
+        </div>
+      } @else if (variant === "inbox") {
+        <header
+          class="border-border flex h-12 shrink-0 items-center gap-3 border-b px-4"
+        >
+          <span class="text-sm font-semibold">Acme</span>
+          <span class="flex-1"></span>
+          <button
+            type="button"
+            class="hover:bg-surface-2 relative grid size-8 place-items-center rounded-full"
+            [aria-label]="'Notifications, ' + nUnread + ' unread'"
+            [aria-expanded]="nOpen ? 'true' : 'false'"
+            (click)="nOpen = !nOpen"
+          >
+            <icon name="lucide:bell" class="size-4" />
+            @if (nUnread) {
+              <span
+                class="bg-danger text-step-xs num absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 leading-none font-semibold text-white"
+                >{{ nUnread }}</span
+              >
+            }
+          </button>
+          <span
+            class="bg-accent-soft text-step-xs grid size-7 place-items-center rounded-full font-semibold"
+            >MR</span
+          >
+        </header>
+        <div class="grid flex-1 content-start gap-3 p-6 @max-md:p-4">
+          @for (w of [1, 2, 3]; track w) {
+            <div
+              class="rounded-theme border-border bg-surface h-16 border"
+            ></div>
+          }
+        </div>
+        @if (nOpen) {
+          <div
+            role="dialog"
+            aria-label="Notifications"
+            [class]="
+              panel +
+              ' absolute top-14 right-4 z-20 flex max-h-[calc(100%-4.5rem)] w-[24rem] max-w-[calc(100%-2rem)] flex-col'
+            "
+            (keydown.esc)="nOpen = false"
+          >
+            <div class="flex items-center gap-2 px-4 pt-3">
+              <h4 class="flex-1 font-semibold">Inbox</h4>
+              <span class="text-muted text-xs">{{
+                nUnread ? nUnread + " unread" : "All read"
+              }}</span>
+              <button
+                type="button"
+                class="text-accent text-xs font-medium hover:underline disabled:opacity-40"
+                [disabled]="!nUnread"
+                (click)="nReadAll()"
+              >
+                Mark all read
+              </button>
+            </div>
+            <div
+              role="tablist"
+              class="border-border flex gap-4 border-b px-4 pt-2"
+              (keydown)="nTabKey($event)"
+            >
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="nTab === 'all' ? 'true' : 'false'"
+                [tabindex]="nTab === 'all' ? 0 : -1"
+                [class]="nTabCls('all')"
+                (click)="nTab = 'all'"
+              >
+                All
+              </button>
+              <button
+                type="button"
+                role="tab"
+                [aria-selected]="nTab === 'mentions' ? 'true' : 'false'"
+                [tabindex]="nTab === 'mentions' ? 0 : -1"
+                [class]="nTabCls('mentions')"
+                (click)="nTab = 'mentions'"
+              >
+                Mentions
+              </button>
+            </div>
+            <ul class="min-h-0 flex-1 overflow-y-auto p-1.5">
+              @for (n of nShown; track n.id) {
+                <li
+                  class="group hover:bg-surface-2 relative flex gap-3 rounded-[calc(var(--radius)*0.6)] p-2.5 text-sm"
+                >
+                  <span
+                    class="bg-accent-soft text-accent grid size-8 flex-none place-items-center rounded-full text-xs font-bold"
+                    >{{ initials(n.who) }}</span
+                  >
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 text-left"
+                    (click)="nRead(n.id)"
+                  >
+                    <span [class]="n.unread ? '' : 'text-muted'"
+                      ><strong class="font-semibold">{{ n.who }}</strong>
+                      {{ n.text }}</span
+                    >
+                    <span class="text-muted block text-xs">{{ n.when }}</span>
+                  </button>
+                  @if (n.unread) {
+                    <i
+                      class="bg-accent mt-1.5 size-2 flex-none rounded-full"
+                      aria-label="Unread"
+                    ></i>
+                  }
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg grid size-6 flex-none place-items-center rounded opacity-0 group-hover:opacity-100 focus:opacity-100 @max-md:opacity-100"
+                    [aria-label]="'Archive notification from ' + n.who"
+                    (click)="nArchive(n.id)"
+                  >
+                    <icon name="lucide:archive" class="size-3.5" />
+                  </button>
+                </li>
+              }
+              @if (!nShown.length) {
+                <li class="text-muted py-10 text-center text-sm">
+                  <icon name="lucide:inbox" class="mx-auto mb-2 size-6" />
+                  You're all caught up.
+                </li>
+              }
+            </ul>
+            <footer
+              class="border-border text-muted flex items-center gap-2 border-t px-4 py-2 text-xs"
+            >
+              <icon name="lucide:settings" class="size-3.5" />Notification
+              settings
+            </footer>
+          </div>
+        }
+      } @else if (variant === "dial") {
+        <header
+          class="border-border flex h-12 shrink-0 items-center gap-2 border-b px-4 text-sm"
+        >
+          <icon name="lucide:hard-drive" class="text-muted size-4" />
+          <span class="font-semibold">My files</span>
+        </header>
+        <ul class="divide-border min-h-0 flex-1 divide-y overflow-y-auto">
+          @for (f of dFiles; track $index) {
+            <li class="flex items-center gap-3 px-4 py-3 text-sm">
+              <icon
+                name="lucide:file-text"
+                class="text-muted size-5 flex-none"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ f.name }}</span>
+                <span class="text-muted text-xs">{{ f.when }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+        @if (dMade) {
+          <p
+            class="bg-fg text-bg absolute bottom-5 left-4 z-10 rounded-full px-3 py-1.5 text-xs"
+          >
+            {{ dMade }}: added at the top
+          </p>
+        }
+        @if (dial) {
+          <div
+            class="bg-bg/80 absolute inset-0 z-10"
+            (click)="dial = false"
+          ></div>
+        }
+        <div
+          class="absolute right-4 bottom-4 z-20 flex flex-col items-end gap-3"
+          (keydown.esc)="dial = false"
+        >
+          @if (dial) {
+            <ul
+              role="menu"
+              [id]="id('dial')"
+              class="flex flex-col items-end gap-3"
+            >
+              @for (a of dialActions; track a.label) {
+                <li
+                  class="animate-fade-up [animation-duration:160ms] [animation-fill-mode:both]"
+                  [style]="dialDelay($index)"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class="flex items-center gap-3"
+                    (click)="dialPick(a.label, a.makes)"
+                  >
+                    <span
+                      class="bg-surface border-border rounded-theme border px-2.5 py-1 text-sm shadow-sm"
+                      >{{ a.label }}</span
+                    >
+                    <span
+                      class="bg-surface border-border grid size-11 place-items-center rounded-full border shadow"
+                    >
+                      @if (a.label === "Upload") {
+                        <icon name="lucide:upload" class="size-5" />
+                      } @else if (a.label === "Scan") {
+                        <icon name="lucide:scan-line" class="size-5" />
+                      } @else if (a.label === "New folder") {
+                        <icon name="lucide:folder-plus" class="size-5" />
+                      } @else {
+                        <icon name="lucide:file-plus" class="size-5" />
+                      }
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <button
+            type="button"
+            class="bg-accent text-on-accent grid size-14 place-items-center rounded-[calc(var(--radius)*1.5)] shadow-lg"
+            aria-label="Create"
+            aria-haspopup="menu"
+            [aria-expanded]="dial ? 'true' : 'false'"
+            [aria-controls]="id('dial')"
+            (click)="dial = !dial"
+          >
+            <icon
+              name="lucide:plus"
+              [class]="
+                'size-6 transition-transform ' + (dial ? 'rotate-45' : '')
+              "
+            />
+          </button>
+        </div>
+      } @else if (variant === "selection") {
+        <div
+          class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_15rem] overflow-y-auto @max-3xl:grid-cols-[minmax(0,1fr)]"
+        >
+          <article
+            data-art
+            class="relative p-8 @max-md:p-4"
+            (mouseup)="onSelect($event)"
+            (keyup)="onSelect($event)"
+          >
+            <p class="text-muted text-xs">Engineering blog · 4 min read</p>
+            <h3 class="text-step-2 mt-1 mb-4 font-semibold">
+              {{ essay.title }}
+            </h3>
+            @for (p of essay.paras; track $index) {
+              <p class="mb-4 leading-relaxed">@for (s of segs(p); track $index) {<span [class]="segCls(s.k)" [data-k]="s.k" [use]="seedPos">{{ s.t }}</span>}</p>
+            }
+            <p class="text-muted text-xs">
+              Select any words to highlight, comment or copy them.
+            </p>
+            @if (sel) {
+              <div
+                role="toolbar"
+                aria-label="Selection"
+                class="bg-fg text-bg absolute z-10 -mt-2 flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-full p-1 shadow-lg"
+                [style]="selStyle"
+                (mousedown)="keep($event)"
+              >
+                <button
+                  type="button"
+                  class="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+                  (click)="act('hl')"
+                >
+                  <icon name="lucide:highlighter" class="size-3.5" />Highlight
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+                  (click)="act('note')"
+                >
+                  <icon name="lucide:message-square" class="size-3.5" />Comment
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+                  [aria-label]="copied ? 'Copied' : 'Copy'"
+                  (click)="act('copy')"
+                >
+                  @if (copied) {
+                    <icon name="lucide:check" class="size-3.5" />
+                  } @else {
+                    <icon name="lucide:copy" class="size-3.5" />
+                  }
+                </button>
+              </div>
+            }
+          </article>
+          <aside
+            class="border-border bg-surface grid content-start gap-2 border-l p-4 text-sm @max-3xl:border-t @max-3xl:border-l-0"
+          >
+            <p class="font-semibold">
+              Comments <span class="text-muted num">{{ notes.length }}</span>
+            </p>
+            @for (n of notes; track $index) {
+              <blockquote
+                class="border-accent text-muted border-l-2 pl-2 text-xs italic"
+              >
+                {{ n }}
+              </blockquote>
+            }
+            @if (!notes.length) {
+              <p class="text-muted text-xs">
+                {{ marks.length }} highlights. Comments you add land here.
+              </p>
+            }
+          </aside>
+        </div>
+      } @else if (variant === "bulk-bar") {
+        <div
+          class="min-h-0 flex-1 overflow-y-auto p-6 pb-24 @max-md:p-3 @max-md:pb-24"
+          (keydown)="bulkKey($event)"
+        >
+          <div class="mb-3 flex items-center gap-3">
+            <h3 class="flex-1 text-lg font-semibold">Invoices</h3>
+            @if (bulkMsg) {
+              <span class="text-muted flex items-center gap-1 text-sm"
+                ><icon name="lucide:check" class="text-success size-4" />{{
+                  bulkMsg
+                }}</span
+              >
+            }
+          </div>
+          <div
+            class="rounded-theme border-border bg-surface divide-border divide-y overflow-hidden border"
+          >
+            <label
+              class="bg-surface-2 text-muted grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-2 text-xs @max-md:px-3"
+            >
+              <input
+                type="checkbox"
+                class="accent-accent size-4"
+                [checked]="picked.length > 0 && picked.length === inv.length"
+                (change)="pickAll()"
+              />
+              <span>Invoice</span><span>Amount · Status</span>
+            </label>
+            @for (x of inv; track x.id) {
+              <label [class]="rowCls(picked.includes(x.id))">
+                <input
+                  type="checkbox"
+                  class="accent-accent size-4"
+                  [aria-label]="'Select ' + x.id"
+                  [checked]="picked.includes(x.id)"
+                  (change)="pick(x.id)"
+                />
+                <span class="min-w-0">
+                  <span class="num block font-medium">{{ x.id }}</span>
+                  <span class="text-muted block truncate text-xs">{{
+                    x.client
+                  }}</span>
+                </span>
+                <span class="num">{{ money(x.amount) }}</span>
+                <span
+                  [class]="
+                    'rounded-full px-2 py-0.5 text-xs ' +
+                    (x.status === 'Paid'
+                      ? 'bg-success-soft text-success'
+                      : 'bg-warning-soft text-warning')
+                  "
+                  >{{ x.status }}</span
+                >
+              </label>
+            }
+          </div>
+        </div>
+        @if (picked.length) {
+          <div
+            role="toolbar"
+            [aria-label]="picked.length + ' selected'"
+            class="bg-fg text-bg animate-fade-up absolute inset-x-0 bottom-4 z-10 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full py-1.5 pr-1.5 pl-4 text-sm shadow-xl [animation-duration:160ms]"
+            (keydown)="bulkKey($event)"
+          >
+            <span class="num font-medium whitespace-nowrap"
+              >{{ picked.length }} selected</span
+            >
+            <span class="num text-bg/60 mr-2 whitespace-nowrap @max-md:hidden"
+              >· {{ money(total) }}</span
+            >
+            <button
+              type="button"
+              class="flex items-center gap-1.5 rounded-full px-3 py-1.5 whitespace-nowrap hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+              (click)="markPaid()"
+            >
+              <icon name="lucide:circle-check" class="size-4" />Mark paid
+            </button>
+            <button
+              type="button"
+              class="flex items-center gap-1.5 rounded-full px-3 py-1.5 hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+              aria-label="Archive"
+              (click)="archiveSel()"
+            >
+              <icon name="lucide:archive" class="size-4" /><span
+                class="@max-md:hidden"
+                >Archive</span
+              >
+            </button>
+            <button
+              type="button"
+              class="grid size-8 flex-none place-items-center rounded-full hover:bg-[color-mix(in_oklab,var(--bg)_18%,transparent)]"
+              aria-label="Clear selection (Esc)"
+              (click)="picked = []"
+            >
+              <icon name="lucide:x" class="size-4" />
+            </button>
+          </div>
+        }
+      } @else if (variant === "compose") {
+        <div
+          class="grid min-h-0 flex-1 grid-cols-[12rem_1fr] @max-md:grid-cols-1"
+          (keydown)="cKey($event)"
+        >
+          <aside
+            class="border-border border-r p-3 @max-md:border-r-0 @max-md:border-b"
+          >
+            <button
+              type="button"
+              class="btn btn-primary w-full text-sm"
+              [disabled]="cw !== 'closed'"
+              (click)="cw = 'open'"
+            >
+              <icon name="lucide:pencil" class="size-4" />Compose
+            </button>
+          </aside>
+          <ul class="divide-border min-h-0 divide-y overflow-y-auto">
+            @for (m of mailList; track m.from) {
+              <li
+                class="grid grid-cols-[minmax(0,1fr)] gap-0.5 px-4 py-3 text-sm"
+              >
+                <span class="flex gap-2"
+                  ><strong class="flex-1 truncate font-semibold">{{
+                    m.from
+                  }}</strong
+                  ><span class="text-muted text-xs">{{ m.when }}</span></span
+                >
+                <span class="text-muted truncate">{{ m.subject }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+        @if (cSent) {
+          <p
+            class="bg-fg text-bg absolute bottom-4 left-4 z-30 flex items-center gap-3 rounded-full px-4 py-2 text-sm shadow-lg"
+          >
+            Message sent
+            <button
+              type="button"
+              class="font-semibold underline"
+              (click)="cSent = false; cw = 'open'"
+            >
+              Undo
+            </button>
+          </p>
+        }
+        @if (cw === "max") {
+          <div
+            class="absolute inset-0 z-10 bg-black/40"
+            (click)="cw = 'open'"
+          ></div>
+        }
+        @if (cw !== "closed") {
+          <div
+            role="dialog"
+            [aria-labelledby]="id('cw-title')"
+            [class]="cwCls"
+            (keydown)="cKey($event)"
+          >
+            <div
+              class="bg-surface-2 flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-3 text-sm"
+            >
+              <button
+                type="button"
+                [id]="id('cw-title')"
+                class="flex-1 truncate text-left font-medium"
+                [aria-expanded]="cw === 'min' ? 'false' : 'true'"
+                (click)="cw = cw === 'min' ? 'open' : 'min'"
+              >
+                {{ cSub || "New message" }}
+              </button>
+              <button
+                type="button"
+                class="hover:bg-surface grid size-7 place-items-center rounded"
+                [aria-label]="cw === 'min' ? 'Restore' : 'Minimise'"
+                (click)="cw = cw === 'min' ? 'open' : 'min'"
+              >
+                <icon name="lucide:minus" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="hover:bg-surface grid size-7 place-items-center rounded"
+                [aria-label]="cw === 'max' ? 'Exit full screen' : 'Full screen'"
+                (click)="cw = cw === 'max' ? 'open' : 'max'"
+              >
+                @if (cw === "max") {
+                  <icon name="lucide:minimize-2" class="size-3.5" />
+                } @else {
+                  <icon name="lucide:maximize-2" class="size-3.5" />
+                }
+              </button>
+              <button
+                type="button"
+                class="hover:bg-surface grid size-7 place-items-center rounded"
+                aria-label="Discard"
+                (click)="cw = 'closed'"
+              >
+                <icon name="lucide:x" class="size-4" />
+              </button>
+            </div>
+            @if (cw !== "min") {
+              <label
+                class="border-border flex items-center gap-2 border-b px-3 text-sm"
+                ><span class="text-muted">To</span
+                ><input
+                  class="min-w-0 flex-1 bg-transparent py-2 outline-none"
+                  [value]="cTo"
+                  (input)="cTo = $event.target.value"
+              /></label>
+              <input
+                class="border-border border-b bg-transparent px-3 py-2 text-sm outline-none"
+                aria-label="Subject"
+                placeholder="Subject"
+                [value]="cSub"
+                (input)="cSub = $event.target.value"
+              />
+              <textarea
+                class="min-h-0 flex-1 resize-none bg-transparent p-3 text-sm outline-none"
+                aria-label="Message"
+                [value]="cBody"
+                (input)="cBody = $event.target.value"
+              ></textarea>
+              <div class="flex items-center gap-2 px-3 py-2">
+                <button
+                  type="button"
+                  class="btn btn-primary px-4 py-1.5 text-sm"
+                  [disabled]="!cTo.trim()"
+                  (click)="cSend()"
+                >
+                  Send
+                </button>
+                <span class="text-muted text-xs @max-md:hidden"
+                  >⌘↵ to send</span
+                >
+              </div>
+            }
+          </div>
+        }
+      } @else if (variant === "shortcuts") {
+        <header
+          class="border-border flex h-12 shrink-0 items-center gap-3 border-b px-4 text-sm"
+        >
+          <span class="font-semibold">Acme</span>
+          <span class="flex-1"></span>
+          <button
+            type="button"
+            class="text-muted hover:text-fg flex items-center gap-1.5"
+            (click)="scOpen = true"
+          >
+            <icon name="lucide:keyboard" class="size-4" /><span
+              class="@max-md:sr-only"
+              >Shortcuts</span
+            ><kbd [class]="kbd">?</kbd>
+          </button>
+        </header>
+        <div class="grid flex-1 content-start gap-3 p-6 @max-md:p-4">
+          @for (w of [1, 2, 3]; track w) {
+            <div
+              class="rounded-theme border-border bg-surface h-14 border"
+            ></div>
+          }
+        </div>
+        @if (scOpen) {
+          <div
+            class="animate-fade-up absolute inset-0 z-10 grid place-items-center bg-black/40 p-4 [animation-duration:150ms]"
+            (click.self)="scOpen = false"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              [aria-labelledby]="id('sc-title')"
+              [class]="panel + ' flex max-h-full w-full max-w-2xl flex-col'"
+              (keydown.esc)="scOpen = false"
+            >
+              <div
+                class="border-border flex flex-wrap items-center gap-3 border-b px-5 py-3"
+              >
+                <h4 [id]="id('sc-title')" class="flex-1 font-semibold">
+                  Keyboard shortcuts
+                </h4>
+                <span
+                  class="bg-surface-2 rounded-theme flex p-0.5"
+                  role="group"
+                  aria-label="Keyboard"
+                >
+                  <button
+                    type="button"
+                    [class]="osCls(mac)"
+                    [aria-pressed]="mac ? 'true' : 'false'"
+                    (click)="mac = true"
+                  >
+                    Mac
+                  </button>
+                  <button
+                    type="button"
+                    [class]="osCls(!mac)"
+                    [aria-pressed]="mac ? 'false' : 'true'"
+                    (click)="mac = false"
+                  >
+                    Windows
+                  </button>
+                </span>
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg"
+                  aria-label="Close"
+                  (click)="scOpen = false"
+                >
+                  <icon name="lucide:x" class="size-4" />
+                </button>
+              </div>
+              <div class="px-5 pt-3">
+                <input
+                  class="input w-full flex-none text-sm"
+                  type="search"
+                  placeholder="Search shortcuts"
+                  aria-label="Search shortcuts"
+                  [value]="scQ"
+                  [use]="focusEl"
+                  (input)="scQ = $event.target.value"
+                />
+              </div>
+              <div
+                class="grid min-h-0 grid-cols-2 gap-x-8 gap-y-4 overflow-y-auto px-5 py-4 @max-md:grid-cols-1"
+              >
+                @for (g of scGroups; track g.group) {
+                  <section class="grid content-start gap-1">
+                    <p class="text-muted text-xs font-medium">{{ g.group }}</p>
+                    @for (s of g.items; track s.label) {
+                      <p
+                        data-shortcut
+                        class="flex items-center justify-between gap-3 py-1 text-sm"
+                      >
+                        {{ s.label }}
+                        <span class="flex gap-1">
+                          @for (k of s.keys; track $index) {
+                            <kbd [class]="kbd">{{ keyLabel(k) }}</kbd>
+                          }
+                        </span>
+                      </p>
+                    }
+                  </section>
+                }
+                @if (!scGroups.length) {
+                  <p class="text-muted col-span-full py-6 text-center text-sm">
+                    No shortcut matches “{{ scQ }}”.
+                  </p>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  </div>
+</section>
