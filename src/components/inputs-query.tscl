@@ -1,0 +1,174 @@
+<script lang="ts">
+  // Search with a filter syntax, as issue trackers do it: "is:open label:bug checkout". The word being typed
+  // gets suggestions (keys, then that key's values), parsed filters show as removable chips with unknown ones
+  // flagged, and the list and its count follow every keystroke.
+  import { qKeys, issues } from "~/data/inputs.ts";
+
+  let text = state("is:open ");
+  let hi = state(0);
+  let focused = state(false);
+  const words = derived(() => text.split(/\s+/).filter(Boolean));
+  const tokens = derived(() =>
+    words
+      .filter((w) => w.includes(":"))
+      .map((w) => {
+        const [k, v] = w.split(":");
+        const def = qKeys.find((x) => x.key === k);
+        return { w, k, v, ok: !!def && def.values.includes(v) };
+      }),
+  );
+  const free = derived(() =>
+    words
+      .filter((w) => !w.includes(":"))
+      .join(" ")
+      .toLowerCase(),
+  );
+  const results = derived(() => {
+    let list = issues.filter((i) =>
+      tokens.every(
+        (t) =>
+          !t.ok ||
+          t.k === "sort" ||
+          (t.k === "is"
+            ? i.is === t.v
+            : t.k === "author"
+              ? i.author === t.v
+              : i.label === t.v),
+      ),
+    );
+    if (free) list = list.filter((i) => i.title.toLowerCase().includes(free));
+    const old = tokens.some((t) => t.k === "sort" && t.v === "oldest");
+    return [...list].sort((a, b) => (old ? b.age - a.age : a.age - b.age));
+  });
+  const current = derived(() =>
+    /\s$/.test(text) || !text ? "" : (text.split(/\s+/).pop() ?? ""),
+  );
+  const sugg = derived(() => {
+    const c = current;
+    if (c.includes(":")) {
+      const [k, v] = c.split(":");
+      const def = qKeys.find((x) => x.key === k);
+      return def
+        ? def.values
+            .filter((x) => x.startsWith(v) && x !== v)
+            .map((x) => k + ":" + x)
+        : [];
+    }
+    return qKeys.map((x) => x.key + ":").filter((x) => x.startsWith(c));
+  });
+  const open = derived(() => focused && !!current && sugg.length > 0);
+  const apply = (s: string) => {
+    const base = current ? text.slice(0, text.length - current.length) : text;
+    text = base + s + (s.endsWith(":") ? "" : " ");
+    hi = 0;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      hi = (hi + (e.key === "ArrowDown" ? 1 : -1) + sugg.length) % sugg.length;
+    } else if (e.key === "Tab" || e.key === "Enter") {
+      e.preventDefault();
+      apply(sugg[hi]);
+    } else if (e.key === "Escape") focused = false;
+  };
+  const drop = (w: string) =>
+    (text = words.filter((x) => x !== w).join(" ") + " ");
+  const tokCls = (ok: boolean) =>
+    "inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-xs font-medium " +
+    (ok ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger");
+  const optCls = (on: boolean) =>
+    "w-full rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left font-mono text-sm " +
+    (on ? "bg-surface-2" : "");
+  const stateIcon = (s: string) =>
+    s === "open" ? "text-success" : "text-muted";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-3 border p-6"
+>
+  <h3 class="text-step-1 font-semibold">Issues</h3>
+  <div class="relative">
+    <label
+      class="border-border bg-surface rounded-theme focus-within:border-accent focus-within:ring-accent/30 flex items-center gap-2 border px-3 focus-within:ring-2"
+    >
+      <icon name="lucide:list-filter" class="text-muted size-4 flex-none" />
+      <input
+        class="min-w-0 flex-1 bg-transparent py-2 font-mono text-sm outline-none"
+        aria-label="Filter issues"
+        role="combobox"
+        [aria-expanded]="open"
+        spellcheck="false"
+        [(value)]="text"
+        (keydown)="onKey($event)"
+        (focus)="focused = true"
+        (blur)="focused = false"
+        data-q
+      />
+    </label>
+    @if (open) {
+      <ul
+        class="rounded-theme border-border bg-surface absolute inset-x-0 top-full z-20 mt-1.5 grid border p-1 shadow-lg"
+        role="listbox"
+      >
+        @for (s of sugg; track s) {
+          <li role="option" [aria-selected]="hi === $index">
+            <button
+              type="button"
+              tabindex="-1"
+              [class]="optCls(hi === $index)"
+              (mousedown)="$event.preventDefault()"
+              (click)="apply(s)"
+            >
+              {{ s }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+  <div class="flex min-h-6 flex-wrap items-center gap-1.5">
+    @for (t of tokens; track t.w) {
+      <span
+        [class]="tokCls(t.ok)"
+        [title]="t.ok ? '' : 'Unknown filter, ignored'"
+      >
+        {{ t.w }}
+        <button
+          type="button"
+          class="hover:bg-surface grid size-4 place-items-center rounded-full"
+          [aria-label]="'Remove ' + t.w"
+          (click)="drop(t.w)"
+        >
+          <icon name="lucide:x" class="size-3" />
+        </button>
+      </span>
+    }
+    <span class="text-muted ml-auto text-xs" aria-live="polite" data-count
+      >{{ results.length }} of {{ issues.length }}</span
+    >
+  </div>
+  <ul class="divide-border border-border rounded-theme grid divide-y border">
+    @for (i of results; track i.n) {
+      <li
+        class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 p-3 text-sm"
+      >
+        <icon
+          name="lucide:circle-dot"
+          [class]="'mt-0.5 size-4 ' + stateIcon(i.is)"
+        />
+        <div class="min-w-0">
+          <p class="truncate font-medium">{{ i.title }}</p>
+          <p class="text-muted text-xs">
+            #{{ i.n }} · {{ i.author }} · {{ i.label }} · {{ i.age }}d ago
+          </p>
+        </div>
+      </li>
+    }
+    @if (!results.length) {
+      <li class="text-muted p-6 text-center text-sm">
+        No issues match. Remove a filter above.
+      </li>
+    }
+  </ul>
+</div>

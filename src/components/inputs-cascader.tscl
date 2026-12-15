@@ -1,0 +1,167 @@
+<script lang="ts">
+  // Cascading category picker: Miller columns that open the next level beside the last (Finder, marketplace
+  // listing forms), a breadcrumb of the path, and a search that skips the tree and lists matching full paths.
+  import { categories } from "~/data/inputs.ts";
+
+  let path = state<string[]>(["Electronics", "Audio"]);
+  let chosen = state("");
+  let q = state("");
+  const l1 = categories;
+  const l2 = derived(
+    () => categories.find((c) => c.name === path[0])?.kids ?? [],
+  );
+  const l3 = derived(() => l2.find((c) => c.name === path[1])?.kids ?? []);
+  const leaves = categories.flatMap((a) =>
+    a.kids.flatMap((b) => b.kids.map((c) => [a.name, b.name, c])),
+  );
+  const hits = derived(() => {
+    const s = q.trim().toLowerCase();
+    return s
+      ? leaves.filter((p) => p.join(" ").toLowerCase().includes(s)).slice(0, 8)
+      : [];
+  });
+  const open1 = (n: string) => {
+    path = [n];
+    chosen = "";
+  };
+  const open2 = (n: string) => {
+    path = [path[0], n];
+    chosen = "";
+  };
+  const pick = (n: string) => {
+    path = [path[0], path[1], n];
+    chosen = path.join(" › ");
+  };
+  const pickPath = (p: string[]) => {
+    path = p;
+    chosen = p.join(" › ");
+    q = "";
+  };
+  const crumb = (i: number) => (path = path.slice(0, i + 1));
+  const cell = (on: boolean) =>
+    "flex w-full items-center justify-between gap-2 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1.5 text-left text-sm transition-colors " +
+    (on ? "bg-accent-soft text-accent font-medium" : "hover:bg-surface-2");
+  const col =
+    "border-border grid min-w-36 flex-1 content-start gap-0.5 p-1 not-first:border-l";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4 border p-6"
+>
+  <div>
+    <h3 class="text-step-1 font-semibold">List an item</h3>
+    <p class="text-muted text-sm">
+      Pick the category buyers will browse it under.
+    </p>
+  </div>
+  <label
+    class="border-border bg-surface rounded-theme focus-within:border-accent flex items-center gap-2 border px-3"
+  >
+    <icon name="lucide:search" class="text-muted size-4 flex-none" />
+    <input
+      class="min-w-0 flex-1 bg-transparent py-2 outline-none"
+      placeholder="Search categories, e.g. tent"
+      [(value)]="q"
+      aria-label="Search categories"
+      data-q
+    />
+  </label>
+  @if (q.trim()) {
+    <ul
+      class="border-border rounded-theme grid gap-0.5 border p-1"
+      aria-live="polite"
+    >
+      @for (p of hits; track $index) {
+        <li>
+          <button type="button" [class]="cell(false)" (click)="pickPath(p)">
+            <span class="truncate"
+              ><span class="text-muted">{{ p[0] }} › {{ p[1] }} › </span
+              ><b>{{ p[2] }}</b></span
+            >
+          </button>
+        </li>
+      }
+      @if (!hits.length) {
+        <li class="text-muted p-3 text-sm">No category matches “{{ q }}”.</li>
+      }
+    </ul>
+  } @else {
+    <nav
+      class="flex flex-wrap items-center gap-1 text-sm"
+      aria-label="Category path"
+    >
+      @for (p of path; track $index) {
+        @if ($index) {
+          <icon name="lucide:chevron-right" class="text-muted size-3.5" />
+        }
+        <button type="button" class="hover:text-accent" (click)="crumb($index)">
+          {{ p }}
+        </button>
+      }
+    </nav>
+    <div class="border-border rounded-theme flex overflow-x-auto border">
+      <ul [class]="col" aria-label="Department">
+        @for (c of l1; track c.name) {
+          <li>
+            <button
+              type="button"
+              [class]="cell(path[0] === c.name)"
+              (click)="open1(c.name)"
+            >
+              {{ c.name
+              }}<icon name="lucide:chevron-right" class="size-3.5 flex-none" />
+            </button>
+          </li>
+        }
+      </ul>
+      @if (l2.length) {
+        <ul [class]="col" aria-label="Category">
+          @for (c of l2; track c.name) {
+            <li>
+              <button
+                type="button"
+                [class]="cell(path[1] === c.name)"
+                (click)="open2(c.name)"
+              >
+                {{ c.name
+                }}<icon
+                  name="lucide:chevron-right"
+                  class="size-3.5 flex-none"
+                />
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      @if (l3.length) {
+        <ul [class]="col" aria-label="Type">
+          @for (c of l3; track c) {
+            <li>
+              <button
+                type="button"
+                [class]="cell(path[2] === c)"
+                (click)="pick(c)"
+              >
+                {{ c }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+  <p
+    class="bg-surface rounded-theme min-h-11 p-3 text-sm"
+    aria-live="polite"
+    data-chosen
+  >
+    @if (chosen) {
+      <icon
+        name="lucide:check"
+        class="text-success mr-1 inline size-4"
+      />Listing under <b>{{ chosen }}</b>
+    } @else {
+      <span class="text-muted">Choose a type in the last column.</span>
+    }
+  </p>
+</div>

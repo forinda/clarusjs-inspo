@@ -1,0 +1,127 @@
+<script lang="ts">
+  // Star rating that asks the next question: hover previews with a word for each score, arrow keys move (a
+  // radio group), and the chips that follow change with the score: praise for 4–5, what went wrong for 1–3.
+  import { starWords, praise, gripes } from "~/data/inputs.ts";
+
+  let stars = state(0);
+  let hover = state(0);
+  let picked = state<string[]>([]);
+  let note = state("");
+  let done = state(false);
+  const shown = derived(() => hover || stars);
+  const chips = derived(() => (stars >= 4 ? praise : gripes));
+  const ask = derived(() =>
+    stars >= 4 ? "What went well?" : "What went wrong?",
+  );
+  const rate = (n: number) => {
+    if (stars >= 4 !== n >= 4) picked = [];
+    stars = n;
+  };
+  const toggle = (c: string) =>
+    (picked = picked.includes(c)
+      ? picked.filter((x) => x !== c)
+      : [...picked, c]);
+  const key = (e: KeyboardEvent) => {
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowUp"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowDown"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = Math.max(1, Math.min(5, (stars || 0) + d));
+    rate(n);
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLElement>("[role=radio]")
+      [n - 1]?.focus();
+  };
+  const star = (i: number) =>
+    "transition-colors " + (i <= shown ? "text-warning" : "text-border");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft text-accent font-medium"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tab = (i: number) => (i === (stars || 1) ? 0 : -1);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] justify-items-center gap-4 border p-6 text-center"
+>
+  <span
+    class="bg-accent-soft text-accent grid size-14 place-items-center rounded-full text-lg font-bold"
+    >TR</span
+  >
+  <div>
+    <h3 class="text-step-1 font-semibold">How was your ride with Tomás?</h3>
+    <p class="text-muted text-sm">Thursday 18:42 · Harbour St → Mill Lane</p>
+  </div>
+  @if (done) {
+    <p class="text-success flex items-center gap-2 font-medium" data-done>
+      <icon name="lucide:heart" class="size-5" />Thanks, your rating helps other
+      riders.
+    </p>
+  } @else {
+    <div
+      class="flex gap-1"
+      role="radiogroup"
+      aria-label="Rating"
+      (keydown)="key($event)"
+      (mouseleave)="hover = 0"
+    >
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="stars === i"
+          [aria-label]="
+            i + ' star' + (i > 1 ? 's' : '') + ', ' + starWords[i - 1]
+          "
+          [tabindex]="tab(i)"
+          class="p-1"
+          (mouseenter)="hover = i"
+          (click)="rate(i)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            [class]="'size-9 fill-current ' + star(i)"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"
+            />
+          </svg>
+        </button>
+      }
+    </div>
+    <p class="min-h-6 font-medium" aria-live="polite" data-word>
+      {{ shown ? starWords[shown - 1] : "Tap a star" }}
+    </p>
+    @if (stars) {
+      <div class="grid w-full gap-3">
+        <p class="text-sm font-medium">{{ ask }}</p>
+        <div class="flex flex-wrap justify-center gap-2">
+          @for (c of chips; track c) {
+            <button
+              type="button"
+              [class]="chip(picked.includes(c))"
+              [aria-pressed]="picked.includes(c)"
+              (click)="toggle(c)"
+            >
+              {{ c }}
+            </button>
+          }
+        </div>
+        <textarea
+          class="input min-h-16 w-full resize-none text-left"
+          placeholder="Anything else? (optional)"
+          [(value)]="note"
+        ></textarea>
+        <button type="button" class="btn btn-primary" (click)="done = true">
+          Submit
+        </button>
+      </div>
+    }
+  }
+</div>

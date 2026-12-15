@@ -1,0 +1,142 @@
+<script lang="ts">
+  // One-time code: six boxes that behave like one field. Typing advances, Backspace steps back, arrows move,
+  // pasting a whole code fills every box, and the last digit verifies on its own. A wrong code turns red and clears.
+  import { otpCode } from "~/data/inputs.ts";
+
+  let digits = state<string[]>(["", "", "", "", "", ""]);
+  let status = state<"idle" | "checking" | "bad" | "ok">("idle");
+  const boxes = (e: Event) => [
+    ...((e.target as HTMLElement)
+      .closest("[data-otp]")
+      ?.querySelectorAll<HTMLInputElement>("input") ?? []),
+  ];
+  const focusAt = (e: Event, i: number) => {
+    const b = boxes(e);
+    const el = b[Math.max(0, Math.min(b.length - 1, i))];
+    el?.focus();
+    el?.select();
+  };
+  const verify = () => {
+    status = "checking";
+    // ponytail: a fixed code and a 600 ms fake round trip stand in for the server check
+    setTimeout(() => {
+      status = digits.join("") === otpCode ? "ok" : "bad";
+      if (status === "bad")
+        setTimeout(() => {
+          digits = ["", "", "", "", "", ""];
+        }, 500);
+    }, 600);
+  };
+  const fill = (e: Event, from: number, text: string) => {
+    const clean = text
+      .replace(/\D/g, "")
+      .slice(0, 6 - from)
+      .split("");
+    if (!clean.length) return;
+    const d = [...digits];
+    clean.forEach((c, k) => (d[from + k] = c));
+    digits = d;
+    status = "idle";
+    focusAt(e, from + clean.length);
+    if (d.every((x) => x)) verify();
+  };
+  const onInput = (e: Event, i: number) => {
+    const el = e.target as HTMLInputElement;
+    const v = el.value.replace(/\D/g, "");
+    if (!v) {
+      el.value = digits[i];
+      return;
+    }
+    fill(e, i, v);
+  };
+  const onPaste = (e: ClipboardEvent, i: number) => {
+    e.preventDefault();
+    fill(e, i, e.clipboardData?.getData("text") ?? "");
+  };
+  const onKey = (e: KeyboardEvent, i: number) => {
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      const d = [...digits];
+      if (d[i]) d[i] = "";
+      else if (i > 0) {
+        d[i - 1] = "";
+        focusAt(e, i - 1);
+      }
+      digits = d;
+      status = "idle";
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      focusAt(e, i - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      focusAt(e, i + 1);
+    }
+  };
+  const box = (i: number) =>
+    "input size-12 flex-none p-0 text-center text-step-1 font-semibold tabular-nums @max-md:size-10 " +
+    (status === "bad"
+      ? "border-danger bg-danger-soft"
+      : status === "ok"
+        ? "border-success"
+        : digits[i]
+          ? "border-accent"
+          : "");
+  const label = (i: number) => "Digit " + (i + 1) + " of 6";
+  const resend = () => {
+    digits = ["", "", "", "", "", ""];
+    status = "idle";
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] justify-items-center gap-4 border p-6 text-center"
+>
+  <span
+    class="bg-accent-soft text-accent grid size-12 place-items-center rounded-full"
+    ><icon name="lucide:mail-check" class="size-6"
+  /></span>
+  <div>
+    <h3 class="text-step-1 font-semibold">Check your email</h3>
+    <p class="text-muted text-sm">
+      We sent a 6-digit code to m•••@fernhill.io. (Demo code: {{ otpCode }})
+    </p>
+  </div>
+  <div
+    class="flex items-center gap-2 @max-md:gap-1.5"
+    data-otp
+    role="group"
+    aria-label="Verification code"
+  >
+    @for (d of digits; track $index) {
+      @if ($index === 3) {
+        <span class="text-muted" aria-hidden="true">–</span>
+      }
+      <input
+        [class]="box($index)"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        [aria-label]="label($index)"
+        [value]="d"
+        [disabled]="status === 'ok' || status === 'checking'"
+        (input)="onInput($event, $index)"
+        (paste)="onPaste($event, $index)"
+        (keydown)="onKey($event, $index)"
+      />
+    }
+  </div>
+  <p class="min-h-5 text-sm" aria-live="polite" data-status>
+    @if (status === "checking") {
+      <span class="text-muted">Checking…</span>
+    } @else if (status === "bad") {
+      <span class="text-danger">That code didn't match. Try again.</span>
+    } @else if (status === "ok") {
+      <span class="text-success inline-flex items-center gap-1"
+        ><icon name="lucide:check" class="size-4" />Verified</span
+      >
+    }
+  </p>
+  <button type="button" class="text-accent text-sm" (click)="resend()">
+    Didn't get it? Send a new code
+  </button>
+</div>
