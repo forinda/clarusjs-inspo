@@ -1,0 +1,131 @@
+<script lang="ts">
+  // Swap and rollover: what holding a position overnight costs or pays per pair and side, for your size and number of
+  // nights, with Wednesday's triple charge counted; positive carry is marked (MetaTrader contract specs, IG overnight funding).
+  import { swaps, START_WEEKDAY } from "~/data/forex.ts";
+  import { pairs, sym, usd } from "~/lib/fx.ts";
+
+  let lots = state(1);
+  let nights = state(5);
+  let side = state<"long" | "short">("long");
+  // rollovers charged over `nights` nights starting tonight: a Wednesday night counts three, weekend nights none
+  const charged = derived(() => {
+    let n = 0;
+    for (let i = 0; i < nights; i++) {
+      const wd = (START_WEEKDAY + i) % 7;
+      n += wd === 3 ? 3 : wd === 6 || wd === 0 ? 0 : 1;
+    }
+    return n;
+  });
+  const cost = (r: (typeof swaps)[number]) => r[side] * lots * charged;
+  const rows = derived(() => [...swaps].sort((a, b) => cost(b) - cost(a)));
+  const tone = (n: number) =>
+    n >= 0 ? "color: var(--success)" : "color: var(--danger)";
+  const signed = (n: number) => (n >= 0 ? "+" : "") + usd(n);
+  const num = (e: Event) => Number((e.target as HTMLInputElement).value);
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-sm " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg overflow-hidden border p-6 @max-md:p-4"
+>
+  <div class="flex flex-wrap items-end gap-4">
+    <h3 class="mr-auto font-semibold">Overnight swap</h3>
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="group"
+      aria-label="Side"
+    >
+      <button
+        type="button"
+        [class]="seg(side === 'long')"
+        [aria-pressed]="side === 'long'"
+        (click)="side = 'long'"
+      >
+        Long
+      </button>
+      <button
+        type="button"
+        [class]="seg(side === 'short')"
+        [aria-pressed]="side === 'short'"
+        (click)="side = 'short'"
+        data-short
+      >
+        Short
+      </button>
+    </div>
+  </div>
+  <div class="mt-4 grid grid-cols-2 gap-4 @max-md:grid-cols-1">
+    <label class="grid gap-1 text-sm">
+      <span class="flex justify-between"
+        >Size <b class="num">{{ lots }} lots</b></span
+      >
+      <input
+        type="range"
+        min="0.1"
+        max="5"
+        step="0.1"
+        [value]="lots"
+        (input)="lots = num($event)"
+        class="accent-[var(--accent)]"
+      />
+    </label>
+    <label class="grid gap-1 text-sm">
+      <span class="flex justify-between"
+        >Hold for
+        <b class="num" data-nights
+          >{{ nights }} {{ nights === 1 ? "night" : "nights" }}</b
+        ></span
+      >
+      <input
+        type="range"
+        min="1"
+        max="30"
+        step="1"
+        [value]="nights"
+        (input)="nights = num($event)"
+        class="accent-[var(--accent)]"
+        data-nights-in
+      />
+    </label>
+  </div>
+  <p class="text-muted mt-2 text-xs" data-charged>
+    From Thursday: {{ charged }} rollovers charged. Wednesday night counts three
+    times (it covers the weekend); Saturday and Sunday nights none.
+  </p>
+  <div class="mt-4 overflow-x-auto">
+    <table class="w-full min-w-[420px] text-sm">
+      <thead>
+        <tr class="text-muted border-border border-b text-left text-xs">
+          <th class="py-2 font-medium">Pair</th>
+          <th class="py-2 text-right font-medium">Per lot, per night</th>
+          <th class="py-2 text-right font-medium">For your hold</th>
+        </tr>
+      </thead>
+      <tbody data-rows>
+        @for (r of rows; track r.pair) {
+          <tr class="border-border border-b last:border-0">
+            <td class="py-2">
+              <b class="font-mono">{{ sym(pairs[r.pair]) }}</b>
+              @if (r[side] > 0) {
+                <span
+                  class="bg-success-soft text-success ml-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+                  >Pays you</span
+                >
+              }
+            </td>
+            <td class="num py-2 text-right" [style]="tone(r[side])">
+              {{ signed(r[side]) }}
+            </td>
+            <td class="num py-2 text-right font-medium" [style]="tone(cost(r))">
+              {{ signed(cost(r)) }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

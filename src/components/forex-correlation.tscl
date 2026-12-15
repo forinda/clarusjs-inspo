@@ -1,0 +1,139 @@
+<script lang="ts">
+  // Correlation: pick a pair and see every other pair ranked from moves-together to moves-opposite, in words as well as
+  // a bar, so two trades that are secretly one bet stand out (Myfxbook and OANDA correlation tables).
+  import { corrPairs, corrPeriods } from "~/data/forex.ts";
+  import { pairs, sym, noise, type Ccy } from "~/lib/fx.ts";
+
+  let base = state(0);
+  let per = state(1);
+  // exposure per currency, the dollar weighted double: it drives most majors together
+  const vec = (i: number) => {
+    const p = pairs[i];
+    const wt = (c: Ccy) => (c === "USD" ? 2 : 1);
+    return { [p.base]: wt(p.base), [p.quote]: -wt(p.quote) } as Record<
+      string,
+      number
+    >;
+  };
+  const cos = (a: number, b: number) => {
+    const va = vec(a);
+    const vb = vec(b);
+    const dot = Object.keys(va).reduce((s, k) => s + va[k] * (vb[k] ?? 0), 0);
+    const n = (v: Record<string, number>) =>
+      Math.sqrt(Object.values(v).reduce((s, x) => s + x * x, 0));
+    return dot / (n(va) * n(vb));
+  };
+  // ponytail: structural correlation plus seeded period noise, not computed from price history
+  const corr = (a: number, b: number) =>
+    Math.max(
+      -0.99,
+      Math.min(0.99, cos(a, b) + noise(a * 7 + b * 7, per + 1) * 0.3),
+    );
+  const others = derived(() =>
+    corrPairs
+      .filter((i) => i !== base)
+      .map((i) => ({ i, r: corr(base, i) }))
+      .sort((x, y) => y.r - x.r),
+  );
+  const word = (r: number) =>
+    r >= 0.7
+      ? "Strongly together"
+      : r >= 0.3
+        ? "Somewhat together"
+        : r > -0.3
+          ? "Unrelated"
+          : r > -0.7
+            ? "Somewhat opposite"
+            : "Strongly opposite";
+  const bar = (r: number) =>
+    (r >= 0
+      ? "left:50%;background:var(--accent);"
+      : "right:50%;background:var(--warning);") +
+    "width:" +
+    (Math.abs(r) * 50).toFixed(1) +
+    "%";
+  const chip = (on: boolean) =>
+    "rounded-full px-3 py-1 text-xs font-medium transition-colors " +
+    (on ? "bg-fg text-bg" : "text-muted hover:text-fg hover:bg-surface-2");
+  const top = derived(() => others[0]);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg overflow-hidden border p-6 @max-md:p-4"
+>
+  <div class="flex flex-wrap items-center gap-2">
+    <h3 class="mr-auto font-semibold">
+      Correlation with {{ sym(pairs[base]) }}
+    </h3>
+    <div class="flex gap-1" role="group" aria-label="Period">
+      @for (p of corrPeriods; track p) {
+        <button
+          type="button"
+          [class]="chip(per === $index)"
+          [aria-pressed]="per === $index"
+          (click)="per = $index"
+        >
+          {{ p }}
+        </button>
+      }
+    </div>
+  </div>
+  <div
+    class="mt-3 flex flex-wrap gap-1.5"
+    role="radiogroup"
+    aria-label="Pair to compare"
+  >
+    @for (i of corrPairs; track i) {
+      <button
+        type="button"
+        role="radio"
+        [aria-checked]="base === i"
+        [class]="
+          'border-border rounded-theme border px-2.5 py-1 font-mono text-sm ' +
+          (base === i
+            ? 'bg-accent text-on-accent border-accent'
+            : 'hover:bg-surface-2')
+        "
+        (click)="base = i"
+      >
+        {{ sym(pairs[i]) }}
+      </button>
+    }
+  </div>
+  <ul class="mt-5 grid gap-2" data-list>
+    @for (o of others; track o.i) {
+      <li
+        class="grid grid-cols-[5rem_minmax(0,1fr)_3rem_9rem] items-center gap-3 text-sm @max-md:grid-cols-[4.5rem_minmax(0,1fr)_3rem]"
+      >
+        <b class="font-mono">{{ sym(pairs[o.i]) }}</b>
+        <span
+          class="bg-surface-2 relative h-2.5 rounded-full"
+          aria-hidden="true"
+        >
+          <i
+            class="absolute inset-y-0 rounded-full transition-all"
+            [style]="bar(o.r)"
+          ></i>
+          <i class="bg-border absolute -inset-y-1 left-1/2 w-px"></i>
+        </span>
+        <span class="num text-right"
+          >{{ o.r >= 0 ? "+" : "−" }}{{ Math.abs(o.r).toFixed(2) }}</span
+        >
+        <span class="text-muted text-xs @max-md:hidden">{{ word(o.r) }}</span>
+      </li>
+    }
+  </ul>
+  <p
+    class="bg-surface-2 rounded-theme mt-4 p-3 text-sm"
+    aria-live="polite"
+    data-tip
+  >
+    {{ sym(pairs[base]) }} and {{ sym(pairs[top.i]) }}:
+    {{ word(top.r).toLowerCase() }} ({{ top.r.toFixed(2) }}).
+    @if (top.r >= 0.7) {
+      Buying both is close to doubling one position.
+    } @else {
+      Nothing here moves closely with it.
+    }
+  </p>
+</div>

@@ -1,0 +1,156 @@
+<script lang="ts">
+  import { thinkQ, thinkSteps, thinkAnswer, TICK } from "~/data/aichat.ts";
+  // Visible reasoning (Claude's extended thinking, o-series "Thought for 6s", Dovetail's Show thinking): the
+  // reasoning streams in a quiet box while it works, then folds to one line so the answer leads.
+  // ponytail: timed reveal stands in for a streaming model; the steps and answer are fixed copy.
+  let phase = state<"idle" | "thinking" | "answering" | "done" | "stopped">(
+    "idle",
+  );
+  let steps = state(0);
+  let words = state(0);
+  let open = state(false);
+  let timer = 0;
+  const answerWords = thinkAnswer.split(" ");
+  const answer = derived(() => answerWords.slice(0, words).join(" "));
+  const busy = derived(() => phase === "thinking" || phase === "answering");
+  const secs = derived(() =>
+    Math.max(1, Math.round((steps * TICK * 2) / 1000)),
+  );
+  const tick = () => {
+    if (phase === "thinking") {
+      if (steps < thinkSteps.length) steps = steps + 1;
+      else phase = "answering";
+    } else if (phase === "answering") {
+      words = Math.min(answerWords.length, words + 4);
+      if (words >= answerWords.length) {
+        phase = "done";
+        clearInterval(timer);
+      }
+    }
+  };
+  const ask = () => {
+    clearInterval(timer);
+    steps = 0;
+    words = 0;
+    open = false;
+    phase = "thinking";
+    timer = window.setInterval(tick, TICK);
+  };
+  const stop = () => {
+    clearInterval(timer);
+    phase = "stopped";
+  };
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto flex h-[30rem] max-w-2xl flex-col border"
+>
+  <div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-5">
+    @if (phase !== "idle") {
+      <p class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm">
+        {{ thinkQ }}
+      </p>
+      <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+        <span
+          class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+          ><icon name="lucide:sparkles" class="size-3.5"
+        /></span>
+        <div class="grid gap-3">
+          @if (phase === "thinking") {
+            <div
+              class="border-border text-muted grid gap-1 border-l-2 pl-3 text-sm"
+              aria-live="polite"
+            >
+              <span class="flex items-center gap-1.5 font-medium"
+                ><icon
+                  name="lucide:brain"
+                  class="size-4 animate-pulse"
+                />Thinking…</span
+              >
+              @for (s of thinkSteps.slice(0, steps); track s) {
+                <span>{{ s }}</span>
+              }
+            </div>
+          } @else {
+            <div class="grid gap-1">
+              <button
+                type="button"
+                class="text-muted hover:text-fg flex items-center gap-1.5 justify-self-start text-sm"
+                [aria-expanded]="open"
+                (click)="open = !open"
+                data-thought
+              >
+                <icon name="lucide:brain" class="size-4" />Thought for
+                {{ secs }}s
+                @if (open) {
+                  <icon name="lucide:chevron-up" class="size-4" />
+                } @else {
+                  <icon name="lucide:chevron-down" class="size-4" />
+                }
+              </button>
+              @if (open) {
+                <ol
+                  class="border-border text-muted grid list-decimal gap-1 border-l-2 pl-8 text-sm"
+                  data-steps
+                >
+                  @for (s of thinkSteps.slice(0, steps); track s) {
+                    <li>{{ s }}</li>
+                  }
+                </ol>
+              }
+            </div>
+            <p aria-live="polite" data-answer>{{ answer }}@if (phase === "answering") {<span class="bg-accent ml-0.5 inline-block h-4 w-1.5 animate-pulse align-middle"></span>}</p>
+            @if (phase === "stopped") {
+              <p class="text-muted text-xs">
+                Stopped.
+                <button
+                  type="button"
+                  class="text-accent underline"
+                  (click)="ask()"
+                >
+                  Try again
+                </button>
+              </p>
+            }
+          }
+        </div>
+      </div>
+    } @else {
+      <div
+        class="text-muted grid flex-1 place-items-center content-center gap-2 py-16 text-center text-sm"
+      >
+        <icon name="lucide:brain" class="size-8" />Ask something that needs a
+        bit of working out.
+      </div>
+    }
+  </div>
+  <div class="border-border flex items-center gap-2 border-t p-3">
+    <p
+      class="bg-surface rounded-theme border-border min-w-0 flex-1 truncate border px-3 py-2 text-sm"
+    >
+      {{ thinkQ }}
+    </p>
+    @if (busy) {
+      <button
+        type="button"
+        class="btn btn-ghost flex-none px-3"
+        (click)="stop()"
+        aria-label="Stop generating"
+        data-stop
+      >
+        <icon name="lucide:square" class="size-4" />Stop
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="btn btn-primary flex-none px-3"
+        (click)="ask()"
+        data-ask
+      >
+        <icon name="lucide:arrow-up" class="size-4" />{{
+          phase === "idle" ? "Send" : "Ask again"
+        }}
+      </button>
+    }
+  </div>
+</div>

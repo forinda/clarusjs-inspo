@@ -1,0 +1,150 @@
+<script lang="ts">
+  import { mails, avatar } from "~/data/mail.ts";
+  // Apple Mail / Spark on a phone: swipe right toggles read, swipe left archives. The action shows under the row
+  // while dragging and commits past THRESHOLD; Left/Right arrows on a focused row do the same.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  const THRESHOLD = 80;
+  let rows = state(mails.slice(0, 8).map((m) => ({ ...m, gone: false })));
+  let drag = state(0);
+  let dx = state(0);
+  let toast = state<{ id: number; text: string } | null>(null);
+  let startX = 0;
+
+  const live = derived(() => rows.filter((r) => !r.gone));
+  const commit = (id: number, dir: number) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return;
+    if (dir > 0) {
+      rows = rows.map((x) => (x.id === id ? { ...x, unread: !x.unread } : x));
+      toast = { id, text: r.unread ? "Marked as read" : "Marked as unread" };
+    } else {
+      rows = rows.map((x) => (x.id === id ? { ...x, gone: true } : x));
+      toast = { id, text: "Archived" };
+    }
+  };
+  const undo = () => {
+    if (!toast) return;
+    const id = toast.id;
+    rows = rows.map((x) =>
+      x.id !== id
+        ? x
+        : toast?.text === "Archived"
+          ? { ...x, gone: false }
+          : { ...x, unread: !x.unread },
+    );
+    toast = null;
+  };
+  const down = (e: PointerEvent, id: number) => {
+    drag = id;
+    startX = e.clientX;
+    dx = 0;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const moveP = (e: PointerEvent) => {
+    if (drag) dx = Math.max(-160, Math.min(160, e.clientX - startX));
+  };
+  const up = () => {
+    if (!drag) return;
+    if (Math.abs(dx) >= THRESHOLD) commit(drag, dx);
+    drag = 0;
+    dx = 0;
+  };
+  const onKey = (e: KeyboardEvent, id: number) => {
+    if (e.key === "ArrowRight") commit(id, 1);
+    else if (e.key === "ArrowLeft") commit(id, -1);
+    else return;
+    e.preventDefault();
+  };
+  const shift = (id: number) =>
+    drag === id ? "transform: translateX(" + dx + "px)" : "";
+  const under = (id: number) =>
+    "absolute inset-0 flex items-center px-5 text-sm font-medium " +
+    (drag !== id || dx === 0
+      ? "opacity-0 "
+      : dx > 0
+        ? "bg-accent text-on-accent justify-start "
+        : "bg-success text-on-accent justify-end ") +
+    (drag === id && Math.abs(dx) >= THRESHOLD ? "" : "[&>*]:opacity-60");
+</script>
+
+<div
+  class="rounded-theme border-border bg-surface relative mx-auto grid h-[36rem] w-full max-w-sm grid-rows-[auto_minmax(0,1fr)] overflow-hidden border"
+>
+  <header class="px-4 pt-4 pb-2">
+    <p class="text-muted text-xs">mara@fieldnote.example</p>
+    <h3 class="t-h2">Inbox</h3>
+    <p class="text-muted text-xs">
+      Swipe a message: right for read, left to archive.
+    </p>
+  </header>
+  <ul
+    class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-x-hidden overflow-y-auto"
+  >
+    @for (r of live; track r.id) {
+      <li class="border-border relative border-b">
+        <div [class]="under(r.id)" aria-hidden="true">
+          @if (dx > 0) {
+            <span class="flex items-center gap-2"
+              ><icon name="lucide:mail-open" class="size-5" />{{
+                r.unread ? "Read" : "Unread"
+              }}</span
+            >
+          } @else {
+            <span class="flex items-center gap-2"
+              >Archive<icon name="lucide:archive" class="size-5"
+            /></span>
+          }
+        </div>
+        <div
+          [class]="
+            'bg-surface relative flex touch-pan-y items-start gap-3 px-4 py-3 select-none ' +
+            (drag === r.id ? '' : 'transition-transform')
+          "
+          [style]="shift(r.id)"
+          tabindex="0"
+          [id]="uid + '-r-' + r.id"
+          [aria-label]="
+            r.from + ': ' + r.subject + (r.unread ? ', unread' : '')
+          "
+          data-row
+          (pointerdown)="down($event, r.id)"
+          (pointermove)="moveP($event)"
+          (pointerup)="up()"
+          (pointercancel)="up()"
+          (keydown)="onKey($event, r.id)"
+        >
+          <span [class]="avatar">{{ r.ini }}</span>
+          <div
+            class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2 text-sm"
+          >
+            <span [class]="'truncate ' + (r.unread ? 'font-semibold' : '')">{{
+              r.from
+            }}</span>
+            <span class="text-muted text-xs">{{ r.time }}</span>
+            <span class="col-span-2 truncate">{{ r.subject }}</span>
+            <span class="text-muted col-span-2 line-clamp-2">{{
+              r.preview
+            }}</span>
+          </div>
+          @if (r.unread) {
+            <span
+              class="bg-accent mt-1.5 size-2.5 flex-none rounded-full"
+              aria-hidden="true"
+            ></span>
+          }
+        </div>
+      </li>
+    } @empty {
+      <li class="text-muted p-10 text-center text-sm">All archived.</li>
+    }
+  </ul>
+  @if (toast) {
+    <div
+      class="bg-fg text-bg rounded-theme absolute inset-x-3 bottom-3 flex items-center justify-between px-4 py-2.5 text-sm shadow-lg"
+      role="status"
+    >
+      {{ toast.text }}
+      <button type="button" class="font-semibold" (click)="undo()">Undo</button>
+    </div>
+  }
+</div>

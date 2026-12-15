@@ -1,0 +1,143 @@
+<script lang="ts">
+  import { genQ, hotels } from "~/data/aichat.ts";
+  // Answer as interactive cards (Perplexity shopping, Google's AI Mode, Gemini): when the answer is a set of
+  // options, a sentence plus sortable cards with a compare tray beats a paragraph listing them.
+  let sort = state<"rating" | "price">("rating");
+  let picked = state<string[]>([]);
+  let comparing = state(false);
+  const list = derived(() =>
+    [...hotels].sort((a, b) =>
+      sort === "price" ? a.price - b.price : b.rating - a.rating,
+    ),
+  );
+  const chosen = derived(() => hotels.filter((h) => picked.includes(h.name)));
+  const toggle = (n: string) => {
+    picked = picked.includes(n)
+      ? picked.filter((x) => x !== n)
+      : [...picked, n].slice(-3);
+    if (picked.length < 2) comparing = false;
+  };
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const card = (on: boolean) =>
+    "rounded-theme grid gap-2 border p-3 text-sm transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border bg-surface");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5"
+>
+  <p class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm">
+    {{ genQ }}
+  </p>
+  <div class="grid gap-3">
+    <p class="text-sm">
+      Four fit: all under €180, on side streets or with rooms facing away from
+      the road. Casa Alfama has the best reviews for quiet.
+    </p>
+    <div class="flex flex-wrap items-center gap-2">
+      <div
+        class="bg-surface-2 rounded-theme flex p-0.5"
+        role="group"
+        aria-label="Sort"
+      >
+        <button
+          type="button"
+          [class]="seg(sort === 'rating')"
+          [aria-pressed]="sort === 'rating'"
+          (click)="sort = 'rating'"
+        >
+          Top rated
+        </button>
+        <button
+          type="button"
+          [class]="seg(sort === 'price')"
+          [aria-pressed]="sort === 'price'"
+          (click)="sort = 'price'"
+          data-price
+        >
+          Lowest price
+        </button>
+      </div>
+      <span class="text-muted ml-auto text-xs">Tick up to 3 to compare</span>
+    </div>
+    <ul class="grid grid-cols-2 gap-3 @max-xl:grid-cols-1" data-cards>
+      @for (h of list; track h.name) {
+        <li [class]="card(picked.includes(h.name))">
+          <div class="flex items-start gap-2">
+            <b class="min-w-0 flex-1">{{ h.name }}</b>
+            <span class="num font-semibold">€{{ h.price }}</span>
+          </div>
+          <p class="text-muted text-xs">
+            {{ h.area }} ·
+            <icon name="lucide:star" class="text-warning inline size-3" />
+            {{ h.rating }}
+          </p>
+          <p class="text-xs">{{ h.note }}</p>
+          <label class="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              [checked]="picked.includes(h.name)"
+              (change)="toggle(h.name)"
+            />Compare
+          </label>
+        </li>
+      }
+    </ul>
+    @if (picked.length > 1) {
+      <div
+        class="rounded-theme border-border bg-surface flex flex-wrap items-center gap-2 border p-3 text-sm"
+      >
+        <span class="flex-1">{{ picked.length }} selected</span>
+        <button
+          type="button"
+          class="btn btn-primary px-3 py-1"
+          (click)="comparing = !comparing"
+          data-compare
+        >
+          {{ comparing ? "Hide comparison" : "Compare " + picked.length }}
+        </button>
+      </div>
+    }
+    @if (comparing) {
+      <div
+        class="border-border rounded-theme overflow-x-auto border"
+        data-table
+      >
+        <table class="w-full text-left text-sm">
+          <thead class="bg-surface-2">
+            <tr>
+              <th class="px-3 py-2"></th>
+              @for (h of chosen; track h.name) {
+                <th class="px-3 py-2">{{ h.name }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-border border-t">
+              <td class="text-muted px-3 py-2">Price</td>
+              @for (h of chosen; track h.name) {
+                <td class="num px-3 py-2">€{{ h.price }}</td>
+              }
+            </tr>
+            <tr class="border-border border-t">
+              <td class="text-muted px-3 py-2">Rating</td>
+              @for (h of chosen; track h.name) {
+                <td class="num px-3 py-2">{{ h.rating }}</td>
+              }
+            </tr>
+            <tr class="border-border border-t">
+              <td class="text-muted px-3 py-2">Area</td>
+              @for (h of chosen; track h.name) {
+                <td class="px-3 py-2">{{ h.area }}</td>
+              }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

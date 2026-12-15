@@ -1,0 +1,1087 @@
+<script lang="ts">
+  import {
+    apps,
+    cats,
+    builtByAcme,
+    installs,
+    previews,
+    featured,
+    minorIntegrations,
+    useCases,
+    triggers,
+    actions,
+    sources,
+    destinations,
+    snippets,
+    setupMins,
+    connections,
+    caps,
+    capRows,
+    scopes,
+    webhookUrl,
+    badges,
+    spots,
+  } from "~/data/integrations.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "directory", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const nid = (s: string) => s + (uid ? "-" + uid : "");
+
+  const tints = [
+    "bg-accent-soft text-accent",
+    "bg-accent-2/22 text-accent-2",
+    "bg-accent-3/28 text-fg",
+    "bg-accent-4/22 text-accent-4",
+  ];
+  const byName = (n: string) => apps.find((a) => a.name === n) ?? apps[0];
+  const tile = (n: string, size = "size-11 text-sm") =>
+    "grid flex-none place-items-center rounded-theme font-bold " +
+    size +
+    " " +
+    tints[apps.indexOf(byName(n)) % tints.length];
+  const mono = (n: string) => byName(n).mono;
+  const desc = (n: string) => byName(n).desc;
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const sw = (on: boolean) =>
+    "relative inline-flex h-6 w-11 flex-none items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-surface-2 border border-border");
+  const knob = (on: boolean) =>
+    "bg-surface absolute size-5 rounded-full shadow transition-transform " +
+    (on ? "translate-x-[22px]" : "translate-x-0.5");
+  const plural = (n: number, w: string) => n + " " + w + (n === 1 ? "" : "s");
+  const fmt = (n: number) => n.toLocaleString("en-US");
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  function roveTabs(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    next?.focus();
+    next?.click();
+  }
+
+  // directory: search plus category checkboxes, like a marketplace sidebar
+  let dq = state("");
+  let dcats = state<string[]>([]);
+  const dirShown = derived(() => {
+    const t = dq.trim().toLowerCase();
+    return apps.filter(
+      (a) =>
+        (!dcats.length || dcats.includes(a.cat)) &&
+        (a.name + " " + a.desc).toLowerCase().includes(t),
+    );
+  });
+  const toggleCat = (c: string) =>
+    (dcats = dcats.includes(c) ? dcats.filter((x) => x !== c) : [...dcats, c]);
+  const onDq = (e: Event) => (dq = val(e));
+
+  // showcase
+  let sc = state(0);
+
+  // featured: a working slash command
+  let tasks = state([...featured.seed]);
+  let draft = state("");
+  const onDraft = (e: Event) => (draft = val(e));
+  function fileTask(e: Event) {
+    e.preventDefault();
+    const t = draft.replace(/^\/acme\s*/, "").trim();
+    if (!t) return;
+    tasks = [...tasks, t];
+    draft = "";
+  }
+
+  // usecase: highlight, don't filter
+  let team = state(0);
+  const inTeam = (n: string) => useCases[team].apps.includes(n);
+
+  // recipes
+  let trig = state(0);
+  let act = state(1);
+  let live = state(false);
+  const onTrig = (e: Event) => {
+    trig = Number(val(e));
+    live = false;
+  };
+  const onAct = (e: Event) => {
+    act = Number(val(e));
+    live = false;
+  };
+
+  // flow
+  let srcOn = state(["Forms", "Pay"]);
+  let dstOn = state(["Ledger"]);
+  const flipSrc = (n: string) =>
+    (srcOn = srcOn.includes(n) ? srcOn.filter((x) => x !== n) : [...srcOn, n]);
+  const flipDst = (n: string) =>
+    (dstOn = dstOn.includes(n) ? dstOn.filter((x) => x !== n) : [...dstOn, n]);
+
+  // api
+  let lang = state(0);
+  let copied = state("");
+  async function copy(what: string, text: string) {
+    if (!(await copyText(text))) return;
+    copied = what;
+    setTimeout(() => (copied = ""), 1500);
+  }
+
+  // request: search, and ask for what isn't there
+  let rq = state("");
+  let requested = state<string[]>([]);
+  const rFound = derived(() => {
+    const t = rq.trim().toLowerCase();
+    return t ? apps.filter((a) => a.name.toLowerCase().includes(t)) : apps;
+  });
+  const onRq = (e: Event) => (rq = val(e));
+  const askFor = () => (requested = [...requested, rq.trim()]);
+
+  // stack
+  let stack = state(["Calendar", "Pay"]);
+  const flipStack = (n: string) =>
+    (stack = stack.includes(n) ? stack.filter((x) => x !== n) : [...stack, n]);
+  const stackMins = derived(() =>
+    stack.reduce((s, n) => s + (setupMins[n] ?? 0), 0),
+  );
+
+  // status
+  let conn = state(connections.map((c) => c.on));
+  const flipConn = (i: number) =>
+    (conn = conn.map((on, j) => (j === i ? !on : on)));
+  const activeCount = derived(() => conn.filter(Boolean).length);
+
+  // matrix
+  let need = state<number[]>([]);
+  const flipNeed = (i: number) =>
+    (need = need.includes(i) ? need.filter((x) => x !== i) : [...need, i]);
+  const capShown = derived(() =>
+    capRows.filter((r) => need.every((i) => r.caps[i])),
+  );
+
+  // wizard
+  let wStep = state(0);
+  let wApp = state("Calendar");
+  let wBusy = state(false);
+  function wConnect() {
+    wBusy = true;
+    // ponytail: simulated OAuth round-trip, a fixed 900 ms instead of a real provider redirect
+    setTimeout(() => {
+      wBusy = false;
+      wStep = 2;
+    }, 900);
+  }
+  const wDot = (i: number) =>
+    "grid size-7 flex-none place-items-center rounded-full text-xs font-bold " +
+    (wStep >= i
+      ? "bg-accent text-on-accent"
+      : "border border-border text-muted");
+
+  // spotlight
+  let sp = state(0);
+  const spPrev = () => (sp = (sp - 1 + spots.length) % spots.length);
+  const spNext = () => (sp = (sp + 1) % spots.length);
+  const arrow =
+    "grid size-10 place-items-center rounded-full border border-border bg-surface text-fg transition-colors hover:bg-surface-2";
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "directory") {
+      <div class="section-head">
+        <p class="eyebrow">Marketplace</p>
+        <h2 class="t-h2">Find an integration</h2>
+      </div>
+      <div
+        class="grid grid-cols-[200px_minmax(0,1fr)] gap-8 @max-3xl:grid-cols-1"
+      >
+        <fieldset class="grid content-start gap-2">
+          <legend class="eyebrow mb-2">Categories</legend>
+          @for (c of cats.slice(1); track c) {
+            <label class="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                class="accent-[var(--color-accent)]"
+                [checked]="dcats.includes(c)"
+                (change)="toggleCat(c)"
+              />
+              {{ c }}
+            </label>
+          }
+        </fieldset>
+        <div class="grid content-start gap-4">
+          <label class="relative block">
+            <span class="sr-only">Search integrations</span>
+            <icon
+              name="lucide:search"
+              class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <input
+              class="input w-full pl-9"
+              type="search"
+              placeholder="Search by name or what it does"
+              [value]="dq"
+              (input)="onDq($event)"
+            />
+          </label>
+          <p class="t-small muted" aria-live="polite">
+            {{ dirShown.length }} of {{ apps.length }} integrations
+          </p>
+          <ul
+            class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+          >
+            @for (a of dirShown; track a.name) {
+              <li class="card grid content-start gap-3 p-5">
+                <div class="flex items-center justify-between gap-2">
+                  <span [class]="tile(a.name)">{{ a.mono }}</span>
+                  <span class="t-small muted">{{
+                    builtByAcme.includes(a.name) ? "Built by Acme" : "Partner"
+                  }}</span>
+                </div>
+                <b>{{ a.name }}</b>
+                <p class="t-small muted">{{ a.desc }}</p>
+                <p class="t-small muted inline-flex items-center gap-1">
+                  <icon name="lucide:download" class="size-3" />{{
+                    fmt(installs[a.name])
+                  }}
+                  installs
+                </p>
+              </li>
+            }
+          </ul>
+          @if (!dirShown.length) {
+            <p class="muted">Nothing matches. Try fewer filters.</p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "showcase") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-6">
+          <div class="grid gap-3">
+            <p class="eyebrow">Integrations</p>
+            <h2 class="t-h2">Bookings where your team already works</h2>
+          </div>
+          <div
+            class="border-border grid border-t"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label="Apps"
+            (keydown)="roveTabs($event)"
+          >
+            @for (p of previews; track p.name) {
+              <button
+                type="button"
+                role="tab"
+                [class]="
+                  'border-border relative flex w-full items-center gap-3 border-b py-4 text-left font-semibold transition-colors ' +
+                  (sc === $index ? 'text-fg' : 'text-muted hover:text-fg')
+                "
+                [id]="nid('sc-' + $index)"
+                [aria-selected]="String(sc === $index)"
+                [aria-controls]="nid('sc-panel')"
+                [tabindex]="sc === $index ? 0 : -1"
+                (click)="sc = $index"
+              >
+                <span [class]="tile(p.name, 'size-8 text-xs')">{{
+                  mono(p.name)
+                }}</span>
+                {{ p.name }}
+                <icon name="lucide:arrow-right" class="ml-auto size-4" />
+                <span
+                  [class]="
+                    'bg-accent absolute -bottom-px left-0 h-0.5 transition-all duration-300 ' +
+                    (sc === $index ? 'w-1/2' : 'w-0')
+                  "
+                ></span>
+              </button>
+            }
+          </div>
+        </div>
+        <div
+          class="card bg-surface-2 grid gap-4 p-6"
+          role="tabpanel"
+          [id]="nid('sc-panel')"
+          [aria-labelledby]="nid('sc-' + sc)"
+        >
+          <p class="muted">{{ previews[sc].pitch }}</p>
+          <div class="flex items-center gap-2">
+            <span [class]="tile(previews[sc].name, 'size-8 text-xs')">{{
+              mono(previews[sc].name)
+            }}</span>
+            <b class="text-sm">{{ previews[sc].channel }}</b>
+          </div>
+          <div class="card animate-fade-up flex items-start gap-3 p-4">
+            <span
+              class="bg-accent text-on-accent rounded-theme grid size-9 flex-none place-items-center text-xs font-bold"
+              >Ac</span
+            >
+            <div class="grid gap-1">
+              <p class="t-small">
+                <b>Acme</b> <span class="muted">app · 9:41</span>
+              </p>
+              <p>{{ previews[sc].msg }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "featured") {
+      <div class="section-head">
+        <p class="eyebrow">Integrations</p>
+        <h2 class="t-h2">Built into the tools you live in</h2>
+      </div>
+      <div class="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div
+          class="card grid grid-cols-2 items-start gap-8 p-8 @max-3xl:grid-cols-[minmax(0,1fr)] @max-md:p-5"
+        >
+          <div class="grid gap-3">
+            <span [class]="tile(featured.name, 'size-12 text-base')">{{
+              mono(featured.name)
+            }}</span>
+            <h3 class="t-h3">{{ featured.title }}</h3>
+            <p class="muted">{{ featured.desc }}</p>
+          </div>
+          <div
+            class="bg-surface-2 rounded-theme border-border grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border p-4"
+          >
+            <b class="text-sm">{{ featured.channel }}</b>
+            <ul
+              class="grid h-40 content-start gap-2 overflow-y-auto"
+              aria-live="polite"
+            >
+              @for (t of tasks; track $index) {
+                <li class="t-small card flex items-center gap-2 p-2">
+                  <icon
+                    name="lucide:circle-dot"
+                    class="text-accent size-4 flex-none"
+                  />
+                  <span class="min-w-0"><b>Task created:</b> {{ t }}</span>
+                </li>
+              }
+            </ul>
+            <form class="flex gap-2" (submit)="fileTask($event)">
+              <label class="sr-only" [for]="nid('ft-in')">Slash command</label>
+              <input
+                class="input min-w-0"
+                [id]="nid('ft-in')"
+                placeholder="/acme Order more oil"
+                [value]="draft"
+                (input)="onDraft($event)"
+              />
+              <button type="submit" class="btn btn-primary">Send</button>
+            </form>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4 @max-md:grid-cols-1">
+          @for (m of minorIntegrations; track m.title) {
+            <div class="card flex items-start gap-4 p-5">
+              <span
+                class="bg-accent-soft text-accent rounded-theme grid size-10 flex-none place-items-center"
+                >@if ($index === 0) {
+                  <icon name="lucide:zap" class="size-5" />
+                } @else {
+                  <icon name="lucide:braces" class="size-5" />
+                }</span
+              >
+              <div class="grid gap-1">
+                <b>{{ m.title }}</b>
+                <p class="t-small muted">{{ m.desc }}</p>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "usecase") {
+      <div class="section-head">
+        <p class="eyebrow">Integrations</p>
+        <h2 class="t-h2">Start from the team, not the app</h2>
+      </div>
+      <div
+        class="mb-8 grid grid-cols-3 gap-4 @max-3xl:grid-cols-1"
+        role="group"
+        aria-label="Team"
+      >
+        @for (u of useCases; track u.team) {
+          <button
+            type="button"
+            [class]="
+              'card grid content-start gap-2 p-5 text-left transition-colors ' +
+              (team === $index
+                ? 'border-accent bg-accent-soft'
+                : 'hover:bg-surface-2')
+            "
+            [aria-pressed]="String(team === $index)"
+            (click)="team = $index"
+          >
+            @if ($index === 0) {
+              <icon name="lucide:headset" class="text-accent size-5" />
+            } @else if ($index === 1) {
+              <icon name="lucide:receipt" class="text-accent size-5" />
+            } @else {
+              <icon name="lucide:trending-up" class="text-accent size-5" />
+            }
+            <b>{{ u.team }}</b>
+            <span class="t-small muted">{{ u.blurb }}</span>
+          </button>
+        }
+      </div>
+      <ul
+        class="grid grid-cols-6 gap-3 @max-3xl:grid-cols-4 @max-md:grid-cols-3"
+        [aria-label]="'Apps for ' + useCases[team].team"
+      >
+        @for (a of apps; track a.name) {
+          <li
+            [class]="
+              'grid justify-items-center gap-1 text-center transition-opacity duration-300 ' +
+              (inTeam(a.name) ? '' : 'opacity-30')
+            "
+            [data-on]="String(inTeam(a.name))"
+          >
+            <span [class]="tile(a.name, 'size-14 text-base')">{{
+              a.mono
+            }}</span>
+            <span class="t-small">{{ a.name }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "recipes") {
+      <div class="section-head">
+        <p class="eyebrow">Automations</p>
+        <h2 class="t-h2">Write a rule in one sentence</h2>
+      </div>
+      <div
+        class="card mx-auto grid w-full max-w-[760px] grid-cols-[minmax(0,1fr)] gap-5 p-6"
+      >
+        <div class="flex flex-wrap items-center gap-3 text-lg">
+          <span class="font-semibold">When</span>
+          <label class="sr-only" [for]="nid('rc-t')">Trigger</label>
+          <select
+            class="input max-w-full min-w-0 flex-none"
+            [id]="nid('rc-t')"
+            (change)="onTrig($event)"
+          >
+            @for (t of triggers; track t.event) {
+              <option [value]="String($index)" [selected]="trig === $index">
+                {{ t.app }}: {{ t.event }}
+              </option>
+            }
+          </select>
+          <span class="font-semibold">then</span>
+          <label class="sr-only" [for]="nid('rc-a')">Action</label>
+          <select
+            class="input max-w-full min-w-0 flex-none"
+            [id]="nid('rc-a')"
+            (change)="onAct($event)"
+          >
+            @for (a of actions; track a.verb) {
+              <option [value]="String($index)" [selected]="act === $index">
+                {{ a.app }}: {{ a.verb }}
+              </option>
+            }
+          </select>
+        </div>
+        <div
+          class="bg-surface-2 rounded-theme flex flex-wrap items-center gap-3 p-4"
+        >
+          <span [class]="tile(triggers[trig].app, 'size-9 text-xs')">{{
+            mono(triggers[trig].app)
+          }}</span>
+          <icon name="lucide:arrow-right" class="text-muted size-4" />
+          <span [class]="tile(actions[act].app, 'size-9 text-xs')">{{
+            mono(actions[act].app)
+          }}</span>
+          <p class="min-w-0 flex-1" aria-live="polite">
+            When {{ triggers[trig].event }}, Acme will {{ actions[act].verb }}.
+          </p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            [class]="'btn ' + (live ? 'btn-ghost text-success' : 'btn-primary')"
+            [aria-pressed]="String(live)"
+            (click)="live = !live"
+          >
+            @if (live) {
+              <icon name="lucide:check" class="size-4" /> Rule is on
+            } @else {
+              Turn on rule
+            }
+          </button>
+          <span class="t-small muted">Runs on every new event. No code.</span>
+        </div>
+      </div>
+    } @else if (variant === "flow") {
+      <div class="section-head">
+        <p class="eyebrow">Data flow</p>
+        <h2 class="t-h2">Data in, data out</h2>
+        <p class="muted" aria-live="polite">
+          {{ plural(srcOn.length, "source") }} feeding
+          {{ plural(dstOn.length, "destination") }}
+        </p>
+      </div>
+      <div
+        class="grid grid-cols-[1fr_auto_auto_auto_1fr] items-center gap-6 @max-3xl:grid-cols-1 @max-3xl:justify-items-center"
+      >
+        <div
+          class="grid w-full max-w-[260px] gap-2"
+          role="group"
+          aria-label="Sources"
+        >
+          <p class="eyebrow">Sources</p>
+          @for (n of sources; track n) {
+            <button
+              type="button"
+              [class]="
+                'card flex items-center gap-3 p-2 text-left transition-opacity ' +
+                (srcOn.includes(n) ? '' : 'opacity-50')
+              "
+              [aria-pressed]="String(srcOn.includes(n))"
+              (click)="flipSrc(n)"
+            >
+              <span [class]="tile(n, 'size-8 text-xs')">{{ mono(n) }}</span>
+              <span class="text-sm font-medium">{{ n }}</span>
+            </button>
+          }
+        </div>
+        <icon
+          name="lucide:arrow-right"
+          class="text-muted size-6 @max-3xl:rotate-90"
+        />
+        <div
+          class="bg-accent text-on-accent rounded-theme grid size-24 place-items-center text-xl font-bold shadow-lg"
+        >
+          Acme
+        </div>
+        <icon
+          name="lucide:arrow-right"
+          class="text-muted size-6 @max-3xl:rotate-90"
+        />
+        <div
+          class="grid w-full max-w-[260px] gap-2"
+          role="group"
+          aria-label="Destinations"
+        >
+          <p class="eyebrow">Destinations</p>
+          @for (n of destinations; track n) {
+            <button
+              type="button"
+              [class]="
+                'card flex items-center gap-3 p-2 text-left transition-opacity ' +
+                (dstOn.includes(n) ? '' : 'opacity-50')
+              "
+              [aria-pressed]="String(dstOn.includes(n))"
+              (click)="flipDst(n)"
+            >
+              <span [class]="tile(n, 'size-8 text-xs')">{{ mono(n) }}</span>
+              <span class="text-sm font-medium">{{ n }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "api") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid justify-items-start gap-4">
+          <p class="eyebrow">Developers</p>
+          <h2 class="t-h2">No integration yet? Build it in an afternoon</h2>
+          <p class="muted">
+            Every record in Acme has a REST endpoint, and webhooks fire on every
+            change. SDKs for JavaScript and Python.
+          </p>
+          <a href="#" class="btn btn-ghost"
+            >Read the API docs <icon name="lucide:arrow-right" class="size-4"
+          /></a>
+        </div>
+        <div class="card grid gap-0 overflow-hidden p-0">
+          <div class="border-border flex items-center gap-1 border-b p-2">
+            <div
+              class="flex min-w-0 gap-1 overflow-x-auto"
+              role="tablist"
+              aria-label="Language"
+              (keydown)="roveTabs($event)"
+            >
+              @for (s of snippets; track s.lang) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="nid('api-tab-' + $index)"
+                  [aria-selected]="String(lang === $index)"
+                  [aria-controls]="nid('api-panel')"
+                  [tabindex]="lang === $index ? 0 : -1"
+                  [class]="
+                    'rounded-theme shrink-0 px-3 py-1 text-sm font-medium ' +
+                    (lang === $index
+                      ? 'bg-surface-2 text-fg'
+                      : 'text-muted hover:text-fg')
+                  "
+                  (click)="lang = $index"
+                >
+                  {{ s.lang }}
+                </button>
+              }
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost ml-auto h-8 px-2 text-sm"
+              (click)="copy('api', snippets[lang].code)"
+            >
+              @if (copied === "api") {
+                <icon name="lucide:check" class="size-4" />
+              } @else {
+                <icon name="lucide:copy" class="size-4" />
+              }
+              {{ copied === "api" ? "Copied" : "Copy" }}
+            </button>
+          </div>
+          <pre
+            class="bg-surface-2 overflow-x-auto p-4 text-sm leading-relaxed"
+            role="tabpanel"
+            [id]="nid('api-panel')"
+            [aria-labelledby]="nid('api-tab-' + lang)"
+          ><code>{{ snippets[lang].code }}</code></pre>
+        </div>
+      </div>
+    } @else if (variant === "request") {
+      <div class="section-head">
+        <p class="eyebrow">Integrations</p>
+        <h2 class="t-h2">Is your tool on the list?</h2>
+      </div>
+      <div class="mx-auto grid max-w-[720px] gap-5">
+        <label class="relative block">
+          <span class="sr-only">Search for a tool</span>
+          <icon
+            name="lucide:search"
+            class="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          />
+          <input
+            class="input w-full pl-9"
+            type="search"
+            placeholder="Type a tool you use"
+            [value]="rq"
+            (input)="onRq($event)"
+          />
+        </label>
+        <div aria-live="polite">
+          @if (rFound.length) {
+            <ul class="flex flex-wrap justify-center gap-2">
+              @for (a of rFound; track a.name) {
+                <li class="chip inline-flex items-center gap-2">
+                  <span [class]="tile(a.name, 'size-6 text-[10px]')">{{
+                    a.mono
+                  }}</span>
+                  {{ a.name }}
+                </li>
+              }
+            </ul>
+          } @else if (requested.includes(rq.trim())) {
+            <p class="card text-success flex items-center gap-2 p-4">
+              <icon name="lucide:check" class="size-4 flex-none" />
+              Thanks. We'll email you when {{ rq.trim() }} ships.
+            </p>
+          } @else {
+            <div class="card grid justify-items-center gap-3 p-6 text-center">
+              <p>
+                No integration for <b>{{ rq.trim() }}</b> yet.
+              </p>
+              <button type="button" class="btn btn-primary" (click)="askFor()">
+                Request {{ rq.trim() }}
+              </button>
+              <p class="t-small muted">Requests decide what we build next.</p>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "stack") {
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-8 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-5">
+          <div class="grid gap-2">
+            <p class="eyebrow">Build your stack</p>
+            <h2 class="t-h2">Pick what you use, see the setup</h2>
+          </div>
+          <ul class="grid grid-cols-4 gap-3 @max-md:grid-cols-3">
+            @for (a of apps; track a.name) {
+              <li>
+                <button
+                  type="button"
+                  [class]="
+                    'card grid w-full justify-items-center gap-1 p-3 transition-colors ' +
+                    (stack.includes(a.name)
+                      ? 'border-accent bg-accent-soft'
+                      : 'hover:bg-surface-2')
+                  "
+                  [aria-pressed]="String(stack.includes(a.name))"
+                  (click)="flipStack(a.name)"
+                >
+                  <span [class]="tile(a.name, 'size-10 text-sm')">{{
+                    a.mono
+                  }}</span>
+                  <span class="t-small">{{ a.name }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+        <aside
+          class="card grid gap-3 p-5 lg:sticky lg:top-24"
+          aria-live="polite"
+        >
+          <b>Your stack</b>
+          <p class="text-step-3 num font-bold">
+            {{ stack.length }}
+            <span class="t-small muted font-normal">apps</span>
+          </p>
+          <p class="t-small muted">
+            About {{ stackMins }} minutes to connect them all.
+          </p>
+          <ul class="flex flex-wrap gap-1">
+            @for (n of stack; track n) {
+              <li class="chip">{{ n }}</li>
+            }
+          </ul>
+          <a href="#" class="btn btn-primary mt-2">Start with these</a>
+        </aside>
+      </div>
+    } @else if (variant === "status") {
+      <div class="mx-auto grid max-w-[760px] gap-4">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div class="grid gap-1">
+            <p class="eyebrow">Settings</p>
+            <h2 class="t-h2">Connected apps</h2>
+          </div>
+          <p class="t-small muted" aria-live="polite">
+            {{ activeCount }} of {{ connections.length }} active
+          </p>
+        </div>
+        <ul class="card divide-border grid divide-y p-0">
+          @for (c of connections; track c.name) {
+            <li class="flex items-center gap-4 p-4">
+              <span [class]="tile(c.name, 'size-10 text-sm')">{{
+                mono(c.name)
+              }}</span>
+              <div class="grid min-w-0 flex-1 gap-0.5">
+                <b>{{ c.name }}</b>
+                <span class="t-small muted truncate">
+                  {{
+                    conn[$index]
+                      ? c.synced
+                      : c.account
+                        ? "Paused"
+                        : "Not set up"
+                  }}{{ c.account ? " · " + c.account : "" }}
+                </span>
+              </div>
+              <span
+                [class]="
+                  'size-2 flex-none rounded-full ' +
+                  (conn[$index] ? 'bg-success' : 'bg-border')
+                "
+                aria-hidden="true"
+              ></span>
+              <button
+                type="button"
+                role="switch"
+                [aria-checked]="String(conn[$index])"
+                [aria-label]="c.name"
+                [class]="sw(conn[$index])"
+                (click)="flipConn($index)"
+              >
+                <span [class]="knob(conn[$index])"></span>
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "matrix") {
+      <div class="section-head">
+        <p class="eyebrow">Integrations</p>
+        <h2 class="t-h2">What each one can do</h2>
+      </div>
+      <div
+        class="mb-4 flex flex-wrap justify-center gap-2"
+        role="group"
+        aria-label="Must support"
+      >
+        @for (c of caps; track c) {
+          <button
+            type="button"
+            [class]="chip(need.includes($index))"
+            [aria-pressed]="String(need.includes($index))"
+            (click)="flipNeed($index)"
+          >
+            {{ c }}
+          </button>
+        }
+      </div>
+      <div class="card overflow-x-auto p-0">
+        <table class="w-full min-w-[560px] text-sm">
+          <thead>
+            <tr class="border-border border-b">
+              <th class="p-3 text-left">Integration</th>
+              @for (c of caps; track c) {
+                <th class="p-3 text-center font-medium">{{ c }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody aria-live="polite">
+            @for (r of capShown; track r.name) {
+              <tr class="border-border border-b last:border-0">
+                <td class="p-3">
+                  <span class="flex items-center gap-2">
+                    <span [class]="tile(r.name, 'size-7 text-[10px]')">{{
+                      mono(r.name)
+                    }}</span>
+                    <b>{{ r.name }}</b>
+                  </span>
+                </td>
+                @for (ok of r.caps; track $index) {
+                  <td class="p-3 text-center">
+                    @if (ok) {
+                      <icon
+                        name="lucide:check"
+                        class="text-success inline size-4"
+                      />
+                      <span class="sr-only">Yes</span>
+                    } @else {
+                      <span class="text-muted">–</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (!capShown.length) {
+          <p class="muted p-4 text-center">None do all of that yet.</p>
+        }
+      </div>
+    } @else if (variant === "wizard") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="grid gap-2 text-center">
+          <p class="eyebrow">Integrations</p>
+          <h2 class="t-h2">Connected in three clicks</h2>
+        </div>
+        <ol class="flex items-center justify-center gap-2 text-sm">
+          <li class="flex items-center gap-2">
+            <span [class]="wDot(0)">1</span>Choose
+          </li>
+          <li class="bg-border h-px w-8"></li>
+          <li class="flex items-center gap-2">
+            <span [class]="wDot(1)">2</span>Allow
+          </li>
+          <li class="bg-border h-px w-8"></li>
+          <li class="flex items-center gap-2">
+            <span [class]="wDot(2)">3</span>Done
+          </li>
+        </ol>
+        <div class="card grid gap-4 p-6" aria-live="polite">
+          @if (wStep === 0) {
+            <b>Which app?</b>
+            <div
+              class="grid grid-cols-3 gap-2"
+              role="radiogroup"
+              aria-label="App"
+            >
+              @for (n of ["Calendar", "Pay", "Chat"]; track n) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(wApp === n)"
+                  [class]="
+                    'card grid justify-items-center gap-1 p-3 ' +
+                    (wApp === n
+                      ? 'border-accent bg-accent-soft'
+                      : 'hover:bg-surface-2')
+                  "
+                  (click)="wApp = n"
+                >
+                  <span [class]="tile(n, 'size-9 text-xs')">{{ mono(n) }}</span>
+                  <span class="t-small">{{ n }}</span>
+                </button>
+              }
+            </div>
+            <button type="button" class="btn btn-primary" (click)="wStep = 1">
+              Continue
+            </button>
+          } @else if (wStep === 1) {
+            <b>Acme will be able to:</b>
+            <ul class="grid gap-2">
+              @for (s of scopes; track s) {
+                <li class="flex items-start gap-2 text-sm">
+                  <icon
+                    name="lucide:shield-check"
+                    class="text-accent size-4 flex-none"
+                  />
+                  {{ s }}
+                </li>
+              }
+            </ul>
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-ghost" (click)="wStep = 0">
+                Back
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary flex-1"
+                [disabled]="wBusy"
+                (click)="wConnect()"
+              >
+                {{ wBusy ? "Connecting…" : "Allow and connect " + wApp }}
+              </button>
+            </div>
+          } @else {
+            <p class="text-success flex items-center gap-2 font-semibold">
+              <icon name="lucide:circle-check" class="size-5" /> {{ wApp }} is
+              connected
+            </p>
+            <p class="t-small muted">{{ desc(wApp) }}</p>
+            <button type="button" class="btn btn-ghost" (click)="wStep = 0">
+              Connect another
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "bento") {
+      <div class="section-head">
+        <p class="eyebrow">Integrations</p>
+        <h2 class="t-h2">One hub for the whole stack</h2>
+      </div>
+      <div
+        class="grid grid-cols-3 grid-rows-[auto_auto] gap-4 @max-3xl:grid-cols-1"
+      >
+        <div
+          class="card col-span-2 row-span-2 grid content-between gap-6 p-6 @max-3xl:col-span-1"
+        >
+          <div class="grid gap-1">
+            <b>Pull in data from every tool</b>
+            <p class="muted">
+              Twelve native integrations, all two clicks away.
+            </p>
+          </div>
+          <div
+            class="rounded-theme border-border grid grid-cols-4 gap-4 border border-dashed p-6 @max-md:grid-cols-3"
+          >
+            @for (a of apps.slice(0, 8); track a.name) {
+              <span
+                [class]="tile(a.name, 'size-12 justify-self-center text-sm')"
+                [title]="a.name"
+                >{{ a.mono }}</span
+              >
+            }
+          </div>
+        </div>
+        <div class="card grid content-start gap-3 p-6">
+          <b>Webhooks for the rest</b>
+          <p class="t-small muted">POST any event to this address.</p>
+          <div class="bg-surface-2 rounded-theme flex items-center gap-2 p-2">
+            <code class="min-w-0 flex-1 truncate text-xs">{{
+              webhookUrl
+            }}</code>
+            <button
+              type="button"
+              class="btn btn-ghost h-8 flex-none px-2 text-sm"
+              [aria-label]="copied === 'hook' ? 'Copied' : 'Copy webhook URL'"
+              (click)="copy('hook', webhookUrl)"
+            >
+              @if (copied === "hook") {
+                <icon name="lucide:check" class="size-4" />
+              } @else {
+                <icon name="lucide:copy" class="size-4" />
+              }
+            </button>
+          </div>
+        </div>
+        <div class="card grid content-start gap-3 p-6">
+          <b>Secure by default</b>
+          <ul class="flex flex-wrap gap-2">
+            @for (b of badges; track b) {
+              <li class="chip inline-flex items-center gap-1">
+                <icon
+                  name="lucide:shield-check"
+                  class="text-success size-3.5"
+                />{{ b }}
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    } @else {
+      <div class="mx-auto grid max-w-[880px] gap-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <p class="eyebrow">Integration spotlight</p>
+          <div class="flex items-center gap-3">
+            <div class="flex gap-2">
+              @for (s of spots; track s.name) {
+                <button
+                  type="button"
+                  [class]="
+                    'h-2 rounded-full transition-all ' +
+                    (sp === $index ? 'bg-accent w-6' : 'bg-border w-2')
+                  "
+                  [aria-label]="'Show ' + s.name"
+                  [aria-current]="sp === $index ? 'true' : 'false'"
+                  (click)="sp = $index"
+                ></button>
+              }
+            </div>
+            <button
+              type="button"
+              [class]="arrow"
+              aria-label="Previous integration"
+              (click)="spPrev()"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <button
+              type="button"
+              [class]="arrow"
+              aria-label="Next integration"
+              (click)="spNext()"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          </div>
+        </div>
+        <article
+          class="card animate-fade-up grid grid-cols-[auto_minmax(0,1fr)] gap-6 p-6 @max-md:grid-cols-1"
+          aria-live="polite"
+        >
+          <span [class]="tile(spots[sp].name, 'size-16 text-lg')">{{
+            mono(spots[sp].name)
+          }}</span>
+          <div class="grid gap-4">
+            <p class="t-small muted font-semibold">{{ spots[sp].name }}</p>
+            <h2 class="t-h2">{{ spots[sp].headline }}</h2>
+            <ol class="grid gap-2">
+              @for (h of spots[sp].how; track h) {
+                <li class="flex items-start gap-2">
+                  <span
+                    class="bg-accent-soft text-accent grid size-6 flex-none place-items-center rounded-full text-xs font-bold"
+                    >{{ $index + 1 }}</span>{{ h }}
+                </li>
+              }
+            </ol>
+            <blockquote class="border-accent border-l-2 pl-4">
+              <p>“{{ spots[sp].quote }}”</p>
+              <footer class="t-small muted mt-1">{{ spots[sp].who }}</footer>
+            </blockquote>
+          </div>
+        </article>
+      </div>
+    }
+  </div>
+</section>

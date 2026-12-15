@@ -1,0 +1,240 @@
+<script lang="ts">
+  // Bedtime dial: a 24-hour ring with a bedtime and a wake handle. Drag either (or focus it and use the arrow
+  // keys, 15 min a step); the arc between them is time in bed, checked against a sleep goal.
+  import { sleepStart } from "~/data/clocks.ts";
+  import { minStr, spanStr } from "~/lib/clock.ts";
+
+  let bed = state(sleepStart.bed);
+  let wake = state(sleepStart.wake);
+  let goal = state(sleepStart.goal);
+  let drag = state<"" | "bed" | "wake">("");
+
+  const R = 80;
+  const pt = (min: number) => {
+    const a = (min / 1440) * 2 * Math.PI - Math.PI / 2;
+    return { x: 100 + R * Math.cos(a), y: 100 + R * Math.sin(a) };
+  };
+  const span = derived(() => (wake - bed + 1440) % 1440);
+  const arc = derived(() => {
+    const a = pt(bed),
+      b = pt(wake);
+    return `M${a.x} ${a.y} A${R} ${R} 0 ${span > 720 ? 1 : 0} 1 ${b.x} ${b.y}`;
+  });
+  const bp = derived(() => pt(bed));
+  const wp = derived(() => pt(wake));
+  const short = derived(() => goal - span);
+  const verdict = derived(() =>
+    short > 0
+      ? spanStr(short) + " short of your goal"
+      : short < -60
+        ? spanStr(-short) + " over your goal"
+        : "Meets your goal",
+  );
+  const ticks = Array.from({ length: 24 }, (_, h) => {
+    const a = (h / 24) * 2 * Math.PI - Math.PI / 2;
+    const r = h % 6 ? 64 : 60;
+    return {
+      h,
+      x1: 100 + r * Math.cos(a),
+      y1: 100 + r * Math.sin(a),
+      x2: 100 + 68 * Math.cos(a),
+      y2: 100 + 68 * Math.sin(a),
+      tx: 100 + 50 * Math.cos(a),
+      ty: 100 + 50 * Math.sin(a) + 3,
+    };
+  });
+  const snap = (m: number) => (((Math.round(m / 5) * 5) % 1440) + 1440) % 1440;
+  const down = (which: "bed" | "wake", e: PointerEvent) => {
+    drag = which;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  };
+  const move = (e: PointerEvent) => {
+    if (!drag) return;
+    const svg = (e.currentTarget as Element).closest("svg");
+    if (!svg) return;
+    const r = svg.getBoundingClientRect();
+    const x = e.clientX - (r.left + r.width / 2);
+    const y = e.clientY - (r.top + r.height / 2);
+    const a = (Math.atan2(y, x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
+    const m = snap((a / (2 * Math.PI)) * 1440);
+    if (drag === "bed") bed = m;
+    else wake = m;
+  };
+  const up = () => (drag = "");
+  const key = (which: "bed" | "wake", e: KeyboardEvent) => {
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowUp"
+        ? 15
+        : e.key === "ArrowLeft" || e.key === "ArrowDown"
+          ? -15
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    if (which === "bed") bed = snap(bed + d);
+    else wake = snap(wake + d);
+  };
+  const goals = [7 * 60, 7.5 * 60, 8 * 60, 9 * 60];
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tone = derived(() => (short > 0 ? "text-warning" : "text-success"));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center gap-6 border p-5 @max-2xl:grid-cols-1 @max-2xl:justify-items-center"
+>
+  <svg
+    viewBox="0 0 200 200"
+    class="w-full max-w-[18rem] touch-none select-none"
+  >
+    <circle
+      cx="100"
+      cy="100"
+      [r]="R"
+      class="stroke-surface-2 fill-none"
+      stroke-width="22"
+    />
+    @for (t of ticks; track t.h) {
+      <line
+        [x1]="t.x1"
+        [y1]="t.y1"
+        [x2]="t.x2"
+        [y2]="t.y2"
+        class="stroke-border"
+        stroke-width="1.5"
+      />
+      @if (t.h % 6 === 0) {
+        <text
+          [x]="t.tx"
+          [y]="t.ty"
+          text-anchor="middle"
+          class="fill-muted text-[9px]"
+        >
+          {{ t.h }}
+        </text>
+      }
+    }
+    <path
+      [d]="arc"
+      class="stroke-accent fill-none"
+      stroke-width="22"
+      stroke-linecap="round"
+    />
+    <g
+      role="slider"
+      tabindex="0"
+      aria-label="Bedtime"
+      [aria-valuetext]="minStr(bed)"
+      class="focus-visible:[&>circle]:stroke-fg cursor-grab outline-none"
+      (pointerdown)="down('bed', $event)"
+      (pointermove)="move($event)"
+      (pointerup)="up()"
+      (keydown)="key('bed', $event)"
+      data-bed
+    >
+      <circle
+        [cx]="bp.x"
+        [cy]="bp.y"
+        r="11"
+        class="fill-surface stroke-accent"
+        stroke-width="2"
+      />
+      <text
+        [x]="bp.x"
+        [y]="bp.y + 3.5"
+        text-anchor="middle"
+        class="fill-accent text-[9px]"
+      >
+        ☾
+      </text>
+    </g>
+    <g
+      role="slider"
+      tabindex="0"
+      aria-label="Wake up"
+      [aria-valuetext]="minStr(wake)"
+      class="focus-visible:[&>circle]:stroke-fg cursor-grab outline-none"
+      (pointerdown)="down('wake', $event)"
+      (pointermove)="move($event)"
+      (pointerup)="up()"
+      (keydown)="key('wake', $event)"
+      data-wake
+    >
+      <circle
+        [cx]="wp.x"
+        [cy]="wp.y"
+        r="11"
+        class="fill-surface stroke-accent"
+        stroke-width="2"
+      />
+      <text
+        [x]="wp.x"
+        [y]="wp.y + 3.5"
+        text-anchor="middle"
+        class="fill-accent text-[9px]"
+      >
+        ☀
+      </text>
+    </g>
+    <text
+      x="100"
+      y="98"
+      text-anchor="middle"
+      class="fill-fg text-[15px] font-semibold"
+      data-span
+    >
+      {{ spanStr(span) }}
+    </text>
+    <text x="100" y="114" text-anchor="middle" class="fill-muted text-[8px]">
+      in bed
+    </text>
+  </svg>
+  <div class="grid w-full gap-4">
+    <div class="grid grid-cols-2 gap-3">
+      <div class="bg-surface rounded-theme p-3">
+        <p class="text-muted flex items-center gap-1.5 text-xs">
+          <icon name="lucide:bed" class="size-3.5" />Bedtime
+        </p>
+        <p class="text-step-2 font-semibold tabular-nums">{{ minStr(bed) }}</p>
+      </div>
+      <div class="bg-surface rounded-theme p-3">
+        <p class="text-muted flex items-center gap-1.5 text-xs">
+          <icon name="lucide:alarm-clock" class="size-3.5" />Wake up
+        </p>
+        <p class="text-step-2 font-semibold tabular-nums">{{ minStr(wake) }}</p>
+      </div>
+    </div>
+    <p
+      [class]="'flex items-center gap-1.5 text-sm font-medium ' + tone"
+      aria-live="polite"
+      data-verdict
+    >
+      <icon name="lucide:moon-star" class="size-4" />{{ verdict }}
+    </p>
+    <div class="grid gap-2">
+      <p class="text-muted text-xs">Sleep goal</p>
+      <div
+        class="flex flex-wrap gap-2"
+        role="radiogroup"
+        aria-label="Sleep goal"
+      >
+        @for (g of goals; track g) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="goal === g"
+            [class]="chip(goal === g)"
+            (click)="goal = g"
+          >
+            {{ spanStr(g) }}
+          </button>
+        }
+      </div>
+    </div>
+    <p class="text-muted text-xs">
+      Drag the moon or sun, or focus one and use the arrow keys (15 min a step).
+    </p>
+  </div>
+</div>

@@ -1,0 +1,257 @@
+<script lang="ts">
+  // Presence and status (Slack, Discord): set availability and a custom status with an expiry; the member list
+  // regroups by availability, and Do not disturb pauses notifications with a visible note.
+  import {
+    people,
+    statusPresets,
+    memberStatus,
+    presenceDot,
+    presenceLabel,
+    type Presence,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let mine = state<Presence>("active");
+  let emoji = state("");
+  let text = state("");
+  let clear = state("Today");
+  let draftEmoji = state("💬");
+  let draftText = state("");
+  let editing = state(false);
+  const order: Presence[] = ["active", "away", "dnd", "offline"];
+  const avail: { v: Presence; label: string; hint: string }[] = [
+    { v: "active", label: "Active", hint: "Show as online" },
+    { v: "away", label: "Away", hint: "Show as away" },
+    { v: "dnd", label: "Do not disturb", hint: "Pause notifications" },
+    { v: "offline", label: "Invisible", hint: "Appear offline" },
+  ];
+  interface Row {
+    name: string;
+    tint: number;
+    presence: Presence;
+    status: string;
+    you: boolean;
+  }
+  const rows = derived((): Row[] => [
+    {
+      name: "You",
+      tint: 0,
+      presence: mine,
+      status: emoji ? `${emoji} ${text}` : "",
+      you: true,
+    },
+    ...people.map((p, i) => ({
+      name: p.name,
+      tint: p.tint,
+      presence: p.presence,
+      status: memberStatus[i] ?? "",
+      you: false,
+    })),
+  ]);
+  const groups = derived(() =>
+    order
+      .map((p) => ({ p, list: rows.filter((r) => r.presence === p) }))
+      .filter((g) => g.list.length),
+  );
+  const heading = (p: Presence) =>
+    p === "active" ? "Online" : presenceLabel[p];
+  const usePreset = (i: number) => {
+    emoji = statusPresets[i].emoji;
+    text = statusPresets[i].text;
+    clear = statusPresets[i].clear;
+    editing = false;
+  };
+  const saveCustom = () => {
+    const t = draftText.trim();
+    if (!t) return;
+    emoji = draftEmoji;
+    text = t;
+    clear = "Today";
+    editing = false;
+    draftText = "";
+  };
+  const clearStatus = () => {
+    emoji = "";
+    text = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveCustom();
+    }
+  };
+  const radio = (v: Presence) =>
+    "flex w-full items-center gap-3 rounded-theme border px-3 py-2 text-left text-sm " +
+    (mine === v ? "border-accent bg-accent-soft" : "border-border");
+  const emojis = ["💬", "🎧", "🏠", "✈️", "🍜", "🧠"];
+</script>
+
+<div class="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_18rem]">
+  <div class="card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
+    <div class="flex items-center gap-3">
+      <chat-avatar name="You" size="size-12 text-sm" [presence]="mine" />
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold">You</p>
+        <p class="text-muted truncate text-sm" data-mine>
+          {{
+            emoji
+              ? emoji + " " + text + " · clears " + clear.toLowerCase()
+              : presenceLabel[mine]
+          }}
+        </p>
+      </div>
+      @if (emoji) {
+        <button
+          type="button"
+          class="btn btn-ghost px-3 py-1"
+          (click)="clearStatus()"
+          data-clear
+        >
+          Clear
+        </button>
+      }
+    </div>
+    <fieldset class="grid gap-2">
+      <legend class="mb-1 text-sm font-semibold">Availability</legend>
+      @for (a of avail; track a.v) {
+        <label [class]="radio(a.v)">
+          <input
+            type="radio"
+            class="sr-only"
+            [name]="'pr-av-' + uid"
+            [value]="a.v"
+            [checked]="mine === a.v"
+            (change)="mine = a.v"
+            [data-avail]="a.v"
+          />
+          <span
+            [class]="'size-2.5 flex-none rounded-full ' + presenceDot[a.v]"
+          ></span>
+          <span class="flex-1"
+            ><b>{{ a.label }}</b>
+            <span class="text-muted text-xs">{{ a.hint }}</span></span
+          >
+          @if (mine === a.v) {
+            <icon name="lucide:check" class="text-accent size-4" />
+          }
+        </label>
+      }
+    </fieldset>
+    @if (mine === "dnd") {
+      <p
+        class="bg-danger-soft rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
+        role="status"
+        data-dnd
+      >
+        <icon name="lucide:bell-off" class="size-4 flex-none" />Notifications
+        paused until 17:00. Senders see that you're busy.
+      </p>
+    }
+    <div class="grid gap-2">
+      <p class="text-sm font-semibold">Status</p>
+      <div class="flex flex-wrap gap-2">
+        @for (s of statusPresets; track s.text) {
+          <button
+            type="button"
+            [class]="
+              'chip cursor-pointer gap-1.5 py-1 ' +
+              (text === s.text ? 'ring-accent ring-1' : '')
+            "
+            [aria-pressed]="text === s.text"
+            (click)="usePreset($index)"
+            data-preset
+          >
+            {{ s.emoji }} {{ s.text }}
+            <span class="text-muted">· {{ s.clear }}</span>
+          </button>
+        }
+        <button
+          type="button"
+          class="chip cursor-pointer py-1"
+          [aria-expanded]="editing"
+          (click)="editing = !editing"
+          data-custom
+        >
+          <icon name="lucide:plus" class="size-3" /> Custom
+        </button>
+      </div>
+      @if (editing) {
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex gap-0.5" role="radiogroup" aria-label="Status emoji">
+            @for (e of emojis; track e) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="draftEmoji === e"
+                [class]="
+                  'grid size-8 place-items-center rounded-full ' +
+                  (draftEmoji === e ? 'bg-accent-soft' : 'hover:bg-surface-2')
+                "
+                (click)="draftEmoji = e"
+              >
+                {{ e }}
+              </button>
+            }
+          </div>
+          <input
+            class="input min-w-40 text-sm"
+            placeholder="What's your status?"
+            aria-label="Custom status"
+            maxlength="40"
+            [value]="draftText"
+            (input)="draftText = $event.target.value"
+            (keydown)="onKey($event)"
+            data-custom-text
+          />
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1.5"
+            [disabled]="!draftText.trim()"
+            (click)="saveCustom()"
+            data-save
+          >
+            Save
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+
+  <aside
+    class="card grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3"
+    aria-label="Members"
+  >
+    @for (g of groups; track g.p) {
+      <div [data-group]="g.p">
+        <p class="text-muted text-step-xs mb-1 font-semibold uppercase">
+          {{ heading(g.p) }} — <span class="num">{{ g.list.length }}</span>
+        </p>
+        <ul class="grid gap-1">
+          @for (r of g.list; track r.name) {
+            <li
+              [class]="
+                'flex items-center gap-2.5 ' +
+                (g.p === 'offline' ? 'opacity-60' : '')
+              "
+              [data-you]="r.you ? 'true' : null"
+            >
+              <chat-avatar
+                [name]="r.name"
+                [tint]="r.tint"
+                size="size-8"
+                [presence]="r.presence"
+              />
+              <span class="min-w-0 flex-1">
+                <b class="block truncate text-sm">{{ r.name }}</b>
+                @if (r.status) {
+                  <span class="text-muted block truncate text-xs">{{
+                    r.status
+                  }}</span>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </aside>
+</div>

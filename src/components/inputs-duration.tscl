@@ -1,0 +1,122 @@
+<script lang="ts">
+  // Duration you can type the way you'd say it: "1h 30m", "90m", "1.5h", "2:15" or a bare number of minutes,
+  // read back as a normalised value under the field before you commit it; Enter logs it, ↑/↓ nudge by 15 min.
+  import { durationExamples } from "~/data/inputs.ts";
+
+  let text = state("1h 30m");
+  let log = state<{ what: string; min: number }[]>([
+    { what: "Design review", min: 45 },
+    { what: "Billing v2 spec", min: 150 },
+  ]);
+  let what = state("Code review");
+  /** minutes, or null when it can't be read */
+  const parse = (s: string): number | null => {
+    const t = s.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!t) return null;
+    let m = /^(\d+):([0-5]\d)$/.exec(t);
+    if (m) return +m[1] * 60 + +m[2];
+    if (/^\d+(\.\d+)?$/.test(t)) return Math.round(+t);
+    const re =
+      /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|d|days?)\b/g;
+    let total = 0,
+      used = "";
+    while ((m = re.exec(t))) {
+      const n = +m[1],
+        u = m[2][0];
+      total += u === "h" ? n * 60 : u === "d" ? n * 8 * 60 : n;
+      used += m[0];
+    }
+    // reject leftovers like "1h banana"
+    return used && t.replace(re, "").trim() === "" ? Math.round(total) : null;
+  };
+  const mins = derived(() => parse(text));
+  const fmt = (m: number) => {
+    const h = Math.floor(m / 60),
+      r = m % 60;
+    return (h ? h + "h" : "") + (h && r ? " " : "") + (r || !h ? r + "m" : "");
+  };
+  const readback = derived(() =>
+    mins === null
+      ? text.trim()
+        ? "Can't read that. Try 1h 30m or 90m."
+        : ""
+      : "= " +
+        fmt(mins) +
+        (/\dd|day/.test(text) ? " (a day counts as 8 h)" : ""),
+  );
+  const total = derived(() => log.reduce((a, b) => a + b.min, 0));
+  const add = () => {
+    if (mins === null || mins <= 0) return;
+    log = [...log, { what: what.trim() || "Untitled", min: mins }];
+    text = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      add();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const base = mins ?? 0;
+      text = fmt(Math.max(0, base + (e.key === "ArrowUp" ? 15 : -15)));
+    }
+  };
+  const bad = derived(() => mins === null && !!text.trim());
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] gap-4 border p-6"
+>
+  <div>
+    <h3 class="text-step-1 font-semibold">Log time</h3>
+    <p class="text-muted text-sm">Type it how you'd say it.</p>
+  </div>
+  <div class="grid grid-cols-[minmax(0,1fr)_8rem] gap-2">
+    <input class="input min-w-0" aria-label="Task" [(value)]="what" />
+    <input
+      [class]="
+        'input min-w-0 flex-none tabular-nums ' + (bad ? 'border-danger' : '')
+      "
+      aria-label="Duration"
+      [(value)]="text"
+      (keydown)="onKey($event)"
+      placeholder="1h 30m"
+      data-dur
+    />
+  </div>
+  <p
+    [class]="'min-h-5 text-sm ' + (bad ? 'text-danger' : 'text-muted')"
+    aria-live="polite"
+    data-read
+  >
+    {{ readback }}
+  </p>
+  <div class="flex flex-wrap gap-1.5">
+    <span class="text-muted text-xs">Try</span>
+    @for (x of durationExamples; track x) {
+      <button type="button" class="chip text-xs" (click)="text = x">
+        {{ x }}
+      </button>
+    }
+  </div>
+  <button
+    type="button"
+    class="btn btn-primary"
+    [disabled]="mins === null || mins <= 0"
+    (click)="add()"
+  >
+    Log {{ mins ? fmt(mins) : "" }}
+  </button>
+  <ul class="divide-border grid divide-y text-sm">
+    @for (l of log; track $index) {
+      <li class="flex justify-between gap-3 py-2">
+        <span class="truncate">{{ l.what }}</span><span class="tabular-nums">{{
+          fmt(l.min)
+        }}</span>
+      </li>
+    }
+    <li class="flex justify-between gap-3 py-2 font-semibold">
+      <span>Today</span
+      ><span class="tabular-nums" data-total>{{ fmt(total) }}</span>
+    </li>
+  </ul>
+</div>

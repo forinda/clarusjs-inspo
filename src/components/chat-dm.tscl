@@ -1,0 +1,176 @@
+<script lang="ts">
+  // iMessage-style DM: bubbles grouped by sender (tail on the last of a run), time labels only after a pause,
+  // and the receipt under your last bubble goes Delivered -> Read -> the other side typing -> a reply.
+  import { tick } from "clarusjs/runtime";
+  import { dmSeed, dmFriend, dmReplies, type Bubble } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let msgs = state<Bubble[]>(dmSeed);
+  let draft = state("");
+  let receipt = state<"" | "Delivered" | "Read">("Read");
+  let readAt = state("9:14");
+  let typing = state(false);
+  let n = 0;
+  let nextId = 50;
+  let log: HTMLElement | null = null;
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const toEnd = async () => {
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const lastMine = derived(() => {
+    for (let i = msgs.length - 1; i >= 0; i--)
+      if (msgs[i].mine) return msgs[i].id;
+    return -1;
+  });
+  // the receipt only shows when your message is the newest one
+  const showReceipt = derived(
+    () => msgs.length > 0 && msgs[msgs.length - 1].mine && receipt !== "",
+  );
+  const tail = (i: number) =>
+    i === msgs.length - 1 ||
+    msgs[i + 1].mine !== msgs[i].mine ||
+    !!msgs[i + 1].gap;
+  const first = (i: number) =>
+    i === 0 || msgs[i - 1].mine !== msgs[i].mine || !!msgs[i].gap;
+  const bubble = (m: Bubble, i: number) =>
+    "max-w-[75%] px-3.5 py-2 text-sm break-words rounded-[1.25rem] " +
+    (m.mine
+      ? "bg-accent text-on-accent self-end " + (tail(i) ? "rounded-br-md" : "")
+      : "bg-surface-2 self-start " + (tail(i) ? "rounded-bl-md" : "")) +
+    (first(i) && i > 0 ? " mt-2" : "");
+  // ponytail: fixed clock and delays stand in for a server; minutes tick from 9:20 per sent message
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    msgs = [...msgs, { id: nextId++, mine: true, text }];
+    draft = "";
+    receipt = "";
+    typing = false;
+    toEnd();
+    const k = ++n;
+    setTimeout(() => {
+      if (k === n) receipt = "Delivered";
+    }, 500);
+    setTimeout(() => {
+      if (k !== n) return;
+      receipt = "Read";
+      readAt = `9:${20 + n}`;
+      typing = true;
+      toEnd();
+    }, 1400);
+    setTimeout(() => {
+      if (k !== n) return;
+      typing = false;
+      msgs = [
+        ...msgs,
+        {
+          id: nextId++,
+          mine: false,
+          text: dmReplies[(n - 1) % dmReplies.length],
+        },
+      ];
+      toEnd();
+    }, 2800);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+</script>
+
+<div
+  class="card mx-auto flex h-[34rem] w-full max-w-md flex-col overflow-hidden p-0"
+>
+  <header
+    class="border-border bg-surface flex flex-col items-center gap-1 border-b py-3"
+  >
+    <chat-avatar
+      [name]="dmFriend.name"
+      [tint]="dmFriend.tint"
+      size="size-11 text-sm"
+    />
+    <p class="text-xs font-medium">
+      {{ dmFriend.name }}
+      <icon name="lucide:chevron-right" class="text-muted inline size-3" />
+    </p>
+  </header>
+  <ol
+    class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 py-3"
+    [use]="setLog"
+    aria-live="polite"
+    data-log
+  >
+    @for (m of msgs; track m.id) {
+      @if (m.gap) {
+        <li class="text-muted my-2 text-center text-xs">{{ m.gap }}</li>
+      }
+      <li [class]="bubble(m, $index)" data-bubble>
+        <span class="sr-only">{{
+          m.mine ? "You:" : dmFriend.first + ":"
+        }}</span>
+        {{ m.text }}
+      </li>
+      @if (m.id === lastMine && showReceipt) {
+        <li class="text-muted self-end pr-1 text-[0.7rem]" data-receipt>
+          @if (receipt === "Read") {
+            <b>Read</b> {{ readAt }}
+          } @else {
+            <b>{{ receipt }}</b>
+          }
+        </li>
+      }
+    }
+    @if (typing) {
+      <li
+        class="bg-surface-2 mt-2 flex gap-1 self-start rounded-[1.25rem] rounded-bl-md px-4 py-3"
+        [aria-label]="dmFriend.first + ' is typing'"
+        data-typing
+      >
+        <span class="bg-muted size-1.5 animate-bounce rounded-full"></span>
+        <span
+          class="bg-muted size-1.5 animate-bounce rounded-full [animation-delay:150ms]"
+        ></span>
+        <span
+          class="bg-muted size-1.5 animate-bounce rounded-full [animation-delay:300ms]"
+        ></span>
+      </li>
+    }
+  </ol>
+  <div class="flex items-center gap-2 p-3">
+    <button
+      type="button"
+      class="bg-surface-2 grid size-8 flex-none place-items-center rounded-full"
+      aria-label="Add attachment"
+    >
+      <icon name="lucide:plus" class="size-4" />
+    </button>
+    <div
+      class="border-border focus-within:border-accent flex min-w-0 flex-1 items-center rounded-full border py-1 pr-1 pl-3"
+    >
+      <input
+        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        placeholder="Message"
+        aria-label="Message"
+        [id]="'dm-in-' + uid"
+        [value]="draft"
+        (input)="draft = $event.target.value"
+        (keydown)="onKey($event)"
+        data-input
+      />
+      <button
+        type="button"
+        class="bg-accent text-on-accent grid size-7 flex-none place-items-center rounded-full disabled:opacity-0"
+        aria-label="Send"
+        [disabled]="!draft.trim()"
+        (click)="send()"
+        data-send
+      >
+        <icon name="lucide:arrow-up" class="size-4" />
+      </button>
+    </div>
+  </div>
+</div>

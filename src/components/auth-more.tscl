@@ -1,0 +1,693 @@
+<script lang="ts">
+  // Sign-in variants that pick the route for you: passkeys, identifier-first routing to SSO, last-used providers,
+  // second factors, a password reset, a sign-in dialog and an account chooser.
+  import {
+    factors,
+    lastProvider,
+    providers,
+    pwRules,
+    savedAccounts,
+    ssoDomains,
+  } from "~/data/auth.ts";
+  import { initials } from "~/lib/fake.ts";
+
+  const { variant = "passkey", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const ns = (s: string) => s + "-" + (uid || "a");
+  const field = "grid gap-1.5 text-sm";
+  const logo = "bg-fg size-6 rounded-[calc(var(--radius)/2)]";
+  const card =
+    "card mx-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)] gap-6 p-8 shadow-sm @max-md:p-6";
+  const focusSoon = (sel: string) =>
+    setTimeout(
+      () =>
+        document
+          .querySelector<HTMLElement>(sel)
+          ?.focus({ preventScroll: true }),
+      0,
+    );
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
+
+  // passkey: the device prompt is simulated
+  let pk = state<"idle" | "waiting" | "done">("idle");
+  let pkPassword = state(false);
+  const usePasskey = () => {
+    pk = "waiting";
+    // ponytail: no WebAuthn call; a timer stands in for the device prompt
+    setTimeout(() => (pk = "done"), 900);
+  };
+
+  // identifier-first: email decides SSO or password
+  let idEmail = state("");
+  let idStep = state<"email" | "password" | "sso">("email");
+  let idErr = state("");
+  const idp = derived(
+    () => ssoDomains[idEmail.trim().toLowerCase().split("@")[1] ?? ""] ?? "",
+  );
+  const idContinue = () => {
+    if (!isEmail(idEmail)) {
+      idErr = "Enter an email like you@company.com";
+      return;
+    }
+    idErr = "";
+    idStep = idp ? "sso" : "password";
+    if (!idp) focusSoon("#" + ns("id-pw"));
+  };
+  const idBack = () => {
+    idStep = "email";
+    focusSoon("#" + ns("id-email"));
+  };
+
+  // last used: the provider used last leads; picking another one tags it for next visit, without moving buttons now
+  const last = lastProvider;
+  let going = state("");
+  const ordered = [
+    ...providers.filter((p) => p.id === last),
+    ...providers.filter((p) => p.id !== last),
+  ];
+  const choose = (id: string) => (going = id);
+  const provLabel = derived(
+    () => providers.find((p) => p.id === going)?.label ?? "",
+  );
+
+  // methods: one input, its rule set by the chosen factor
+  let fac = state("app");
+  let facCode = state("");
+  let trust = state(true);
+  let facDone = state(false);
+  const factor = derived(() => factors.find((f) => f.id === fac) ?? factors[0]);
+  const facValid = derived(() =>
+    new RegExp(factor.pattern).test(
+      fac === "backup"
+        ? facCode.trim().toUpperCase()
+        : facCode.replace(/\s/g, ""),
+    ),
+  );
+  const pickFactor = (id: string) => {
+    fac = id;
+    facCode = "";
+    facDone = false;
+    focusSoon("#" + ns("fac"));
+  };
+  const facTab = (on: boolean) =>
+    "flex flex-1 items-center justify-center gap-1.5 rounded-[calc(var(--radius)/1.5)] px-2 py-1.5 text-xs transition-colors " +
+    (on ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-fg");
+
+  // reset: email, check inbox, new password, done
+  let rs = state<"email" | "sent" | "new" | "done">("email");
+  let rsEmail = state("");
+  let rsErr = state("");
+  let npw = state("");
+  let npw2 = state("");
+  let showPw = state(false);
+  const ruleOk = (re: string) => new RegExp(re).test(npw);
+  const pwOk = derived(
+    () => pwRules.every((r) => ruleOk(r.re)) && npw === npw2,
+  );
+  const rsSend = () => {
+    if (!isEmail(rsEmail)) {
+      rsErr = "Enter the email you signed up with";
+      return;
+    }
+    rsErr = "";
+    rs = "sent";
+  };
+
+  // modal: native <dialog>, Escape and the close button both dismiss
+  let mSigned = state(false);
+  const openDlg = () => {
+    const d = document.getElementById(ns("dlg"));
+    if (d instanceof HTMLDialogElement) d.showModal();
+  };
+  const closeDlg = () => {
+    const d = document.getElementById(ns("dlg"));
+    if (d instanceof HTMLDialogElement) d.close();
+  };
+  const dlgSignIn = () => {
+    mSigned = true;
+    closeDlg();
+  };
+
+  // accounts: choose, remove, or add another
+  let kept = state(savedAccounts.map((a) => a.id));
+  let editingList = state(false);
+  let chosen = state("");
+  let another = state(false);
+  const accs = derived(() => savedAccounts.filter((a) => kept.includes(a.id)));
+  const forget = (id: string) => {
+    kept = kept.filter((x) => x !== id);
+    if (!kept.length) editingList = false;
+  };
+  const chosenName = derived(
+    () => savedAccounts.find((a) => a.id === chosen)?.name ?? "",
+  );
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    @if (variant === "passkey") {
+      <div [class]="card">
+        <div class="grid justify-items-center gap-3 text-center">
+          <span
+            class="bg-accent-soft text-accent grid size-12 place-items-center rounded-full"
+            ><icon name="lucide:fingerprint" class="size-6"
+          /></span>
+          <h2 class="text-xl font-semibold">Sign in to Acme</h2>
+          <p class="text-muted text-sm">
+            Use your face, fingerprint or screen lock. Nothing to type, nothing
+            to phish.
+          </p>
+        </div>
+        @if (pk === "done") {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center justify-center gap-2 p-3 text-sm font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="size-4" /> Signed in with your
+            passkey
+          </p>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-primary w-full"
+            [disabled]="pk === 'waiting'"
+            (click)="usePasskey()"
+          >
+            @if (pk === "waiting") {
+              <icon name="lucide:loader-circle" class="size-4 animate-spin" />
+              Confirm on your device…
+            } @else {
+              <icon name="lucide:key-round" class="size-4" /> Sign in with a
+              passkey
+            }
+          </button>
+        }
+        @if (pkPassword) {
+          <form class="grid gap-3" (submit.prevent)="pk = 'done'">
+            <label [class]="field"
+              ><span class="font-medium">Email</span
+              ><input
+                class="input"
+                type="email"
+                autocomplete="username webauthn"
+                required
+            /></label>
+            <label [class]="field"
+              ><span class="font-medium">Password</span
+              ><input
+                class="input"
+                type="password"
+                autocomplete="current-password"
+                required
+            /></label>
+            <button class="btn btn-ghost w-full">Sign in with password</button>
+          </form>
+        } @else {
+          <button
+            type="button"
+            class="text-muted hover:text-fg text-sm"
+            (click)="pkPassword = true"
+          >
+            Use a password instead
+          </button>
+        }
+      </div>
+    } @else if (variant === "identifier") {
+      <div [class]="card">
+        <div class="grid gap-1">
+          <div class="mb-3 flex items-center gap-2 font-bold">
+            <i [class]="logo"></i>Acme
+          </div>
+          <h2 class="text-xl font-semibold">Sign in</h2>
+          <p class="text-muted text-sm">
+            Start with your email. We'll send you the right way in.
+          </p>
+        </div>
+        @if (idStep === "email") {
+          <form class="grid gap-4" (submit.prevent)="idContinue()" novalidate>
+            <label [class]="field"
+              ><span class="font-medium">Work email</span
+              ><input
+                [id]="ns('id-email')"
+                class="input"
+                type="email"
+                placeholder="you@company.com"
+                autocomplete="email"
+                [value]="idEmail"
+                [aria-invalid]="String(!!idErr)"
+                (input)="idEmail = val($event)"
+              />
+              {{-- reserved line: an error appearing must not push the button --}}
+              <span class="text-danger min-h-4 text-xs" aria-live="polite">{{
+                idErr
+              }}</span>
+            </label>
+            <button class="btn btn-primary w-full">Continue</button>
+            <p class="text-muted text-xs">
+              Try <b class="text-fg">you@northwind.com</b> for single
+              sign-on.
+            </p>
+          </form>
+        } @else {
+          <div
+            class="rounded-theme border-border flex items-center gap-2 border px-3 py-2 text-sm"
+          >
+            <icon name="lucide:circle-user" class="text-muted size-4" />
+            <span class="min-w-0 flex-1 truncate">{{ idEmail }}</span>
+            <button
+              type="button"
+              class="text-accent text-xs font-medium"
+              (click)="idBack()"
+            >
+              Change
+            </button>
+          </div>
+          @if (idStep === "sso") {
+            <div class="grid gap-3" data-sso>
+              <p class="text-muted text-sm">
+                Your organisation signs in with
+                <b class="text-fg">{{ idp }}</b>.
+              </p>
+              <button type="button" class="btn btn-primary w-full">
+                <icon name="lucide:building-2" class="size-4" /> Continue with
+                {{ idp }}
+              </button>
+            </div>
+          } @else {
+            <form class="grid gap-4" (submit.prevent)="(0)">
+              <label [class]="field"
+                ><span class="flex justify-between font-medium"
+                  >Password<a
+                    href="#"
+                    class="text-muted hover:text-fg font-normal"
+                    >Forgot?</a
+                  ></span
+                ><input
+                  [id]="ns('id-pw')"
+                  class="input"
+                  type="password"
+                  autocomplete="current-password"
+              /></label>
+              <button class="btn btn-primary w-full">Sign in</button>
+            </form>
+          }
+        }
+      </div>
+    } @else if (variant === "lastused") {
+      <div [class]="card">
+        <div class="grid justify-items-center gap-3 text-center">
+          <i class="bg-fg size-10 rounded-[calc(var(--radius)/1.5)]"></i>
+          <h2 class="text-xl font-semibold">Log in to Acme</h2>
+        </div>
+        <div class="grid gap-2.5">
+          @for (p of ordered; track p.id) {
+            <button
+              type="button"
+              [class]="
+                'btn relative w-full ' + ($first ? 'btn-primary' : 'btn-ghost')
+              "
+              [data-provider]="p.id"
+              [aria-describedby]="p.id === last ? ns('last') : undefined"
+              (click)="choose(p.id)"
+            >
+              @if (p.id === "sso") {
+                <icon name="lucide:key-round" class="size-4" />
+              } @else {
+                <b class="w-4 text-center">{{ p.mark }}</b>
+              }
+              Continue with {{ p.label }}
+              @if (p.id === last) {
+                <span
+                  [id]="ns('last')"
+                  class="bg-surface text-fg border-border absolute -top-2 right-3 rounded-full border px-2 text-[11px] leading-4 font-medium"
+                  >Last used</span
+                >
+              }
+            </button>
+          }
+        </div>
+        <p class="text-muted text-center text-sm" aria-live="polite">
+          @if (going) {
+            Continuing with {{ provLabel }}… It'll lead next time.
+          } @else {
+            Don't have an account?
+            <a href="#" class="text-fg font-medium underline">Sign up</a>
+          }
+        </p>
+      </div>
+    } @else if (variant === "methods") {
+      <div [class]="card">
+        <div class="grid gap-1">
+          <h2 class="text-xl font-semibold">Two-step verification</h2>
+          <p class="text-muted text-sm">Pick how you'll confirm it's you.</p>
+        </div>
+        <div
+          class="bg-surface-2 rounded-theme flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Verification method"
+        >
+          @for (f of factors; track f.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(fac === f.id)"
+              [class]="facTab(fac === f.id)"
+              (click)="pickFactor(f.id)"
+            >
+              @if (f.icon === "app") {
+                <icon name="lucide:smartphone" class="size-3.5" />
+              } @else if (f.icon === "sms") {
+                <icon name="lucide:message-square" class="size-3.5" />
+              } @else {
+                <icon name="lucide:life-buoy" class="size-3.5" />
+              }
+              <span class="@max-md:sr-only">{{ f.label }}</span>
+            </button>
+          }
+        </div>
+        @if (facDone) {
+          <p
+            class="bg-success-soft text-success rounded-theme flex items-center gap-2 p-3 text-sm font-medium"
+            role="status"
+          >
+            <icon name="lucide:shield-check" class="size-4" /> Verified{{
+              trust ? ". We won't ask again on this device for 30 days." : "."
+            }}
+          </p>
+        } @else {
+          <form class="grid gap-4" (submit.prevent)="facDone = facValid">
+            <label [class]="field"
+              ><span class="font-medium">{{ factor.label }} code</span
+              ><input
+                [id]="ns('fac')"
+                class="input num text-center tracking-[0.3em]"
+                [placeholder]="factor.placeholder"
+                [inputmode]="fac === 'backup' ? 'text' : 'numeric'"
+                autocomplete="one-time-code"
+                [value]="facCode"
+                (input)="facCode = val($event)"
+              /><span class="text-muted text-xs">{{ factor.hint }}</span></label
+            >
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                [checked]="trust"
+                (change)="trust = !trust"
+              />
+              Trust this device for 30 days
+            </label>
+            <button class="btn btn-primary w-full" [disabled]="!facValid">
+              Verify
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "reset") {
+      <div [class]="card">
+        @if (rs === "email") {
+          <div class="grid gap-1">
+            <h2 class="text-xl font-semibold">Reset your password</h2>
+            <p class="text-muted text-sm">
+              We'll email you a link to choose a new one.
+            </p>
+          </div>
+          <form class="grid gap-4" (submit.prevent)="rsSend()" novalidate>
+            <label [class]="field"
+              ><span class="font-medium">Email</span
+              ><input
+                class="input"
+                type="email"
+                autocomplete="email"
+                [value]="rsEmail"
+                [aria-invalid]="String(!!rsErr)"
+                (input)="rsEmail = val($event)"
+              />
+              {{-- reserved line: an error appearing must not push the button --}}
+              <span class="text-danger min-h-4 text-xs" aria-live="polite">{{
+                rsErr
+              }}</span>
+            </label>
+            <button class="btn btn-primary w-full">Send reset link</button>
+          </form>
+        } @else if (rs === "sent") {
+          <div class="grid justify-items-center gap-3 text-center">
+            <span
+              class="bg-accent-soft text-accent grid size-12 place-items-center rounded-full"
+              ><icon name="lucide:mail-check" class="size-6"
+            /></span>
+            <h2 class="text-xl font-semibold">Check your email</h2>
+            <p class="text-muted text-sm">
+              The link to reset the password for
+              <b class="text-fg">{{ rsEmail }}</b> expires in an hour.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost w-full"
+            (click)="rs = 'new'"
+          >
+            Open the link (demo)
+          </button>
+        } @else if (rs === "new") {
+          <h2 class="text-xl font-semibold">Choose a new password</h2>
+          <form
+            class="grid gap-4"
+            (submit.prevent)="rs = pwOk ? 'done' : 'new'"
+          >
+            <label [class]="field"
+              ><span class="font-medium">New password</span>
+              <span class="relative flex">
+                <input
+                  class="input pr-10"
+                  [type]="showPw ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  [value]="npw"
+                  [aria-describedby]="ns('rules')"
+                  (input)="npw = val($event)"
+                />
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg absolute inset-y-0 right-0 grid w-10 place-items-center"
+                  [aria-label]="showPw ? 'Hide password' : 'Show password'"
+                  [aria-pressed]="String(showPw)"
+                  (click)="showPw = !showPw"
+                >
+                  @if (showPw) {
+                    <icon name="lucide:eye-off" class="size-4" />
+                  } @else {
+                    <icon name="lucide:eye" class="size-4" />
+                  }
+                </button>
+              </span>
+            </label>
+            <ul [id]="ns('rules')" class="grid gap-1 text-sm">
+              @for (r of pwRules; track r.id) {
+                <li
+                  [class]="
+                    'flex items-center gap-2 ' +
+                    (ruleOk(r.re) ? 'text-success' : 'text-muted')
+                  "
+                  [data-ok]="String(ruleOk(r.re))"
+                >
+                  @if (ruleOk(r.re)) {
+                    <icon name="lucide:circle-check" class="size-4" />
+                  } @else {
+                    <icon name="lucide:circle" class="size-4" />
+                  }
+                  {{ r.label }}
+                </li>
+              }
+            </ul>
+            <label [class]="field"
+              ><span class="font-medium">Confirm password</span
+              ><input
+                class="input"
+                [type]="showPw ? 'text' : 'password'"
+                autocomplete="new-password"
+                [value]="npw2"
+                (input)="npw2 = val($event)"
+              />
+              @if (npw2 && npw2 !== npw) {
+                <span class="text-danger text-xs">Passwords don't match</span>
+              }
+            </label>
+            <button class="btn btn-primary w-full" [disabled]="!pwOk">
+              Update password
+            </button>
+          </form>
+        } @else {
+          <div class="grid justify-items-center gap-3 text-center">
+            <span
+              class="bg-success-soft text-success grid size-12 place-items-center rounded-full"
+              ><icon name="lucide:check" class="size-6"
+            /></span>
+            <h2 class="text-xl font-semibold">Password updated</h2>
+            <p class="text-muted text-sm">
+              You're signed in, and other devices were signed out.
+            </p>
+          </div>
+        }
+      </div>
+    } @else if (variant === "modal") {
+      <article
+        class="card relative mx-auto grid max-w-2xl gap-4 overflow-hidden p-8 @max-md:p-6"
+      >
+        <p class="eyebrow">Field notes</p>
+        <h2 class="t-h3">What we learned shipping weekly for a year</h2>
+        <p class="muted">
+          Shipping every week sounds like a pace problem. It turned out to be a
+          scoping problem: the teams that kept it up cut work into pieces small
+          enough to finish, and wrote down what they left out.
+        </p>
+        @if (mSigned) {
+          <p class="muted">
+            The second habit was boring on purpose: one release checklist, read
+            out loud, every Thursday at four.
+          </p>
+        } @else {
+          <div
+            class="from-surface/0 to-surface pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b"
+          ></div>
+          <div
+            class="relative grid justify-items-center gap-2 pt-6 text-center"
+          >
+            <p class="font-medium">Sign in to keep reading</p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [aria-controls]="ns('dlg')"
+              (click)="openDlg()"
+            >
+              Sign in
+            </button>
+          </div>
+        }
+      </article>
+      <dialog
+        [id]="ns('dlg')"
+        class="card text-fg m-auto w-[min(380px,calc(100vw-2rem))] gap-5 p-6 shadow-xl backdrop:bg-black/50 open:grid"
+        [aria-labelledby]="ns('dlg-t')"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div class="grid gap-1">
+            <h3 [id]="ns('dlg-t')" class="text-lg font-semibold">
+              Welcome back
+            </h3>
+            <p class="text-muted text-sm">Sign in to finish the article.</p>
+          </div>
+          <button
+            type="button"
+            class="text-muted hover:text-fg grid size-8 place-items-center"
+            aria-label="Close"
+            (click)="closeDlg()"
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <form class="grid gap-4" (submit.prevent)="dlgSignIn()">
+          <label [class]="field"
+            ><span class="font-medium">Email</span
+            ><input
+              class="input"
+              type="email"
+              autocomplete="email"
+              placeholder="you@company.com"
+              required
+          /></label>
+          <button class="btn btn-primary w-full">Continue</button>
+        </form>
+      </dialog>
+    } @else {
+      {{-- accounts --}}
+      <div [class]="card">
+        <div class="grid justify-items-center gap-2 text-center">
+          <i class="bg-fg size-10 rounded-[calc(var(--radius)/1.5)]"></i>
+          <h2 class="text-xl font-semibold">
+            {{ editingList ? "Remove an account" : "Choose an account" }}
+          </h2>
+          <p class="text-muted text-sm" role="status">
+            @if (chosen) {
+              Signing in as <b class="text-fg">{{ chosenName }}</b>…
+            } @else {
+              to continue to Acme
+            }
+          </p>
+        </div>
+        <ul class="divide-border border-border rounded-theme divide-y border">
+          @for (a of accs; track a.id) {
+            <li class="flex items-center gap-3 p-3">
+              <span
+                class="bg-accent-soft text-accent grid size-9 flex-none place-items-center rounded-full text-sm font-bold"
+                >{{ initials(a.name) }}</span
+              >
+              <span class="grid min-w-0 flex-1 leading-tight">
+                <b class="truncate text-sm">{{ a.name }}</b>
+                <span class="text-muted truncate text-xs">{{ a.email }}</span>
+              </span>
+              @if (editingList) {
+                <button
+                  type="button"
+                  class="text-danger text-sm font-medium"
+                  [aria-label]="'Remove ' + a.email"
+                  (click)="forget(a.id)"
+                >
+                  Remove
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-ghost py-1 text-sm"
+                  [aria-label]="'Continue as ' + a.name"
+                  (click)="chosen = a.id"
+                >
+                  Continue
+                </button>
+              }
+            </li>
+          }
+          @if (another) {
+            <li class="p-3">
+              <form class="flex gap-2" (submit.prevent)="another = false">
+                <input
+                  class="input"
+                  type="email"
+                  placeholder="you@company.com"
+                  aria-label="Email"
+                  required
+                />
+                <button class="btn btn-primary">Next</button>
+              </form>
+            </li>
+          } @else {
+            <li>
+              <button
+                type="button"
+                class="hover:bg-surface-2 flex w-full items-center gap-3 p-3 text-left text-sm"
+                (click)="another = true"
+              >
+                <span
+                  class="border-border grid size-9 place-items-center rounded-full border border-dashed"
+                  ><icon name="lucide:plus" class="size-4"
+                /></span>
+                Use another account
+              </button>
+            </li>
+          }
+        </ul>
+        @if (accs.length) {
+          <button
+            type="button"
+            class="text-muted hover:text-fg justify-self-center text-sm"
+            (click)="editingList = !editingList"
+          >
+            {{ editingList ? "Done" : "Remove an account" }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+</section>

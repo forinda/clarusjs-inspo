@@ -1,0 +1,211 @@
+<script lang="ts">
+  // Colour field: preset swatches for the common case, a hex field that accepts 3 or 6 digits with or without #,
+  // hue and lightness sliders for the in-between, and a live preview of the label with its text-contrast ratio.
+  import { swatches } from "~/data/inputs.ts";
+
+  let hex = state(swatches[5]);
+  let draft = state(swatches[5].slice(1));
+  let name = state("Billing");
+  const rgb = (h: string) =>
+    [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (h: string) => {
+    const [r, g, b] = rgb(h).map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: number, b: number) =>
+    (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const onWhite = derived(() => ratio(lum(hex), 1));
+  const onBlack = derived(() => ratio(lum(hex), 0));
+  const ink = derived(() => (onWhite >= onBlack ? "#ffffff" : "#000000"));
+  const best = derived(() => Math.max(onWhite, onBlack));
+  const verdict = derived(() =>
+    best >= 4.5 ? "AA text" : best >= 3 ? "AA large only" : "Too low",
+  );
+  // hsl round trip for the sliders
+  const toHsl = (h: string) => {
+    const [r, g, b] = rgb(h).map((v) => v / 255);
+    const mx = Math.max(r, g, b),
+      mn = Math.min(r, g, b),
+      l = (mx + mn) / 2;
+    if (mx === mn) return { h: 0, s: 0, l: l * 100 };
+    const d = mx - mn;
+    const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const hh =
+      mx === r
+        ? (g - b) / d + (g < b ? 6 : 0)
+        : mx === g
+          ? (b - r) / d + 2
+          : (r - g) / d + 4;
+    return { h: hh * 60, s: s * 100, l: l * 100 };
+  };
+  const fromHsl = (h: number, s: number, l: number) => {
+    s /= 100;
+    l /= 100;
+    const k = (n: number) => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n: number) =>
+      l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return (
+      "#" +
+      [f(0), f(8), f(4)]
+        .map((x) =>
+          Math.round(x * 255)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")
+    );
+  };
+  const hsl = derived(() => toHsl(hex));
+  const set = (h: string) => {
+    hex = h;
+    draft = h.slice(1);
+  };
+  const onHex = (e: Event) => {
+    const v = (e.target as HTMLInputElement).value
+      .replace(/[^0-9a-f]/gi, "")
+      .toLowerCase()
+      .slice(0, 6);
+    draft = v;
+    if (v.length === 6) hex = "#" + v;
+    else if (v.length === 3)
+      hex =
+        "#" +
+        v
+          .split("")
+          .map((c) => c + c)
+          .join("");
+  };
+  const valid = derived(() => draft.length === 3 || draft.length === 6);
+  const onHue = (e: Event) =>
+    set(
+      fromHsl(
+        +(e.target as HTMLInputElement).value,
+        Math.max(hsl.s, 40),
+        hsl.l,
+      ),
+    );
+  const onLight = (e: Event) =>
+    set(
+      fromHsl(
+        hsl.h,
+        Math.max(hsl.s, 40),
+        +(e.target as HTMLInputElement).value,
+      ),
+    );
+  const sw = (c: string) =>
+    "size-8 rounded-full ring-offset-2 ring-offset-bg transition-shadow " +
+    (c === hex ? "ring-2 ring-fg" : "hover:ring-2 hover:ring-border");
+  const hueVal = derived(() => Math.round(hsl.h));
+  const lightVal = derived(() => Math.round(hsl.l));
+  const r1 = derived(() => onWhite.toFixed(1));
+  const r2 = derived(() => onBlack.toFixed(1));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] gap-5 border p-6"
+>
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-step-1 font-semibold">Edit label</h3>
+    <span
+      class="rounded-full px-3 py-1 text-sm font-medium"
+      [style.background]="hex"
+      [style.color]="ink"
+      data-preview
+      >{{ name || "Label" }}</span
+    >
+  </div>
+  <label class="grid gap-1.5">
+    <span class="text-sm font-medium">Name</span>
+    <input class="input" [(value)]="name" />
+  </label>
+  <div class="grid gap-2">
+    <span class="text-sm font-medium">Colour</span>
+    <div
+      class="flex flex-wrap gap-2"
+      role="radiogroup"
+      aria-label="Preset colours"
+    >
+      @for (c of swatches; track c) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="c === hex"
+          [aria-label]="c"
+          [class]="sw(c)"
+          [style.background]="c"
+          (click)="set(c)"
+        ></button>
+      }
+    </div>
+  </div>
+  <div
+    class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm"
+  >
+    <span class="text-muted">Hue</span>
+    <input
+      type="range"
+      min="0"
+      max="359"
+      [value]="hueVal"
+      (input)="onHue($event)"
+      aria-label="Hue"
+      class="w-full accent-[var(--color-accent)]"
+    />
+    <span class="text-muted">Light</span>
+    <input
+      type="range"
+      min="15"
+      max="85"
+      [value]="lightVal"
+      (input)="onLight($event)"
+      aria-label="Lightness"
+      class="w-full accent-[var(--color-accent)]"
+    />
+    <span class="text-muted">Hex</span>
+    <div
+      [class]="
+        'rounded-theme bg-surface flex items-center border ' +
+        (valid ? 'border-border' : 'border-danger')
+      "
+    >
+      <span class="text-muted pl-3">#</span>
+      <input
+        class="min-w-0 flex-1 bg-transparent px-1 py-1.5 font-mono uppercase outline-none"
+        maxlength="7"
+        [value]="draft"
+        (input)="onHex($event)"
+        aria-label="Hex colour"
+        data-hex
+      />
+      <span
+        class="mr-2 size-5 flex-none rounded"
+        [style.background]="hex"
+      ></span>
+    </div>
+  </div>
+  <p
+    class="bg-surface rounded-theme flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+    aria-live="polite"
+  >
+    <span
+      >Text contrast
+      <b class="tabular-nums">{{ ink === "#ffffff" ? r1 : r2 }}:1</b> with
+      {{ ink === "#ffffff" ? "white" : "black" }}</span
+    >
+    <b
+      [class]="
+        best >= 4.5
+          ? 'text-success'
+          : best >= 3
+            ? 'text-warning'
+            : 'text-danger'
+      "
+      data-verdict
+      >{{ verdict }}</b
+    >
+  </p>
+</div>

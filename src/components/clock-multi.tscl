@@ -1,0 +1,157 @@
+<script lang="ts">
+  // Several named timers at once, as a kitchen or a smart speaker keeps them: add from presets or a custom
+  // length, each drains its own bar, the list sorts by what finishes first, and finished ones say so until cleared.
+  import { browser } from "clarusjs/runtime";
+  import { kitchenPresets } from "~/data/clocks.ts";
+  import { stopwatch } from "~/lib/clock.ts";
+
+  type T = {
+    id: number;
+    label: string;
+    total: number;
+    endAt: number;
+    rest: number;
+  };
+  let timers = state<T[]>([]);
+  let now = state(0);
+  let n = state(1);
+  let custom = state(12);
+  const live = derived(() => timers.some((t) => t.endAt > 0));
+  effect(() => {
+    if (!browser || !live) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 250);
+    return () => clearInterval(id);
+  });
+  const left = (t: T) => (t.endAt > 0 ? Math.max(0, t.endAt - now) : t.rest);
+  const sorted = derived(() => [...timers].sort((a, b) => left(a) - left(b)));
+  const add = (label: string, min: number) => {
+    const t = Date.now();
+    now = t;
+    timers = [
+      ...timers,
+      {
+        id: n,
+        label,
+        total: min * 60000,
+        endAt: t + min * 60000,
+        rest: min * 60000,
+      },
+    ];
+    n = n + 1;
+  };
+  const addCustom = () => add("Timer " + n, Math.max(1, Math.min(180, custom)));
+  const toggle = (id: number) => {
+    const t = Date.now();
+    now = t;
+    timers = timers.map((x) =>
+      x.id !== id
+        ? x
+        : x.endAt > 0
+          ? { ...x, rest: Math.max(0, x.endAt - t), endAt: 0 }
+          : { ...x, endAt: t + x.rest },
+    );
+  };
+  const plus = (id: number) => {
+    timers = timers.map((x) =>
+      x.id !== id
+        ? x
+        : x.endAt > 0
+          ? {
+              ...x,
+              endAt: Math.max(x.endAt, now) + 60000,
+              total: x.total + 60000,
+            }
+          : { ...x, rest: x.rest + 60000, total: x.total + 60000 },
+    );
+  };
+  const remove = (id: number) => (timers = timers.filter((x) => x.id !== id));
+  const done = (t: T) => left(t) <= 0;
+  const pct = (t: T) => (left(t) / t.total) * 100 + "%";
+  const row = (t: T) =>
+    "grid gap-2 rounded-theme border p-3 transition-colors " +
+    (done(t) ? "border-success bg-success-soft" : "border-border bg-surface");
+  const onCustom = (e: Event) =>
+    (custom = +(e.target as HTMLInputElement).value || 1);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] gap-5 border p-5 @max-2xl:grid-cols-1"
+>
+  <div class="grid content-start gap-3">
+    <p class="text-sm font-semibold">Add a timer</p>
+    <div class="flex flex-wrap gap-2">
+      @for (p of kitchenPresets; track p.label) {
+        <button type="button" class="chip" (click)="add(p.label, p.min)">
+          {{ p.label }} · {{ p.min }} min
+        </button>
+      }
+    </div>
+    <div class="flex gap-2">
+      <input
+        type="number"
+        min="1"
+        max="180"
+        class="input w-20 flex-none"
+        aria-label="Minutes"
+        [value]="custom"
+        (input)="onCustom($event)"
+      />
+      <button type="button" class="btn flex-1" (click)="addCustom()">
+        Add {{ custom }} min
+      </button>
+    </div>
+  </div>
+  <div class="grid content-start gap-2">
+    @if (!timers.length) {
+      <p class="text-muted bg-surface rounded-theme p-6 text-center text-sm">
+        No timers. Start one: they run side by side, soonest first.
+      </p>
+    }
+    <ul class="grid gap-2" aria-live="polite">
+      @for (t of sorted; track t.id) {
+        <li [class]="row(t)">
+          <div class="flex items-center gap-3">
+            <b class="min-w-0 flex-1 truncate">{{ t.label }}</b>
+            <span class="text-step-1 font-semibold tabular-nums">{{
+              done(t) ? "Done" : stopwatch(left(t))
+            }}</span>
+          </div>
+          <div class="bg-surface-2 h-1.5 overflow-hidden rounded-full">
+            <div
+              [class]="
+                'h-full ' +
+                (done(t) ? 'bg-success' : t.endAt ? 'bg-accent' : 'bg-muted')
+              "
+              [style.width]="pct(t)"
+            ></div>
+          </div>
+          <div class="flex gap-2 text-sm">
+            @if (!done(t)) {
+              <button
+                type="button"
+                class="btn px-2 py-1"
+                (click)="toggle(t.id)"
+              >
+                {{ t.endAt ? "Pause" : "Resume" }}
+              </button>
+              <button type="button" class="btn px-2 py-1" (click)="plus(t.id)">
+                +1 min
+              </button>
+            }
+            <button
+              type="button"
+              class="btn ml-auto px-2 py-1"
+              [aria-label]="'Remove ' + t.label"
+              (click)="remove(t.id)"
+            >
+              <icon name="lucide:x" class="size-4" />{{
+                done(t) ? "Clear" : ""
+              }}
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  </div>
+</div>

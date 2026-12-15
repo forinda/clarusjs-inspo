@@ -1,0 +1,72 @@
+<script lang="ts">
+  import { guide } from "~/data/wayfinding.ts";
+  // Docs pager (Stripe, MDN, Vercel docs): Previous and Next as cards naming the page and its section, plus
+  // where you are in the guide, so the bottom of a page is a way on rather than a dead end.
+  let at = state(3);
+  const page = derived(() => guide[at]);
+  const prevP = derived(() => (at > 0 ? guide[at - 1] : null));
+  const nextP = derived(() => (at < guide.length - 1 ? guide[at + 1] : null));
+  const pct = derived(() => ((at + 1) / guide.length) * 100 + "%");
+  const card =
+    "rounded-theme border-border hover:border-accent group grid min-w-0 gap-0.5 border p-4 transition-colors";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-6 border p-6"
+>
+  <article class="grid gap-2">
+    <p class="text-accent text-xs font-semibold tracking-wide uppercase">
+      {{ page.section }}
+    </p>
+    <h3 class="t-h2" data-title>{{ page.title }}</h3>
+    <p class="text-muted">{{ page.lede }}</p>
+    <div class="bg-surface-2 rounded-theme mt-2 h-24"></div>
+  </article>
+  <div class="grid gap-2">
+    <div class="text-muted flex justify-between text-xs">
+      <span>Guide progress</span
+      ><span class="num">Page {{ at + 1 }} of {{ guide.length }}</span>
+    </div>
+    <div class="bg-surface-2 h-1 overflow-hidden rounded-full">
+      <div
+        class="bg-accent h-full transition-[width]"
+        [style]="'width:' + pct"
+      ></div>
+    </div>
+  </div>
+  <nav
+    aria-label="Previous and next page"
+    class="grid grid-cols-2 gap-3 @max-md:grid-cols-1"
+  >
+    @if (prevP) {
+      <button
+        type="button"
+        [class]="card + ' text-left'"
+        (click)="at = at - 1"
+        data-prev
+      >
+        <span class="text-muted flex items-center gap-1 text-xs"
+          ><icon name="lucide:arrow-left" class="size-3.5" />Previous ·
+          {{ prevP.section }}</span
+        >
+        <b class="group-hover:text-accent truncate">{{ prevP.title }}</b>
+      </button>
+    } @else {
+      <span></span>
+    }
+    @if (nextP) {
+      <button
+        type="button"
+        [class]="card + ' text-right'"
+        (click)="at = at + 1"
+        data-next
+      >
+        <span class="text-muted flex items-center justify-end gap-1 text-xs"
+          >Next · {{ nextP.section
+          }}<icon name="lucide:arrow-right" class="size-3.5"
+        /></span>
+        <b class="group-hover:text-accent truncate">{{ nextP.title }}</b>
+      </button>
+    }
+  </nav>
+</div>

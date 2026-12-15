@@ -1,0 +1,1937 @@
+<script lang="ts">
+  import {
+    pathStarts,
+    pathNext,
+    livePages,
+    liveSources,
+    touchChannels,
+    touchPaths,
+    attrModels,
+    geoTiles,
+    nbCells,
+    dashTiles,
+    topPlans,
+    treeNodes,
+    fcActual,
+    fcTarget,
+    fcHorizons,
+    askAnswers,
+    catMetrics,
+    heatClicks,
+    heatRage,
+    heatReach,
+    heatModes,
+    sessionList,
+    sessionEvents,
+  } from "~/data/analytics.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  import { browser } from "clarusjs/runtime";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "paths", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => "an-" + uid + "-" + s;
+
+  const rnd = (i: number, s: number) => {
+    const r = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453;
+    return r - Math.floor(r);
+  };
+  const num = (n: number) => Math.round(n).toLocaleString("en-US");
+  const sum = (a: number[]) => a.reduce((t, v) => t + v, 0);
+  const pctOf = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+  const w = (n: number) => Math.max(0, Math.min(100, n)) + "%";
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const chip = (on: boolean) =>
+    "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border text-muted hover:border-fg/40 hover:text-fg");
+  const signed = (d: number, digits = 1) =>
+    (d >= 0 ? "+" : "−") + Math.abs(d).toFixed(digits);
+  const tone = (good: boolean) => (good ? "text-success" : "text-danger");
+  const spark = (pts: number[], wd: number, ht: number) => {
+    const lo = Math.min(...pts);
+    const hi = Math.max(...pts);
+    return pts
+      .map(
+        (v, i) =>
+          (i ? "L" : "M") +
+          ((i / (pts.length - 1)) * wd).toFixed(1) +
+          " " +
+          (ht - 2 - ((v - lo) / (hi - lo || 1)) * (ht - 4)).toFixed(1),
+      )
+      .join(" ");
+  };
+
+  // ---------- paths: pick a starting page, then follow one step at a time ----------
+  let p1 = state("/");
+  let p2 = state("/pricing");
+  const next1 = derived(() => pathNext[p1] ?? []);
+  const next2 = derived(() => (p2 ? (pathNext[p2] ?? []) : []));
+  const n1 = derived(() => pathStarts.find((s) => s.page === p1)?.n ?? 0);
+  const n2 = derived(() => next1.find((s) => s.page === p2)?.n ?? 0);
+  const left = (parent: number, rows: { n: number }[]) =>
+    parent - sum(rows.map((r) => r.n));
+  const pickStart = (p: string) => {
+    p1 = p;
+    p2 = "";
+  };
+  const pathRow = (on: boolean) =>
+    "relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-theme border px-3 py-2 text-left text-xs transition-colors " +
+    (on
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border bg-surface hover:border-fg/40");
+  const pathMax = sum(pathStarts.map((s) => s.n));
+
+  // ---------- realtime: a per-minute bar chart that ticks ----------
+  let liveBars = state(
+    Array.from({ length: 30 }, (_, i) => 22 + Math.round(rnd(i, 3) * 30)),
+  );
+  let livePaused = state(false);
+  let liveTick = state(0);
+  // ponytail: simulated feed, one new minute every 2s; a real one would stream from the collector
+  effect(() => {
+    if (!browser || variant !== "realtime") return;
+    const t = setInterval(() => {
+      if (livePaused) return;
+      liveTick = liveTick + 1;
+      liveBars = [
+        ...liveBars.slice(1),
+        18 + Math.round(rnd(liveTick + 30, 3) * 36),
+      ];
+    }, 2000);
+    return () => clearInterval(t);
+  });
+  const liveTotal = derived(() => Math.round(sum(liveBars) * 0.42));
+  const liveMax = derived(() => Math.max(...liveBars));
+  const liveNow = derived(() => liveBars[liveBars.length - 1]);
+  const liveBarCls = (i: number) =>
+    "flex-1 rounded-t-sm transition-[height] duration-500 " +
+    (i === 29 ? "bg-accent" : "bg-accent/45");
+  const srcShare = [0.41, 0.27, 0.19, 0.13];
+  const srcDot = ["bg-accent", "bg-accent-2", "bg-accent-3", "bg-accent-4"];
+
+  // ---------- attribution: switch the model, credit moves between channels ----------
+  let model = state("last");
+  const weights = (len: number, m: string) => {
+    if (len === 1) return [1];
+    if (m === "first") return [1, ...Array(len - 1).fill(0)];
+    if (m === "last") return [...Array(len - 1).fill(0), 1];
+    if (m === "linear") return Array(len).fill(1 / len);
+    if (m === "decay") {
+      const raw = Array.from({ length: len }, (_, i) => 2 ** i);
+      return raw.map((v) => v / sum(raw));
+    }
+    if (len === 2) return [0.5, 0.5];
+    return [0.4, ...Array(len - 2).fill(0.2 / (len - 2)), 0.4];
+  };
+  const creditFor = (m: string) => {
+    const c: Record<string, number> = {};
+    for (const ch of touchChannels) c[ch] = 0;
+    for (const { path, n } of touchPaths) {
+      const ws = weights(path.length, m);
+      path.forEach((ch, i) => (c[ch] += n * ws[i]));
+    }
+    return c;
+  };
+  const baseCredit = creditFor("last");
+  const credit = derived(() => creditFor(model));
+  const attrTotal = sum(touchPaths.map((p) => p.n));
+  const attrMax = derived(() => Math.max(...Object.values(credit)));
+  const modelHint = derived(
+    () => attrModels.find((m) => m.id === model)?.hint ?? "",
+  );
+  const attrDelta = (ch: string) => credit[ch] - baseCredit[ch];
+  const attrDeltaCls = (ch: string) =>
+    Math.abs(attrDelta(ch)) < 1 ? "text-muted" : tone(attrDelta(ch) > 0);
+  const attrDeltaTxt = (ch: string) =>
+    Math.abs(attrDelta(ch)) < 1 ? "—" : signed(attrDelta(ch), 0);
+
+  // ---------- geo: tile map, metric switch, select a country ----------
+  let geoMetric = state("users");
+  let geoSel = state("GB");
+  const geoVal = (t: { users: number; rev: number }) =>
+    geoMetric === "users" ? t.users : t.rev;
+  const geoMax = derived(() => Math.max(...geoTiles.map(geoVal)));
+  const geoTotal = derived(() => sum(geoTiles.map(geoVal)));
+  const geoFmt = (v: number) =>
+    geoMetric === "users" ? num(v) : "€" + num(v) + "k";
+  const geoShade = (t: { users: number; rev: number }) =>
+    Math.round(10 + 80 * Math.sqrt(geoVal(t) / geoMax));
+  const tileStyle = (t: { c: number; r: number; users: number; rev: number }) =>
+    "grid-column:" +
+    (t.c + 1) +
+    ";grid-row:" +
+    (t.r + 1) +
+    ";background:color-mix(in oklch, var(--accent) " +
+    geoShade(t) +
+    "%, var(--surface))";
+  const tileCls = (t: { code: string; users: number; rev: number }) =>
+    "grid aspect-square place-items-center rounded-[calc(var(--radius)/2)] text-step-xs font-semibold transition-shadow " +
+    (geoShade(t) > 65 ? "text-on-accent " : "text-fg ") +
+    (geoSel === t.code ? "ring-2 ring-fg ring-offset-2 ring-offset-bg" : "");
+  const geoRank = derived(() =>
+    [...geoTiles].sort((a, b) => geoVal(b) - geoVal(a)),
+  );
+  const geoTop = derived(() => geoRank.slice(0, 6));
+  const geoCur = derived(() => geoTiles.find((t) => t.code === geoSel)!);
+  const geoPos = derived(() => geoRank.findIndex((t) => t.code === geoSel) + 1);
+
+  // ---------- notebook: prose and charts in one document, edit in place ----------
+  type Cell = (typeof nbCells)[number];
+  let cells = state<Cell[]>(nbCells);
+  let editing = state("");
+  let draft = state("");
+  let folded = state<string[]>([]);
+  const editCell = (c: Cell) => {
+    editing = c.id;
+    draft = c.body;
+  };
+  const saveCell = () => {
+    cells = cells.map((c) => (c.id === editing ? { ...c, body: draft } : c));
+    editing = "";
+  };
+  const addNote = () => {
+    const nid = "n" + cells.length;
+    cells = [...cells, { id: nid, kind: "text", body: "" }];
+    editing = nid;
+    draft = "";
+  };
+  const fold = (cid: string) =>
+    (folded = folded.includes(cid)
+      ? folded.filter((x) => x !== cid)
+      : [...folded, cid]);
+  const cellSeries = (c: Cell) => ("series" in c ? (c.series ?? []) : []);
+  const cellValue = (c: Cell) => ("value" in c ? (c.value ?? "") : "");
+  const draftIn = (e: Event) =>
+    (draft = (e.target as HTMLTextAreaElement).value);
+
+  // ---------- dashgrid: edit mode, drag or move tiles, resize ----------
+  type Tile = (typeof dashTiles)[number];
+  let tiles = state<Tile[]>(dashTiles);
+  let dashEdit = state(false);
+  let dragId = state("");
+  const spanCls = (t: Tile) =>
+    "rounded-theme border bg-surface grid content-start gap-2 p-3 transition-colors @max-3xl:col-span-1 " +
+    (t.w === 3 ? "col-span-3 " : t.w === 2 ? "col-span-2 " : "col-span-1 ") +
+    (dashEdit ? "border-dashed border-accent " : "border-border ") +
+    (dragId === t.id ? "opacity-50" : "");
+  const moveTile = (tid: string, d: number) => {
+    const i = tiles.findIndex((t) => t.id === tid);
+    const j = i + d;
+    if (j < 0 || j >= tiles.length) return;
+    const next = [...tiles];
+    [next[i], next[j]] = [next[j], next[i]];
+    tiles = next;
+  };
+  const resize = (tid: string, wd: number) =>
+    (tiles = tiles.map((t) => (t.id === tid ? { ...t, w: wd } : t)));
+  const dropOn = (e: DragEvent, tid: string) => {
+    e.preventDefault();
+    if (!dragId || dragId === tid) return;
+    const from = tiles.find((t) => t.id === dragId)!;
+    const rest = tiles.filter((t) => t.id !== dragId);
+    const at = rest.findIndex((t) => t.id === tid);
+    tiles = [...rest.slice(0, at), from, ...rest.slice(at)];
+    dragId = "";
+  };
+  const allow = (e: DragEvent) => e.preventDefault();
+  const widths = [1, 2, 3];
+  const sizeLabel = ["S", "M", "L"];
+  const tileBars = [42, 55, 48, 63, 71, 80];
+  const tileLine = Array.from(
+    { length: 12 },
+    (_, i) => 30 + i * 3 + rnd(i, 9) * 14,
+  );
+
+  // ---------- metric tree: expand a driver to see what moves it ----------
+  type Node = (typeof treeNodes)[number];
+  let openN = state<string[]>(["orders", "buyers", "newb"]);
+  const kids = (pid: string) => treeNodes.filter((n) => n.parent === pid);
+  const depth = (n: Node): number =>
+    n.parent ? 1 + depth(treeNodes.find((x) => x.id === n.parent)!) : 0;
+  const treeRows = derived(() => {
+    const out: Node[] = [];
+    const walk = (pid: string) => {
+      for (const n of kids(pid)) {
+        out.push(n);
+        if (openN.includes(n.id)) walk(n.id);
+      }
+    };
+    walk("");
+    return out;
+  });
+  const toggleN = (nid: string) =>
+    (openN = openN.includes(nid)
+      ? openN.filter((x) => x !== nid)
+      : [...openN, nid]);
+  const nodeFmt = (n: Node, v: number) =>
+    n.fmt === "%" ? v.toFixed(1) + "%" : n.fmt === "x" ? v.toFixed(2) : num(v);
+  const nodeDelta = (n: Node) => ((n.value - n.prev) / n.prev) * 100;
+  const mover = treeNodes
+    .filter((n) => !kids(n.id).length)
+    .reduce((a, b) =>
+      Math.abs(nodeDelta(b)) > Math.abs(nodeDelta(a)) ? b : a,
+    ).id;
+  const indent = (n: Node) => "padding-left:" + depth(n) * 0.875 + "rem";
+  const hasKids = (n: Node) => kids(n.id).length > 0;
+  const allOpen = () =>
+    (openN = treeNodes.filter((n) => hasKids(n)).map((n) => n.id));
+
+  // ---------- forecast: linear trend with a confidence band and a target ----------
+  let horizon = state(8);
+  let conf = state(80);
+  const fn = fcActual.length;
+  const mx = (fn - 1) / 2;
+  const my = sum(fcActual) / fn;
+  const slope =
+    sum(fcActual.map((v, i) => (i - mx) * (v - my))) /
+    sum(fcActual.map((_, i) => (i - mx) ** 2));
+  const icpt = my - slope * mx;
+  const sd = Math.sqrt(
+    sum(fcActual.map((v, i) => (v - (icpt + slope * i)) ** 2)) / (fn - 2),
+  );
+  const fcPts = derived(() =>
+    Array.from({ length: horizon }, (_, k) => {
+      const i = fn + k;
+      const yv = icpt + slope * i;
+      const half =
+        (conf === 95 ? 1.96 : 1.28) * sd * Math.sqrt(1 + (k + 1) / 4);
+      return { i, y: yv, lo: yv - half, hi: yv + half };
+    }),
+  );
+  const FW = 640;
+  const FH = 220;
+  const fcLo = 180;
+  const fcHi = derived(
+    () => Math.max(fcTarget, ...fcPts.map((p) => p.hi)) + 10,
+  );
+  const fx = (i: number) => 64 + (i / (fn + horizon - 1)) * (FW - 80);
+  const fy = (v: number) => 12 + (1 - (v - fcLo) / (fcHi - fcLo)) * (FH - 36);
+  const actualD = derived(() =>
+    fcActual
+      .map(
+        (v, i) => (i ? "L" : "M") + fx(i).toFixed(1) + " " + fy(v).toFixed(1),
+      )
+      .join(" "),
+  );
+  const fcD = derived(
+    () =>
+      "M" +
+      fx(fn - 1).toFixed(1) +
+      " " +
+      fy(fcActual[fn - 1]).toFixed(1) +
+      fcPts
+        .map((p) => " L" + fx(p.i).toFixed(1) + " " + fy(p.y).toFixed(1))
+        .join(""),
+  );
+  const bandD = derived(
+    () =>
+      "M" +
+      fx(fn - 1).toFixed(1) +
+      " " +
+      fy(fcActual[fn - 1]).toFixed(1) +
+      fcPts
+        .map((p) => " L" + fx(p.i).toFixed(1) + " " + fy(p.hi).toFixed(1))
+        .join("") +
+      [...fcPts]
+        .reverse()
+        .map((p) => " L" + fx(p.i).toFixed(1) + " " + fy(p.lo).toFixed(1))
+        .join("") +
+      " Z",
+  );
+  const fcEnd = derived(() => fcPts[fcPts.length - 1]);
+  const hitWeek = derived(() => {
+    const p = fcPts.find((q) => q.y >= fcTarget);
+    return p ? p.i - fn + 1 : 0;
+  });
+  const fcTicks = derived(() =>
+    [200, 250, 300, 350, 400].filter((v) => v < fcHi),
+  );
+  const k = (v: number) => Math.round(v);
+
+  // ---------- ask: a question in plain words becomes a query ----------
+  let askQ = state(askAnswers[0].q);
+  let askIdx = state(0);
+  let askMiss = state("");
+  let showSql = state(false);
+  const runAsk = (q: string) => {
+    const t = q.toLowerCase();
+    const i = askAnswers.findIndex((a) => a.keys.some((k) => t.includes(k)));
+    askQ = q;
+    showSql = false;
+    if (i < 0) {
+      askMiss = q;
+      return;
+    }
+    askMiss = "";
+    askIdx = i;
+  };
+  const submitAsk = (e: Event) => {
+    e.preventDefault();
+    if (askQ.trim()) runAsk(askQ.trim());
+  };
+  const askIn = (e: Event) => (askQ = (e.target as HTMLInputElement).value);
+  const ans = derived(() => askAnswers[askIdx]);
+  const ansMax = derived(() => Math.max(...ans.rows.map((r) => r.v), 1));
+  const ansFmt = (v: number) => (ans.fmt === "$" ? "$" + num(v) : num(v));
+
+  // ---------- catalog: search governed metric definitions ----------
+  let catQ = state("");
+  let catDom = state("All");
+  let certOnly = state(false);
+  let catSel = state("mrr");
+  let copied = state(false);
+  const domains = ["All", ...new Set(catMetrics.map((m) => m.domain))];
+  const catList = derived(() => {
+    const t = catQ.trim().toLowerCase();
+    return catMetrics.filter(
+      (m) =>
+        (catDom === "All" || m.domain === catDom) &&
+        (!certOnly || m.certified) &&
+        (!t ||
+          (m.name + " " + m.short + " " + m.def).toLowerCase().includes(t)),
+    );
+  });
+  const catCur = derived(() => catMetrics.find((m) => m.id === catSel)!);
+  const catIn = (e: Event) => (catQ = (e.target as HTMLInputElement).value);
+  const copyFormula = async () => {
+    copied = await copyText(catCur.formula);
+    setTimeout(() => (copied = false), 1500);
+  };
+  const catRow = (on: boolean) =>
+    "grid w-full gap-0.5 rounded-theme px-3 py-2 text-left transition-colors " +
+    (on ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- heatmap: clicks, scroll depth, rage clicks over one page ----------
+  let heat = state("clicks");
+  const heatInfo = derived(() => heatModes.find((m) => m.id === heat)!);
+  const blob = (c: { x: number; y: number; w: number }) =>
+    "left:" +
+    c.x +
+    "%;top:" +
+    c.y +
+    "%;width:" +
+    (c.w * 1.2 + 1) +
+    "rem;height:" +
+    (c.w * 1.2 + 1) +
+    "rem";
+  const blobCls = (c: { w: number }) =>
+    "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full blur-[6px] " +
+    (c.w === 3 ? "bg-danger/60" : c.w === 2 ? "bg-warning/60" : "bg-accent/50");
+  const bandStyle = (r: number, i: number) =>
+    "top:" +
+    (i * 100) / heatReach.length +
+    "%;height:" +
+    100 / heatReach.length +
+    "%;background:color-mix(in oklch, var(--accent) " +
+    Math.round(r * 0.55) +
+    "%, transparent)";
+  const cardXs = [8, 37, 66];
+  const faqYs = [72, 77, 82];
+  const replayXs = [10, 38, 66];
+  const at = (x: number, y: number) => "left:" + x + "%;top:" + y + "%";
+  const heatKeys = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = heatModes.findIndex((m) => m.id === heat);
+    const n = heatModes.length;
+    heat = heatModes[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].id;
+    const el = e.currentTarget as HTMLElement;
+    setTimeout(() =>
+      el.querySelector<HTMLElement>("[aria-selected=true]")?.focus(),
+    );
+  };
+
+  // ---------- sessions: a replay with an event timeline ----------
+  let sesSel = state("s0");
+  let playing = state(false);
+  let sesT = state(0);
+  let speed = state(1);
+  const ses = derived(() => sessionList.find((s) => s.id === sesSel)!);
+  const sesEvents = derived(() =>
+    sessionEvents.map((e) => ({ ...e, t: Math.round((e.t * ses.dur) / 94) })),
+  );
+  const curEvent = derived(() => {
+    let c = sesEvents[0];
+    for (const e of sesEvents) if (e.t <= sesT) c = e;
+    return c;
+  });
+  // ponytail: playback is simulated, one session second per 250ms tick (4× real time) so the demo moves
+  effect(() => {
+    if (!browser || variant !== "sessions") return;
+    const t = setInterval(() => {
+      if (!playing) return;
+      const nt = Math.min(ses.dur, sesT + speed);
+      sesT = nt;
+      if (nt >= ses.dur) playing = false;
+    }, 250);
+    return () => clearInterval(t);
+  });
+  const pickSes = (sid: string) => {
+    sesSel = sid;
+    sesT = 0;
+    playing = false;
+  };
+  const togglePlay = () => {
+    if (sesT >= ses.dur) sesT = 0;
+    playing = !playing;
+  };
+  const seek = (t: number) => (sesT = t);
+  const seekIn = (e: Event) =>
+    (sesT = Number((e.target as HTMLInputElement).value));
+  const clock = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const markLeft = (t: number) => "left:" + (t / ses.dur) * 100 + "%";
+  const markCls = (kind: string) =>
+    "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bg " +
+    (kind === "rage"
+      ? "bg-danger"
+      : kind === "error"
+        ? "bg-warning"
+        : kind === "click"
+          ? "bg-accent"
+          : "bg-muted");
+  const evIcon = (kind: string) =>
+    kind === "rage"
+      ? "bg-danger"
+      : kind === "error"
+        ? "bg-warning"
+        : kind === "click"
+          ? "bg-accent"
+          : "bg-muted";
+  const evRow = (on: boolean) =>
+    "flex w-full items-center gap-2 rounded-theme px-2 py-1.5 text-left text-xs transition-colors " +
+    (on ? "bg-accent-soft font-medium" : "hover:bg-surface-2");
+  const sesRow = (on: boolean) =>
+    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-theme px-2 py-2 text-left text-xs transition-colors " +
+    (on ? "bg-accent-soft" : "hover:bg-surface-2");
+  const speeds = [1, 2, 4];
+  const cursorStyle = derived(() => at(curEvent.x, curEvent.y));
+</script>
+
+@if (variant === "paths") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Explore user journeys</h2>
+        <p class="text-muted text-xs">
+          Pick a starting page, then a next step. Last 28 days, per session.
+        </p>
+      </div>
+      <p class="text-muted text-xs">
+        {{ p1 }}
+        @if (p2) {
+          → {{ p2 }}
+        }
+      </p>
+    </header>
+    <div class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-1">
+      <div class="grid content-start gap-1.5">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          Starting point
+        </h3>
+        @for (s of pathStarts; track s.page) {
+          <button
+            type="button"
+            [class]="pathRow(p1 === s.page)"
+            [aria-pressed]="p1 === s.page"
+            (click)="pickStart(s.page)"
+          >
+            <i
+              class="bg-accent/12 absolute inset-y-0 left-0"
+              [style.width]="w(pctOf(s.n, pathMax))"
+              aria-hidden="true"
+            ></i>
+            <span class="relative truncate font-mono">{{ s.page }}</span>
+            <span class="num relative">{{ num(s.n) }}</span>
+          </button>
+        }
+      </div>
+      <div class="grid content-start gap-1.5">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          1 step after
+        </h3>
+        @for (s of next1; track s.page) {
+          <button
+            type="button"
+            [class]="pathRow(p2 === s.page)"
+            [aria-pressed]="p2 === s.page"
+            (click)="p2 = s.page"
+          >
+            <i
+              class="bg-accent/12 absolute inset-y-0 left-0"
+              [style.width]="w(pctOf(s.n, n1))"
+              aria-hidden="true"
+            ></i>
+            <span class="relative truncate font-mono">{{ s.page }}</span>
+            <span class="num relative">{{ pctOf(s.n, n1) }}%</span>
+          </button>
+        }
+        <p
+          class="rounded-theme border-border text-muted flex justify-between border border-dashed px-3 py-2 text-xs"
+        >
+          <span>Left the site</span
+          ><span class="num">{{ pctOf(left(n1, next1), n1) }}%</span>
+        </p>
+      </div>
+      <div class="grid content-start gap-1.5">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          2 steps after
+        </h3>
+        @if (!p2) {
+          <p
+            class="rounded-theme border-border text-muted grid place-items-center gap-1 border border-dashed p-6 text-center text-xs"
+          >
+            <icon name="lucide:mouse-pointer-click" class="size-4" />
+            Select a step to continue
+          </p>
+        } @else {
+          @for (s of next2; track s.page) {
+            <button
+              type="button"
+              [class]="pathRow(false)"
+              (click)="pickStart(s.page)"
+              [title]="'Start from ' + s.page"
+            >
+              <i
+                class="bg-accent/12 absolute inset-y-0 left-0"
+                [style.width]="w(pctOf(s.n, n2))"
+                aria-hidden="true"
+              ></i>
+              <span class="relative truncate font-mono">{{ s.page }}</span>
+              <span class="num relative">{{ pctOf(s.n, n2) }}%</span>
+            </button>
+          }
+          <p
+            class="rounded-theme border-border text-muted flex justify-between border border-dashed px-3 py-2 text-xs"
+          >
+            <span>Left the site</span
+            ><span class="num">{{ pctOf(left(n2, next2), n2) }}%</span>
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "realtime") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[1.4fr_1fr] gap-5 border p-5 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <div class="grid content-start gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-muted flex items-center gap-2 text-xs font-medium">
+          @if (livePaused) {
+            <span class="bg-muted size-2 rounded-full"></span> Paused
+          } @else {
+            <span class="relative flex size-2">
+              <span
+                class="bg-success absolute inset-0 animate-ping rounded-full opacity-60"
+              ></span>
+              <span class="bg-success relative size-2 rounded-full"></span>
+            </span>
+            Live
+          }
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          [aria-pressed]="livePaused"
+          (click)="livePaused = !livePaused"
+        >
+          @if (livePaused) {
+            <icon name="lucide:play" class="size-3.5" /> Resume
+          } @else {
+            <icon name="lucide:pause" class="size-3.5" /> Pause
+          }
+        </button>
+      </div>
+      <div>
+        <p class="text-muted text-xs">Active users in the last 30 minutes</p>
+        <p class="num text-step-3 font-bold tracking-tight" aria-live="polite">
+          {{ num(liveTotal) }}
+        </p>
+        <p class="text-muted text-xs">{{ liveNow }} in the last minute</p>
+      </div>
+      <div
+        class="flex h-28 items-end gap-0.5"
+        role="img"
+        aria-label="Active users per minute, last 30 minutes"
+      >
+        @for (b of liveBars; track $index) {
+          <i
+            [class]="liveBarCls($index)"
+            [style.height]="w(pctOf(b, liveMax))"
+            [title]="b + ' users'"
+          ></i>
+        }
+      </div>
+      <div class="text-muted text-step-xs flex justify-between">
+        <span>−30 min</span><span>now</span>
+      </div>
+    </div>
+    <div class="grid content-start gap-4">
+      <div class="grid gap-1.5">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          Top pages now
+        </h3>
+        @for (p of livePages; track p.page) {
+          <div
+            class="rounded-theme relative flex justify-between overflow-hidden px-2 py-1 text-xs"
+          >
+            <i
+              class="bg-accent-soft absolute inset-y-0 left-0"
+              [style.width]="w(p.share * 300)"
+              aria-hidden="true"
+            ></i>
+            <span class="relative truncate font-mono">{{ p.page }}</span>
+            <span class="num relative">{{ num(liveTotal * p.share) }}</span>
+          </div>
+        }
+      </div>
+      <div class="grid gap-1.5">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          Sources
+        </h3>
+        <div class="flex h-2 overflow-hidden rounded-full">
+          <i class="bg-accent" [style.width]="w(41)"></i
+          ><i class="bg-accent-2" [style.width]="w(27)"></i
+          ><i class="bg-accent-3" [style.width]="w(19)"></i
+          ><i class="bg-accent-4" [style.width]="w(13)"></i>
+        </div>
+        <ul class="text-muted grid grid-cols-2 gap-1 text-xs">
+          @for (s of liveSources; track s) {
+            <li class="flex items-center gap-1.5">
+              <span [class]="'size-2 rounded-full ' + srcDot[$index]"></span>
+              {{ s }}
+              <span class="num text-fg ml-auto">{{
+                num(liveTotal * srcShare[$index])
+              }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "attribution") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="grid gap-3">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-semibold">Attribution model comparison</h2>
+          <p class="text-muted text-xs">
+            {{ num(attrTotal) }} conversions, 30 days. Same paths, different
+            credit.
+          </p>
+        </div>
+      </div>
+      <div
+        class="rounded-theme bg-surface-2 flex flex-wrap gap-0.5 justify-self-start p-0.5"
+        role="radiogroup"
+        aria-label="Attribution model"
+      >
+        @for (m of attrModels; track m.id) {
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="model === m.id"
+            [class]="seg(model === m.id)"
+            (click)="model = m.id"
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+      <p class="text-muted text-xs">{{ modelHint }}</p>
+    </header>
+    <div class="grid grid-cols-[1.3fr_1fr] gap-5 @max-3xl:grid-cols-1">
+      <table class="w-full text-xs">
+        <thead class="text-muted text-left">
+          <tr>
+            <th class="py-1 font-medium">Channel</th>
+            <th class="py-1 font-medium">Credit</th>
+            <th class="py-1 text-right font-medium">Conv.</th>
+            <th class="py-1 text-right font-medium">vs last click</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (ch of touchChannels; track ch) {
+            <tr class="border-border border-t">
+              <td class="py-2 pr-2 font-medium whitespace-nowrap">
+                {{ ch }}
+              </td>
+              <td class="w-1/2 py-2 pr-2">
+                <span
+                  class="bg-surface-2 block h-2 overflow-hidden rounded-full"
+                >
+                  <i
+                    class="bg-accent block h-full rounded-full transition-[width] duration-300"
+                    [style.width]="w(pctOf(credit[ch], attrMax))"
+                  ></i>
+                </span>
+              </td>
+              <td class="num py-2 text-right">{{ num(credit[ch]) }}</td>
+              <td [class]="'num py-2 text-right ' + attrDeltaCls(ch)">
+                {{ attrDeltaTxt(ch) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="grid content-start gap-2">
+        <h3 class="text-muted text-step-xs font-medium tracking-wide uppercase">
+          Top conversion paths
+        </h3>
+        @for (p of touchPaths; track $index) {
+          <div class="flex flex-wrap items-center gap-1 text-xs">
+            @for (ch of p.path; track $index) {
+              <span class="bg-surface-2 rounded-full px-2 py-0.5">{{
+                ch
+              }}</span>
+              @if ($index < p.path.length - 1) {
+                <icon name="lucide:chevron-right" class="text-muted size-3" />
+              }
+            }
+            <span class="num text-muted ml-auto">{{ p.n }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "geo") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_16rem] gap-5 border p-5 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <div class="grid content-start gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold">Europe, last 30 days</h2>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Metric"
+        >
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="geoMetric === 'users'"
+            [class]="seg(geoMetric === 'users')"
+            (click)="geoMetric = 'users'"
+          >
+            Users
+          </button>
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="geoMetric === 'rev'"
+            [class]="seg(geoMetric === 'rev')"
+            (click)="geoMetric = 'rev'"
+          >
+            Revenue
+          </button>
+        </div>
+      </div>
+      <div
+        class="mx-auto grid w-full max-w-md grid-cols-7 gap-1.5"
+        role="group"
+        aria-label="Countries"
+      >
+        @for (t of geoTiles; track t.code) {
+          <button
+            type="button"
+            [class]="tileCls(t)"
+            [style]="tileStyle(t)"
+            [aria-label]="t.name + ': ' + geoFmt(geoVal(t))"
+            [aria-pressed]="geoSel === t.code"
+            (click)="geoSel = t.code"
+            (mouseenter)="geoSel = t.code"
+            (focus)="geoSel = t.code"
+          >
+            {{ t.code }}
+          </button>
+        }
+      </div>
+      <div
+        class="text-muted text-step-xs mx-auto flex w-full max-w-md items-center gap-2"
+      >
+        <span>Less</span>
+        <span
+          class="h-2 flex-1 rounded-full"
+          style="background: linear-gradient(to right, color-mix(in oklch, var(--accent) 10%, var(--surface)), var(--accent))"
+        ></span>
+        <span>More</span>
+      </div>
+    </div>
+    <div class="grid content-start gap-4">
+      <div class="rounded-theme bg-surface grid gap-1 p-3" aria-live="polite">
+        <p class="text-muted text-xs">#{{ geoPos }} of {{ geoTiles.length }}</p>
+        <p class="font-semibold">{{ geoCur.name }}</p>
+        <p class="num text-step-2 font-bold">{{ geoFmt(geoVal(geoCur)) }}</p>
+        <p class="text-muted text-xs">
+          {{ pctOf(geoVal(geoCur), geoTotal) }}% of the total
+        </p>
+      </div>
+      <ol class="grid gap-1">
+        @for (t of geoTop; track t.code) {
+          <li>
+            <button
+              type="button"
+              [class]="
+                'rounded-theme grid w-full grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 px-2 py-1 text-left text-xs ' +
+                (geoSel === t.code
+                  ? 'bg-accent-soft font-medium'
+                  : 'hover:bg-surface-2')
+              "
+              (click)="geoSel = t.code"
+            >
+              <span class="text-muted num">{{ $index + 1 }}</span>
+              <span class="truncate">{{ t.name }}</span>
+              <span class="num">{{ geoFmt(geoVal(t)) }}</span>
+            </button>
+          </li>
+        }
+      </ol>
+    </div>
+  </div>
+} @else if (variant === "notebook") {
+  <div
+    class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-6 text-sm @max-md:p-3"
+  >
+    <header class="border-border grid gap-1 border-b pb-4">
+      <p class="text-muted flex flex-wrap items-center gap-2 text-xs">
+        <span
+          class="bg-accent-soft text-step-xs text-accent grid size-6 place-items-center rounded-full font-bold"
+          >SI</span
+        >
+        Sana Iqbal · edited Dec 14 · 5 readers
+      </p>
+      <h2 class="text-step-2 font-semibold tracking-tight">
+        Why did trial-to-paid drop in November?
+      </h2>
+    </header>
+    @for (c of cells; track c.id) {
+      @if (c.kind === "text") {
+        @if (editing === c.id) {
+          <div class="grid gap-2">
+            <textarea
+              [id]="id('cell-' + c.id)"
+              class="input min-h-24 w-full flex-none"
+              [value]="draft"
+              (input)="draftIn($event)"
+              aria-label="Note text"
+              placeholder="Write a note…"
+            ></textarea>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="btn btn-primary px-3 py-1 text-xs"
+                (click)="saveCell()"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost px-3 py-1 text-xs"
+                (click)="editing = ''"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        } @else {
+          <div class="group relative">
+            <p class="pr-10 leading-relaxed">{{ c.body || "Empty note" }}</p>
+            <button
+              type="button"
+              class="text-muted hover:text-fg absolute top-0 right-0 rounded p-1"
+              [aria-label]="'Edit note'"
+              (click)="editCell(c)"
+            >
+              <icon name="lucide:pencil" class="size-3.5" />
+            </button>
+          </div>
+        }
+      } @else if (c.kind === "chart") {
+        <figure
+          class="rounded-theme border-border bg-surface grid gap-2 border p-3"
+        >
+          <figcaption
+            class="flex items-center justify-between gap-2 text-xs font-medium"
+          >
+            {{ c.body }}
+            <button
+              type="button"
+              class="text-muted hover:text-fg flex items-center gap-1"
+              [aria-expanded]="!folded.includes(c.id)"
+              (click)="fold(c.id)"
+            >
+              @if (folded.includes(c.id)) {
+                <icon name="lucide:chevron-down" class="size-3.5" /> Show
+              } @else {
+                <icon name="lucide:chevron-up" class="size-3.5" /> Hide
+              }
+            </button>
+          </figcaption>
+          @if (!folded.includes(c.id)) {
+            <svg
+              viewBox="0 0 300 70"
+              class="h-24 w-full"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                [d]="spark(cellSeries(c), 300, 70)"
+                fill="none"
+                class="stroke-accent"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
+              <line
+                x1="150"
+                x2="150"
+                y1="0"
+                y2="70"
+                class="stroke-danger"
+                stroke-dasharray="3 3"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+            <p class="text-muted text-step-xs flex justify-between">
+              <span>Oct 21</span
+              ><span class="text-danger">New checkout, Nov 18</span
+              ><span>Dec 9</span>
+            </p>
+          }
+        </figure>
+      } @else {
+        <div
+          class="rounded-theme bg-danger-soft flex items-baseline justify-between gap-3 p-3"
+        >
+          <span class="text-xs">{{ c.body }}</span>
+          <span class="num text-danger text-step-2 font-bold">{{
+            cellValue(c)
+          }}</span>
+        </div>
+      }
+    }
+    <button
+      type="button"
+      class="rounded-theme border-border text-muted hover:text-fg hover:border-fg/40 flex items-center justify-center gap-1.5 border border-dashed py-2 text-xs"
+      (click)="addNote()"
+    >
+      <icon name="lucide:plus" class="size-3.5" /> Add a note
+    </button>
+  </div>
+} @else if (variant === "dashgrid") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Growth weekly</h2>
+        <p class="text-muted text-xs">6 tiles · refreshed 10 min ago</p>
+      </div>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          [class]="
+            'btn px-3 py-1 text-xs ' + (dashEdit ? 'btn-primary' : 'btn-ghost')
+          "
+          [aria-pressed]="dashEdit"
+          (click)="dashEdit = !dashEdit"
+        >
+          @if (dashEdit) {
+            <icon name="lucide:check" class="size-3.5" /> Done
+          } @else {
+            <icon name="lucide:layout-grid" class="size-3.5" /> Edit layout
+          }
+        </button>
+      </div>
+    </header>
+    @if (dashEdit) {
+      <p
+        class="rounded-theme bg-accent-soft flex items-center gap-2 px-3 py-2 text-xs"
+      >
+        <icon name="lucide:info" class="size-4 flex-none" />
+        <span class="flex-1"
+          >Drag tiles or use the arrows to reorder; S, M and L set the
+          width.</span
+        >
+        <button
+          type="button"
+          class="text-accent flex-none font-medium hover:underline"
+          (click)="tiles = dashTiles"
+        >
+          Reset
+        </button>
+      </p>
+    }
+    <div class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-1">
+      @for (t of tiles; track t.id) {
+        <article
+          [class]="spanCls(t)"
+          [draggable]="dashEdit ? 'true' : 'false'"
+          (dragstart)="dragId = t.id"
+          (dragend)="dragId = ''"
+          (dragover)="allow($event)"
+          (drop)="dropOn($event, t.id)"
+          [data-tile]="t.id"
+        >
+          <div class="flex items-center gap-1.5">
+            @if (dashEdit) {
+              <icon
+                name="lucide:grip-vertical"
+                class="text-muted size-4 cursor-grab"
+              />
+            }
+            <h3 class="min-w-0 flex-1 truncate text-xs font-medium">
+              {{ t.title }}
+            </h3>
+            @if (dashEdit) {
+              <span class="flex gap-0.5">
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg rounded p-0.5"
+                  [aria-label]="'Move ' + t.title + ' earlier'"
+                  (click)="moveTile(t.id, -1)"
+                >
+                  <icon name="lucide:arrow-left" class="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg rounded p-0.5"
+                  [aria-label]="'Move ' + t.title + ' later'"
+                  (click)="moveTile(t.id, 1)"
+                >
+                  <icon name="lucide:arrow-right" class="size-3.5" />
+                </button>
+                @for (s of widths; track s) {
+                  <button
+                    type="button"
+                    [class]="
+                      'text-step-xs rounded px-1 @max-3xl:hidden ' +
+                      (t.w === s
+                        ? 'bg-accent text-on-accent'
+                        : 'text-muted hover:text-fg')
+                    "
+                    [aria-label]="'Width ' + s"
+                    [aria-pressed]="t.w === s"
+                    (click)="resize(t.id, s)"
+                  >
+                    {{ sizeLabel[s - 1] }}
+                  </button>
+                }
+              </span>
+            }
+          </div>
+          @if (t.kind === "big") {
+            <p class="num text-step-3 font-bold">{{ t.value }}</p>
+          } @else if (t.kind === "bars") {
+            <div class="flex h-20 items-end gap-1">
+              @for (b of tileBars; track $index) {
+                <i
+                  class="bg-accent flex-1 rounded-t-sm"
+                  [style.height]="w(b)"
+                ></i>
+              }
+            </div>
+          } @else if (t.kind === "line") {
+            <p class="num text-lg font-bold">{{ t.value }}</p>
+            <svg
+              viewBox="0 0 200 40"
+              class="h-12 w-full"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                [d]="spark(tileLine, 200, 40)"
+                fill="none"
+                class="stroke-accent"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+              />
+            </svg>
+          } @else {
+            <ul class="grid gap-1 text-xs">
+              @for (p of topPlans; track p.name) {
+                <li class="flex justify-between">
+                  <span>{{ p.name }}</span><span class="num">{{ p.v }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </article>
+      }
+    </div>
+  </div>
+} @else if (variant === "metrictree") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Metric tree</h2>
+        <p class="text-muted text-xs">
+          This week vs last. Open a driver to see what moves it.
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          (click)="allOpen()"
+        >
+          Expand all
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost px-2.5 py-1 text-xs"
+          (click)="openN = []"
+        >
+          Collapse
+        </button>
+      </div>
+    </header>
+    <ul
+      class="border-border grid border-t"
+      role="tree"
+      aria-label="Metric tree"
+    >
+      @for (n of treeRows; track n.id) {
+        <li
+          class="border-border border-b"
+          role="treeitem"
+          [aria-expanded]="hasKids(n) ? openN.includes(n.id) : null"
+        >
+          <div
+            class="grid grid-cols-[minmax(0,1fr)_auto_4.5rem] items-center gap-3 py-2"
+            [style]="indent(n)"
+          >
+            <div class="flex min-w-0 items-center gap-1.5">
+              @if (hasKids(n)) {
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 grid size-6 flex-none place-items-center rounded"
+                  [aria-label]="
+                    (openN.includes(n.id) ? 'Collapse ' : 'Expand ') + n.label
+                  "
+                  (click)="toggleN(n.id)"
+                >
+                  @if (openN.includes(n.id)) {
+                    <icon name="lucide:chevron-down" class="size-4" />
+                  } @else {
+                    <icon name="lucide:chevron-right" class="size-4" />
+                  }
+                </button>
+              } @else {
+                <span class="size-6 flex-none"></span>
+              }
+              @if (n.op) {
+                <span
+                  class="bg-surface-2 text-muted grid size-5 flex-none place-items-center rounded font-mono text-xs"
+                  >{{ n.op }}</span
+                >
+              }
+              <span
+                class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+              >
+                <span
+                  [class]="
+                    'min-w-0 break-words ' + (n.parent ? '' : 'font-semibold')
+                  "
+                  >{{ n.label }}</span
+                >
+                @if (n.id === mover) {
+                  <span
+                    class="bg-warning-soft text-warning text-step-xs flex-none rounded-full px-1.5 py-0.5 font-semibold"
+                    >Biggest mover</span
+                  >
+                }
+              </span>
+            </div>
+            <span class="num font-medium">{{ nodeFmt(n, n.value) }}</span>
+            <span
+              [class]="
+                'num text-right text-xs font-semibold ' +
+                tone(nodeDelta(n) >= 0)
+              "
+              >{{ signed(nodeDelta(n)) }}%</span
+            >
+          </div>
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "forecast") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 class="text-lg font-semibold">Weekly revenue forecast</h2>
+        <p class="text-muted text-xs">
+          Linear trend on 16 weeks of actuals, with a {{ conf }}% interval.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Horizon"
+        >
+          @for (h of fcHorizons; track h) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="horizon === h"
+              [class]="seg(horizon === h)"
+              (click)="horizon = h"
+            >
+              {{ h }} wk
+            </button>
+          }
+        </div>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Interval"
+        >
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="conf === 80"
+            [class]="seg(conf === 80)"
+            (click)="conf = 80"
+          >
+            80%
+          </button>
+          <button
+            type="button"
+            role="radio"
+            [aria-checked]="conf === 95"
+            [class]="seg(conf === 95)"
+            (click)="conf = 95"
+          >
+            95%
+          </button>
+        </div>
+      </div>
+    </header>
+    <svg
+      [viewBox]="'0 0 ' + FW + ' ' + FH"
+      class="h-auto w-full"
+      role="img"
+      aria-label="Actual and forecast weekly revenue"
+    >
+      @for (v of fcTicks; track v) {
+        <line
+          x1="64"
+          [x2]="FW - 16"
+          [y1]="fy(v)"
+          [y2]="fy(v)"
+          class="stroke-border"
+        />
+        <text
+          x="58"
+          [y]="fy(v) + 4"
+          text-anchor="end"
+          class="fill-muted text-[10px] @max-md:text-[20px]"
+        >
+          ${{ v }}k
+        </text>
+      }
+      <path [d]="bandD" class="fill-accent/15" />
+      <line
+        x1="64"
+        [x2]="FW - 16"
+        [y1]="fy(fcTarget)"
+        [y2]="fy(fcTarget)"
+        class="stroke-success"
+        stroke-dasharray="5 4"
+      />
+      <text
+        [x]="FW - 18"
+        [y]="fy(fcTarget) - 5"
+        text-anchor="end"
+        class="fill-success text-[10px] font-semibold @max-md:text-[20px]"
+      >
+        Target ${{ fcTarget }}k
+      </text>
+      <path [d]="actualD" fill="none" class="stroke-fg" stroke-width="2" />
+      <path
+        [d]="fcD"
+        fill="none"
+        class="stroke-accent"
+        stroke-width="2"
+        stroke-dasharray="6 4"
+      />
+      <line
+        [x1]="fx(fn - 1)"
+        [x2]="fx(fn - 1)"
+        y1="12"
+        [y2]="FH - 24"
+        class="stroke-muted"
+        stroke-dasharray="2 3"
+      />
+      <text
+        [x]="fx(fn - 1) + 4"
+        [y]="FH - 10"
+        class="fill-muted text-[10px] @max-md:text-[20px]"
+      >
+        today
+      </text>
+    </svg>
+    <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1">
+      <div class="rounded-theme bg-surface p-3">
+        <p class="text-muted text-xs">Week {{ horizon }} forecast</p>
+        <p class="num text-lg font-bold">${{ k(fcEnd.y) }}k</p>
+        <p class="text-muted text-xs">
+          range ${{ k(fcEnd.lo) }}k – ${{ k(fcEnd.hi) }}k
+        </p>
+      </div>
+      <div class="rounded-theme bg-surface p-3">
+        <p class="text-muted text-xs">Trend</p>
+        <p class="num text-lg font-bold">+${{ slope.toFixed(1) }}k / week</p>
+        <p class="text-muted text-xs">from {{ fn }} weeks of actuals</p>
+      </div>
+      <div
+        [class]="
+          'rounded-theme p-3 ' +
+          (hitWeek ? 'bg-success-soft' : 'bg-warning-soft')
+        "
+        aria-live="polite"
+      >
+        <p class="text-muted text-xs">Target ${{ fcTarget }}k</p>
+        @if (hitWeek) {
+          <p class="text-success text-lg font-bold">
+            Hit in week {{ hitWeek }}
+          </p>
+          <p class="text-muted text-xs">if the trend holds</p>
+        } @else {
+          <p class="text-warning text-lg font-bold">
+            Not within {{ horizon }} weeks
+          </p>
+          <p class="text-muted text-xs">
+            ${{ k(fcTarget - fcEnd.y) }}k short at the end
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "ask") {
+  <div
+    class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <form
+      class="rounded-theme border-border bg-surface flex items-center gap-2 border p-1.5 pl-3"
+      (submit)="submitAsk($event)"
+    >
+      <icon name="lucide:sparkles" class="text-accent size-4 flex-none" />
+      <label class="sr-only" [for]="id('ask')"
+        >Ask a question about your data</label
+      >
+      <input
+        [id]="id('ask')"
+        class="min-w-0 flex-1 bg-transparent py-1.5 outline-none"
+        [value]="askQ"
+        (input)="askIn($event)"
+        placeholder="Ask about revenue, signups, churn…"
+        autocomplete="off"
+      />
+      <button
+        type="submit"
+        class="btn btn-primary flex-none px-3 py-1.5 text-xs"
+      >
+        Ask
+      </button>
+    </form>
+    <div class="flex flex-wrap gap-1.5">
+      @for (a of askAnswers; track a.q) {
+        <button
+          type="button"
+          [class]="chip(!askMiss && ans.q === a.q)"
+          (click)="runAsk(a.q)"
+        >
+          {{ a.q }}
+        </button>
+      }
+    </div>
+    @if (askMiss) {
+      <div
+        class="rounded-theme bg-warning-soft grid gap-1 p-4"
+        aria-live="polite"
+      >
+        <p class="font-medium">No certified metric matches “{{ askMiss }}”.</p>
+        <p class="text-muted text-xs">
+          Try revenue, signups or churn, or pick a suggestion above.
+        </p>
+      </div>
+    } @else {
+      <div
+        class="rounded-theme border-border grid gap-3 border p-4"
+        aria-live="polite"
+      >
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-muted">Interpreted as</span>
+          @for (c of ans.chips; track c) {
+            <span class="bg-accent-soft rounded-full px-2 py-0.5 font-medium">{{
+              c
+            }}</span>
+          }
+        </div>
+        <div class="grid gap-1.5">
+          @for (r of ans.rows; track r.k) {
+            <div
+              class="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-2 text-xs @max-md:grid-cols-[5.5rem_minmax(0,1fr)_auto]"
+            >
+              <span class="truncate">{{ r.k }}</span>
+              <span class="bg-surface-2 h-4 overflow-hidden rounded-sm"
+                ><i
+                  class="bg-accent block h-full"
+                  [style.width]="w(pctOf(r.v, ansMax))"
+                ></i
+              ></span>
+              <span class="num">{{ ansFmt(r.v) }}</span>
+            </div>
+          }
+        </div>
+        <button
+          type="button"
+          class="text-muted hover:text-fg flex items-center gap-1 justify-self-start text-xs"
+          [aria-expanded]="showSql"
+          (click)="showSql = !showSql"
+        >
+          <icon name="lucide:code" class="size-3.5" />
+          @if (showSql) {
+            Hide SQL
+          } @else {
+            Show SQL
+          }
+        </button>
+        @if (showSql) {
+          <pre
+            class="rounded-theme bg-surface-2 overflow-x-auto p-3 font-mono text-xs"
+            >{{ ans.sql }}</pre>
+        }
+      </div>
+    }
+  </div>
+} @else if (variant === "catalog") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[18rem_minmax(0,1fr)] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+  >
+    <aside
+      class="border-border bg-surface grid content-start gap-3 border-r p-3 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <label class="relative flex items-center">
+        <icon
+          name="lucide:search"
+          class="text-muted pointer-events-none absolute left-2.5 size-4"
+        />
+        <span class="sr-only">Search metrics</span>
+        <input
+          class="input w-full pl-8"
+          [value]="catQ"
+          (input)="catIn($event)"
+          placeholder="Search metrics"
+        />
+      </label>
+      <div class="flex flex-wrap gap-1">
+        @for (d of domains; track d) {
+          <button
+            type="button"
+            [class]="chip(catDom === d)"
+            [aria-pressed]="catDom === d"
+            (click)="catDom = d"
+          >
+            {{ d }}
+          </button>
+        }
+      </div>
+      <label class="flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          [checked]="certOnly"
+          (change)="certOnly = !certOnly"
+        />
+        Certified only
+      </label>
+      <ul class="grid gap-0.5">
+        @for (m of catList; track m.id) {
+          <li>
+            <button
+              type="button"
+              [class]="catRow(catSel === m.id)"
+              [aria-pressed]="catSel === m.id"
+              (click)="catSel = m.id"
+            >
+              <span class="flex items-center gap-1.5 text-xs font-medium">
+                {{ m.name }}
+                @if (m.certified) {
+                  <icon
+                    name="lucide:badge-check"
+                    class="text-success size-3.5"
+                  />
+                }
+              </span>
+              <span class="text-muted text-step-xs"
+                >{{ m.domain }} · {{ m.short }}</span
+              >
+            </button>
+          </li>
+        } @empty {
+          <li class="text-muted p-3 text-xs">No metrics match.</li>
+        }
+      </ul>
+    </aside>
+    <article
+      class="grid content-start gap-4 p-5 @max-md:p-3"
+      aria-live="polite"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-lg font-semibold">{{ catCur.name }}</h2>
+        @if (catCur.certified) {
+          <span
+            class="bg-success-soft text-success inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
+            ><icon name="lucide:badge-check" class="size-3.5" /> Certified</span
+          >
+        } @else {
+          <span
+            class="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-semibold"
+            >Draft</span
+          >
+        }
+      </div>
+      <p class="leading-relaxed">{{ catCur.def }}</p>
+      <div class="grid gap-1.5">
+        <div class="flex items-center justify-between">
+          <h3
+            class="text-muted text-step-xs font-medium tracking-wide uppercase"
+          >
+            Definition
+          </h3>
+          <button
+            type="button"
+            class="text-muted hover:text-fg flex items-center gap-1 text-xs"
+            (click)="copyFormula()"
+          >
+            @if (copied) {
+              <icon name="lucide:check" class="size-3.5" /> Copied
+            } @else {
+              <icon name="lucide:copy" class="size-3.5" /> Copy
+            }
+          </button>
+        </div>
+        <code
+          class="rounded-theme bg-surface-2 block p-3 font-mono text-xs break-words"
+          >{{ catCur.formula }}</code
+        >
+      </div>
+      <dl class="grid grid-cols-2 gap-3 text-xs @max-md:grid-cols-1">
+        <div class="flex items-center gap-2">
+          <span
+            class="bg-accent-soft text-step-xs text-accent grid size-7 place-items-center rounded-full font-bold"
+            >{{ initials(catCur.owner) }}</span
+          >
+          <div>
+            <dt class="text-muted">Owner</dt>
+            <dd class="font-medium">{{ catCur.owner }}</dd>
+          </div>
+        </div>
+        <div>
+          <dt class="text-muted">Source</dt>
+          <dd class="font-mono">{{ catCur.source }}</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Used in</dt>
+          <dd class="font-medium">{{ catCur.used }} dashboards</dd>
+        </div>
+        <div>
+          <dt class="text-muted">Last refreshed</dt>
+          <dd class="font-medium">{{ catCur.updated }}</dd>
+        </div>
+      </dl>
+    </article>
+  </div>
+} @else if (variant === "heatmap") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_16rem] gap-5 border p-5 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <div class="grid content-start gap-3">
+      <div
+        class="rounded-theme bg-surface-2 flex gap-0.5 justify-self-start p-0.5"
+        role="tablist"
+        aria-label="Heatmap type"
+        (keydown)="heatKeys($event)"
+      >
+        @for (m of heatModes; track m.id) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="heat === m.id"
+            [tabindex]="heat === m.id ? 0 : -1"
+            [class]="seg(heat === m.id)"
+            (click)="heat = m.id"
+          >
+            {{ m.label }}
+          </button>
+        }
+      </div>
+      <div
+        class="rounded-theme border-border bg-surface relative mx-auto aspect-[4/5] w-full max-w-md overflow-hidden border"
+        role="tabpanel"
+        [aria-label]="heatInfo.label + ' on /pricing'"
+      >
+        {{-- page skeleton --}}
+        <div class="bg-surface-2 absolute inset-x-0 top-0 h-[6%]"></div>
+        <div
+          class="bg-surface-2 absolute top-[2%] right-[6%] h-[3%] w-[16%] rounded"
+        ></div>
+        <div
+          class="bg-fg/15 absolute top-[12%] left-[25%] h-[4%] w-[50%] rounded"
+        ></div>
+        <div
+          class="bg-fg/10 absolute top-[18%] left-[32%] h-[2%] w-[36%] rounded"
+        ></div>
+        <div
+          class="bg-surface-2 absolute top-[22%] left-[40%] h-[4%] w-[20%] rounded-full"
+        ></div>
+        @for (x of cardXs; track x) {
+          <div
+            class="border-border bg-bg absolute top-[32%] h-[34%] w-[26%] rounded border"
+            [style.left]="x + '%'"
+          >
+            <div class="bg-fg/10 mx-[15%] mt-[20%] h-[6%] rounded"></div>
+            <div class="bg-fg/15 mx-[15%] mt-[10%] h-[10%] w-1/2 rounded"></div>
+            <div
+              class="bg-accent/40 absolute inset-x-[15%] bottom-[10%] h-[10%] rounded"
+            ></div>
+          </div>
+        }
+        @for (y of faqYs; track y) {
+          <div
+            class="bg-fg/10 absolute left-[15%] h-[2.5%] w-[70%] rounded"
+            [style.top]="y + '%'"
+          ></div>
+        }
+        <div class="bg-surface-2 absolute inset-x-0 bottom-0 h-[8%]"></div>
+        {{-- overlays --}}
+        @if (heat === "clicks") {
+          @for (c of heatClicks; track $index) {
+            <i [class]="blobCls(c)" [style]="blob(c)"></i>
+          }
+        } @else if (heat === "scroll") {
+          @for (r of heatReach; track $index) {
+            <div
+              class="border-bg/50 absolute inset-x-0 flex items-start justify-end border-t px-2 pt-0.5"
+              [style]="bandStyle(r, $index)"
+            >
+              <span class="bg-bg/85 num text-step-xs rounded px-1 font-semibold"
+                >{{ r }}%</span
+              >
+            </div>
+          }
+          <div
+            class="border-fg absolute inset-x-0 top-[28%] border-t-2 border-dashed"
+          >
+            <span
+              class="bg-fg text-bg text-step-xs absolute left-2 -translate-y-1/2 rounded px-1.5 font-semibold"
+              >Average fold</span
+            >
+          </div>
+        } @else {
+          @for (r of heatRage; track $index) {
+            <span
+              class="absolute -translate-x-1/2 -translate-y-1/2"
+              [style]="at(r.x, r.y)"
+            >
+              <span
+                class="bg-danger/40 absolute inset-0 animate-ping rounded-full"
+              ></span>
+              <span
+                class="bg-danger text-on-accent relative grid size-8 place-items-center rounded-full text-xs font-bold"
+                >{{ r.n }}</span
+              >
+            </span>
+          }
+        }
+      </div>
+    </div>
+    <aside class="grid content-start gap-3" aria-live="polite">
+      <div>
+        <h2 class="font-semibold">/pricing · desktop</h2>
+        <p class="text-muted text-xs">{{ heatInfo.total }}</p>
+      </div>
+      @if (heat === "clicks") {
+        <div class="text-muted text-step-xs flex items-center gap-2">
+          <span>Fewer</span
+          ><span
+            class="from-accent/50 via-warning/60 to-danger/60 h-2 flex-1 rounded-full bg-linear-to-r"
+          ></span
+          ><span>More</span>
+        </div>
+      }
+      <ul class="grid gap-2">
+        @for (n of heatInfo.notes; track n) {
+          <li class="rounded-theme bg-surface flex gap-2 p-3 text-xs">
+            <icon
+              name="lucide:lightbulb"
+              class="text-warning size-4 flex-none"
+            />{{ n }}
+          </li>
+        }
+      </ul>
+    </aside>
+  </div>
+} @else if (variant === "sessions") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[14rem_minmax(0,1fr)] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+  >
+    <aside
+      class="border-border bg-surface grid content-start gap-1 border-r p-2 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <h2
+        class="text-muted text-step-xs px-2 py-1 font-medium tracking-wide uppercase"
+      >
+        Recordings
+      </h2>
+      @for (s of sessionList; track s.id) {
+        <button
+          type="button"
+          [class]="sesRow(sesSel === s.id)"
+          [aria-pressed]="sesSel === s.id"
+          (click)="pickSes(s.id)"
+        >
+          <span
+            class="bg-accent-soft text-step-xs text-accent grid size-7 place-items-center rounded-full font-bold"
+            >{{ initials(s.name) }}</span
+          >
+          <span class="grid min-w-0">
+            <span class="truncate font-medium">{{ s.name }}</span>
+            <span class="text-muted truncate"
+              >{{ s.city }} · {{ s.pages }}
+              {{ s.pages === 1 ? "page" : "pages" }}</span
+            >
+          </span>
+          <span class="grid justify-items-end gap-0.5">
+            <span class="num text-muted">{{ clock(s.dur) }}</span>
+            @if (s.rage) {
+              <span
+                class="bg-danger-soft text-danger text-step-xs rounded-full px-1.5 font-semibold"
+                >rage</span
+              >
+            }
+          </span>
+        </button>
+      }
+    </aside>
+    <div class="grid gap-3 p-4 @max-md:p-3">
+      <div
+        class="rounded-theme border-border bg-surface relative aspect-[16/9] overflow-hidden border"
+        role="img"
+        [aria-label]="'Replay at ' + clock(sesT) + ': ' + curEvent.label"
+      >
+        <div class="bg-surface-2 absolute inset-x-0 top-0 h-[8%]"></div>
+        <div
+          class="bg-fg/15 absolute top-[14%] left-[30%] h-[6%] w-[40%] rounded"
+        ></div>
+        @for (x of replayXs; track x) {
+          <div
+            class="border-border bg-bg absolute top-[30%] h-[44%] w-[24%] rounded border"
+            [style.left]="x + '%'"
+          ></div>
+        }
+        <div
+          class="bg-accent/40 absolute top-[80%] left-[36%] h-[8%] w-[28%] rounded"
+        ></div>
+        @if (curEvent.kind === "rage") {
+          <span
+            class="bg-danger/40 absolute size-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full"
+            [style]="cursorStyle"
+          ></span>
+        }
+        <icon
+          name="lucide:mouse-pointer-2"
+          class="text-fg fill-bg absolute size-5 transition-all duration-500"
+          [style]="cursorStyle"
+        />
+        <span
+          class="bg-fg/80 text-bg text-step-xs absolute bottom-2 left-2 rounded px-1.5 py-0.5"
+          >{{ curEvent.label }}</span
+        >
+      </div>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          class="btn btn-primary grid size-9 flex-none place-items-center p-0"
+          [aria-label]="playing ? 'Pause' : 'Play'"
+          (click)="togglePlay()"
+        >
+          @if (playing) {
+            <icon name="lucide:pause" class="size-4" />
+          } @else {
+            <icon name="lucide:play" class="size-4" />
+          }
+        </button>
+        <div class="relative min-w-0 flex-1">
+          <input
+            type="range"
+            min="0"
+            [max]="ses.dur"
+            [value]="sesT"
+            (input)="seekIn($event)"
+            class="accent-accent w-full"
+            aria-label="Seek"
+          />
+        </div>
+        <span class="num text-muted flex-none text-xs"
+          >{{ clock(sesT) }} / {{ clock(ses.dur) }}</span
+        >
+        <div
+          class="rounded-theme bg-surface-2 flex flex-none gap-0.5 p-0.5 @max-md:hidden"
+          role="radiogroup"
+          aria-label="Speed"
+        >
+          @for (s of speeds; track s) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="speed === s"
+              [class]="seg(speed === s)"
+              (click)="speed = s"
+            >
+              {{ s }}×
+            </button>
+          }
+        </div>
+      </div>
+      <div class="bg-surface-2 relative h-3 rounded-full" aria-hidden="true">
+        @for (e of sesEvents; track $index) {
+          <i [class]="markCls(e.kind)" [style]="markLeft(e.t)"></i>
+        }
+      </div>
+      <ol class="grid gap-0.5">
+        @for (e of sesEvents; track $index) {
+          <li>
+            <button
+              type="button"
+              [class]="evRow(curEvent.t === e.t)"
+              (click)="seek(e.t)"
+            >
+              <span class="num text-muted w-9 flex-none">{{ clock(e.t) }}</span>
+              <span
+                [class]="'size-2 flex-none rounded-full ' + evIcon(e.kind)"
+              ></span>
+              <span class="truncate">{{ e.label }}</span>
+            </button>
+          </li>
+        }
+      </ol>
+    </div>
+  </div>
+}

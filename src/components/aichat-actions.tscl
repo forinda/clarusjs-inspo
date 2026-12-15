@@ -1,0 +1,176 @@
+<script lang="ts">
+  import { actQ, actVersions, actReasons } from "~/data/aichat.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // Reply actions (ChatGPT, Claude, Slack AI's feedback form): copy, thumbs, regenerate. Regenerating keeps
+  // every version behind a "‹ 2 / 3 ›" pager instead of overwriting, and a thumbs-down asks why in one tap.
+  let shown = state(1); // versions generated so far
+  let at = state(0);
+  let copied = state(false);
+  let vote = state<"" | "up" | "down">("");
+  let reason = state("");
+  let note = state("");
+  let sent = state(false);
+  const regen = () => {
+    if (shown >= actVersions.length) return;
+    shown = shown + 1;
+    at = shown - 1;
+    vote = "";
+    sent = false;
+  };
+  const copy = async () => {
+    copied = await copyText(actVersions[at]);
+    setTimeout(() => (copied = false), 1500);
+  };
+  const thumbs = (v: "up" | "down") => {
+    vote = vote === v ? "" : v;
+    sent = false;
+    reason = "";
+  };
+  const onNote = (e: Event) => (note = (e.target as HTMLTextAreaElement).value);
+  const icon = (on = false) =>
+    "grid size-8 place-items-center rounded transition-colors disabled:opacity-40 " +
+    (on
+      ? "bg-accent-soft text-accent"
+      : "text-muted hover:bg-surface-2 hover:text-fg");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-2xl gap-4 border p-5"
+>
+  <p class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm">
+    {{ actQ }}
+  </p>
+  <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+    <span
+      class="bg-accent text-on-accent grid size-7 place-items-center rounded-full"
+      ><icon name="lucide:sparkles" class="size-3.5"
+    /></span>
+    <div class="grid gap-2">
+      <p class="min-h-[4lh]" data-reply>{{ actVersions[at] }}</p>
+      <div
+        class="flex flex-wrap items-center gap-0.5"
+        role="toolbar"
+        aria-label="Reply actions"
+      >
+        @if (shown > 1) {
+          <div class="text-muted mr-1 flex items-center text-xs">
+            <button
+              type="button"
+              [class]="icon()"
+              [disabled]="at === 0"
+              aria-label="Previous version"
+              (click)="at = at - 1"
+            >
+              <icon name="lucide:chevron-left" class="size-4" />
+            </button>
+            <span class="num" data-ver>{{ at + 1 }} / {{ shown }}</span>
+            <button
+              type="button"
+              [class]="icon()"
+              [disabled]="at === shown - 1"
+              aria-label="Next version"
+              (click)="at = at + 1"
+            >
+              <icon name="lucide:chevron-right" class="size-4" />
+            </button>
+          </div>
+        }
+        <button
+          type="button"
+          [class]="icon(copied)"
+          [aria-label]="copied ? 'Copied' : 'Copy'"
+          (click)="copy()"
+        >
+          @if (copied) {
+            <icon name="lucide:check" class="size-4" />
+          } @else {
+            <icon name="lucide:copy" class="size-4" />
+          }
+        </button>
+        <button
+          type="button"
+          [class]="icon(vote === 'up')"
+          aria-label="Good response"
+          [aria-pressed]="vote === 'up'"
+          (click)="thumbs('up')"
+        >
+          <icon name="lucide:thumbs-up" class="size-4" />
+        </button>
+        <button
+          type="button"
+          [class]="icon(vote === 'down')"
+          aria-label="Bad response"
+          [aria-pressed]="vote === 'down'"
+          (click)="thumbs('down')"
+          data-down
+        >
+          <icon name="lucide:thumbs-down" class="size-4" />
+        </button>
+        <button
+          type="button"
+          [class]="icon()"
+          [disabled]="shown >= actVersions.length"
+          aria-label="Regenerate"
+          (click)="regen()"
+          data-regen
+        >
+          <icon name="lucide:refresh-cw" class="size-4" />
+        </button>
+      </div>
+      @if (vote === "down" && !sent) {
+        <div
+          class="rounded-theme border-border grid gap-3 border p-3"
+          role="group"
+          aria-label="Feedback"
+        >
+          <p class="text-sm font-medium">What went wrong?</p>
+          <div class="flex flex-wrap gap-1.5">
+            @for (r of actReasons; track r) {
+              <button
+                type="button"
+                [class]="chip(reason === r)"
+                [aria-pressed]="reason === r"
+                (click)="reason = r"
+              >
+                {{ r }}
+              </button>
+            }
+          </div>
+          <textarea
+            class="input min-h-16 text-sm"
+            placeholder="Anything else? (optional)"
+            [value]="note"
+            (input)="onNote($event)"
+            aria-label="More detail"
+          ></textarea>
+          <div class="flex justify-end gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost px-3 py-1"
+              (click)="vote = ''"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary px-3 py-1"
+              [disabled]="!reason"
+              (click)="sent = true"
+              data-send
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      }
+      @if (sent) {
+        <p class="text-muted text-xs" role="status">
+          Thanks for the feedback. It helps Atlas get better.
+        </p>
+      }
+    </div>
+  </div>
+</div>

@@ -231,3 +231,322 @@ export const hosts = fakeList(
   2,
   (f) => f.person.firstName() + " " + f.person.lastName(),
 );
+
+// ---------- music-more.tscl ----------
+
+// artist: a profile with popular tracks and a discography
+export const artistPage = {
+  name: "Halcyon Drift",
+  listeners: 2_418_330,
+  followers: 386_120,
+  bio: "Three friends from a fishing town making slow, bright songs about weather and leaving.",
+};
+export const discog = {
+  Albums: [
+    { t: "Low Tide Radio", y: 2026 },
+    { t: "Coastal Static", y: 2023 },
+    { t: "Harbour Lights", y: 2020 },
+  ],
+  Singles: [
+    { t: "Northbound", y: 2026 },
+    { t: "Paper Lanterns (live)", y: 2025 },
+    { t: "Glass Harbour", y: 2024 },
+    { t: "Winter Ferry", y: 2022 },
+  ],
+};
+
+// waveform: bar heights (0–1) and timed listener comments
+export const waveDur = 214;
+export const wave = Array.from({ length: 96 }, (_, i) =>
+  Number(
+    (0.25 + 0.7 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11))).toFixed(2),
+  ),
+);
+export const listeners = fakeList(
+  7741,
+  5,
+  (f) => f.person.firstName() + " " + f.person.lastName(),
+);
+export const timedComments = [
+  { at: 22, by: 0, text: "That bass entrance" },
+  { at: 71, by: 1, text: "chills every time" },
+  { at: 128, by: 2, text: "the drop at 2:08" },
+  { at: 176, by: 3, text: "saw this live in Millbrook" },
+];
+
+// queue: up next
+export const upNext = [
+  { id: "q1", t: "Paper Lanterns", a: "Halcyon Drift", dur: 187 },
+  { id: "q2", t: "Saltwater Hymn", a: "Ines Morrow", dur: 231 },
+  { id: "q3", t: "Weathervane", a: "Halcyon Drift", dur: 173 },
+  { id: "q4", t: "Concrete Bloom", a: "Rafe Kalder", dur: 204 },
+  { id: "q5", t: "Lantern Bay", a: "The Quiet Fleet", dur: 262 },
+];
+export const autoplayNext = ["Tin Roof Rain", "Shore Leave", "North Pier"];
+
+// eq: bands and presets (dB)
+export const bands = ["60", "150", "400", "1k", "2.4k", "15k"];
+export const eqPresets: Record<string, number[]> = {
+  Flat: [0, 0, 0, 0, 0, 0],
+  "Bass boost": [6, 4, 1, 0, 0, 0],
+  Vocal: [-2, -1, 2, 4, 3, 0],
+  Acoustic: [3, 2, 0, 1, 2, 3],
+  "Late night": [-3, -1, 0, 1, 0, -4],
+};
+
+// radio: live stations with what's on now
+export const genres = ["All", "Jazz", "Talk", "Indie", "Classical"];
+export const stations = [
+  {
+    id: "s1",
+    name: "Harbour FM",
+    g: "Indie",
+    show: "The Morning Tide",
+    host: "Mira Sol",
+    listening: 1840,
+    next: "Lunch Static · 12:00",
+  },
+  {
+    id: "s2",
+    name: "Blue Note Coast",
+    g: "Jazz",
+    show: "Late Brass",
+    host: "Odile Varga",
+    listening: 920,
+    next: "Piano Hour · 11:00",
+  },
+  {
+    id: "s3",
+    name: "Gasworks Radio",
+    g: "Talk",
+    show: "City Desk",
+    host: "Rafe Kalder",
+    listening: 3110,
+    next: "Phone-in · 11:30",
+  },
+  {
+    id: "s4",
+    name: "Fieldnote 24",
+    g: "Indie",
+    show: "New This Week",
+    host: "Tomás Rey",
+    listening: 640,
+    next: "Session Tapes · 12:00",
+  },
+  {
+    id: "s5",
+    name: "Arc Classical",
+    g: "Classical",
+    show: "Morning Strings",
+    host: "Agnes Kiel",
+    listening: 1210,
+    next: "Opera Matinee · 13:00",
+  },
+  {
+    id: "s6",
+    name: "Night Ferry Jazz",
+    g: "Jazz",
+    show: "Smoke & Keys",
+    host: "Lou Brandt",
+    listening: 470,
+    next: "Quartet Live · 12:00",
+  },
+];
+export const radioNow = "10:42"; // ponytail: fixed clock so server and browser renders match
+
+// wrapped: a year in review, one card at a time
+export const wrapped = {
+  year: 2026,
+  minutes: 48_210,
+  topGenre: "Coastal indie",
+  topArtists: [
+    "Halcyon Drift",
+    "Ines Morrow",
+    "The Quiet Fleet",
+    "Rafe Kalder",
+    "Lou Brandt",
+  ],
+  topSong: { t: "Salt Lines", a: "Halcyon Drift", plays: 312 },
+  percentile: 2,
+};
+
+// releases: out now and upcoming
+export const releases = [
+  {
+    id: "r1",
+    t: "Low Tide Radio",
+    a: "Halcyon Drift",
+    kind: "Album",
+    when: "Out now",
+    days: 0,
+  },
+  {
+    id: "r2",
+    t: "Shore Leave",
+    a: "Ines Morrow",
+    kind: "Single",
+    when: "Out now",
+    days: 0,
+  },
+  {
+    id: "r3",
+    t: "Concrete Bloom",
+    a: "Rafe Kalder",
+    kind: "EP",
+    when: "Out now",
+    days: 0,
+  },
+  {
+    id: "r4",
+    t: "Lantern Bay",
+    a: "The Quiet Fleet",
+    kind: "Album",
+    when: "Fri 18 Dec",
+    days: 3,
+  },
+  {
+    id: "r5",
+    t: "Smoke & Keys",
+    a: "Lou Brandt",
+    kind: "Single",
+    when: "Fri 8 Jan",
+    days: 24,
+  },
+  {
+    id: "r6",
+    t: "Tin Roof Rain",
+    a: "Mira Sol",
+    kind: "Album",
+    when: "Fri 22 Jan",
+    days: 38,
+  },
+];
+
+// charts: top 10 per region with last week's position (0 = new)
+export const regions = ["Global", "Harbor City", "Northfield"];
+const chartSongs = [
+  ["Salt Lines", "Halcyon Drift"],
+  ["Shore Leave", "Ines Morrow"],
+  ["Concrete Bloom", "Rafe Kalder"],
+  ["Lantern Bay", "The Quiet Fleet"],
+  ["Smoke & Keys", "Lou Brandt"],
+  ["Tin Roof Rain", "Mira Sol"],
+  ["North Pier", "Tomás Rey"],
+  ["Paper Lanterns", "Halcyon Drift"],
+  ["Glasswing", "Odile Varga"],
+  ["Heavy Bag", "Rafe Kalder"],
+  ["Winter Ferry", "Halcyon Drift"],
+  ["Gull Song", "Agnes Kiel"],
+];
+export const charts: Record<
+  string,
+  { t: string; a: string; last: number; weeks: number; peak: number }[]
+> = Object.fromEntries(
+  regions.map((r, ri) => [
+    r,
+    fakeList(7751 + ri, 10, (f, i) => {
+      const [t, a] = chartSongs[(i * (ri + 1) + ri * 3) % chartSongs.length];
+      const last = f.helpers.arrayElement([
+        0,
+        i + 1,
+        i + 2,
+        i,
+        i + 4,
+        Math.max(1, i - 2),
+      ]);
+      return {
+        t,
+        a,
+        last,
+        weeks: last ? f.number.int({ min: 2, max: 30 }) : 1,
+        peak: Math.max(1, i + 1 - f.number.int({ min: 0, max: i })),
+      };
+    }),
+  ]),
+);
+
+// metronome
+export const meters = [
+  { id: "2/4", beats: 2 },
+  { id: "3/4", beats: 3 },
+  { id: "4/4", beats: 4 },
+  { id: "6/8", beats: 6 },
+];
+export const tempoNames = [
+  { min: 0, name: "Largo" },
+  { min: 66, name: "Adagio" },
+  { min: 76, name: "Andante" },
+  { min: 108, name: "Moderato" },
+  { min: 120, name: "Allegro" },
+  { min: 168, name: "Presto" },
+];
+
+// chords: a song sheet, chords in [brackets] before the syllable they land on
+export const sheet = {
+  title: "Low Tide Radio",
+  artist: "Halcyon Drift",
+  key: "G",
+  lines: [
+    "[G]Count the boats back [D]into harbour",
+    "[Em]One by one, the [C]lights go low",
+    "[G]Every rope I [D]ever tied here",
+    "[Em]Knew the knot be[C]fore I'd [D]know",
+    "",
+    "[C]Low tide, [G]low tide",
+    "[Em]Carry it [D]back to me",
+  ],
+};
+export const NOTES = [
+  "C",
+  "C#",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
+];
+
+// devices: where to play
+export const devices = [
+  { id: "web", name: "This browser", kind: "laptop", vol: 70 },
+  { id: "living", name: "Living room", kind: "speaker", vol: 45 },
+  { id: "kitchen", name: "Kitchen", kind: "speaker", vol: 30 },
+  { id: "tv", name: "Bedroom TV", kind: "tv", vol: 20 },
+];
+
+// pay: name your price
+export const formats = [
+  {
+    id: "digital",
+    label: "Digital album",
+    note: "Lossless + MP3, streaming in the app",
+    min: 7,
+  },
+  {
+    id: "vinyl",
+    label: "Vinyl LP",
+    note: "180 g, gatefold, ships in March",
+    min: 28,
+  },
+  { id: "cassette", label: "Cassette", note: "Clear shell, 200 made", min: 12 },
+];
+export const ARTIST_SHARE = 0.82;
+
+// blend: two listeners, one shared playlist
+export const blendPeople = ["You", "Jonas"];
+export const blendMatch = 74;
+export const blendTracks = [
+  { t: "Salt Lines", a: "Halcyon Drift", who: "both" },
+  { t: "Shore Leave", a: "Ines Morrow", who: "you" },
+  { t: "Smoke & Keys", a: "Lou Brandt", who: "them" },
+  { t: "Lantern Bay", a: "The Quiet Fleet", who: "both" },
+  { t: "Concrete Bloom", a: "Rafe Kalder", who: "them" },
+  { t: "North Pier", a: "Tomás Rey", who: "you" },
+  { t: "Glasswing", a: "Odile Varga", who: "them" },
+  { t: "Paper Lanterns", a: "Halcyon Drift", who: "both" },
+];

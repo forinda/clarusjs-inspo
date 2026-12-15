@@ -1,0 +1,172 @@
+<script lang="ts">
+  import { issues, frame } from "~/data/mail.ts";
+  import { pic } from "~/lib/img.ts";
+  // Hey's The Feed: newsletters read as one page rather than as separate unread mails. Filter by publication,
+  // expand an issue in place, unsubscribe in one tap (with undo) and mark everything seen.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let pub = state("All");
+  let seen = state<number[]>([]);
+  let more = state<number[]>([]);
+  let dropped = state<string[]>([]);
+  let lastDrop = state("");
+
+  const pubs = derived(() => [
+    "All",
+    ...new Set(issues.map((i) => i.pub).filter((p) => !dropped.includes(p))),
+  ]);
+  // dropped publications stay in the list so the undo notice takes the place of their first issue
+  const list = derived(() =>
+    issues.filter((i) => pub === "All" || i.pub === pub),
+  );
+  const noticeAt = derived(
+    () => issues.find((i) => i.pub === lastDrop)?.id ?? 0,
+  );
+  const unseen = derived(
+    () =>
+      list.filter((i) => !dropped.includes(i.pub) && !seen.includes(i.id))
+        .length,
+  );
+  const expand = (id: number) => {
+    more = more.includes(id) ? more.filter((x) => x !== id) : [...more, id];
+    if (!seen.includes(id)) seen = [...seen, id];
+  };
+  const unsubscribe = (p: string) => {
+    dropped = [...dropped, p];
+    lastDrop = p;
+    if (pub === p) pub = "All";
+  };
+  const markAll = () => (seen = issues.map((i) => i.id));
+  const undo = () => {
+    dropped = dropped.filter((p) => p !== lastDrop);
+    lastDrop = "";
+  };
+  const chip = (p: string) =>
+    "flex-none rounded-full border px-3 py-1 text-sm " +
+    (pub === p
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-3xl'">
+  <header class="border-border grid gap-3 border-b p-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="t-h3 flex-1">The Feed</h3>
+      <span class="text-muted text-sm" aria-live="polite"
+        >{{ unseen }} new</span
+      >
+      <button
+        type="button"
+        class="btn btn-ghost px-3 py-1"
+        [disabled]="!unseen"
+        (click)="markAll()"
+      >
+        <icon name="lucide:check-check" class="size-4" />Mark all seen
+      </button>
+    </div>
+    <div
+      class="flex gap-2 overflow-x-auto"
+      role="group"
+      aria-label="Publications"
+    >
+      @for (p of pubs; track p) {
+        <button
+          type="button"
+          [class]="chip(p)"
+          [aria-pressed]="pub === p"
+          (click)="pub = p"
+        >
+          {{ p }}
+        </button>
+      }
+    </div>
+  </header>
+  <div class="grid gap-0">
+    @for (i of list; track i.id) {
+      @if (dropped.includes(i.pub)) {
+        @if (noticeAt === i.id) {
+          <p
+            class="border-border bg-surface-2 flex items-center gap-3 border-b px-4 py-3 text-sm"
+            role="status"
+          >
+            <icon name="lucide:mail-x" class="text-muted size-4 flex-none" />
+            <span class="min-w-0 flex-1"
+              >Unsubscribed from {{ i.pub }}. No more issues will arrive.</span
+            >
+            <button
+              type="button"
+              class="font-semibold underline"
+              (click)="undo()"
+            >
+              Undo
+            </button>
+          </p>
+        }
+      } @else {
+        <article
+          class="border-border grid gap-3 border-b p-4 @3xl:grid-cols-[10rem_minmax(0,1fr)]"
+        >
+          <img
+            [src]="pic(i.img, 400, 260)"
+            alt=""
+            class="bg-surface-2 rounded-theme aspect-[3/2] w-full object-cover @max-3xl:aspect-[2/1]"
+            loading="lazy"
+          />
+          <div class="grid content-start gap-1.5">
+            <p class="text-muted flex items-center gap-2 text-xs">
+              @if (!seen.includes(i.id)) {
+                <span
+                  class="bg-accent size-2 rounded-full"
+                  aria-label="New"
+                ></span>
+              }
+              <span class="text-fg font-medium">{{ i.pub }}</span> ·
+              {{ i.time }}
+              <button
+                type="button"
+                class="hover:text-fg ml-auto"
+                (click)="unsubscribe(i.pub)"
+              >
+                Unsubscribe
+              </button>
+            </p>
+            {{-- the title toggles the full issue; the text grows below it, so the control never moves --}}
+            <h4>
+              <button
+                type="button"
+                class="hover:text-accent flex w-full items-start justify-between gap-2 text-left font-semibold"
+                [aria-expanded]="more.includes(i.id)"
+                [aria-controls]="uid + '-t-' + i.id"
+                (click)="expand(i.id)"
+              >
+                {{ i.title }}
+                @if (more.includes(i.id)) {
+                  <icon
+                    name="lucide:chevron-up"
+                    class="text-muted mt-1 size-4 flex-none"
+                  />
+                } @else {
+                  <icon
+                    name="lucide:chevron-down"
+                    class="text-muted mt-1 size-4 flex-none"
+                  />
+                }
+              </button>
+            </h4>
+            <div class="grid gap-1.5" [id]="uid + '-t-' + i.id">
+              <p class="text-muted text-sm leading-relaxed">{{ i.text[0] }}</p>
+              @if (more.includes(i.id)) {
+                @for (t of i.text.slice(1); track t) {
+                  <p class="text-muted text-sm leading-relaxed">{{ t }}</p>
+                }
+              }
+            </div>
+          </div>
+        </article>
+      }
+    } @empty {
+      <p class="text-muted p-10 text-center text-sm">
+        No newsletters. Nice and quiet.
+      </p>
+    }
+  </div>
+</div>

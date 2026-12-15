@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { photos } from "~/data/wayfinding.ts";
+  import { pic } from "~/lib/img.ts";
+  // Counter and filmstrip (Airbnb photo tour, Google Photos): "3 / 12" says how far you are, the strip shows
+  // what's next, and arrow keys page when the viewer has focus.
+  let at = state(0);
+  const go = (e: Event, i: number) => {
+    at = (i + photos.length) % photos.length;
+    const strip = (e.currentTarget as HTMLElement)
+      .closest("[data-fs-root]")
+      ?.querySelector<HTMLElement>("[data-track]");
+    const thumb = strip?.children[at] as HTMLElement | undefined;
+    if (strip && thumb)
+      strip.scrollTo({
+        left: thumb.offsetLeft - strip.clientWidth / 2 + thumb.clientWidth / 2,
+        behavior: "smooth",
+      });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") go(e, at + 1);
+    if (e.key === "ArrowLeft") go(e, at - 1);
+  };
+  const thumb = (i: number) =>
+    "bg-surface-2 h-14 w-20 flex-none overflow-hidden rounded transition-opacity " +
+    (i === at
+      ? "ring-accent opacity-100 ring-2"
+      : "opacity-60 hover:opacity-100");
+  const arrow =
+    "bg-surface/90 text-fg absolute top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full shadow hover:bg-surface";
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-3 border p-4"
+  data-fs-root
+  tabindex="0"
+  (keydown)="onKey($event)"
+  aria-label="Photo tour, use arrow keys"
+>
+  <div
+    class="bg-surface-2 rounded-theme relative aspect-[16/9] overflow-hidden"
+  >
+    <img
+      [src]="pic('fs-' + at, 960, 540)"
+      [alt]="photos[at]"
+      class="size-full object-cover"
+    />
+    <button
+      type="button"
+      [class]="arrow + ' left-3'"
+      aria-label="Previous photo"
+      (click)="go($event, at - 1)"
+    >
+      <icon name="lucide:chevron-left" class="size-5" />
+    </button>
+    <button
+      type="button"
+      [class]="arrow + ' right-3'"
+      aria-label="Next photo"
+      (click)="go($event, at + 1)"
+      data-next
+    >
+      <icon name="lucide:chevron-right" class="size-5" />
+    </button>
+    <span
+      class="bg-fg/75 text-bg num absolute right-3 bottom-3 rounded-full px-2.5 py-0.5 text-xs"
+      aria-live="polite"
+      data-counter
+      >{{ at + 1 }} / {{ photos.length }}</span
+    >
+  </div>
+  <p class="text-sm font-medium">{{ photos[at] }}</p>
+  <ul class="flex gap-2 overflow-x-auto pb-1" data-track>
+    @for (p of photos; track p) {
+      <li class="flex-none">
+        <button
+          type="button"
+          [class]="thumb($index)"
+          [aria-label]="p"
+          [aria-current]="$index === at ? 'true' : null"
+          (click)="go($event, $index)"
+        >
+          <img
+            [src]="pic('fs-' + $index, 160, 112)"
+            alt=""
+            class="size-full object-cover"
+            loading="lazy"
+          />
+        </button>
+      </li>
+    }
+  </ul>
+</div>

@@ -1,0 +1,132 @@
+<script lang="ts">
+  import { slashPrompts } from "~/data/aichat.ts";
+  // Slash commands (GitHub Copilot's /explain, Raycast AI commands, Slack): "/" at the start of the composer opens
+  // saved prompts, filtered as you type, picked with the arrow keys; the prompt lands in the box to finish.
+  let text = state("");
+  let sel = state(0);
+  let sent = state<string[]>([]);
+  const query = derived(() => /^\/(\w*)$/.exec(text)?.[1] ?? null);
+  const matches = derived(() =>
+    query === null
+      ? []
+      : slashPrompts.filter((p) => p.cmd.startsWith(query.toLowerCase())),
+  );
+  const box = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest("[data-slash-root]")
+      ?.querySelector<HTMLTextAreaElement>("textarea");
+  const use = (e: Event, i: number) => {
+    const p = matches[i];
+    if (!p) return;
+    text = p.text;
+    sel = 0;
+    const t = box(e);
+    setTimeout(() => {
+      t?.focus();
+      t?.setSelectionRange(text.length, text.length);
+    });
+  };
+  const send = () => {
+    if (!text.trim() || query !== null) return;
+    sent = [...sent, text.trim()];
+    text = "";
+  };
+  const onText = (e: Event) => {
+    text = (e.target as HTMLTextAreaElement).value;
+    sel = 0;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (matches.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        sel =
+          (sel + (e.key === "ArrowDown" ? 1 : -1) + matches.length) %
+          matches.length;
+      } else if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        use(e, sel);
+      } else if (e.key === "Escape") text = "";
+    } else if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  };
+  const row = (i: number) =>
+    "flex w-full items-center gap-3 rounded px-3 py-2 text-left text-sm " +
+    (i === sel ? "bg-accent-soft" : "hover:bg-surface-2");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto flex h-[28rem] max-w-2xl flex-col border"
+  data-slash-root
+>
+  <div class="grid min-h-0 flex-1 content-end gap-3 overflow-y-auto p-5">
+    @if (!sent.length) {
+      <p class="text-muted text-center text-sm">
+        Type <kbd class="border-border rounded border px-1">/</kbd> for saved
+        prompts.
+      </p>
+    }
+    @for (m of sent; track $index) {
+      <p
+        class="bg-surface-2 rounded-theme justify-self-end px-4 py-2 text-sm"
+        data-sent
+      >
+        {{ m }}
+      </p>
+    }
+  </div>
+  <div class="relative p-3">
+    @if (matches.length) {
+      <ul
+        class="rounded-theme border-border bg-surface absolute right-3 bottom-full left-3 grid border p-1 shadow-lg"
+        role="listbox"
+        aria-label="Saved prompts"
+        data-menu
+      >
+        @for (p of matches; track p.cmd) {
+          <li role="option" [aria-selected]="sel === $index ? 'true' : 'false'">
+            <button
+              type="button"
+              [class]="row($index)"
+              (click)="use($event, $index)"
+            >
+              <code class="text-accent w-24 flex-none">/{{ p.cmd }}</code
+              ><span class="min-w-0 flex-1 truncate">{{ p.label }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (query !== null) {
+      <p
+        class="rounded-theme border-border bg-surface text-muted absolute right-3 bottom-full left-3 border px-3 py-2 text-sm"
+      >
+        No saved prompt starts with “/{{ query }}”.
+      </p>
+    }
+    <div
+      class="rounded-theme border-border bg-surface flex items-end gap-2 border p-2"
+    >
+      <textarea
+        class="min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none"
+        rows="2"
+        placeholder="Message Atlas, or / for prompts"
+        [value]="text"
+        (input)="onText($event)"
+        (keydown)="onKey($event)"
+        aria-label="Message"
+        role="combobox"
+        [aria-expanded]="matches.length > 0"
+      ></textarea>
+      <button
+        type="button"
+        class="btn btn-primary flex-none px-3"
+        aria-label="Send"
+        [disabled]="!text.trim() || query !== null"
+        (click)="send()"
+      >
+        <icon name="lucide:arrow-up" class="size-4" />
+      </button>
+    </div>
+  </div>
+</div>

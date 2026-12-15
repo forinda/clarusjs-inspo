@@ -1,0 +1,159 @@
+<script lang="ts">
+  // Number fields from a design tool's inspector: drag the label to scrub (Shift for ×10), ↑/↓ step by 1 or 10,
+  // type maths ("240*2", "+16", "/3") and Enter commits, Esc reverts. Values clamp; the shape follows live.
+  import { layerProps } from "~/data/inputs.ts";
+
+  let vals = state<Record<string, number>>(
+    Object.fromEntries(layerProps.map((p) => [p.id, p.value])),
+  );
+  let drag = state<{ id: string; x: number; v: number } | null>(null);
+  const prop = (id: string) =>
+    layerProps.find((p) => p.id === id) ?? layerProps[0];
+  const clamp = (id: string, v: number) => {
+    const p = prop(id);
+    return Math.max(p.min, Math.min(p.max, Math.round(v)));
+  };
+  const set = (id: string, v: number) =>
+    (vals = { ...vals, [id]: clamp(id, v) });
+  // ponytail: maths is + - * / and parentheses on numbers only, read by a tiny recursive parser (no eval)
+  const calc = (src: string, cur: number): number | null => {
+    let s = src.replace(/\s+/g, "");
+    if (/^[+*/]/.test(s) || (/^-/.test(s) && s.length > 1 && isNaN(+s)))
+      s = cur + s;
+    let i = 0;
+    const num = (): number => {
+      if (s[i] === "(") {
+        i++;
+        const v = sum();
+        i++;
+        return v;
+      }
+      if (s[i] === "-") {
+        i++;
+        return -num();
+      }
+      const m = /^\d+(\.\d+)?/.exec(s.slice(i));
+      if (!m) throw 0;
+      i += m[0].length;
+      return +m[0];
+    };
+    const prod = (): number => {
+      let v = num();
+      while (s[i] === "*" || s[i] === "/")
+        v = s[i++] === "*" ? v * num() : v / num();
+      return v;
+    };
+    const sum = (): number => {
+      let v = prod();
+      while (s[i] === "+" || s[i] === "-")
+        v = s[i++] === "+" ? v + prod() : v - prod();
+      return v;
+    };
+    try {
+      const v = sum();
+      return i === s.length && isFinite(v) ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const commit = (id: string, el: HTMLInputElement) => {
+    const v = calc(el.value, vals[id]);
+    if (v !== null) set(id, v);
+    el.value = String(v !== null ? clamp(id, v) : vals[id]);
+  };
+  const onKey = (id: string, e: KeyboardEvent) => {
+    const el = e.target as HTMLInputElement;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commit(id, el);
+      el.select();
+    } else if (e.key === "Escape") {
+      el.value = String(vals[id]);
+      el.blur();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const v = clamp(
+        id,
+        vals[id] + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1),
+      );
+      set(id, v);
+      el.value = String(v);
+    }
+  };
+  const onBlur = (id: string, e: Event) =>
+    commit(id, e.target as HTMLInputElement);
+  const down = (id: string, e: PointerEvent) => {
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    drag = { id, x: e.clientX, v: vals[id] };
+  };
+  const move = (e: PointerEvent) => {
+    if (!drag) return;
+    set(drag.id, drag.v + (e.clientX - drag.x) * (e.shiftKey ? 10 : 1));
+  };
+  const up = () => (drag = null);
+  const box = derived(() => ({
+    left: vals.x / 4 + "px",
+    top: vals.y / 4 + "px",
+    width: vals.w / 2 + "px",
+    height: vals.h / 2 + "px",
+    radius: vals.r / 2 + "px",
+    opacity: String(vals.o / 100),
+  }));
+  const lab = (id: string) =>
+    "cursor-ew-resize select-none touch-none px-2 text-xs font-medium " +
+    (drag?.id === id ? "text-accent" : "text-muted");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_16rem] gap-5 border p-5 @max-2xl:grid-cols-1"
+>
+  <div
+    class="bg-surface-2 rounded-theme relative min-h-64 overflow-hidden"
+    aria-hidden="true"
+  >
+    <div
+      class="bg-accent absolute shadow-lg"
+      [style.left]="box.left"
+      [style.top]="box.top"
+      [style.width]="box.width"
+      [style.height]="box.height"
+      [style.border-radius]="box.radius"
+      [style.opacity]="box.opacity"
+    ></div>
+  </div>
+  <div class="grid content-start gap-3">
+    <p class="text-sm font-semibold">Rectangle 4</p>
+    <div class="grid grid-cols-2 gap-2">
+      @for (p of layerProps; track p.id) {
+        <label
+          class="bg-surface border-border focus-within:border-accent rounded-theme flex items-center border"
+        >
+          <span
+            [class]="lab(p.id)"
+            (pointerdown)="down(p.id, $event)"
+            (pointermove)="move($event)"
+            (pointerup)="up()"
+            [title]="'Drag to change ' + p.label"
+            >{{ p.label }}</span
+          >
+          <input
+            class="min-w-0 flex-1 bg-transparent py-1.5 pr-2 text-sm tabular-nums outline-none"
+            [value]="vals[p.id]"
+            [aria-label]="p.label"
+            (keydown)="onKey(p.id, $event)"
+            (blur)="onBlur(p.id, $event)"
+            [data-prop]="p.id"
+          />
+          @if (p.unit) {
+            <span class="text-muted pr-2 text-xs">{{ p.unit }}</span>
+          }
+        </label>
+      }
+    </div>
+    <p class="text-muted text-xs">
+      Drag a label sideways to scrub; Shift for ×10. Type maths like 240*2 or
+      +16, then Enter. Esc reverts.
+    </p>
+  </div>
+</div>

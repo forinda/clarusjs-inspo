@@ -1,0 +1,181 @@
+<script lang="ts">
+  // Chess clock: two halves, tap your own side to end your turn (or press Space). Increment is added after each
+  // move, the low side turns amber under 20 s, and a flag replaces 0:00. Timestamps, not tick counts.
+  import { browser } from "clarusjs/runtime";
+  import { chessControls } from "~/data/clocks.ts";
+  import { stopwatch } from "~/lib/clock.ts";
+
+  let ctl = state(chessControls[1]);
+  let bank = state([ctl.base * 1000, ctl.base * 1000]); // ms left per side while not running
+  let turn = state(-1); // -1 not started, 0 white, 1 black
+  let since = state(0); // when the current turn started
+  let paused = state(false);
+  let moves = state(0);
+  let now = state(0);
+
+  let flagged = state(-1); // the side whose flag fell
+  const ticking = derived(() => turn >= 0 && !paused && flagged < 0);
+  effect(() => {
+    if (!browser || !ticking) return;
+    now = Date.now();
+    const id = setInterval(() => {
+      now = Date.now();
+      if (bank[turn] - (now - since) <= 0) {
+        const b = [...bank];
+        b[turn] = 0;
+        bank = b;
+        flagged = turn;
+      }
+    }, 100);
+    return () => clearInterval(id);
+  });
+  const left = (side: number) =>
+    side === turn && ticking
+      ? Math.max(0, bank[side] - (now - since))
+      : bank[side];
+
+  const press = (side: number) => {
+    const t = Date.now();
+    now = t;
+    if (flagged >= 0) return;
+    if (turn === -1) {
+      // the side that presses ends its (zero-length) turn; white moves first, so black presses to start
+      turn = 1 - side;
+      since = t;
+      return;
+    }
+    if (side !== turn || paused) return;
+    const b = [...bank];
+    b[side] = Math.max(0, b[side] - (t - since)) + ctl.inc * 1000;
+    bank = b;
+    moves = moves + 1;
+    turn = 1 - side;
+    since = t;
+  };
+  const pause = () => {
+    const t = Date.now();
+    if (turn < 0) return;
+    if (!paused) {
+      const b = [...bank];
+      b[turn] = Math.max(0, b[turn] - (t - since));
+      bank = b;
+    } else since = t;
+    now = t;
+    paused = !paused;
+  };
+  const pick = (id: string) => {
+    ctl = chessControls.find((c) => c.id === id) ?? chessControls[0];
+    reset();
+  };
+  const reset = () => {
+    bank = [ctl.base * 1000, ctl.base * 1000];
+    turn = -1;
+    since = 0;
+    paused = false;
+    moves = 0;
+    flagged = -1;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === " " && (e.target as HTMLElement).tagName !== "BUTTON") {
+      e.preventDefault();
+      press(turn < 0 ? 1 : turn);
+    }
+  };
+  const read = (side: number) =>
+    flagged === side ? "Flag" : stopwatch(left(side), left(side) < 10000);
+  const half = (side: number) =>
+    "grid min-h-36 place-items-center rounded-theme p-4 text-center transition-colors @max-md:min-h-28 " +
+    (flagged === side
+      ? "bg-danger text-on-accent"
+      : turn === side && !paused
+        ? left(side) < 20000
+          ? "bg-warning-soft text-fg ring-2 ring-warning"
+          : "bg-accent text-on-accent"
+        : "bg-surface text-fg");
+  const tab = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+  const status = derived(() =>
+    flagged >= 0
+      ? (flagged === 0 ? "White" : "Black") +
+        " flagged. " +
+        (flagged === 0 ? "Black" : "White") +
+        " wins on time."
+      : turn < 0
+        ? "Black presses to start White's clock."
+        : paused
+          ? "Paused"
+          : (turn === 0 ? "White" : "Black") +
+            " to move · move " +
+            (Math.floor(moves / 2) + 1),
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg grid gap-4 border p-5 outline-offset-2"
+  tabindex="0"
+  aria-label="Chess clock. Space ends the current turn."
+  (keydown)="onKey($event)"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div
+      class="bg-surface-2 rounded-theme flex p-0.5"
+      role="radiogroup"
+      aria-label="Time control"
+    >
+      @for (c of chessControls; track c.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="ctl.id === c.id"
+          [class]="tab(ctl.id === c.id)"
+          (click)="pick(c.id)"
+        >
+          {{ c.label }} {{ c.id }}
+        </button>
+      }
+    </div>
+    <div class="flex gap-2">
+      <button
+        type="button"
+        class="btn"
+        [disabled]="turn < 0 || flagged >= 0"
+        (click)="pause()"
+      >
+        <icon name="lucide:pause" class="size-4" />{{
+          paused ? "Resume" : "Pause"
+        }}
+      </button>
+      <button type="button" class="btn" (click)="reset()">
+        <icon name="lucide:rotate-ccw" class="size-4" />Reset
+      </button>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3">
+    @for (side of [0, 1]; track side) {
+      <button
+        type="button"
+        [class]="half(side)"
+        [aria-pressed]="turn === side"
+        (click)="press(side)"
+        [data-side]="side"
+      >
+        <span>
+          <span class="block text-xs tracking-wide uppercase opacity-80">{{
+            side === 0 ? "White" : "Black"
+          }}</span>
+          <span
+            class="text-step-4 @max-md:text-step-3 block font-semibold tabular-nums"
+            >{{ read(side) }}</span
+          >
+          <span class="block text-xs opacity-80">+{{ ctl.inc }} s a move</span>
+        </span>
+      </button>
+    }
+  </div>
+  <p class="text-muted text-center text-sm" aria-live="polite" data-status>
+    {{ status }}
+  </p>
+</div>

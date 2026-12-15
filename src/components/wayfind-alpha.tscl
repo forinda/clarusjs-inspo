@@ -1,0 +1,61 @@
+<script lang="ts">
+  import { glossary } from "~/data/wayfinding.ts";
+  // A–Z index (glossaries, contacts, the BBC A–Z): every letter shows, letters with nothing are dimmed and inert.
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const has = (l: string) => glossary.some((g) => g.term[0] === l);
+  let at = state("All");
+  const shown = derived(() =>
+    at === "All" ? glossary : glossary.filter((g) => g.term[0] === at),
+  );
+  const cls = (l: string) =>
+    "grid h-8 min-w-8 place-items-center rounded px-1 text-sm transition-colors " +
+    (at === l
+      ? "bg-accent text-on-accent font-semibold"
+      : has(l) || l === "All"
+        ? "hover:bg-surface-2 text-fg"
+        : "text-muted opacity-40");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5"
+>
+  <nav aria-label="Glossary index">
+    <ul class="flex flex-wrap gap-0.5">
+      <li>
+        <button
+          type="button"
+          [class]="cls('All')"
+          [aria-pressed]="at === 'All'"
+          (click)="at = 'All'"
+        >
+          All
+        </button>
+      </li>
+      @for (l of letters; track l) {
+        <li>
+          <button
+            type="button"
+            [class]="cls(l)"
+            [disabled]="!has(l)"
+            [aria-pressed]="at === l"
+            (click)="at = l"
+          >
+            {{ l }}
+          </button>
+        </li>
+      }
+    </ul>
+  </nav>
+  <p class="text-muted text-xs" aria-live="polite">
+    {{ shown.length }} {{ shown.length === 1 ? "term" : "terms"
+    }}{{ at === "All" ? "" : " under " + at }}
+  </p>
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-3 @max-xl:grid-cols-1">
+    @for (g of shown; track g.term) {
+      <div class="border-border border-l-2 pl-3">
+        <dt class="font-semibold">{{ g.term }}</dt>
+        <dd class="text-muted text-sm">{{ g.def }}</dd>
+      </div>
+    }
+  </dl>
+</div>

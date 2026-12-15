@@ -1,0 +1,1895 @@
+<script lang="ts">
+  import {
+    flowSteps,
+    flowBranches,
+    calChannels,
+    calItems,
+    calFirstWeekday,
+    calDays,
+    popTriggers,
+    popOffers,
+    popFreq,
+    networks,
+    inboxMsgs,
+    sovBrands,
+    sovMentions,
+    sovTopics,
+    niches,
+    creators,
+    followerTiers,
+    leads,
+    smsAudience,
+    smsPrice,
+    smsDefault,
+    smsTags,
+    budgetTotal,
+    budgetChannels,
+    reviewDist,
+    reviewList,
+    prefTopics,
+    prefFreq,
+    prefPause,
+    delivStats,
+    dnsChecks,
+  } from "~/data/martech.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "journey", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (s: string) => "mt-" + uid + "-" + s;
+
+  const num = (n: number) => Math.round(n).toLocaleString("en-US");
+  const pct = (n: number, d = 1) => (n * 100).toFixed(d) + "%";
+  const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
+  const w = (n: number) => Math.max(0, Math.min(100, n)) + "%";
+  const valOf = (e: Event) => (e.target as HTMLInputElement).value;
+  const k = (n: number) =>
+    n >= 1e6
+      ? (n / 1e6).toFixed(1) + "M"
+      : n >= 1000
+        ? (n / 1000).toFixed(n >= 1e4 ? 0 : 1) + "k"
+        : String(n);
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on
+      ? "border-fg bg-fg text-bg font-medium"
+      : "border-border hover:border-fg/40");
+  const seg = (on: boolean) =>
+    "rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs whitespace-nowrap transition-colors " +
+    (on ? "bg-bg text-fg font-medium shadow-sm" : "text-muted hover:text-fg");
+  const toggleIn = (list: string[], v: string) =>
+    list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+  const label = "text-muted text-step-xs font-medium tracking-wide uppercase";
+
+  // ---------- journey: a flow with per-message stats ----------
+  type Step = (typeof flowSteps)[number];
+  const allSteps: Step[] = [...flowSteps, ...flowBranches.map((b) => b.step)];
+  let flowLive = state(true);
+  let flowSel = state("email1");
+  let msgStatus = state<Record<string, string>>({
+    email1: "Live",
+    email2: "Live",
+    sms1: "Draft",
+  });
+  const curStep = derived(() => allSteps.find((s) => s.id === flowSel)!);
+  const stepCls = (s: Step) =>
+    "rounded-theme bg-bg grid w-full max-w-72 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 border p-3 text-left transition-colors " +
+    (flowSel === s.id
+      ? "border-accent ring-accent ring-2"
+      : "border-border hover:border-fg/40");
+  const isMsg = (s: Step) => s.kind === "email" || s.kind === "sms";
+  const sent = (s: Step) => ("sent" in s ? (s.sent ?? 0) : 0);
+  const openR = (s: Step) => ("open" in s ? (s.open ?? 0) : 0);
+  const clickR = (s: Step) => ("click" in s ? (s.click ?? 0) : 0);
+  const rev = (s: Step) => ("revenue" in s ? (s.revenue ?? 0) : 0);
+  const statusDot = (st: string) =>
+    "size-2 rounded-full " +
+    (st === "Live"
+      ? "bg-success"
+      : st === "Manual"
+        ? "bg-warning"
+        : "bg-muted");
+  const msgStatuses = ["Live", "Manual", "Draft"];
+  const setStatus = (e: Event) =>
+    (msgStatus = { ...msgStatus, [flowSel]: valOf(e) });
+  const stepAbout = (s: Step) =>
+    s.kind === "trigger"
+      ? "Starts when a customer's first order is paid. People who re-enter within 90 days are skipped."
+      : s.kind === "wait"
+        ? "Holds everyone for two days so the bag has arrived before we ask."
+        : "Checks whether the person opened “How's the coffee?” and sends them down Yes or No.";
+  const flowRevenue = sum(allSteps.map(rev));
+  function sum(a: number[]) {
+    return a.reduce((t, v) => t + v, 0);
+  }
+
+  // ---------- calendar: a month of campaigns by channel ----------
+  let calOn = state<string[]>(calChannels.map((c) => c.id));
+  let calDay = state(12);
+  const blanks = Array.from({ length: calFirstWeekday }, (_, i) => i);
+  const dates = Array.from({ length: calDays }, (_, i) => i + 1);
+  const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const itemsOn = (d: number) =>
+    calItems.filter((x) => x.day === d && calOn.includes(x.ch));
+  const chDot = (ch: string) =>
+    "size-2 flex-none rounded-full " +
+    (calChannels.find((c) => c.id === ch)?.dot ?? "bg-muted");
+  const chLabel = (ch: string) =>
+    calChannels.find((c) => c.id === ch)?.label ?? ch;
+  const chCount = (ch: string) => calItems.filter((x) => x.ch === ch).length;
+  const dayCls = (d: number) =>
+    "grid min-h-20 content-start gap-1 rounded-[calc(var(--radius)/2)] border p-1.5 text-left transition-colors @max-md:min-h-12 @max-md:p-1 " +
+    (calDay === d
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-bg hover:border-fg/40");
+  const dayItems = derived(() => itemsOn(calDay));
+  const calChip = (on: boolean) =>
+    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors " +
+    (on ? "border-fg/40 bg-surface" : "border-border text-muted line-through");
+  const firstTwo = (d: number) => itemsOn(d).slice(0, 2);
+  const moreN = (d: number) => Math.max(0, itemsOn(d).length - 2);
+
+  // ---------- popup: build a sign-up form with a live preview ----------
+  let popTrig = state("exit");
+  let popOffer = state("pct");
+  let popFreqSel = state("once");
+  let popDevice = state("desktop");
+  let popEmail = state("");
+  let popState = state("");
+  const offer = derived(() => popOffers.find((o) => o.id === popOffer)!);
+  const trig = derived(() => popTriggers.find((t) => t.id === popTrig)!);
+  const freqLabel = derived(
+    () => popFreq.find((f) => f.id === popFreqSel)?.label.toLowerCase() ?? "",
+  );
+  const popSubmit = (e: Event) => {
+    e.preventDefault();
+    popState = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(popEmail.trim())
+      ? "ok"
+      : "bad";
+  };
+  const resetPop = () => {
+    popState = "";
+    popEmail = "";
+  };
+  const popIn = (e: Event) => {
+    popEmail = valOf(e);
+    if (popState === "bad") popState = "";
+  };
+
+  // ---------- inbox: one queue for every network ----------
+  let inNet = state("All");
+  let inTab = state("open");
+  let inSel = state("m1");
+  let replies = state<Record<string, string>>({});
+  let inDraft = state("");
+  const netNames = ["All", ...networks.map((n) => n.name)];
+  const inList = derived(() =>
+    inboxMsgs.filter(
+      (m) =>
+        (inNet === "All" || m.net === inNet) &&
+        (inTab === "open" ? !replies[m.id] : !!replies[m.id]),
+    ),
+  );
+  const openCount = derived(
+    () => inboxMsgs.filter((m) => !replies[m.id]).length,
+  );
+  const inCur = derived(() => inboxMsgs.find((m) => m.id === inSel)!);
+  const sentCls = (s: string) =>
+    "rounded-full px-1.5 py-0.5 text-step-xs font-semibold " +
+    (s === "positive"
+      ? "bg-success-soft text-success"
+      : s === "negative"
+        ? "bg-danger-soft text-danger"
+        : "bg-surface-2 text-muted");
+  const savedReplies = [
+    "Sorry about that! DMing you now to sort it out.",
+    "Thank you, this made our day ☕",
+    "Yes! Our team will email you a quote today.",
+  ];
+  const sendReply = () => {
+    if (!inDraft.trim()) return;
+    replies = { ...replies, [inSel]: inDraft.trim() };
+    inDraft = "";
+  };
+  const inRow = (on: boolean) =>
+    "grid w-full gap-1 rounded-theme p-2.5 text-left transition-colors " +
+    (on ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- sov: share of voice against competitors ----------
+  let sovP = state<"w30" | "w90">("w30");
+  let sovSel = state("fernhill");
+  const sovCur = derived(() => sovBrands.find((b) => b.id === sovSel)!);
+  const share = (b: (typeof sovBrands)[number]) => b[sovP];
+  const sovRow = (on: boolean) =>
+    "grid w-full grid-cols-[auto_minmax(0,1fr)_3.5rem_7rem] items-center gap-3 rounded-theme px-2 py-2 text-left text-xs transition-colors @max-md:grid-cols-[auto_minmax(0,1fr)_3rem] " +
+    (on ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // ---------- influencer: filter creators, build a shortlist ----------
+  let tier = state("all");
+  let minEr = state(2);
+  let nicheOn = state<string[]>(["Coffee", "Food", "Lifestyle"]);
+  let shortlist = state<string[]>(["c1"]);
+  const tierDef = derived(() => followerTiers.find((t) => t.id === tier)!);
+  const creatorList = derived(() =>
+    creators.filter(
+      (c) =>
+        c.followers >= tierDef.min &&
+        c.followers < tierDef.max &&
+        c.er * 100 >= minEr &&
+        nicheOn.includes(c.niche),
+    ),
+  );
+  const picked = derived(() =>
+    creators.filter((c) => shortlist.includes(c.id)),
+  );
+  const pickedReach = derived(() => sum(picked.map((c) => c.followers)));
+  const pickedCost = derived(() => sum(picked.map((c) => c.cost)));
+  const setTier = (e: Event) => (tier = valOf(e));
+  const setEr = (e: Event) => (minEr = Number(valOf(e)));
+  const cpe = (c: (typeof creators)[number]) =>
+    "$" + (c.cost / (c.followers * c.er)).toFixed(2);
+
+  // ---------- leads: score with a movable MQL threshold ----------
+  let mql = state(60);
+  let leadOpen = state("");
+  const score = (l: (typeof leads)[number]) => sum(l.signals.map((s) => s[1]));
+  const leadRows = [...leads].sort((a, b) => score(b) - score(a));
+  const mqlCount = derived(() => leads.filter((l) => score(l) >= mql).length);
+  const setMql = (e: Event) => (mql = Number(valOf(e)));
+  const pts = (n: number) => (n > 0 ? "+" : "−") + Math.abs(n);
+
+  // ---------- sms: encoding, segments and cost as you type ----------
+  let smsText = state(smsDefault);
+  let smsStop = state(true);
+  // GSM-7 basic set; ^{}\[~]|€ are in the extension table and cost two characters
+  const gsm =
+    /^[A-Za-z0-9 \r\n@£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-./:;<=>?¡ÄÖÑÜ§¿äöñüà^{}\\[~\]|€]*$/;
+  const sample: Record<string, string> = {
+    "{first_name}": "Maya",
+    "{city}": "Leeds",
+    "{order_link}": "fern.example/o/8KD2",
+  };
+  const merged = derived(
+    () =>
+      smsText.replace(/\{[a-z_]+\}/g, (t) => sample[t] ?? t) +
+      (smsStop ? "\nReply STOP to opt out" : ""),
+  );
+  const isGsm = derived(() => gsm.test(merged));
+  const smsLen = derived(() =>
+    isGsm
+      ? merged.length + (merged.match(/[\^{}\\[~\]|€]/g)?.length ?? 0)
+      : [...merged].length,
+  );
+  const segments = derived(() =>
+    isGsm
+      ? smsLen <= 160
+        ? 1
+        : Math.ceil(smsLen / 153)
+      : smsLen <= 70
+        ? 1
+        : Math.ceil(smsLen / 67),
+  );
+  const perSeg = derived(() =>
+    isGsm ? (segments > 1 ? 153 : 160) : segments > 1 ? 67 : 70,
+  );
+  const smsCost = derived(() => smsAudience * segments * smsPrice);
+  const smsIn = (e: Event) =>
+    (smsText = (e.target as HTMLTextAreaElement).value);
+  const addTag = (t: string) => (smsText = smsText + " " + t);
+  const segDots = derived(() => Array.from({ length: segments }, (_, i) => i));
+
+  // ---------- budget: split a fixed budget, see diminishing returns ----------
+  let spend = state<Record<string, number>>(
+    Object.fromEntries(budgetChannels.map((c) => [c.id, c.spend])),
+  );
+  const conv = (c: (typeof budgetChannels)[number], s = spend[c.id]) =>
+    c.k * Math.sqrt(s);
+  const allocated = derived(() => sum(Object.values(spend)));
+  const totalConv = derived(() => sum(budgetChannels.map((c) => conv(c))));
+  const blendedCpa = derived(() => (totalConv ? allocated / totalConv : 0));
+  const nextK = (c: (typeof budgetChannels)[number]) =>
+    (conv(c, spend[c.id] + 1000) - conv(c)).toFixed(1);
+  const setSpend = (cid: string, e: Event) =>
+    (spend = { ...spend, [cid]: Number(valOf(e)) });
+  // with conversions = k·√spend, the best split of a fixed total is proportional to k²
+  const optimise = () => {
+    const k2 = sum(budgetChannels.map((c) => c.k ** 2));
+    const next = Object.fromEntries(
+      budgetChannels.map((c) => [
+        c.id,
+        Math.round((budgetTotal * c.k ** 2) / k2 / 500) * 500,
+      ]),
+    );
+    // rounding to $500 steps can miss the total; the strongest channel absorbs the difference
+    const top = budgetChannels.reduce((a, b) => (b.k > a.k ? b : a)).id;
+    next[top] += budgetTotal - sum(Object.values(next));
+    spend = next;
+  };
+  const resetBudget = () =>
+    (spend = Object.fromEntries(budgetChannels.map((c) => [c.id, c.spend])));
+  const left = derived(() => budgetTotal - allocated);
+
+  // ---------- reviews: filter by stars, reply in place ----------
+  let starF = state(0);
+  let revReplies = state<Record<string, string>>(
+    Object.fromEntries(reviewList.map((r) => [r.id, r.reply])),
+  );
+  let replyTo = state("");
+  let revDraft = state("");
+  const revTotal = sum(reviewDist.map((d) => d.n));
+  const revAvg = (sum(reviewDist.map((d) => d.stars * d.n)) / revTotal).toFixed(
+    1,
+  );
+  const revMax = Math.max(...reviewDist.map((d) => d.n));
+  const shownReviews = derived(() =>
+    reviewList.filter((r) => !starF || r.stars === starF),
+  );
+  const starRow = (on: boolean) =>
+    "grid w-full grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center gap-2 rounded-theme px-1.5 py-1 text-xs transition-colors " +
+    (on ? "bg-accent-soft font-medium" : "hover:bg-surface-2");
+  const starIdx = [1, 2, 3, 4, 5];
+  const starCls = (i: number, n: number) =>
+    "text-sm leading-none " + (i <= n ? "text-warning" : "text-border");
+  const openReply = (rid: string) => {
+    replyTo = rid;
+    revDraft = "";
+  };
+  const postReply = () => {
+    if (!revDraft.trim()) return;
+    revReplies = { ...revReplies, [replyTo]: revDraft.trim() };
+    replyTo = "";
+  };
+  const revIn = (e: Event) =>
+    (revDraft = (e.target as HTMLTextAreaElement).value);
+  const inDraftIn = (e: Event) =>
+    (inDraft = (e.target as HTMLTextAreaElement).value);
+  const needsReply = (r: (typeof reviewList)[number]) =>
+    r.stars <= 2 && !revReplies[r.id];
+
+  // ---------- preferences: topics, frequency, pause before unsubscribe ----------
+  let topics = state<string[]>(["launch", "offers", "brew"]);
+  let pFreq = state("all");
+  let pauseFor = state("");
+  let unsubAsk = state(false);
+  let unsubbed = state(false);
+  let prefSaved = state(false);
+  const perMonth = derived(() =>
+    !topics.length || pauseFor
+      ? 0
+      : pFreq === "weekly"
+        ? 4
+        : pFreq === "monthly"
+          ? 1
+          : sum(
+              prefTopics
+                .filter((t) => topics.includes(t.id))
+                .map((t) => t.perMonth),
+            ),
+  );
+  const touch = () => (prefSaved = false);
+  const pickTopic = (t: string) => {
+    topics = toggleIn(topics, t);
+    touch();
+  };
+  const setFreq = (f: string) => {
+    pFreq = f;
+    touch();
+  };
+  const savePrefs = () => (prefSaved = true);
+  const setPause = (e: Event) => {
+    pauseFor = valOf(e);
+    touch();
+  };
+  const unsubAll = () => {
+    unsubbed = true;
+    unsubAsk = false;
+    topics = [];
+  };
+  const resub = () => {
+    unsubbed = false;
+    topics = ["launch"];
+    prefSaved = false;
+  };
+
+  // ---------- deliverability: rates against provider limits, DNS checks ----------
+  let checks = state(dnsChecks);
+  let checking = state(false);
+  let checkedAt = state("Checked 2 hours ago");
+  let recordOpen = state("dmarc");
+  let recCopied = state(false);
+  const fmtStat = (v: number, f: string) =>
+    f === "pct2" ? (v * 100).toFixed(2) + "%" : (v * 100).toFixed(1) + "%";
+  const statTone = (s: (typeof delivStats)[number]) => {
+    const bad = s.higher ? s.v < s.bad : s.v >= s.bad;
+    const warn = s.higher ? s.v < s.warn : s.v >= s.warn;
+    return bad ? "danger" : warn ? "warning" : "success";
+  };
+  const toneText = (t: string) =>
+    t === "danger"
+      ? "text-danger"
+      : t === "warning"
+        ? "text-warning"
+        : "text-success";
+  const toneBg = (t: string) =>
+    t === "danger"
+      ? "bg-danger"
+      : t === "warning"
+        ? "bg-warning"
+        : "bg-success";
+  const toneWord = (t: string) =>
+    t === "danger" ? "Over the limit" : t === "warning" ? "Watch" : "Healthy";
+  // scale each gauge so the "bad" limit sits at 80% of the track
+  const gaugeW = (s: (typeof delivStats)[number]) =>
+    s.higher ? w(s.v * 100) : w((s.v / s.bad) * 80);
+  const markL = (s: (typeof delivStats)[number], v: number) =>
+    s.higher ? v * 100 + "%" : (v / s.bad) * 80 + "%";
+  let copiedId = state("");
+  const copyRecord = async (cid: string, v: string) => {
+    recCopied = true;
+    copiedId = (await copyText(v)) ? cid : "";
+  };
+  // ponytail: simulated DNS lookup; DMARC counts as published once its record was copied
+  const recheck = () => {
+    checking = true;
+    setTimeout(() => {
+      checks = checks.map((c) =>
+        c.id === "dmarc" && recCopied ? { ...c, ok: true } : c,
+      );
+      checking = false;
+      checkedAt = "Checked just now";
+    }, 800);
+  };
+  const failing = derived(() => checks.filter((c) => !c.ok).length);
+</script>
+
+@if (variant === "journey") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_17rem] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+  >
+    <div class="bg-surface-2/50 grid content-start gap-3 p-4">
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-semibold">Post-purchase: first order</h2>
+          <p class="text-muted text-xs">
+            {{ money(flowRevenue) }} attributed this month
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-medium">
+          <span>{{ flowLive ? "Live" : "Paused" }}</span>
+          <button
+            type="button"
+            role="switch"
+            [aria-checked]="flowLive"
+            aria-label="Flow live"
+            [class]="
+              'relative h-5 w-9 rounded-full transition-colors ' +
+              (flowLive ? 'bg-success' : 'bg-border')
+            "
+            (click)="flowLive = !flowLive"
+          >
+            <span
+              [class]="
+                'bg-bg absolute top-0.5 size-4 rounded-full shadow transition-all ' +
+                (flowLive ? 'left-[1.125rem]' : 'left-0.5')
+              "
+            ></span>
+          </button>
+        </div>
+      </header>
+      <div class="grid justify-items-center">
+        @for (s of flowSteps; track s.id) {
+          <button
+            type="button"
+            [class]="stepCls(s)"
+            [aria-pressed]="flowSel === s.id"
+            (click)="flowSel = s.id"
+          >
+            <span
+              class="bg-surface-2 row-span-2 grid size-8 place-items-center rounded-full"
+            >
+              @if (s.kind === "trigger") {
+                <icon name="lucide:zap" class="size-4" />
+              } @else if (s.kind === "wait") {
+                <icon name="lucide:clock" class="size-4" />
+              } @else if (s.kind === "split") {
+                <icon name="lucide:split" class="size-4" />
+              } @else if (s.kind === "sms") {
+                <icon name="lucide:message-square" class="size-4" />
+              } @else {
+                <icon name="lucide:mail" class="size-4" />
+              }
+            </span>
+            <span class="truncate font-medium">{{ s.title }}</span>
+            <span class="text-muted flex items-center gap-1.5 text-xs">
+              @if (isMsg(s)) {
+                <span [class]="statusDot(msgStatus[s.id])"></span>
+                {{ msgStatus[s.id] }} ·
+              }
+              {{ s.sub }}
+            </span>
+          </button>
+          <span class="bg-border h-5 w-px" aria-hidden="true"></span>
+        }
+        <div class="grid w-full grid-cols-2 gap-3">
+          @for (b of flowBranches; track b.id) {
+            <div class="grid justify-items-center gap-0">
+              <span
+                [class]="
+                  'text-step-xs rounded-full px-2 py-0.5 font-semibold ' +
+                  (b.id === 'yes'
+                    ? 'bg-success-soft text-success'
+                    : 'bg-danger-soft text-danger')
+                "
+                >{{ b.label }}</span
+              >
+              <span class="bg-border h-4 w-px" aria-hidden="true"></span>
+              <button
+                type="button"
+                [class]="stepCls(b.step)"
+                [aria-pressed]="flowSel === b.step.id"
+                (click)="flowSel = b.step.id"
+              >
+                <span
+                  class="bg-surface-2 row-span-2 grid size-8 place-items-center rounded-full"
+                >
+                  @if (b.step.kind === "trigger") {
+                    <icon name="lucide:zap" class="size-4" />
+                  } @else if (b.step.kind === "wait") {
+                    <icon name="lucide:clock" class="size-4" />
+                  } @else if (b.step.kind === "split") {
+                    <icon name="lucide:split" class="size-4" />
+                  } @else if (b.step.kind === "sms") {
+                    <icon name="lucide:message-square" class="size-4" />
+                  } @else {
+                    <icon name="lucide:mail" class="size-4" />
+                  }
+                </span>
+                <span class="truncate font-medium">{{ b.step.title }}</span>
+                <span class="text-muted flex items-center gap-1.5 text-xs">
+                  <span [class]="statusDot(msgStatus[b.step.id])"></span>
+                  {{ msgStatus[b.step.id] }}
+                </span>
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+    <aside
+      class="border-border grid content-start gap-4 border-l p-4 @max-3xl:border-t @max-3xl:border-l-0"
+      aria-live="polite"
+    >
+      <div>
+        <p [class]="label">{{ curStep.sub }}</p>
+        <h3 class="font-semibold">{{ curStep.title }}</h3>
+      </div>
+      @if (isMsg(curStep)) {
+        <label class="grid gap-1 text-xs">
+          <span class="text-muted">Status</span>
+          <select class="input w-full flex-none" (change)="setStatus($event)">
+            @for (o of msgStatuses; track o) {
+              <option [value]="o" [selected]="msgStatus[flowSel] === o">
+                {{ o }}
+              </option>
+            }
+          </select>
+        </label>
+        <dl class="grid grid-cols-2 gap-3">
+          <div class="rounded-theme bg-surface p-2.5">
+            <dt class="text-muted text-xs">Sent</dt>
+            <dd class="num font-semibold">{{ num(sent(curStep)) }}</dd>
+          </div>
+          <div class="rounded-theme bg-surface p-2.5">
+            <dt class="text-muted text-xs">
+              {{ curStep.kind === "sms" ? "Delivered" : "Open rate" }}
+            </dt>
+            <dd class="num font-semibold">{{ pct(openR(curStep)) }}</dd>
+          </div>
+          <div class="rounded-theme bg-surface p-2.5">
+            <dt class="text-muted text-xs">Click rate</dt>
+            <dd class="num font-semibold">{{ pct(clickR(curStep)) }}</dd>
+          </div>
+          <div class="rounded-theme bg-surface p-2.5">
+            <dt class="text-muted text-xs">Revenue</dt>
+            <dd class="num text-success font-semibold">
+              {{ money(rev(curStep)) }}
+            </dd>
+          </div>
+        </dl>
+        @if (msgStatus[flowSel] !== "Live") {
+          <p class="rounded-theme bg-warning-soft p-2.5 text-xs">
+            People reaching this step are
+            {{
+              msgStatus[flowSel] === "Manual" ? "queued for review" : "skipped"
+            }}
+            until it's Live.
+          </p>
+        }
+      } @else {
+        <p class="text-muted text-xs leading-relaxed">
+          {{ stepAbout(curStep) }}
+        </p>
+      }
+    </aside>
+  </div>
+} @else if (variant === "calendar") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_16rem] gap-4 border p-4 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <div class="grid content-start gap-3">
+      <header class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold">December 2026</h2>
+        <div class="flex flex-wrap gap-1.5">
+          @for (c of calChannels; track c.id) {
+            <button
+              type="button"
+              [class]="calChip(calOn.includes(c.id))"
+              [aria-pressed]="calOn.includes(c.id)"
+              (click)="calOn = toggleIn(calOn, c.id)"
+            >
+              <span [class]="'size-2 rounded-full ' + c.dot"></span>
+              {{ c.label }}
+              <span class="num text-muted">{{ chCount(c.id) }}</span>
+            </button>
+          }
+        </div>
+      </header>
+      <div class="grid grid-cols-7 gap-1">
+        @for (d of weekdays; track d) {
+          <span class="text-muted text-step-xs text-center font-medium">{{
+            d
+          }}</span>
+        }
+        @for (b of blanks; track b) {
+          <span></span>
+        }
+        @for (d of dates; track d) {
+          <button
+            type="button"
+            [class]="dayCls(d)"
+            [aria-pressed]="calDay === d"
+            [aria-label]="'December ' + d + ', ' + itemsOn(d).length + ' items'"
+            (click)="calDay = d"
+          >
+            <span class="num text-xs font-semibold">{{ d }}</span>
+            @for (x of firstTwo(d); track x.title) {
+              <span
+                class="bg-surface-2 text-step-xs flex min-w-0 items-center gap-1 rounded px-1 py-0.5 @max-md:hidden"
+              >
+                <span [class]="chDot(x.ch)"></span>
+                <span class="truncate">{{ x.title }}</span>
+              </span>
+            }
+            @if (moreN(d)) {
+              <span class="text-muted text-step-xs @max-md:hidden"
+                >+{{ moreN(d) }} more</span
+              >
+            }
+            <span class="hidden flex-wrap gap-0.5 @max-md:flex">
+              @for (x of itemsOn(d); track x.title) {
+                <span [class]="chDot(x.ch)"></span>
+              }
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+    <aside class="grid content-start gap-2" aria-live="polite">
+      <h3 class="font-semibold">December {{ calDay }}</h3>
+      @for (x of dayItems; track x.title) {
+        <div
+          class="rounded-theme bg-surface flex items-center gap-2 p-2.5 text-xs"
+        >
+          <span [class]="chDot(x.ch)"></span>
+          <span class="flex-1">{{ x.title }}</span>
+          <span class="text-muted">{{ chLabel(x.ch) }}</span>
+        </div>
+      } @empty {
+        <p
+          class="rounded-theme border-border text-muted border border-dashed p-4 text-center text-xs"
+        >
+          Nothing planned. A good day to rest the list.
+        </p>
+      }
+    </aside>
+  </div>
+} @else if (variant === "popup") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[17rem_minmax(0,1fr)] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+  >
+    <aside
+      class="border-border bg-surface grid content-start gap-4 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <fieldset class="grid gap-1.5">
+        <legend [class]="label + ' mb-1.5'">Offer</legend>
+        <div class="flex flex-wrap gap-1.5">
+          @for (o of popOffers; track o.id) {
+            <button
+              type="button"
+              [class]="chip(popOffer === o.id)"
+              [aria-pressed]="popOffer === o.id"
+              (click)="popOffer = o.id"
+            >
+              {{ o.label }}
+            </button>
+          }
+        </div>
+      </fieldset>
+      <fieldset class="grid gap-1.5">
+        <legend [class]="label + ' mb-1.5'">Show it</legend>
+        @for (t of popTriggers; track t.id) {
+          <label class="relative flex items-center gap-2 text-xs">
+            <input
+              type="radio"
+              [name]="id('trig')"
+              [checked]="popTrig === t.id"
+              (change)="popTrig = t.id"
+            />
+            {{ t.label }}
+          </label>
+        }
+      </fieldset>
+      <label class="grid gap-1 text-xs">
+        <span [class]="label">How often</span>
+        <select
+          class="input w-full flex-none"
+          (change)="popFreqSel = valOf($event)"
+        >
+          @for (f of popFreq; track f.id) {
+            <option [value]="f.id" [selected]="popFreqSel === f.id">
+              {{ f.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <p class="rounded-theme bg-accent-soft p-2.5 text-xs leading-relaxed">
+        Shows “{{ offer.head }}” {{ trig.rule }}, {{ freqLabel }}.
+      </p>
+    </aside>
+    <div class="grid content-start gap-3 p-4">
+      <div
+        class="rounded-theme bg-surface-2 flex gap-0.5 justify-self-start p-0.5"
+        role="radiogroup"
+        aria-label="Preview device"
+      >
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="popDevice === 'desktop'"
+          [class]="seg(popDevice === 'desktop')"
+          (click)="popDevice = 'desktop'"
+        >
+          Desktop
+        </button>
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="popDevice === 'mobile'"
+          [class]="seg(popDevice === 'mobile')"
+          (click)="popDevice = 'mobile'"
+        >
+          Mobile
+        </button>
+      </div>
+      <div
+        [class]="
+          'rounded-theme border-border bg-surface relative mx-auto w-full overflow-hidden border ' +
+          (popDevice === 'mobile' ? 'aspect-[9/16] max-w-64' : 'aspect-[16/10]')
+        "
+      >
+        <div class="grid gap-2 p-4 opacity-60" aria-hidden="true">
+          <div class="bg-fg/15 h-3 w-1/3 rounded"></div>
+          <div class="bg-fg/10 h-20 rounded"></div>
+          <div class="bg-fg/10 h-2 w-2/3 rounded"></div>
+          <div class="bg-fg/10 h-2 w-1/2 rounded"></div>
+        </div>
+        <div class="bg-fg/30 absolute inset-0" aria-hidden="true"></div>
+        <form
+          [class]="
+            'bg-bg absolute grid gap-2 p-4 text-center shadow-lg ' +
+            (popDevice === 'mobile'
+              ? 'inset-x-0 bottom-0 rounded-t-[var(--radius)]'
+              : 'rounded-theme top-1/2 left-1/2 w-[min(20rem,85%)] -translate-x-1/2 -translate-y-1/2')
+          "
+          (submit)="popSubmit($event)"
+          novalidate
+        >
+          <p
+            class="text-muted text-step-xs font-semibold tracking-wide uppercase"
+          >
+            Fernhill Coffee
+          </p>
+          @if (popState === "ok") {
+            <p
+              class="text-success flex items-center justify-center gap-1.5 font-semibold"
+            >
+              <icon name="lucide:check-circle" class="size-4" /> Check your
+              inbox
+            </p>
+            <button
+              type="button"
+              class="text-muted text-xs underline"
+              (click)="resetPop()"
+            >
+              Reset preview
+            </button>
+          } @else {
+            <p class="leading-snug font-semibold">{{ offer.head }}</p>
+            <label class="sr-only" [for]="id('pop-email')">Email</label>
+            <input
+              [id]="id('pop-email')"
+              type="email"
+              class="input w-full flex-none text-xs"
+              placeholder="you@example.com"
+              [value]="popEmail"
+              (input)="popIn($event)"
+              [aria-invalid]="popState === 'bad'"
+            />
+            {{-- the error line keeps its height, so the button doesn't move when it appears --}}
+            <p class="text-danger min-h-4 text-xs" aria-live="polite">
+              {{ popState === "bad" ? "Enter a valid email" : "" }}
+            </p>
+            <button type="submit" class="btn btn-primary w-full py-1.5 text-xs">
+              {{ offer.cta }}
+            </button>
+            <p class="text-muted text-step-xs">No thanks</p>
+          }
+        </form>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "inbox") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[18rem_minmax(0,1fr)] overflow-hidden border text-sm @max-3xl:grid-cols-1"
+  >
+    <aside
+      class="border-border bg-surface grid content-start gap-2 border-r p-3 @max-3xl:border-r-0 @max-3xl:border-b"
+    >
+      <div
+        class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+        role="tablist"
+        aria-label="Queue"
+      >
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="inTab === 'open'"
+          [class]="seg(inTab === 'open') + ' flex-1'"
+          (click)="inTab = 'open'"
+        >
+          Needs reply <span class="num">{{ openCount }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="inTab === 'done'"
+          [class]="seg(inTab === 'done') + ' flex-1'"
+          (click)="inTab = 'done'"
+        >
+          Done
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-1">
+        @for (n of netNames; track n) {
+          <button
+            type="button"
+            [class]="chip(inNet === n)"
+            [aria-pressed]="inNet === n"
+            (click)="inNet = n"
+          >
+            {{ n }}
+          </button>
+        }
+      </div>
+      <ul class="grid gap-0.5">
+        @for (m of inList; track m.id) {
+          <li>
+            <button
+              type="button"
+              [class]="inRow(inSel === m.id)"
+              [aria-pressed]="inSel === m.id"
+              (click)="inSel = m.id"
+            >
+              <span class="flex items-center gap-2 text-xs">
+                <span class="font-medium">{{ m.who }}</span>
+                <span [class]="sentCls(m.sentiment)">{{ m.sentiment }}</span>
+                <span class="text-muted ml-auto">{{ m.ago }}</span>
+              </span>
+              <span class="text-muted line-clamp-1 text-xs"
+                >{{ m.net }} · {{ m.text }}</span
+              >
+            </button>
+          </li>
+        } @empty {
+          <li class="text-muted p-4 text-center text-xs">
+            @if (inTab === "open") {
+              Inbox zero. Nice.
+            } @else {
+              Nothing answered yet.
+            }
+          </li>
+        }
+      </ul>
+    </aside>
+    <article class="grid content-start gap-3 p-4" aria-live="polite">
+      <header class="flex items-center gap-3">
+        <span
+          class="bg-accent-soft text-accent grid size-9 flex-none place-items-center rounded-full text-xs font-bold"
+          >{{ initials(inCur.who) }}</span
+        >
+        <div class="min-w-0">
+          <p class="font-semibold">{{ inCur.who }}</p>
+          <p class="text-muted truncate text-xs">
+            {{ inCur.handle }} on {{ inCur.net }} · {{ inCur.ago }} ago
+          </p>
+        </div>
+      </header>
+      <p class="rounded-theme bg-surface p-3 leading-relaxed">
+        {{ inCur.text }}
+      </p>
+      @if (replies[inSel]) {
+        <p class="rounded-theme bg-accent-soft ml-8 p-3 leading-relaxed">
+          <span class="text-muted block text-xs">You replied</span>
+          {{ replies[inSel] }}
+        </p>
+      } @else {
+        <div class="flex flex-wrap gap-1.5">
+          @for (r of savedReplies; track r) {
+            <button
+              type="button"
+              class="border-border hover:border-fg/40 rounded-full border px-2.5 py-1 text-left text-xs"
+              (click)="inDraft = r"
+            >
+              {{ r }}
+            </button>
+          }
+        </div>
+        <label class="sr-only" [for]="id('reply')">Reply</label>
+        <textarea
+          [id]="id('reply')"
+          class="input min-h-20 w-full flex-none"
+          placeholder="Write a reply…"
+          [value]="inDraft"
+          (input)="inDraftIn($event)"
+        ></textarea>
+        <div class="flex justify-end">
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1.5 text-xs"
+            [disabled]="!inDraft.trim()"
+            (click)="sendReply()"
+          >
+            <icon name="lucide:send" class="size-3.5" /> Send reply
+          </button>
+        </div>
+      }
+    </article>
+  </div>
+} @else if (variant === "sov") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Share of voice</h2>
+        <p class="text-muted text-xs">
+          {{ num(sovMentions[sovP]) }} public mentions across Chirp, Snapgram
+          and Linkfolio
+        </p>
+      </div>
+      <div
+        class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+        role="radiogroup"
+        aria-label="Period"
+      >
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="sovP === 'w30'"
+          [class]="seg(sovP === 'w30')"
+          (click)="sovP = 'w30'"
+        >
+          30 days
+        </button>
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="sovP === 'w90'"
+          [class]="seg(sovP === 'w90')"
+          (click)="sovP = 'w90'"
+        >
+          90 days
+        </button>
+      </div>
+    </header>
+    <div
+      class="rounded-theme flex h-6 gap-0.5 overflow-hidden"
+      role="img"
+      aria-label="Share of mentions by brand"
+    >
+      @for (b of sovBrands; track b.id) {
+        <i
+          [class]="
+            b.bar +
+            ' transition-[width] duration-300 ' +
+            (sovSel === b.id ? '' : 'opacity-50')
+          "
+          [style.width]="w(share(b) * 100)"
+        ></i>
+      }
+    </div>
+    <div class="grid gap-0.5">
+      <div
+        class="text-muted text-step-xs grid grid-cols-[auto_minmax(0,1fr)_3.5rem_7rem] gap-3 px-2 @max-md:grid-cols-[auto_minmax(0,1fr)_3rem]"
+      >
+        <span class="w-2.5"></span><span>Brand</span
+        ><span class="text-right">Share</span
+        ><span class="@max-md:hidden">Sentiment</span>
+      </div>
+      @for (b of sovBrands; track b.id) {
+        <button
+          type="button"
+          [class]="sovRow(sovSel === b.id)"
+          [aria-pressed]="sovSel === b.id"
+          (click)="sovSel = b.id"
+        >
+          <span [class]="'size-2.5 rounded-full ' + b.bar"></span>
+          <span class="truncate font-medium">
+            {{ b.name }}
+            @if (b.you) {
+              <span class="text-muted font-normal">(you)</span>
+            }
+          </span>
+          <span class="num text-right">{{ pct(share(b), 0) }}</span>
+          <span
+            class="flex h-2 overflow-hidden rounded-full @max-md:hidden"
+            [title]="
+              pct(b.pos, 0) + ' positive, ' + pct(b.neg, 0) + ' negative'
+            "
+          >
+            <i class="bg-success" [style.width]="w(b.pos * 100)"></i>
+            <i class="bg-surface-2 flex-1"></i>
+            <i class="bg-danger" [style.width]="w(b.neg * 100)"></i>
+          </span>
+        </button>
+      }
+    </div>
+    <div class="rounded-theme bg-surface grid gap-2 p-3" aria-live="polite">
+      <p class="text-xs">
+        <span class="font-semibold">{{ sovCur.name }}</span>:
+        <span class="text-success">{{ pct(sovCur.pos, 0) }} positive</span>,
+        <span class="text-danger">{{ pct(sovCur.neg, 0) }} negative</span>.
+        People talk about
+      </p>
+      <div class="flex flex-wrap gap-1.5">
+        @for (t of sovTopics[sovSel]; track t) {
+          <span class="bg-surface-2 rounded-full px-2.5 py-0.5 text-xs">{{
+            t
+          }}</span>
+        }
+      </div>
+    </div>
+  </div>
+} @else if (variant === "influencer") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <div
+      class="grid grid-cols-[auto_auto_minmax(0,1fr)] items-end gap-4 @max-3xl:grid-cols-1"
+    >
+      <label class="grid gap-1 text-xs">
+        <span [class]="label">Audience size</span>
+        <select
+          class="input w-48 flex-none @max-3xl:w-full"
+          (change)="setTier($event)"
+        >
+          @for (t of followerTiers; track t.id) {
+            <option [value]="t.id" [selected]="tier === t.id">
+              {{ t.label }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="grid gap-1 text-xs">
+        <span [class]="label"
+          >Min. engagement <span class="num text-fg">{{ minEr }}%</span></span
+        >
+        <input
+          type="range"
+          min="0"
+          max="10"
+          step="0.5"
+          [value]="minEr"
+          (input)="setEr($event)"
+          class="accent-accent w-48 @max-3xl:w-full"
+        />
+      </label>
+      <div class="flex flex-wrap gap-1.5">
+        @for (n of niches; track n) {
+          <button
+            type="button"
+            [class]="chip(nicheOn.includes(n))"
+            [aria-pressed]="nicheOn.includes(n)"
+            (click)="nicheOn = toggleIn(nicheOn, n)"
+          >
+            {{ n }}
+          </button>
+        }
+      </div>
+    </div>
+    <p class="text-muted text-xs" aria-live="polite">
+      {{ creatorList.length }} of {{ creators.length }} creators
+    </p>
+    <div
+      class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+    >
+      @for (c of creatorList; track c.id) {
+        <article
+          class="rounded-theme border-border bg-surface grid gap-3 border p-3"
+        >
+          <div class="flex items-center gap-2.5">
+            <span
+              class="bg-accent-soft text-accent grid size-10 flex-none place-items-center rounded-full text-xs font-bold"
+              >{{ initials(c.name) }}</span
+            >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium">{{ c.name }}</p>
+              <p class="text-muted truncate text-xs">
+                {{ c.handle }} · {{ c.niche }}
+              </p>
+            </div>
+          </div>
+          <dl class="grid grid-cols-3 gap-2 text-xs">
+            <div>
+              <dt class="text-muted">Followers</dt>
+              <dd class="num font-semibold">{{ k(c.followers) }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">Engagement</dt>
+              <dd class="num font-semibold">{{ pct(c.er) }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">Per engager</dt>
+              <dd class="num font-semibold">{{ cpe(c) }}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            [class]="
+              'btn w-full py-1.5 text-xs ' +
+              (shortlist.includes(c.id) ? 'btn-primary' : 'btn-ghost')
+            "
+            [aria-pressed]="shortlist.includes(c.id)"
+            (click)="shortlist = toggleIn(shortlist, c.id)"
+          >
+            @if (shortlist.includes(c.id)) {
+              <icon name="lucide:check" class="size-3.5" /> Shortlisted
+            } @else {
+              <icon name="lucide:plus" class="size-3.5" /> Shortlist ·
+              {{ money(c.cost) }}
+            }
+          </button>
+        </article>
+      } @empty {
+        <p
+          class="rounded-theme border-border text-muted col-span-full border border-dashed p-6 text-center text-xs"
+        >
+          No creators match. Lower the engagement floor or add a niche.
+        </p>
+      }
+    </div>
+    <footer
+      class="rounded-theme bg-surface-2 flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-xs"
+      aria-live="polite"
+    >
+      <span class="font-semibold">Shortlist: {{ picked.length }}</span>
+      <span
+        >Reach <span class="num font-medium">{{ k(pickedReach) }}</span></span
+      >
+      <span
+        >Est. cost
+        <span class="num font-medium">{{ money(pickedCost) }}</span></span
+      >
+    </footer>
+  </div>
+} @else if (variant === "leads") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header
+      class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4 @max-md:grid-cols-1"
+    >
+      <div>
+        <h2 class="text-lg font-semibold">Lead scoring</h2>
+        <p class="text-muted text-xs" aria-live="polite">
+          {{ mqlCount }} of {{ leads.length }} leads are marketing-qualified at
+          {{ mql }}+
+        </p>
+      </div>
+      <label class="grid gap-1 text-xs">
+        <span [class]="label"
+          >MQL threshold <span class="num text-fg">{{ mql }}</span></span
+        >
+        <input
+          type="range"
+          min="20"
+          max="100"
+          step="5"
+          [value]="mql"
+          (input)="setMql($event)"
+          class="accent-accent w-56 @max-md:w-full"
+        />
+      </label>
+    </header>
+    <ul class="border-border grid border-t">
+      @for (l of leadRows; track l.id) {
+        <li class="border-border border-b">
+          <button
+            type="button"
+            class="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_5.5rem] items-center gap-3 py-2.5 text-left @max-md:grid-cols-[minmax(0,1fr)_5.5rem]"
+            [aria-expanded]="leadOpen === l.id"
+            (click)="leadOpen = leadOpen === l.id ? '' : l.id"
+          >
+            <span class="min-w-0">
+              <span class="block truncate font-medium">{{ l.name }}</span>
+              <span class="text-muted block truncate text-xs">{{
+                l.company
+              }}</span>
+            </span>
+            <span class="bg-surface-2 relative h-2 rounded-full @max-md:hidden">
+              <i
+                [class]="
+                  'absolute inset-y-0 left-0 rounded-full ' +
+                  (score(l) >= mql ? 'bg-success' : 'bg-accent/50')
+                "
+                [style.width]="w(score(l))"
+              ></i>
+              <i
+                class="bg-fg absolute -inset-y-1 w-0.5"
+                [style.left]="mql + '%'"
+                aria-hidden="true"
+              ></i>
+            </span>
+            <span class="flex items-center justify-end gap-1.5">
+              <span class="num font-semibold">{{ score(l) }}</span>
+              @if (score(l) >= mql) {
+                <span
+                  class="bg-success-soft text-success text-step-xs rounded-full px-1.5 py-0.5 font-semibold"
+                  >MQL</span
+                >
+              } @else {
+                <span class="text-muted text-step-xs px-1.5">Nurture</span>
+              }
+            </span>
+          </button>
+          @if (leadOpen === l.id) {
+            <ul class="grid gap-1 pb-3 pl-3 text-xs">
+              @for (s of l.signals; track s[0]) {
+                <li class="flex justify-between gap-3">
+                  <span>{{ s[0] }}</span>
+                  <span
+                    [class]="
+                      'num font-semibold ' +
+                      (s[1] > 0 ? 'text-success' : 'text-danger')
+                    "
+                    >{{ pts(s[1]) }}</span
+                  >
+                </li>
+              }
+            </ul>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+} @else if (variant === "sms") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[minmax(0,1fr)_15rem] gap-5 border p-5 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <div class="grid content-start gap-3">
+      <h2 class="text-lg font-semibold">SMS campaign</h2>
+      <label class="grid gap-1 text-xs">
+        <span [class]="label">Message</span>
+        <textarea
+          [id]="id('sms')"
+          class="input min-h-28 w-full flex-none font-mono text-xs"
+          [value]="smsText"
+          (input)="smsIn($event)"
+        ></textarea>
+      </label>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-muted text-xs">Insert</span>
+        @for (t of smsTags; track t) {
+          <button
+            type="button"
+            class="border-border hover:border-fg/40 rounded-full border px-2 py-0.5 font-mono text-xs"
+            (click)="addTag(t)"
+          >
+            {{ t }}
+          </button>
+        }
+      </div>
+      <label class="relative flex items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          [checked]="smsStop"
+          (change)="smsStop = !smsStop"
+        />
+        Add “Reply STOP to opt out” (required for marketing texts)
+      </label>
+      <div
+        class="grid grid-cols-3 gap-2 @max-md:grid-cols-1"
+        aria-live="polite"
+      >
+        <div
+          [class]="
+            'rounded-theme p-3 ' + (isGsm ? 'bg-surface' : 'bg-warning-soft')
+          "
+        >
+          <p class="text-muted text-xs">Encoding</p>
+          <p class="font-semibold">{{ isGsm ? "GSM-7" : "Unicode" }}</p>
+          <p class="text-muted text-xs">{{ perSeg }} characters per segment</p>
+        </div>
+        <div
+          [class]="
+            'rounded-theme p-3 ' +
+            (segments > 2 ? 'bg-warning-soft' : 'bg-surface')
+          "
+        >
+          <p class="text-muted text-xs">Length</p>
+          <p class="num font-semibold">
+            {{ smsLen }} chars · {{ segments }}
+            {{ segments === 1 ? "segment" : "segments" }}
+          </p>
+          <p class="flex gap-1 pt-1">
+            @for (d of segDots; track d) {
+              <i class="bg-accent h-1.5 w-4 rounded-full"></i>
+            }
+          </p>
+        </div>
+        <div class="rounded-theme bg-surface p-3">
+          <p class="text-muted text-xs">Cost to {{ num(smsAudience) }}</p>
+          <p class="num font-semibold">{{ money(smsCost) }}</p>
+          <p class="text-muted text-xs">${{ smsPrice }} per segment</p>
+        </div>
+      </div>
+      @if (!isGsm) {
+        <p class="text-warning text-xs">
+          An emoji or special character switched this to Unicode, which fits 70
+          characters per segment instead of 160.
+        </p>
+      }
+    </div>
+    <div
+      class="border-border bg-surface mx-auto grid w-full max-w-60 content-start gap-2 rounded-[1.5rem] border-4 p-3"
+    >
+      <p class="text-muted text-step-xs text-center">Fernhill · now</p>
+      <p
+        class="bg-surface-2 rounded-2xl rounded-bl-sm p-2.5 text-xs leading-relaxed break-words whitespace-pre-line"
+      >
+        {{ merged }}
+      </p>
+    </div>
+  </div>
+} @else if (variant === "budget") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Channel budget, January</h2>
+        <p class="text-muted text-xs">
+          {{ money(budgetTotal) }} to split. Each channel's returns shrink as it
+          gets more.
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          class="btn btn-ghost px-3 py-1 text-xs"
+          (click)="resetBudget()"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary px-3 py-1 text-xs"
+          (click)="optimise()"
+        >
+          <icon name="lucide:wand-sparkles" class="size-3.5" /> Optimise
+        </button>
+      </div>
+    </header>
+    <div
+      class="bg-surface-2 flex h-3 overflow-hidden rounded-full"
+      role="img"
+      aria-label="Budget split"
+    >
+      @for (c of budgetChannels; track c.id) {
+        <i
+          [class]="c.bar + ' transition-[width] duration-300'"
+          [style.width]="w((spend[c.id] / budgetTotal) * 100)"
+        ></i>
+      }
+    </div>
+    <div class="grid gap-3">
+      @for (c of budgetChannels; track c.id) {
+        <div
+          class="grid grid-cols-[8rem_minmax(0,1fr)_5rem_7rem] items-center gap-3 @max-md:grid-cols-[minmax(0,1fr)_auto]"
+        >
+          <label
+            [for]="id('b-' + c.id)"
+            class="flex items-center gap-2 text-xs font-medium"
+          >
+            <span [class]="'size-2.5 rounded-full ' + c.bar"></span
+            >{{ c.label }}
+          </label>
+          <input
+            [id]="id('b-' + c.id)"
+            type="range"
+            min="0"
+            [max]="budgetTotal"
+            step="500"
+            [value]="spend[c.id]"
+            (input)="setSpend(c.id, $event)"
+            class="accent-accent w-full @max-md:col-span-2 @max-md:row-start-2"
+          />
+          <span
+            class="num text-right text-xs font-semibold @max-md:col-start-2 @max-md:row-start-1"
+            >{{ money(spend[c.id]) }}</span
+          >
+          <span
+            class="text-muted text-right text-xs @max-md:col-span-2 @max-md:text-left"
+            >{{ num(conv(c)) }} conv · next $1k +{{ nextK(c) }}</span
+          >
+        </div>
+      }
+    </div>
+    <div class="grid grid-cols-3 gap-3 @max-md:grid-cols-1" aria-live="polite">
+      <div class="rounded-theme bg-surface p-3">
+        <p class="text-muted text-xs">Projected conversions</p>
+        <p class="num text-lg font-bold">{{ num(totalConv) }}</p>
+      </div>
+      <div class="rounded-theme bg-surface p-3">
+        <p class="text-muted text-xs">Blended cost per conversion</p>
+        <p class="num text-lg font-bold">${{ blendedCpa.toFixed(2) }}</p>
+      </div>
+      <div
+        [class]="
+          'rounded-theme p-3 ' +
+          (left < 0
+            ? 'bg-danger-soft'
+            : left > 0
+              ? 'bg-warning-soft'
+              : 'bg-success-soft')
+        "
+      >
+        <p class="text-muted text-xs">
+          {{
+            left < 0
+              ? "Over budget"
+              : left > 0
+                ? "Unallocated"
+                : "Fully allocated"
+          }}
+        </p>
+        <p
+          [class]="
+            'num text-lg font-bold ' +
+            (left < 0
+              ? 'text-danger'
+              : left > 0
+                ? 'text-warning'
+                : 'text-success')
+          "
+        >
+          {{ money(left < 0 ? -left : left) }}
+        </p>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "reviews") {
+  <div
+    class="rounded-theme border-border bg-bg grid grid-cols-[15rem_minmax(0,1fr)] gap-5 border p-5 text-sm @max-3xl:grid-cols-1 @max-md:p-3"
+  >
+    <aside class="grid content-start gap-3">
+      <div>
+        <p class="num text-step-3 font-bold">{{ revAvg }}</p>
+        <p class="flex gap-0.5" role="img" [aria-label]="revAvg + ' out of 5'">
+          @for (i of starIdx; track i) {
+            <span [class]="starCls(i, 4)" aria-hidden="true">★</span>
+          }
+        </p>
+        <p class="text-muted text-xs">
+          {{ num(revTotal) }} reviews across Shop and Maps
+        </p>
+      </div>
+      <div class="grid gap-0.5">
+        @for (d of reviewDist; track d.stars) {
+          <button
+            type="button"
+            [class]="starRow(starF === d.stars)"
+            [aria-pressed]="starF === d.stars"
+            (click)="starF = starF === d.stars ? 0 : d.stars"
+          >
+            <span>{{ d.stars }} ★</span>
+            <span class="bg-surface-2 h-2 overflow-hidden rounded-full"
+              ><i
+                class="bg-warning block h-full"
+                [style.width]="w((d.n / revMax) * 100)"
+              ></i
+            ></span>
+            <span class="num text-muted text-right">{{ d.n }}</span>
+          </button>
+        }
+      </div>
+    </aside>
+    <div class="grid content-start gap-3">
+      <p class="text-muted text-xs" aria-live="polite">
+        @if (starF) {
+          Showing {{ starF }}-star reviews ·
+          <button
+            type="button"
+            class="text-accent underline"
+            (click)="starF = 0"
+          >
+            Show all
+          </button>
+        } @else {
+          Latest reviews
+        }
+      </p>
+      @for (r of shownReviews; track r.id) {
+        <article
+          [class]="
+            'rounded-theme grid gap-2 border p-3 ' +
+            (needsReply(r) ? 'border-danger/40' : 'border-border')
+          "
+        >
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              class="bg-accent-soft text-accent text-step-xs grid size-7 place-items-center rounded-full font-bold"
+              >{{ initials(r.who) }}</span
+            >
+            <span class="font-medium">{{ r.who }}</span>
+            <span class="flex" role="img" [aria-label]="r.stars + ' out of 5'">
+              @for (i of starIdx; track i) {
+                <span [class]="starCls(i, r.stars)" aria-hidden="true">★</span>
+              }
+            </span>
+            <span class="text-muted ml-auto">{{ r.site }} · {{ r.ago }}</span>
+          </div>
+          <p class="leading-relaxed">{{ r.text }}</p>
+          @if (revReplies[r.id]) {
+            <p
+              class="bg-surface border-accent border-l-2 py-1.5 pr-2 pl-3 text-xs"
+            >
+              <span class="text-muted block">Fernhill replied</span
+              >{{ revReplies[r.id] }}
+            </p>
+          } @else if (replyTo === r.id) {
+            <label class="sr-only" [for]="id('rr-' + r.id)"
+              >Reply to {{ r.who }}</label
+            >
+            <textarea
+              [id]="id('rr-' + r.id)"
+              class="input min-h-16 w-full flex-none text-xs"
+              placeholder="Thank them, or say what you'll fix…"
+              [value]="revDraft"
+              (input)="revIn($event)"
+            ></textarea>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="btn btn-primary px-3 py-1 text-xs"
+                [disabled]="!revDraft.trim()"
+                (click)="postReply()"
+              >
+                Post reply
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost px-3 py-1 text-xs"
+                (click)="replyTo = ''"
+              >
+                Cancel
+              </button>
+            </div>
+          } @else {
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="text-accent text-xs font-medium hover:underline"
+                (click)="openReply(r.id)"
+              >
+                Reply publicly
+              </button>
+              @if (needsReply(r)) {
+                <span
+                  class="bg-danger-soft text-danger text-step-xs rounded-full px-1.5 py-0.5 font-semibold"
+                  >Needs a reply</span
+                >
+              }
+            </div>
+          }
+        </article>
+      }
+    </div>
+  </div>
+} @else if (variant === "preferences") {
+  <div
+    class="rounded-theme border-border bg-bg mx-auto grid max-w-xl gap-5 border p-6 text-sm @max-md:p-4"
+  >
+    <header class="grid gap-1">
+      <p class="text-muted text-xs">Fernhill Coffee · maya@example.com</p>
+      <h2 class="text-step-2 font-semibold tracking-tight">
+        Email preferences
+      </h2>
+    </header>
+    @if (unsubbed) {
+      <div class="rounded-theme bg-surface grid gap-2 p-4" aria-live="polite">
+        <p class="font-semibold">You're unsubscribed from everything.</p>
+        <p class="text-muted text-xs">
+          You'll still get receipts and shipping updates for orders.
+        </p>
+        <button
+          type="button"
+          class="btn btn-ghost justify-self-start px-3 py-1 text-xs"
+          (click)="resub()"
+        >
+          Changed your mind? Resubscribe
+        </button>
+      </div>
+    } @else {
+      <fieldset class="grid gap-2">
+        <legend [class]="label + ' mb-2'">What you hear about</legend>
+        @for (t of prefTopics; track t.id) {
+          <label
+            class="rounded-theme border-border hover:bg-surface relative flex cursor-pointer items-start gap-3 border p-3"
+          >
+            <input
+              type="checkbox"
+              class="mt-0.5"
+              [checked]="topics.includes(t.id)"
+              (change)="pickTopic(t.id)"
+            />
+            <span class="grid">
+              <span class="font-medium">{{ t.label }}</span>
+              <span class="text-muted text-xs"
+                >{{ t.desc }} · about {{ t.perMonth }} a month</span
+              >
+            </span>
+          </label>
+        }
+      </fieldset>
+      <fieldset class="grid gap-2">
+        <legend [class]="label + ' mb-2'">How often</legend>
+        <div
+          class="rounded-theme bg-surface-2 flex flex-wrap gap-0.5 justify-self-start p-0.5"
+          role="radiogroup"
+          aria-label="How often"
+        >
+          @for (f of prefFreq; track f.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="pFreq === f.id"
+              [class]="seg(pFreq === f.id)"
+              (click)="setFreq(f.id)"
+            >
+              {{ f.label }}
+            </button>
+          }
+        </div>
+      </fieldset>
+      <label class="grid gap-1 text-xs">
+        <span [class]="label">Take a break</span>
+        <select class="input w-48 flex-none" (change)="setPause($event)">
+          <option value="" [selected]="!pauseFor">Don't pause</option>
+          @for (p of prefPause; track p) {
+            <option [value]="p" [selected]="pauseFor === p">
+              Pause for {{ p }}
+            </option>
+          }
+        </select>
+      </label>
+      <div
+        class="rounded-theme bg-accent-soft flex flex-wrap items-center gap-3 p-3"
+        aria-live="polite"
+      >
+        <p class="flex-1 text-xs">
+          @if (pauseFor) {
+            No emails for {{ pauseFor }}, then back to normal.
+          } @else if (!perMonth) {
+            No topics picked: you won't get marketing emails.
+          } @else {
+            About <span class="num font-semibold">{{ perMonth }}</span>
+            {{ perMonth === 1 ? "email" : "emails" }} a month.
+          }
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary px-3 py-1.5 text-xs"
+          (click)="savePrefs()"
+        >
+          @if (prefSaved) {
+            <icon name="lucide:check" class="size-3.5" /> Saved
+          } @else {
+            Save preferences
+          }
+        </button>
+      </div>
+      <div class="border-border border-t pt-4">
+        @if (unsubAsk) {
+          <div class="rounded-theme bg-danger-soft grid gap-2 p-3">
+            <p class="text-xs">
+              Unsubscribe from all marketing email? Pausing keeps your
+              discounts.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-primary px-3 py-1 text-xs"
+                (click)="unsubAll()"
+              >
+                Unsubscribe
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost px-3 py-1 text-xs"
+                (click)="unsubAsk = false"
+              >
+                Keep my emails
+              </button>
+            </div>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="text-muted hover:text-fg text-xs underline"
+            (click)="unsubAsk = true"
+          >
+            Unsubscribe from all
+          </button>
+        }
+      </div>
+    }
+  </div>
+} @else if (variant === "deliverability") {
+  <div
+    class="rounded-theme border-border bg-bg grid gap-4 border p-5 text-sm @max-md:p-3"
+  >
+    <header class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold">Sender health · fernhill.example</h2>
+        <p class="text-muted text-xs">
+          Last 30 days, against the limits mailbox providers set for bulk
+          senders
+        </p>
+      </div>
+    </header>
+    <div class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-1">
+      @for (s of delivStats; track s.id) {
+        <div class="rounded-theme bg-surface grid gap-2 p-3">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="text-muted">{{ s.label }}</span>
+            <span [class]="'font-semibold ' + toneText(statTone(s))">{{
+              toneWord(statTone(s))
+            }}</span>
+          </div>
+          <p class="num text-lg font-bold">{{ fmtStat(s.v, s.fmt) }}</p>
+          <span class="bg-surface-2 relative h-2 rounded-full">
+            <i
+              [class]="
+                'absolute inset-y-0 left-0 rounded-full ' + toneBg(statTone(s))
+              "
+              [style.width]="gaugeW(s)"
+            ></i>
+            <i
+              class="bg-warning absolute -inset-y-1 w-0.5"
+              [style.left]="markL(s, s.warn)"
+              aria-hidden="true"
+            ></i>
+            <i
+              class="bg-danger absolute -inset-y-1 w-0.5"
+              [style.left]="markL(s, s.bad)"
+              aria-hidden="true"
+            ></i>
+          </span>
+          <p class="text-muted text-step-xs">
+            {{ s.higher ? "Aim above" : "Keep under" }}
+            {{ fmtStat(s.warn, s.fmt) }} · limit {{ fmtStat(s.bad, s.fmt) }}
+          </p>
+        </div>
+      }
+    </div>
+    <div class="rounded-theme border-border grid border">
+      <header
+        class="border-border flex flex-wrap items-center justify-between gap-2 border-b p-3"
+      >
+        <div>
+          <h3 class="font-semibold">Authentication</h3>
+          <p class="text-muted text-xs" aria-live="polite">
+            {{ checkedAt }} ·
+            @if (failing) {
+              <span class="text-danger">{{ failing }} to fix</span>
+            } @else {
+              <span class="text-success">all passing</span>
+            }
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost w-32 justify-center px-3 py-1 text-xs"
+          [disabled]="checking"
+          (click)="recheck()"
+        >
+          <icon
+            name="lucide:refresh-cw"
+            [class]="'size-3.5 ' + (checking ? 'animate-spin' : '')"
+          />
+          {{ checking ? "Checking…" : "Re-check DNS" }}
+        </button>
+      </header>
+      <ul class="grid">
+        @for (c of checks; track c.id) {
+          <li class="border-border border-b last:border-b-0">
+            <button
+              type="button"
+              class="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-left"
+              [aria-expanded]="recordOpen === c.id"
+              (click)="recordOpen = recordOpen === c.id ? '' : c.id"
+            >
+              @if (c.ok) {
+                <icon name="lucide:circle-check" class="text-success size-4" />
+              } @else {
+                <icon name="lucide:circle-x" class="text-danger size-4" />
+              }
+              <span class="min-w-0">
+                <span class="block font-medium">{{ c.label }}</span>
+                <span class="text-muted block truncate font-mono text-xs">{{
+                  c.host
+                }}</span>
+              </span>
+              <span
+                [class]="
+                  'text-xs font-semibold ' +
+                  (c.ok ? 'text-success' : 'text-danger')
+                "
+                >{{ c.ok ? "Pass" : "Missing" }}</span
+              >
+            </button>
+            @if (recordOpen === c.id) {
+              <div class="grid gap-2 px-3 pb-3">
+                @if (!c.ok) {
+                  <p class="text-xs">
+                    Add this TXT record at your DNS host, then re-check. Without
+                    DMARC, large mailbox providers may reject bulk mail.
+                  </p>
+                }
+                <div
+                  class="rounded-theme bg-surface-2 flex items-start gap-2 p-2.5"
+                >
+                  <code class="min-w-0 flex-1 font-mono text-xs break-all">{{
+                    c.value
+                  }}</code>
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg flex flex-none items-center gap-1 text-xs"
+                    (click)="copyRecord(c.id, c.value)"
+                  >
+                    <icon name="lucide:copy" class="size-3.5" />
+                    {{ copiedId === c.id ? "Copied" : "Copy" }}
+                  </button>
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+}

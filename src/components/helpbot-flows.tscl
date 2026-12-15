@@ -1,0 +1,728 @@
+<script lang="ts">
+  // Helper bots that run a task: product finder quiz, booking with slots, order tracking with a redirect, and
+  // book-a-demo qualification that routes small teams to a trial and larger ones to a rep.
+  import {
+    finderSteps,
+    products,
+    services,
+    days,
+    physio,
+    orders,
+    sampleOrder,
+    pickups,
+    leadQs,
+    rep,
+    agents,
+  } from "~/data/helpbot.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "finder", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+
+  const panel =
+    "bg-bg border-border rounded-theme absolute top-4 right-4 bottom-4 z-10 flex w-[23rem] flex-col overflow-hidden border shadow-2xl @max-xl:inset-2 @max-xl:w-auto";
+  const me =
+    "bg-accent text-on-accent ml-auto max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2";
+  const bot = "bg-surface-2 max-w-[90%] rounded-2xl rounded-bl-sm px-3 py-2";
+  const opt =
+    "border-border bg-surface hover:border-accent rounded-theme border px-3 py-2 text-left";
+  const pill = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border hover:border-accent");
+  const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+  // finder
+  let picks = state<string[]>([]);
+  let added = state<string[]>([]);
+  const fStep = derived(() => finderSteps[picks.length]);
+  const choose = (o: string) => (picks = [...picks, o]);
+  const back = () => (picks = picks.slice(0, -1));
+  const tierOf = (b: string) => finderSteps[2].options.indexOf(b);
+  const recs = derived(() => {
+    if (picks.length < 3) return [];
+    const inRoom = products.filter((p) => p.room === picks[1]);
+    const t = tierOf(picks[2]);
+    return [...inRoom].sort(
+      (a, b) => Math.abs(a.tier - t) - Math.abs(b.tier - t),
+    );
+  });
+  const reason = (i: number) =>
+    i === 0
+      ? "Best match: " + picks[1].toLowerCase() + ", " + picks[2].toLowerCase()
+      : "Also loved for the " + picks[1].toLowerCase();
+  const add = (id: string) =>
+    (added = added.includes(id)
+      ? added.filter((x) => x !== id)
+      : [...added, id]);
+
+  // booking
+  let svc = state("");
+  let day = state("");
+  let slot = state("");
+  let bName = state("");
+  let bEmail = state("");
+  let bTried = state(false);
+  let booked = state(false);
+  const svcObj = derived(() => services.find((s) => s.id === svc));
+  const dayObj = derived(() => days.find((d) => d.id === day));
+  const bErr = derived(() =>
+    !bName.trim()
+      ? "Add your name"
+      : !emailOk(bEmail)
+        ? "Enter an email like sam@example.com"
+        : "",
+  );
+  const book = (e: SubmitEvent) => {
+    e.preventDefault();
+    bTried = true;
+    if (!bErr) booked = true;
+  };
+  const pickSvc = (id: string) => {
+    svc = id;
+    day = "";
+    slot = "";
+  };
+  const pickDay = (id: string) => {
+    day = id;
+    slot = "";
+  };
+  const rebook = () => {
+    booked = false;
+    slot = "";
+  };
+
+  // tracking
+  let oNum = state("");
+  let oMail = state("");
+  let oTried = state(false);
+  let found = state("");
+  let notFound = state(false);
+  let redirecting = state(false);
+  let pickup = state("");
+  let redirected = state("");
+  const oErr = derived(() =>
+    !/^HW-\d{5}$/i.test(oNum.trim())
+      ? "Order numbers look like HW-12345"
+      : !emailOk(oMail)
+        ? "Enter the email you ordered with"
+        : "",
+  );
+  const order = derived(() => (found ? orders[found] : undefined));
+  const lookup = (e: SubmitEvent) => {
+    e.preventDefault();
+    oTried = true;
+    if (oErr) return;
+    const k = oNum.trim().toUpperCase();
+    notFound = !orders[k];
+    found = orders[k] ? k : "";
+  };
+  const useSample = () => {
+    oNum = sampleOrder;
+    oMail = "sam@example.com";
+  };
+  const confirmPickup = () => {
+    redirected = pickup;
+    redirecting = false;
+  };
+  const resetOrder = () => {
+    found = "";
+    redirected = "";
+    pickup = "";
+    oTried = false;
+  };
+
+  // lead
+  let ans = state<Record<string, string>>({});
+  let lSlot = state("");
+  let lBooked = state(false);
+  let trialMail = state("");
+  let trialTried = state(false);
+  let trialSent = state(false);
+  const nextQ = derived(() => leadQs.find((q) => !ans[q.id]));
+  const answer = (id: string, v: string) => (ans = { ...ans, [id]: v });
+  const route = derived(() =>
+    nextQ
+      ? ""
+      : ans.size === "Just me" ||
+          ans.size === "2–10" ||
+          ans.when === "Just looking"
+        ? "trial"
+        : "rep",
+  );
+  const startTrial = (e: SubmitEvent) => {
+    e.preventDefault();
+    trialTried = true;
+    if (emailOk(trialMail)) trialSent = true;
+  };
+  const restart = () => {
+    ans = {};
+    lSlot = "";
+    lBooked = false;
+    trialSent = false;
+    trialTried = false;
+  };
+</script>
+
+@if (variant === "finder") {
+  <helpbot-host site="shop">
+    <div [class]="panel" role="dialog" aria-label="Gift finder">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:gift" class="size-5" />
+        <b class="flex-1">Find the right thing</b>
+        <span class="flex items-center gap-1 text-xs" data-cartcount
+          ><icon name="lucide:shopping-bag" class="size-4" />{{
+            added.length
+          }}</span
+        >
+      </header>
+      @if (picks.length < 3) {
+        <div class="grid gap-1 px-4 pt-3">
+          <p class="text-muted flex text-xs">
+            <span class="flex-1">Question {{ picks.length + 1 }} of 3</span>
+            @if (picks.length) {
+              <button
+                type="button"
+                class="hover:text-fg underline"
+                (click)="back()"
+                data-back
+              >
+                Back
+              </button>
+            }
+          </p>
+          <span class="bg-surface-2 h-1.5 overflow-hidden rounded-full"
+            ><span
+              class="bg-accent block h-full transition-[width]"
+              [style]="'width:' + ((picks.length + 1) / 3) * 100 + '%'"
+            ></span
+          ></span>
+        </div>
+      }
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        @for (p of picks; track $index) {
+          <p class="text-muted text-xs">{{ finderSteps[$index].q }}</p>
+          <p [class]="me">{{ p }}</p>
+        }
+        @if (fStep) {
+          <p [class]="bot">{{ fStep.q }}</p>
+          <div class="grid gap-2" role="group" [aria-label]="fStep.q">
+            @for (o of fStep.options; track o) {
+              <button type="button" [class]="opt" (click)="choose(o)" data-opt>
+                {{ o }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p [class]="bot">
+            Here's what I'd pick,
+            {{
+              picks[0] === "A gift"
+                ? "and it gift-wraps for free"
+                : "based on your answers"
+            }}:
+          </p>
+          <ul class="grid gap-2" data-recs>
+            @for (r of recs; track r.id) {
+              <li
+                class="bg-surface border-border rounded-theme grid grid-cols-[4rem_minmax(0,1fr)] gap-3 border p-2"
+              >
+                <img
+                  [src]="pic('hb-' + r.id, 160, 160)"
+                  alt=""
+                  class="bg-surface-2 aspect-square w-16 rounded object-cover"
+                />
+                <span class="grid gap-1">
+                  <b class="truncate">{{ r.name }}</b>
+                  <span class="text-muted text-xs"
+                    >{{ reason($index) }} · {{ r.tag }}</span
+                  >
+                  <span class="flex items-center gap-2">
+                    <b class="flex-1">${{ r.price }}</b>
+                    <button
+                      type="button"
+                      [class]="pill(added.includes(r.id))"
+                      [aria-pressed]="added.includes(r.id)"
+                      (click)="add(r.id)"
+                      data-add
+                    >
+                      {{ added.includes(r.id) ? "Added" : "Add to bag" }}
+                    </button>
+                  </span>
+                </span>
+              </li>
+            }
+          </ul>
+          <button
+            type="button"
+            class="text-muted hover:text-fg justify-self-start text-xs underline"
+            (click)="picks = []"
+          >
+            Start over
+          </button>
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else if (variant === "booking") {
+  <helpbot-host site="clinic">
+    <div [class]="panel" role="dialog" aria-label="Book an appointment">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:calendar-check" class="size-5" />
+        <span class="grid flex-1 leading-tight"
+          ><b>Book with Bramble</b
+          ><span class="text-xs opacity-85">Takes about a minute</span></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+        aria-live="polite"
+      >
+        <p [class]="bot">Hi! What would you like to book?</p>
+        @if (!svc) {
+          <div class="grid gap-2">
+            @for (s of services; track s.id) {
+              <button
+                type="button"
+                [class]="opt + ' flex items-center gap-2'"
+                (click)="pickSvc(s.id)"
+                data-svc
+              >
+                <span class="flex-1">{{ s.name }}</span>
+                <span class="text-muted text-xs"
+                  >{{ s.mins }} min · ${{ s.price }}</span
+                >
+              </button>
+            }
+          </div>
+        } @else {
+          <p [class]="me">{{ svcObj?.name }}</p>
+          <p [class]="bot">Which day suits you? This week with {{ physio }}:</p>
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Day">
+            @for (d of days; track d.id) {
+              <button
+                type="button"
+                [class]="
+                  pill(day === d.id) +
+                  (d.slots.length ? '' : ' line-through opacity-50')
+                "
+                [disabled]="!d.slots.length || booked"
+                [aria-pressed]="day === d.id"
+                (click)="pickDay(d.id)"
+                data-day
+              >
+                {{ d.label }}
+              </button>
+            }
+          </div>
+          @if (dayObj) {
+            <p class="text-muted text-xs">
+              {{ dayObj.slots.length }} times free on {{ dayObj.label }}
+            </p>
+            <div
+              class="grid grid-cols-3 gap-1.5"
+              role="group"
+              aria-label="Time"
+            >
+              @for (t of dayObj.slots; track t) {
+                <button
+                  type="button"
+                  [class]="pill(slot === t) + ' py-1.5'"
+                  [disabled]="booked"
+                  [aria-pressed]="slot === t"
+                  (click)="slot = t"
+                  data-slot
+                >
+                  {{ t }}
+                </button>
+              }
+            </div>
+          }
+          @if (slot && !booked) {
+            <form
+              class="bg-surface border-border rounded-theme grid gap-2 border p-3"
+              (submit)="book($event)"
+              novalidate
+              data-form
+            >
+              <label class="grid gap-1 text-xs"
+                >Name<input
+                  class="input"
+                  [(value)]="bName"
+                  autocomplete="name"
+                  data-name
+              /></label>
+              <label class="grid gap-1 text-xs"
+                >Email<input
+                  class="input"
+                  type="email"
+                  [(value)]="bEmail"
+                  autocomplete="email"
+                  data-email
+              /></label>
+              {{-- the error line keeps its space, so the button below never moves --}}
+              <p class="text-danger min-h-4 text-xs" role="alert" data-err>
+                {{ bTried ? bErr : "" }}
+              </p>
+              <button type="submit" class="btn btn-primary" data-book>
+                Book {{ dayObj?.label }} at {{ slot }}
+              </button>
+            </form>
+          }
+          @if (booked) {
+            <div
+              class="bg-success-soft rounded-theme grid gap-1 p-3"
+              role="status"
+              data-done
+            >
+              <b class="text-success flex items-center gap-1.5"
+                ><icon name="lucide:circle-check" class="size-4" /> You're
+                booked</b
+              >
+              <span
+                >{{ svcObj?.name }} · {{ dayObj?.label }} at {{ slot }} with
+                {{ physio }}</span
+              >
+              <span class="text-muted text-xs"
+                >Confirmation sent to {{ bEmail }}</span
+              >
+              <span class="flex gap-2 pt-1">
+                <span class="btn btn-ghost px-2 py-1 text-xs"
+                  ><icon name="lucide:calendar-plus" class="size-3.5" /> Add to
+                  calendar</span
+                >
+                <button
+                  type="button"
+                  class="btn btn-ghost px-2 py-1 text-xs"
+                  (click)="rebook()"
+                >
+                  Change
+                </button>
+              </span>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else if (variant === "tracking") {
+  <helpbot-host site="shop">
+    <div [class]="panel" role="dialog" aria-label="Track an order">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <icon name="lucide:package" class="size-5" />
+        <b class="flex-1">Where's my order?</b>
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+      >
+        @if (!order) {
+          <p [class]="bot">
+            I can look that up. What's your order number and the email you used?
+          </p>
+          <form
+            class="grid gap-2"
+            (submit)="lookup($event)"
+            novalidate
+            data-lookup
+          >
+            <label class="grid gap-1 text-xs"
+              >Order number<input
+                class="input uppercase"
+                placeholder="HW-12345"
+                [(value)]="oNum"
+                data-num
+            /></label>
+            <label class="grid gap-1 text-xs"
+              >Email<input
+                class="input"
+                type="email"
+                [(value)]="oMail"
+                data-mail
+            /></label>
+            <p class="text-danger min-h-4 text-xs" role="alert" data-err>
+              {{
+                oTried && oErr
+                  ? oErr
+                  : notFound
+                    ? "No order " + oNum.toUpperCase() + " for that email."
+                    : ""
+              }}
+            </p>
+            <button type="submit" class="btn btn-primary">Find my order</button>
+            <button
+              type="button"
+              class="text-muted hover:text-fg justify-self-start text-xs underline"
+              (click)="useSample()"
+              data-sample
+            >
+              Use a sample order
+            </button>
+          </form>
+        } @else {
+          <p [class]="me">{{ found }}</p>
+          <div
+            class="bg-surface border-border rounded-theme grid gap-3 border p-3"
+            data-order
+          >
+            <p class="flex gap-2">
+              <span class="grid flex-1"
+                ><b>{{ order.item }}</b
+                ><span class="text-muted text-xs"
+                  >Arriving {{ order.eta }}</span
+                ></span
+              >
+              <span
+                class="bg-accent-soft text-accent self-start rounded-full px-2 py-0.5 text-xs"
+                >In transit</span
+              >
+            </p>
+            <ol class="grid gap-0">
+              @for (s of order.steps; track s.label) {
+                <li class="grid grid-cols-[1rem_minmax(0,1fr)] gap-2">
+                  <span class="grid justify-items-center">
+                    <span
+                      [class]="
+                        'mt-1 size-2.5 rounded-full ' +
+                        (s.done ? 'bg-accent' : 'border-border border-2')
+                      "
+                    ></span>
+                    @if (!$last) {
+                      <span
+                        [class]="
+                          'w-px flex-1 ' + (s.done ? 'bg-accent' : 'bg-border')
+                        "
+                      ></span>
+                    }
+                  </span>
+                  <span class="grid pb-2 leading-tight"
+                    ><span [class]="s.done ? '' : 'text-muted'">{{
+                      s.label === "Delivered" && redirected
+                        ? "Ready at pickup point"
+                        : s.label
+                    }}</span
+                    ><span class="text-muted text-xs">{{ s.when }}</span></span
+                  >
+                </li>
+              }
+            </ol>
+          </div>
+          @if (redirected) {
+            <p [class]="bot" role="status" data-redirected>
+              Done. It'll go to <b>{{ redirected }}</b>; you'll get a code by
+              text when it's ready.
+            </p>
+          } @else if (redirecting) {
+            <fieldset class="grid gap-1.5">
+              <legend class="mb-1 text-xs font-semibold">
+                Pick a pickup point
+              </legend>
+              @for (p of pickups; track p) {
+                <label
+                  class="border-border hover:border-accent rounded-theme relative flex items-center gap-2 border px-3 py-2"
+                >
+                  <input
+                    type="radio"
+                    [name]="uid + '-pick'"
+                    [value]="p"
+                    [checked]="pickup === p"
+                    (change)="pickup = p"
+                  />
+                  {{ p }}
+                </label>
+              }
+              <button
+                type="button"
+                class="btn btn-primary mt-1"
+                [disabled]="!pickup"
+                (click)="confirmPickup()"
+                data-confirm
+              >
+                Redirect parcel
+              </button>
+            </fieldset>
+          } @else {
+            <p [class]="bot">Not home Thursday? I can redirect it for free.</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                [class]="pill(false)"
+                (click)="redirecting = true"
+                data-redirect
+              >
+                Send to a pickup point
+              </button>
+              <button
+                type="button"
+                [class]="pill(false)"
+                (click)="resetOrder()"
+              >
+                Another order
+              </button>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </helpbot-host>
+} @else {
+  {{-- lead: book a demo --}}
+  <helpbot-host site="saas">
+    <div [class]="panel" role="dialog" aria-label="Talk to Northdesk">
+      <header
+        class="bg-accent text-on-accent flex items-center gap-2 px-4 py-3"
+      >
+        <span
+          class="bg-surface text-fg grid size-8 place-items-center rounded-full text-xs font-semibold"
+          >{{ agents[3].initials }}</span
+        >
+        <span class="grid flex-1 leading-tight"
+          ><b>Northdesk</b
+          ><span class="text-xs opacity-85"
+            >Three questions, then the right next step</span
+          ></span
+        >
+      </header>
+      <div
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 text-sm"
+        aria-live="polite"
+      >
+        <p [class]="bot">
+          Hi! Want to see Northdesk with your own setup? A few quick questions
+          first.
+        </p>
+        @for (q of leadQs; track q.id) {
+          @if (ans[q.id]) {
+            <p class="text-muted text-xs">{{ q.q }}</p>
+            <p [class]="me">{{ ans[q.id] }}</p>
+          }
+        }
+        @if (nextQ) {
+          <p [class]="bot">{{ nextQ.q }}</p>
+          <div
+            class="flex flex-wrap gap-1.5"
+            role="group"
+            [aria-label]="nextQ.q"
+          >
+            @for (o of nextQ.options; track o) {
+              <button
+                type="button"
+                [class]="pill(false)"
+                (click)="answer(nextQ.id, o)"
+                data-opt
+              >
+                {{ o }}
+              </button>
+            }
+          </div>
+        } @else if (route === "trial") {
+          <p [class]="bot" data-route>
+            A team your size usually gets going fastest on its own. Start a free
+            14-day trial, no card needed:
+          </p>
+          @if (trialSent) {
+            <p
+              class="bg-success-soft text-success rounded-theme p-3"
+              role="status"
+            >
+              Check {{ trialMail }} for your sign-in link.
+            </p>
+          } @else {
+            <form class="flex gap-2" (submit)="startTrial($event)" novalidate>
+              <label class="relative flex-1"
+                ><span class="sr-only">Work email</span
+                ><input
+                  class="input w-full"
+                  type="email"
+                  placeholder="Work email"
+                  [(value)]="trialMail"
+                  data-trial
+              /></label>
+              <button class="btn btn-primary flex-none" type="submit">
+                Start
+              </button>
+            </form>
+            @if (trialTried && !emailOk(trialMail)) {
+              <p class="text-danger text-xs" role="alert">Enter a work email</p>
+            }
+          }
+        } @else {
+          <p [class]="bot" data-route>
+            Thanks! {{ rep.name }} looks after teams your size. Grab 30 minutes:
+          </p>
+          <div
+            class="bg-surface border-border rounded-theme grid gap-2 border p-3"
+          >
+            <p class="flex items-center gap-2">
+              <span
+                class="bg-accent-soft text-accent grid size-9 place-items-center rounded-full text-xs font-semibold"
+                >{{ rep.initials }}</span
+              >
+              <span class="grid leading-tight"
+                ><b>{{ rep.name }}</b
+                ><span class="text-muted text-xs"
+                  >Solutions engineer</span
+                ></span
+              >
+            </p>
+            @if (lBooked) {
+              <p
+                class="text-success flex items-center gap-1.5"
+                role="status"
+                data-booked
+              >
+                <icon name="lucide:circle-check" class="size-4" /> Booked
+                {{ lSlot }}. Invite on its way.
+              </p>
+            } @else {
+              <div
+                class="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label="Times"
+              >
+                @for (s of rep.slots; track s) {
+                  <button
+                    type="button"
+                    [class]="pill(lSlot === s)"
+                    [aria-pressed]="lSlot === s"
+                    (click)="lSlot = s"
+                    data-slot
+                  >
+                    {{ s }}
+                  </button>
+                }
+              </div>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="!lSlot"
+                (click)="lBooked = true"
+                data-confirm
+              >
+                Confirm
+              </button>
+            }
+          </div>
+        }
+        @if (!nextQ) {
+          <button
+            type="button"
+            class="text-muted hover:text-fg justify-self-start text-xs underline"
+            (click)="restart()"
+          >
+            Change my answers
+          </button>
+        }
+      </div>
+    </div>
+  </helpbot-host>
+}

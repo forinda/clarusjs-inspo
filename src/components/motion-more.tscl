@@ -1,0 +1,1512 @@
+<script lang="ts">
+  import {
+    posts,
+    reactionSet,
+    reactionMsg,
+    ratingLabels,
+    menu,
+    pinCode,
+    pinKeys,
+    app,
+    agenda,
+    tasks,
+    fabActions,
+    incoming,
+  } from "~/data/motion.ts";
+  import { browser } from "clarusjs/runtime";
+  import { initials } from "~/lib/fake.ts";
+  // Reduced motion: the global `.theme *` rule in style.css drops CSS animations and transitions, so every state
+  // below still changes, just without the flourish. Only the JS-driven reorder (FLIP) checks the query itself.
+  const { variant = "vote", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const reduced = () =>
+    browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // a number that changed slides in from the side it came from; two class names so the same move replays
+  const rollCls = (n: number, dir: number) =>
+    n === 0
+      ? ""
+      : (n % 2 ? "mm-roll-a" : "mm-roll-b") + (dir < 0 ? " mm-from-top" : "");
+  const money = (n: number) => "$" + n.toFixed(2);
+
+  // vote
+  let myVote = state([0, 0, 0]);
+  let voteBump = state([0, 0, 0]);
+  let voteDir = state([0, 0, 0]);
+  const score = (i: number) => posts[i].score + myVote[i];
+  const vote = (i: number, d: number) => {
+    const next = myVote[i] === d ? 0 : d;
+    voteDir = voteDir.map((v, j) => (j === i ? next - myVote[i] : v));
+    myVote = myVote.map((v, j) => (j === i ? next : v));
+    voteBump = voteBump.map((v, j) => (j === i ? v + 1 : v));
+  };
+
+  // reactions
+  let counts = state<Record<string, number>>({ ...reactionMsg.start });
+  let mine = state<string[]>([]);
+  let picker = state(false);
+  let popped = state("");
+  const used = derived(() => reactionSet.filter((r) => counts[r.id] > 0));
+  const react = (id: string) => {
+    const on = mine.includes(id);
+    mine = on ? mine.filter((m) => m !== id) : [...mine, id];
+    counts = { ...counts, [id]: (counts[id] ?? 0) + (on ? -1 : 1) };
+    popped = on ? "" : id;
+    picker = false;
+  };
+  const pickerKeys = (e: KeyboardEvent) => {
+    if (e.key === "Escape") picker = false;
+  };
+
+  // rating
+  let rating = state(0);
+  let hover = state(0);
+  const shownStars = () => hover || rating;
+  const rateKeys = (e: KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    rating = Math.min(5, Math.max(1, rating + d));
+    const stars = (
+      e.currentTarget as HTMLElement
+    ).querySelectorAll<HTMLElement>("[role=radio]");
+    stars[rating - 1]?.focus({ preventScroll: true });
+  };
+
+  // hold
+  // ponytail: fixed 1.5s hold on a timer; the fill is CSS, the decision is the timer.
+  let hold = state<"idle" | "holding" | "short" | "done">("idle");
+  let holdTimer = 0;
+  const holdStart = () => {
+    if (hold === "done" || hold === "holding") return;
+    hold = "holding";
+    holdTimer = window.setTimeout(() => (hold = "done"), 1500);
+  };
+  const holdEnd = () => {
+    if (hold !== "holding") return;
+    clearTimeout(holdTimer);
+    hold = "short";
+  };
+  const holdKey = (e: KeyboardEvent, down: boolean) => {
+    if (e.key !== " " && e.key !== "Enter") return;
+    e.preventDefault();
+    if (down && !e.repeat) holdStart();
+    if (!down) holdEnd();
+  };
+
+  // slide to confirm
+  let slideX = state(0);
+  let dragging = state(false);
+  let paid = state(false);
+  let grabAt = 0;
+  const knobPos = () => `left: calc((100% - 3.5rem) * ${slideX} + 0.25rem)`;
+  const slidePct = () => Math.round(slideX * 100);
+  const fillW = () => `width: calc((100% - 3.5rem) * ${slideX} + 3.25rem)`;
+  function slideDown(e: PointerEvent) {
+    if (paid) return;
+    const knob = e.currentTarget as HTMLElement;
+    knob.setPointerCapture(e.pointerId);
+    grabAt = e.clientX - knob.getBoundingClientRect().left;
+    dragging = true;
+  }
+  function slideMove(e: PointerEvent) {
+    if (!dragging) return;
+    const knob = e.currentTarget as HTMLElement;
+    const track = knob.parentElement!.getBoundingClientRect();
+    const room = track.width - knob.offsetWidth - 8;
+    slideX = Math.min(
+      1,
+      Math.max(0, (e.clientX - grabAt - track.left - 4) / room),
+    );
+  }
+  function slideUp() {
+    if (!dragging) return;
+    dragging = false;
+    if (slideX > 0.9) {
+      slideX = 1;
+      paid = true;
+    } else slideX = 0;
+  }
+  function slideKey(e: KeyboardEvent) {
+    if (paid) return;
+    const k = e.key;
+    if (k === "ArrowRight" || k === "ArrowLeft" || k === "Home" || k === "End")
+      e.preventDefault();
+    if (k === "ArrowRight") slideX = Math.min(1, slideX + 0.25);
+    if (k === "ArrowLeft") slideX = Math.max(0, slideX - 0.25);
+    if (k === "Home") slideX = 0;
+    if (k === "End") slideX = 1;
+    if (slideX === 1) paid = true;
+  }
+  const resetSlide = () => {
+    paid = false;
+    slideX = 0;
+  };
+
+  // stepper
+  let qty = state([0, 0, 0]);
+  let qtyBump = state([0, 0, 0]);
+  let qtyDir = state([0, 0, 0]);
+  const step = (i: number, d: number) => {
+    qty = qty.map((q, j) => (j === i ? Math.max(0, q + d) : q));
+    qtyDir = qtyDir.map((v, j) => (j === i ? d : v));
+    qtyBump = qtyBump.map((v, j) => (j === i ? v + 1 : v));
+  };
+  const basket = derived(() => qty.reduce((a, b) => a + b, 0));
+  const basketTotal = derived(() =>
+    qty.reduce((a, q, i) => a + q * menu[i].price, 0),
+  );
+
+  // subscribe
+  let email = state("");
+  let sub = state<"idle" | "error" | "loading" | "done">("idle");
+  let shakes = state(0);
+  const shakeCls = (n: number) =>
+    n === 0 ? "" : n % 2 ? "mm-shake-a" : "mm-shake-b";
+  const onEmail = (e: Event) => {
+    email = (e.target as HTMLInputElement).value;
+    if (sub === "error") sub = "idle";
+  };
+  // ponytail: no request; a 700ms pause stands in for the network
+  const subscribe = () => {
+    if (sub === "loading") return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      sub = "error";
+      shakes = shakes + 1;
+      return;
+    }
+    sub = "loading";
+    setTimeout(() => (sub = "done"), 700);
+  };
+
+  // pin
+  let pin = state("");
+  let pinState = state<"entry" | "wrong" | "ok">("entry");
+  let pinShakes = state(0);
+  const press = (k: string) => {
+    if (pinState !== "entry") return;
+    if (k === "del") return (pin = pin.slice(0, -1));
+    if (!k || pin.length >= 4) return;
+    pin = pin + k;
+    if (pin.length < 4) return;
+    setTimeout(() => {
+      if (pin === pinCode) return (pinState = "ok");
+      pinState = "wrong";
+      pinShakes = pinShakes + 1;
+      setTimeout(() => {
+        pin = "";
+        pinState = "entry";
+      }, 650);
+    }, 150);
+  };
+  const pinKeydown = (e: KeyboardEvent) => {
+    if (/^[0-9]$/.test(e.key)) press(e.key);
+    if (e.key === "Backspace") press("del");
+  };
+  const dotCls = (i: number) =>
+    "size-3.5 rounded-full border-2 transition-colors " +
+    (pinState === "wrong"
+      ? "border-danger bg-danger"
+      : pinState === "ok"
+        ? "border-success bg-success"
+        : i < pin.length
+          ? "border-fg bg-fg"
+          : "border-muted");
+  const relock = () => {
+    pin = "";
+    pinState = "entry";
+  };
+
+  // download
+  // ponytail: simulated progress on a timer
+  let dl = state<"get" | "wait" | "loading" | "open">("get");
+  let pct = state(0);
+  let dlTimer = 0;
+  const download = () => {
+    if (dl === "open") return;
+    if (dl === "loading" || dl === "wait") {
+      clearInterval(dlTimer);
+      clearTimeout(dlTimer);
+      dl = "get";
+      pct = 0;
+      return;
+    }
+    dl = "wait";
+    dlTimer = window.setTimeout(() => {
+      dl = "loading";
+      dlTimer = window.setInterval(() => {
+        pct = Math.min(100, pct + 5);
+        if (pct === 100) {
+          clearInterval(dlTimer);
+          dl = "open";
+        }
+      }, 70);
+    }, 500);
+  };
+  const ring = () => `--p: ${pct}%`;
+
+  // reorder: FLIP. Measure, change the order, then play each row from where it was.
+  let order = state([...agenda]);
+  let moved = state("");
+  function move(i: number, d: number, e: MouseEvent) {
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    const list = (e.currentTarget as HTMLElement).closest("ol")!;
+    const tops = new Map(
+      [...list.children].map((li) => [
+        (li as HTMLElement).dataset.key,
+        li.getBoundingClientRect().top,
+      ]),
+    );
+    const item = order[i];
+    const next = [...order];
+    next.splice(i, 1);
+    next.splice(j, 0, item);
+    order = next;
+    moved = item;
+    setTimeout(() => {
+      for (const li of list.children) {
+        const el = li as HTMLElement;
+        const dy =
+          (tops.get(el.dataset.key) ?? 0) - el.getBoundingClientRect().top;
+        if (dy && !reduced() && el.animate)
+          el.animate(
+            [{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+            {
+              duration: 280,
+              easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+            },
+          );
+      }
+      // keep focus on the row's button that was pressed, or its twin when it hit an end
+      const row = list.querySelector<HTMLElement>(
+        `[data-key="${CSS.escape(item)}"]`,
+      );
+      const btns = row?.querySelectorAll<HTMLButtonElement>("button");
+      const want = btns?.[d < 0 ? 0 : 1];
+      (want && !want.disabled ? want : btns?.[d < 0 ? 1 : 0])?.focus({
+        preventScroll: true,
+      });
+    });
+  }
+  const rowKey = (e: KeyboardEvent) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLButtonElement>("button")
+      [e.key === "ArrowUp" ? 0 : 1]?.click();
+  };
+
+  // complete
+  let todo = state(tasks.map((t) => ({ t, done: false, leaving: false })));
+  let doneList = state<string[]>([]);
+  let showDone = state(false);
+  const complete = (t: string) => {
+    todo = todo.map((x) => (x.t === t ? { ...x, done: true } : x));
+    setTimeout(
+      () => (todo = todo.map((x) => (x.t === t ? { ...x, leaving: true } : x))),
+      450,
+    );
+    setTimeout(
+      () => {
+        todo = todo.filter((x) => x.t !== t);
+        doneList = [t, ...doneList];
+      },
+      reduced() ? 450 : 750,
+    );
+  };
+  const reopen = (t: string) => {
+    doneList = doneList.filter((x) => x !== t);
+    todo = [...todo, { t, done: false, leaving: false }];
+  };
+
+  // fab
+  let fabOpen = state(false);
+  let created = state("");
+  let createdN = state(0);
+  const create = (label: string, e: MouseEvent) => {
+    created = label;
+    createdN = createdN + 1;
+    fabOpen = false;
+    (e.currentTarget as HTMLElement)
+      .closest("[data-fab]")
+      ?.querySelector<HTMLElement>("[data-fab-main]")
+      ?.focus({ preventScroll: true });
+  };
+  const fabKeys = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !fabOpen) return;
+    fabOpen = false;
+    (e.currentTarget as HTMLElement)
+      .querySelector<HTMLElement>("[data-fab-main]")
+      ?.focus({ preventScroll: true });
+  };
+
+  // bell
+  let notes = state(incoming.slice(0, 1).map((n) => ({ ...n, unread: true })));
+  let nextNote = state(1);
+  let rings = state(0);
+  let panel = state(false);
+  const unread = derived(() => notes.filter((n) => n.unread).length);
+  const arrive = () => {
+    const n = incoming[nextNote % incoming.length];
+    notes = [{ ...n, unread: true }, ...notes].slice(0, 5);
+    nextNote = nextNote + 1;
+    rings = rings + 1;
+  };
+  const readAll = () => (notes = notes.map((n) => ({ ...n, unread: false })));
+  const panelKeys = (e: KeyboardEvent) => {
+    if (e.key === "Escape") panel = false;
+  };
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "vote") {
+      <div class="mx-auto grid max-w-[640px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Upvotes</p>
+          <h2 class="t-h2">The count rolls the way you voted</h2>
+        </div>
+        <ul class="grid gap-3">
+          @for (p of posts; track p.title) {
+            <li class="card flex items-center gap-4 p-4">
+              <div class="grid w-12 flex-none justify-items-center">
+                <button
+                  type="button"
+                  [class]="
+                    'mm-arrow grid size-8 place-items-center rounded-full ' +
+                    (myVote[$index] === 1
+                      ? 'bg-accent text-on-accent is-on'
+                      : 'text-muted hover:bg-surface-2')
+                  "
+                  [aria-pressed]="myVote[$index] === 1 ? 'true' : 'false'"
+                  [aria-label]="'Upvote ' + p.title"
+                  (click)="vote($index, 1)"
+                >
+                  <icon name="lucide:arrow-big-up" class="size-5" />
+                </button>
+                <span
+                  class="h-6 overflow-hidden text-sm font-bold tabular-nums"
+                >
+                  <span
+                    [class]="
+                      'block ' + rollCls(voteBump[$index], voteDir[$index])
+                    "
+                    >{{ score($index) }}</span
+                  >
+                </span>
+                <button
+                  type="button"
+                  [class]="
+                    'mm-arrow grid size-8 place-items-center rounded-full ' +
+                    (myVote[$index] === -1
+                      ? 'bg-danger is-on text-white'
+                      : 'text-muted hover:bg-surface-2')
+                  "
+                  [aria-pressed]="myVote[$index] === -1 ? 'true' : 'false'"
+                  [aria-label]="'Downvote ' + p.title"
+                  (click)="vote($index, -1)"
+                >
+                  <icon name="lucide:arrow-big-down" class="size-5" />
+                </button>
+              </div>
+              <div class="grid min-w-0 gap-1">
+                <strong>{{ p.title }}</strong>
+                <span class="t-small muted">u/{{ p.by }}</span>
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "reactions") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Reactions</p>
+          <h2 class="t-h2">Say it with one tap</h2>
+        </div>
+        <div class="card grid gap-3 p-5" (keydown)="pickerKeys($event)">
+          <div class="flex items-center gap-3">
+            <span
+              class="bg-accent-soft text-accent grid size-9 place-items-center rounded-full text-sm font-bold"
+              >{{ initials(reactionMsg.who) }}</span
+            >
+            <strong>{{ reactionMsg.who }}</strong><span class="t-small muted"
+              >10:42</span
+            >
+          </div>
+          <p>{{ reactionMsg.text }}</p>
+          <div class="relative flex flex-wrap items-center gap-1.5">
+            @for (r of used; track r.id) {
+              <button
+                type="button"
+                [class]="
+                  'flex items-center gap-1 rounded-full border px-2 py-1 text-sm tabular-nums ' +
+                  (mine.includes(r.id)
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-border hover:bg-surface-2') +
+                  (popped === r.id ? ' mm-popin' : '')
+                "
+                [aria-pressed]="mine.includes(r.id) ? 'true' : 'false'"
+                [aria-label]="r.label + ', ' + counts[r.id]"
+                (click)="react(r.id)"
+              >
+                <motion-icon [name]="r.id" />{{ counts[r.id] }}
+              </button>
+            }
+            <button
+              type="button"
+              class="border-border text-muted hover:bg-surface-2 grid size-8 place-items-center rounded-full border"
+              aria-label="Add reaction"
+              [aria-expanded]="picker ? 'true' : 'false'"
+              (click)="picker = !picker"
+            >
+              <icon name="lucide:smile-plus" class="size-4" />
+            </button>
+            @if (picker) {
+              <div
+                class="bg-surface border-border absolute bottom-full left-0 mb-2 flex gap-0.5 rounded-full border p-1 shadow-lg"
+                role="group"
+                aria-label="Pick a reaction"
+              >
+                @for (r of reactionSet; track r.id) {
+                  <button
+                    type="button"
+                    class="mm-pick text-fg hover:bg-surface-2 grid size-9 place-items-center rounded-full"
+                    [style]="'--i:' + $index"
+                    [aria-label]="'React with ' + r.label"
+                    (click)="react(r.id)"
+                  >
+                    <motion-icon [name]="r.id" />
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "rating") {
+      <div class="mx-auto grid max-w-[480px] gap-6 text-center">
+        <div class="section-head m-0">
+          <p class="eyebrow">Feedback</p>
+          <h2 class="t-h2">How was your booking?</h2>
+        </div>
+        <div class="card grid justify-items-center gap-4 p-6">
+          <div
+            class="flex gap-1"
+            role="radiogroup"
+            aria-label="Rating"
+            (keydown)="rateKeys($event)"
+            (mouseleave)="hover = 0"
+          >
+            @for (l of ratingLabels; track l) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="rating === $index + 1 ? 'true' : 'false'"
+                [aria-label]="
+                  $index + 1 + ' star' + ($index ? 's' : '') + ', ' + l
+                "
+                [tabindex]="
+                  rating === $index + 1 || (rating === 0 && $index === 0)
+                    ? 0
+                    : -1
+                "
+                [class]="
+                  'mm-star grid size-11 place-items-center ' +
+                  ($index < shownStars() ? 'text-warning is-on' : 'text-muted')
+                "
+                [style]="'--i:' + $index"
+                (mouseenter)="hover = $index + 1"
+                (click)="rating = $index + 1"
+              >
+                <icon name="lucide:star" class="size-8" />
+              </button>
+            }
+          </div>
+          <p class="h-6 font-medium">
+            {{ shownStars() ? ratingLabels[shownStars() - 1] : "Tap a star" }}
+          </p>
+          @if (rating >= 4) {
+            <p class="mm-rise bg-success-soft rounded-theme w-full p-3 text-sm">
+              Thanks! Glad it went well. Mind sharing it on the store?
+            </p>
+          } @else if (rating > 0) {
+            <label class="mm-rise grid w-full gap-1 text-left text-sm">
+              What could be better?
+              <textarea
+                class="input min-h-20"
+                placeholder="Optional"
+              ></textarea>
+            </label>
+          }
+        </div>
+      </div>
+    } @else if (variant === "hold") {
+      <div class="mx-auto grid max-w-[520px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Danger zone</p>
+          <h2 class="t-h2">Hold to delete, release to back out</h2>
+        </div>
+        <div class="card grid gap-4 p-6">
+          @if (hold === "done") {
+            <p class="mm-rise flex items-center gap-2" role="status">
+              <icon name="lucide:trash-2" class="text-danger size-5" /> Project
+              "Spring site" deleted.
+            </p>
+            <button
+              type="button"
+              class="btn justify-self-start"
+              (click)="hold = 'idle'"
+            >
+              Restore
+            </button>
+          } @else {
+            <p class="muted">
+              Deleting "Spring site" removes its pages, forms and 1,204
+              submissions.
+            </p>
+            <button
+              type="button"
+              [class]="
+                'mm-hold btn bg-danger-soft text-danger relative justify-self-start overflow-hidden ' +
+                (hold === 'holding' ? 'is-on' : '')
+              "
+              (pointerdown)="holdStart()"
+              (pointerup)="holdEnd()"
+              (pointerleave)="holdEnd()"
+              (pointercancel)="holdEnd()"
+              (keydown)="holdKey($event, true)"
+              (keyup)="holdKey($event, false)"
+              (contextmenu)="$event.preventDefault()"
+            >
+              <span
+                class="mm-hold-fill bg-danger absolute inset-y-0 left-0"
+                aria-hidden="true"
+              ></span>
+              <span class="relative flex items-center gap-2"
+                ><icon name="lucide:trash-2" class="size-4" /> Hold to
+                delete</span
+              >
+            </button>
+            <p class="t-small text-muted h-5" role="status">
+              {{
+                hold === "short"
+                  ? "Keep holding for 1.5 seconds to delete."
+                  : hold === "holding"
+                    ? "Deleting… let go to cancel"
+                    : ""
+              }}
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "slide") {
+      <div class="mx-auto grid max-w-[460px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Checkout</p>
+          <h2 class="t-h2">Slide to pay</h2>
+        </div>
+        <div class="card grid gap-4 p-6">
+          <div class="flex justify-between">
+            <span class="muted">Order total</span><strong>$84.20</strong>
+          </div>
+          <div
+            [class]="
+              'relative h-14 overflow-hidden rounded-full ' +
+              (paid ? 'bg-success-soft' : 'bg-surface-2')
+            "
+          >
+            <span
+              [class]="
+                'absolute inset-y-0 left-0 rounded-full ' +
+                (paid ? 'bg-success' : 'bg-accent-soft') +
+                (dragging ? '' : ' mm-ease')
+              "
+              [style]="fillW()"
+              aria-hidden="true"
+            ></span>
+            <span
+              [class]="
+                'pointer-events-none absolute inset-0 grid place-items-center text-sm font-medium ' +
+                (paid ? 'text-on-accent' : 'text-muted')
+              "
+              aria-hidden="true"
+              >{{ paid ? "Paid" : "Slide to pay $84.20" }}</span
+            >
+            <button
+              type="button"
+              role="slider"
+              aria-label="Slide to pay"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [aria-valuenow]="String(slidePct())"
+              [aria-valuetext]="paid ? 'Paid' : slidePct() + '%'"
+              [class]="
+                'mm-knob absolute top-1 grid size-12 touch-none place-items-center rounded-full shadow ' +
+                (paid
+                  ? 'bg-surface text-success'
+                  : 'bg-accent text-on-accent cursor-grab') +
+                (dragging ? '' : ' mm-ease')
+              "
+              [style]="knobPos()"
+              (pointerdown)="slideDown($event)"
+              (pointermove)="slideMove($event)"
+              (pointerup)="slideUp()"
+              (pointercancel)="slideUp()"
+              (keydown)="slideKey($event)"
+            >
+              @if (paid) {
+                <icon name="lucide:check" class="size-5" />
+              } @else {
+                <icon name="lucide:chevrons-right" class="size-5" />
+              }
+            </button>
+          </div>
+          <p class="t-small muted h-5" role="status">
+            {{
+              paid
+                ? "Payment sent. Receipt on its way."
+                : "Drag the knob to the end, or use the arrow keys."
+            }}
+          </p>
+          @if (paid) {
+            <button
+              type="button"
+              class="btn justify-self-start"
+              (click)="resetSlide()"
+            >
+              Start over
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (variant === "stepper") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Menu</p>
+          <h2 class="t-h2">Add grows into a counter</h2>
+        </div>
+        <ul class="grid gap-3">
+          @for (m of menu; track m.name) {
+            <li class="card flex items-center gap-4 p-3">
+              <img
+                [src]="m.img"
+                alt=""
+                class="bg-surface-2 rounded-theme size-16 flex-none object-cover"
+                loading="lazy"
+              />
+              <div class="grid min-w-0 flex-1">
+                <strong class="line-clamp-2">{{ m.name }}</strong>
+                <span class="t-small muted">{{ money(m.price) }}</span>
+              </div>
+              <div class="flex h-10 w-[7.5rem] flex-none justify-end">
+                @if (qty[$index] === 0) {
+                  <button
+                    type="button"
+                    class="btn btn-primary mm-pill-in h-10 rounded-full px-4"
+                    [aria-label]="'Add ' + m.name"
+                    (click)="step($index, 1)"
+                  >
+                    <icon name="lucide:plus" class="size-4" /> Add
+                  </button>
+                } @else {
+                  <div
+                    class="mm-grow bg-accent text-on-accent flex h-10 items-center rounded-full"
+                  >
+                    <button
+                      type="button"
+                      class="grid size-10 place-items-center rounded-full"
+                      [aria-label]="
+                        (qty[$index] === 1 ? 'Remove ' : 'One less ') + m.name
+                      "
+                      (click)="step($index, -1)"
+                    >
+                      @if (qty[$index] === 1) {
+                        <icon name="lucide:trash-2" class="size-4" />
+                      } @else {
+                        <icon name="lucide:minus" class="size-4" />
+                      }
+                    </button>
+                    <span
+                      class="h-5 w-6 overflow-hidden text-center text-sm font-bold tabular-nums"
+                    >
+                      <span
+                        [class]="
+                          'block ' + rollCls(qtyBump[$index], -qtyDir[$index])
+                        "
+                        >{{ qty[$index] }}</span
+                      >
+                    </span>
+                    <button
+                      type="button"
+                      class="grid size-10 place-items-center rounded-full"
+                      [aria-label]="'One more ' + m.name"
+                      (click)="step($index, 1)"
+                    >
+                      <icon name="lucide:plus" class="size-4" />
+                    </button>
+                  </div>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+        <div
+          [class]="
+            'rounded-theme flex items-center justify-between p-4 text-sm ' +
+            (basket ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted')
+          "
+          aria-live="polite"
+        >
+          <span>{{
+            basket
+              ? basket + (basket === 1 ? " item" : " items")
+              : "Your basket is empty"
+          }}</span>
+          <strong>{{ basket ? money(basketTotal) : "" }}</strong>
+        </div>
+      </div>
+    } @else if (variant === "subscribe") {
+      <div
+        class="bg-surface-2 rounded-theme mx-auto grid max-w-[640px] gap-4 p-8 text-center @max-md:p-5"
+      >
+        <h2 class="t-h2">The Tuesday letter</h2>
+        <p class="muted">
+          One short email a week about running a small studio.
+        </p>
+        @if (sub === "done") {
+          <p
+            class="mm-rise bg-success-soft mx-auto flex h-12 items-center gap-2 rounded-full px-5 font-medium"
+            role="status"
+          >
+            <icon name="lucide:check" class="text-success size-5" /> You're on
+            the list. See you Tuesday.
+          </p>
+        } @else {
+          <form
+            [class]="
+              'mx-auto flex w-full max-w-[440px] gap-2 @max-md:flex-col ' +
+              shakeCls(shakes)
+            "
+            novalidate
+            (submit)="$event.preventDefault(); subscribe()"
+          >
+            <input
+              type="email"
+              [class]="'input h-12 ' + (sub === 'error' ? 'border-danger' : '')"
+              placeholder="you@studio.com"
+              aria-label="Email"
+              [aria-invalid]="sub === 'error' ? 'true' : 'false'"
+              [value]="email"
+              (input)="onEmail($event)"
+            />
+            <button
+              type="submit"
+              class="btn btn-primary h-12 min-w-32"
+              [aria-busy]="sub === 'loading' ? 'true' : 'false'"
+            >
+              @if (sub === "loading") {
+                <span
+                  class="mm-spin size-4 rounded-full border-2 border-current border-r-transparent"
+                  aria-hidden="true"
+                ></span>
+              } @else {
+                Subscribe
+              }
+            </button>
+          </form>
+        }
+        <p class="text-danger h-5 text-sm" role="alert">
+          {{
+            sub === "error" ? "Enter a valid email, like name@studio.com." : ""
+          }}
+        </p>
+      </div>
+    } @else if (variant === "pin") {
+      <div class="mx-auto grid max-w-[360px] gap-5 text-center">
+        <div class="section-head m-0">
+          <p class="eyebrow">Passcode</p>
+          <h2 class="t-h2">
+            {{ pinState === "ok" ? "Unlocked" : "Enter passcode" }}
+          </h2>
+          <p class="t-small muted">Demo code: {{ pinCode }}</p>
+        </div>
+        <div
+          class="card grid justify-items-center gap-5 p-6"
+          tabindex="0"
+          aria-label="Passcode pad, type digits"
+          (keydown)="pinKeydown($event)"
+        >
+          <div [class]="'flex gap-4 ' + shakeCls(pinShakes)" aria-hidden="true">
+            @for (i of [0, 1, 2, 3]; track i) {
+              <span [class]="dotCls(i)"></span>
+            }
+          </div>
+          <p class="t-small h-5" role="status">
+            {{
+              pinState === "wrong"
+                ? "Wrong code, try again."
+                : pinState === "ok"
+                  ? "Welcome back."
+                  : pin.length + " of 4"
+            }}
+          </p>
+          @if (pinState === "ok") {
+            <span
+              class="mm-pop bg-success-soft text-success grid size-20 place-items-center rounded-full"
+              ><icon name="lucide:lock-open" class="size-8"
+            /></span>
+            <button type="button" class="btn" (click)="relock()">
+              Lock again
+            </button>
+          } @else {
+            <div class="grid grid-cols-3 gap-3">
+              @for (k of pinKeys; track $index) {
+                @if (k === "") {
+                  <span></span>
+                } @else if (k === "del") {
+                  <button
+                    type="button"
+                    class="mm-key text-muted grid size-16 place-items-center rounded-full"
+                    aria-label="Delete"
+                    (click)="press('del')"
+                  >
+                    <icon name="lucide:delete" class="size-5" />
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="mm-key bg-surface-2 grid size-16 place-items-center rounded-full text-xl font-medium"
+                    (click)="press(k)"
+                  >
+                    {{ k }}
+                  </button>
+                }
+              }
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "download") {
+      <div class="mx-auto grid max-w-[520px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">App store</p>
+          <h2 class="t-h2">One button, four states</h2>
+        </div>
+        <div class="card flex items-center gap-4 p-4">
+          <span
+            class="bg-accent text-on-accent grid size-16 flex-none place-items-center rounded-2xl"
+            ><icon name="lucide:waves" class="size-8"
+          /></span>
+          <div class="grid min-w-0 flex-1">
+            <strong class="truncate">{{ app.name }}</strong>
+            <span class="t-small muted truncate">{{ app.line }}</span>
+            <span class="t-small muted">{{ app.size }}</span>
+          </div>
+          <div class="grid h-9 w-20 flex-none place-items-center">
+            <button
+              type="button"
+              [class]="
+                'mm-dl grid h-9 place-items-center rounded-full text-sm font-bold ' +
+                (dl === 'get' || dl === 'open'
+                  ? 'bg-accent-soft text-accent w-20'
+                  : 'w-9')
+              "
+              [aria-label]="
+                dl === 'get'
+                  ? 'Get ' + app.name
+                  : dl === 'open'
+                    ? 'Open ' + app.name
+                    : 'Stop download'
+              "
+              (click)="download()"
+            >
+              @if (dl === "get") {
+                GET
+              } @else if (dl === "open") {
+                OPEN
+              } @else if (dl === "wait") {
+                <span
+                  class="mm-spin border-accent size-8 rounded-full border-2 border-r-transparent"
+                  aria-hidden="true"
+                ></span>
+              } @else {
+                <span
+                  class="mm-ring grid size-8 place-items-center rounded-full"
+                  [style]="ring()"
+                  aria-hidden="true"
+                >
+                  <span class="bg-accent size-2.5 rounded-[2px]"></span>
+                </span>
+              }
+            </button>
+          </div>
+        </div>
+        <p class="t-small muted h-5" aria-live="polite">
+          {{
+            dl === "loading"
+              ? "Downloading " + pct + "%"
+              : dl === "open"
+                ? "Installed."
+                : dl === "wait"
+                  ? "Waiting…"
+                  : "Tap Get; tap the ring to stop."
+          }}
+        </p>
+      </div>
+    } @else if (variant === "reorder") {
+      <div class="mx-auto grid max-w-[560px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Agenda</p>
+          <h2 class="t-h2">Rows glide to their new place</h2>
+          <p class="muted">
+            Move buttons or Alt+Arrow on a row. Each row animates from where it
+            was.
+          </p>
+        </div>
+        <ol class="grid gap-2">
+          @for (a of order; track a) {
+            <li
+              [class]="
+                'card flex items-center gap-3 p-3 ' +
+                (moved === a ? 'ring-accent ring-2' : '')
+              "
+              [data-key]="a"
+              (keydown)="rowKey($event)"
+            >
+              <span class="text-muted w-5 text-sm tabular-nums">{{
+                $index + 1
+              }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ a }}</span>
+              <button
+                type="button"
+                class="hover:bg-surface-2 grid size-9 place-items-center rounded-full disabled:opacity-30"
+                [aria-label]="'Move ' + a + ' up'"
+                [disabled]="$index === 0"
+                (click)="move($index, -1, $event)"
+              >
+                <icon name="lucide:arrow-up" class="size-4" />
+              </button>
+              <button
+                type="button"
+                class="hover:bg-surface-2 grid size-9 place-items-center rounded-full disabled:opacity-30"
+                [aria-label]="'Move ' + a + ' down'"
+                [disabled]="$index === order.length - 1"
+                (click)="move($index, 1, $event)"
+              >
+                <icon name="lucide:arrow-down" class="size-4" />
+              </button>
+            </li>
+          }
+        </ol>
+      </div>
+    } @else if (variant === "complete") {
+      <div class="mx-auto grid max-w-[560px] gap-4">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Today</p>
+          <h2 class="t-h2">Done, struck through, tidied away</h2>
+        </div>
+        <ul class="grid">
+          @for (x of todo; track x.t) {
+            <li [class]="'mm-row grid ' + (x.leaving ? 'is-out' : '')">
+              <label
+                class="border-border flex min-h-0 cursor-pointer items-center gap-3 overflow-hidden border-b py-3"
+              >
+                <input
+                  type="checkbox"
+                  class="accent-accent size-5 flex-none"
+                  [checked]="x.done"
+                  [disabled]="x.done"
+                  (change)="complete(x.t)"
+                />
+                <span
+                  [class]="'mm-strike ' + (x.done ? 'is-on text-muted' : '')"
+                  >{{ x.t }}</span
+                >
+              </label>
+            </li>
+          }
+          @if (todo.length === 0) {
+            <li class="muted py-3">All clear for today.</li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="text-muted flex items-center gap-2 justify-self-start text-sm"
+          [aria-expanded]="showDone ? 'true' : 'false'"
+          (click)="showDone = !showDone"
+        >
+          <icon
+            name="lucide:chevron-right"
+            [class]="'mm-chev size-4 ' + (showDone ? 'is-on' : '')"
+          />
+          Completed ({{ doneList.length }})
+        </button>
+        @if (showDone) {
+          <ul class="grid gap-1">
+            @for (d of doneList; track d) {
+              <li class="mm-rise flex items-center gap-3 py-1.5">
+                <input
+                  type="checkbox"
+                  class="accent-accent size-5 flex-none"
+                  [checked]="true"
+                  [aria-label]="'Reopen ' + d"
+                  (change)="reopen(d)"
+                />
+                <span class="text-muted line-through">{{ d }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    } @else if (variant === "fab") {
+      <div class="mx-auto grid max-w-[420px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Speed dial</p>
+          <h2 class="t-h2">One button, a fan of actions</h2>
+        </div>
+        <div
+          class="card relative h-[420px] overflow-hidden p-0"
+          data-fab
+          (keydown)="fabKeys($event)"
+        >
+          <div class="border-border border-b px-5 py-4 font-semibold">
+            Notes
+          </div>
+          <ul class="grid gap-0">
+            @for (t of tasks; track t) {
+              <li class="border-border border-b px-5 py-3 text-sm">{{ t }}</li>
+            }
+          </ul>
+          @if (fabOpen) {
+            <div
+              class="mm-scrim bg-bg/70 absolute inset-0"
+              aria-hidden="true"
+              (click)="fabOpen = false"
+            ></div>
+          }
+          <div class="absolute right-5 bottom-5 grid justify-items-end gap-3">
+            @if (fabOpen) {
+              <ul class="grid justify-items-end gap-3" [id]="'fab-' + uid">
+                @for (a of fabActions; track a.id) {
+                  <li
+                    class="mm-dial"
+                    [style]="'--i:' + (fabActions.length - 1 - $index)"
+                  >
+                    <button
+                      type="button"
+                      class="flex items-center gap-3"
+                      (click)="create(a.label, $event)"
+                    >
+                      <span
+                        class="bg-surface rounded-theme px-2 py-1 text-sm shadow"
+                        >{{ a.label }}</span
+                      >
+                      <span
+                        class="bg-surface text-accent grid size-11 place-items-center rounded-full shadow-md"
+                        ><motion-icon [name]="a.id"
+                      /></span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            <button
+              type="button"
+              data-fab-main
+              [class]="
+                'mm-fab bg-accent text-on-accent grid size-14 place-items-center rounded-full shadow-lg ' +
+                (fabOpen ? 'is-on' : '')
+              "
+              [aria-expanded]="fabOpen ? 'true' : 'false'"
+              [aria-controls]="'fab-' + uid"
+              aria-label="Create"
+              (click)="fabOpen = !fabOpen"
+            >
+              <icon name="lucide:plus" class="size-6" />
+            </button>
+          </div>
+          <p class="t-small absolute bottom-7 left-5" role="status">
+            @if (created) {
+              <span
+                [class]="
+                  'bg-fg text-bg rounded-theme px-3 py-2 ' +
+                  (createdN % 2 ? 'mm-toast-a' : 'mm-toast-b')
+                "
+                >{{ created }} created</span
+              >
+            }
+          </p>
+        </div>
+      </div>
+    } @else {
+      <div class="mx-auto grid max-w-[480px] gap-6">
+        <div class="section-head m-0 text-left">
+          <p class="eyebrow">Notifications</p>
+          <h2 class="t-h2">The bell rings once, the badge counts</h2>
+        </div>
+        <div class="card grid gap-4 p-5" (keydown)="panelKeys($event)">
+          <div class="flex items-center justify-between gap-3">
+            <button type="button" class="btn" (click)="arrive()">
+              <icon name="lucide:send" class="size-4" /> Simulate a notification
+            </button>
+            <div class="relative">
+              <button
+                type="button"
+                class="hover:bg-surface-2 relative grid size-11 place-items-center rounded-full"
+                [aria-label]="'Notifications, ' + unread + ' unread'"
+                [aria-expanded]="panel ? 'true' : 'false'"
+                (click)="panel = !panel"
+              >
+                <icon
+                  name="lucide:bell"
+                  [class]="
+                    'size-6 ' +
+                    (rings === 0 ? '' : rings % 2 ? 'mm-ring-a' : 'mm-ring-b')
+                  "
+                />
+                <span
+                  [class]="
+                    'mm-badge bg-danger absolute top-1 right-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-xs font-bold text-white ' +
+                    (unread ? '' : 'is-out')
+                  "
+                  aria-hidden="true"
+                  ><span [class]="'block ' + rollCls(rings, 1)">{{
+                    unread
+                  }}</span></span
+                >
+              </button>
+            </div>
+          </div>
+          @if (panel) {
+            <div class="mm-rise border-border rounded-theme grid border">
+              <div
+                class="border-border flex items-center justify-between border-b px-4 py-2"
+              >
+                <strong class="text-sm">Notifications</strong>
+                <button
+                  type="button"
+                  class="text-accent text-sm"
+                  [disabled]="!unread"
+                  (click)="readAll()"
+                >
+                  Mark all read
+                </button>
+              </div>
+              <ul class="grid">
+                @for (n of notes; track $index) {
+                  <li
+                    class="mm-in border-border flex items-start gap-3 border-b px-4 py-3 text-sm last:border-0"
+                  >
+                    <span
+                      [class]="
+                        'mt-1.5 size-2 flex-none rounded-full ' +
+                        (n.unread ? 'bg-accent' : 'bg-transparent')
+                      "
+                    ></span>
+                    <span
+                      ><strong>{{ n.who }}</strong> {{ n.what }}</span
+                    >
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+          <p class="t-small muted" aria-live="polite">
+            {{ unread ? unread + " unread" : "All caught up" }}
+          </p>
+        </div>
+      </div>
+    }
+  </div>
+</section>
+
+<style scoped>
+  /* numbers that change roll in from the direction they moved */
+  .mm-roll-a {
+    animation: mm-roll-a 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mm-roll-b {
+    animation: mm-roll-b 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mm-from-top {
+    --from: -100%;
+  }
+  @keyframes mm-roll-a {
+    from {
+      translate: 0 var(--from, 100%);
+      opacity: 0;
+    }
+  }
+  @keyframes mm-roll-b {
+    from {
+      translate: 0 var(--from, 100%);
+      opacity: 0;
+    }
+  }
+  .mm-arrow.is-on svg {
+    animation: mm-pop 0.3s ease;
+  }
+  .mm-pop,
+  .mm-popin > * {
+    animation: mm-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  @keyframes mm-pop {
+    40% {
+      scale: 1.25;
+    }
+  }
+  .mm-pick > * {
+    animation: mm-pick 0.25s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+    animation-delay: calc(var(--i) * 30ms);
+    transition: scale 0.15s;
+  }
+  .mm-pick:hover > *,
+  .mm-pick:focus-visible > * {
+    scale: 1.3;
+  }
+  @keyframes mm-pick {
+    from {
+      scale: 0;
+      opacity: 0;
+    }
+  }
+  .mm-star svg {
+    transition: scale 0.15s;
+  }
+  .mm-star:hover svg {
+    scale: 1.12;
+  }
+  .mm-star.is-on svg {
+    fill: currentColor;
+    animation: mm-pop 0.35s ease both;
+    animation-delay: calc(var(--i) * 50ms);
+  }
+  .mm-rise {
+    animation: mm-rise 0.3s ease both;
+  }
+  @keyframes mm-rise {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  .mm-in {
+    animation: mm-rise 0.3s ease both;
+  }
+  /* hold: the fill takes the hold time; letting go drains it fast */
+  .mm-hold {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .mm-hold-fill {
+    width: 0;
+    opacity: 0.25;
+    transition: width 0.25s ease;
+  }
+  .mm-hold.is-on .mm-hold-fill {
+    width: 100%;
+    transition: width 1.5s linear;
+  }
+  .mm-hold.is-on {
+    scale: 0.97;
+  }
+  .mm-ease {
+    transition:
+      left 0.3s cubic-bezier(0.3, 1.3, 0.5, 1),
+      width 0.3s cubic-bezier(0.3, 1.3, 0.5, 1),
+      background-color 0.2s;
+  }
+  .mm-pill-in {
+    animation: mm-rise 0.2s ease;
+  }
+  .mm-grow {
+    animation: mm-grow 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: right center;
+  }
+  @keyframes mm-grow {
+    from {
+      clip-path: inset(0 0 0 60% round 999px);
+    }
+  }
+  .mm-shake-a {
+    animation: mm-shake-a 0.4s;
+  }
+  .mm-shake-b {
+    animation: mm-shake-b 0.4s;
+  }
+  @keyframes mm-shake-a {
+    20%,
+    60% {
+      translate: -8px;
+    }
+    40%,
+    80% {
+      translate: 8px;
+    }
+  }
+  @keyframes mm-shake-b {
+    20%,
+    60% {
+      translate: -8px;
+    }
+    40%,
+    80% {
+      translate: 8px;
+    }
+  }
+  .mm-spin {
+    animation: mm-spin 0.8s linear infinite;
+  }
+  @keyframes mm-spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+  .mm-key {
+    transition:
+      scale 0.1s,
+      background-color 0.15s;
+  }
+  .mm-key:active {
+    scale: 0.92;
+    background: var(--accent-soft);
+  }
+  .mm-dl {
+    transition: width 0.25s ease;
+  }
+  .mm-ring {
+    background: conic-gradient(var(--accent) var(--p), var(--surface-2) 0);
+    mask: radial-gradient(circle, #000 4px, transparent 5px 12px, #000 13px);
+  }
+  .mm-row {
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 0.3s ease,
+      opacity 0.3s;
+  }
+  .mm-row.is-out {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  .mm-strike {
+    background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0%
+      1.5px;
+    transition: background-size 0.35s ease;
+  }
+  .mm-strike.is-on {
+    background-size: 100% 1.5px;
+  }
+  .mm-chev {
+    transition: rotate 0.2s;
+  }
+  .mm-chev.is-on {
+    rotate: 90deg;
+  }
+  .mm-scrim {
+    animation: mm-fade 0.2s ease;
+  }
+  @keyframes mm-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .mm-dial button > * {
+    animation: mm-dial 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+    animation-delay: calc(var(--i) * 40ms);
+  }
+  @keyframes mm-dial {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+      scale: 0.6;
+    }
+  }
+  .mm-fab svg {
+    transition: rotate 0.25s ease;
+  }
+  .mm-fab.is-on svg {
+    rotate: 45deg;
+  }
+  .mm-toast-a {
+    animation: mm-toast-a 2.4s ease both;
+  }
+  .mm-toast-b {
+    animation: mm-toast-b 2.4s ease both;
+  }
+  @keyframes mm-toast-a {
+    0% {
+      opacity: 0;
+      translate: 0 8px;
+    }
+    10%,
+    85% {
+      opacity: 1;
+      translate: 0;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes mm-toast-b {
+    0% {
+      opacity: 0;
+      translate: 0 8px;
+    }
+    10%,
+    85% {
+      opacity: 1;
+      translate: 0;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  .mm-ring-a {
+    animation: mm-ring-a 0.7s ease;
+    transform-origin: top center;
+  }
+  .mm-ring-b {
+    animation: mm-ring-b 0.7s ease;
+    transform-origin: top center;
+  }
+  @keyframes mm-ring-a {
+    20% {
+      rotate: 18deg;
+    }
+    40% {
+      rotate: -14deg;
+    }
+    60% {
+      rotate: 8deg;
+    }
+    80% {
+      rotate: -4deg;
+    }
+  }
+  @keyframes mm-ring-b {
+    20% {
+      rotate: 18deg;
+    }
+    40% {
+      rotate: -14deg;
+    }
+    60% {
+      rotate: 8deg;
+    }
+    80% {
+      rotate: -4deg;
+    }
+  }
+  .mm-badge {
+    transition:
+      scale 0.2s cubic-bezier(0.3, 1.5, 0.5, 1),
+      opacity 0.2s;
+  }
+  .mm-badge.is-out {
+    scale: 0;
+    opacity: 0;
+  }
+</style>

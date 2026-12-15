@@ -1,0 +1,200 @@
+<script lang="ts">
+  // Interval timer: set work, rest, rounds and a warm-up; the plan becomes a strip of segments with the total
+  // length, and running it lights the current segment with a big countdown and what comes next.
+  import { browser } from "clarusjs/runtime";
+  import { intervalStart } from "~/data/clocks.ts";
+  import { stopwatch, spanStr } from "~/lib/clock.ts";
+
+  let work = state(intervalStart.work);
+  let rest = state(intervalStart.rest);
+  let rounds = state(intervalStart.rounds);
+  let warm = state(intervalStart.warm);
+  let startAt = state(0); // running when > 0
+  let bank = state(0); // ms done while paused
+  let now = state(0);
+  let fast = state(false);
+
+  const plan = derived(() => {
+    const p: { kind: "Warm-up" | "Work" | "Rest"; s: number; round: number }[] =
+      [];
+    if (warm) p.push({ kind: "Warm-up", s: warm, round: 0 });
+    for (let r = 1; r <= rounds; r++) {
+      p.push({ kind: "Work", s: work, round: r });
+      if (r < rounds && rest) p.push({ kind: "Rest", s: rest, round: r });
+    }
+    return p;
+  });
+  const total = derived(() => plan.reduce((a, b) => a + b.s, 0));
+  const totalStr = derived(
+    () =>
+      spanStr(Math.floor(total / 60)) +
+      (total % 60 ? " " + (total % 60) + " s" : ""),
+  );
+  // ponytail: demo speed multiplies elapsed time by 10 so a whole plan runs in a minute or two
+  const elapsed = derived(
+    () => (bank + (startAt ? now - startAt : 0)) * (fast ? 10 : 1),
+  );
+  effect(() => {
+    if (!browser || !startAt) return;
+    now = Date.now();
+    const id = setInterval(() => {
+      now = Date.now();
+      if (elapsed >= total * 1000) {
+        startAt = 0;
+        bank = (total * 1000) / (fast ? 10 : 1);
+      }
+    }, 100);
+    return () => clearInterval(id);
+  });
+  const at = derived(() => {
+    let t = elapsed / 1000;
+    for (let i = 0; i < plan.length; i++) {
+      if (t < plan[i].s) return { i, left: plan[i].s - t };
+      t -= plan[i].s;
+    }
+    return { i: plan.length, left: 0 };
+  });
+  const done = derived(() => at.i >= plan.length);
+  const cur = derived(() => plan[at.i]);
+  const nextSeg = derived(() => plan[at.i + 1]);
+  const started = derived(() => startAt > 0 || bank > 0);
+
+  const toggle = () => {
+    const t = Date.now();
+    now = t;
+    if (done) {
+      bank = 0;
+      startAt = t;
+    } else if (startAt) {
+      bank = bank + t - startAt;
+      startAt = 0;
+    } else startAt = t;
+  };
+  const reset = () => {
+    startAt = 0;
+    bank = 0;
+  };
+  const step = (k: "work" | "rest" | "rounds" | "warm", d: number) => {
+    reset();
+    if (k === "work") work = Math.max(5, Math.min(300, work + d));
+    else if (k === "rest") rest = Math.max(0, Math.min(300, rest + d));
+    else if (k === "rounds") rounds = Math.max(1, Math.min(30, rounds + d));
+    else warm = Math.max(0, Math.min(600, warm + d));
+  };
+  const fields = [
+    { k: "work", label: "Work", d: 5, unit: "s" },
+    { k: "rest", label: "Rest", d: 5, unit: "s" },
+    { k: "rounds", label: "Rounds", d: 1, unit: "" },
+    { k: "warm", label: "Warm-up", d: 15, unit: "s" },
+  ] as const;
+  const val = (k: string) =>
+    k === "work" ? work : k === "rest" ? rest : k === "rounds" ? rounds : warm;
+  const segCls = (kind: string, i: number) =>
+    "h-full transition-opacity " +
+    (kind === "Work"
+      ? "bg-accent"
+      : kind === "Rest"
+        ? "bg-success"
+        : "bg-warning") +
+    (started && i < at.i ? " opacity-30" : "") +
+    (started && i === at.i ? " ring-2 ring-fg ring-inset" : "");
+  const pct = (s: number) => (s / total) * 100 + "%";
+  const phaseTone = derived(() =>
+    !cur
+      ? "bg-surface"
+      : cur.kind === "Work"
+        ? "bg-accent text-on-accent"
+        : cur.kind === "Rest"
+          ? "bg-success-soft"
+          : "bg-warning-soft",
+  );
+  const big = derived(() => stopwatch(Math.ceil(at.left) * 1000));
+</script>
+
+<div class="rounded-theme border-border bg-bg grid gap-5 border p-5">
+  <div class="grid grid-cols-4 gap-3 @max-xl:grid-cols-2">
+    @for (f of fields; track f.k) {
+      <div class="bg-surface rounded-theme grid gap-1 p-3">
+        <span class="text-muted text-xs">{{ f.label }}</span>
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            class="btn px-2"
+            [aria-label]="'Less ' + f.label"
+            (click)="step(f.k, -f.d)"
+          >
+            <icon name="lucide:minus" class="size-4" />
+          </button>
+          <b class="text-step-1 tabular-nums" [data-val]="f.k"
+            >{{ val(f.k) }}{{ f.unit }}</b
+          >
+          <button
+            type="button"
+            class="btn px-2"
+            [aria-label]="'More ' + f.label"
+            (click)="step(f.k, f.d)"
+          >
+            <icon name="lucide:plus" class="size-4" />
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+  <div class="grid gap-2">
+    <div class="flex justify-between text-sm">
+      <span class="text-muted">{{ plan.length }} segments</span>
+      <b data-total>Total {{ totalStr }}</b>
+    </div>
+    <div
+      class="rounded-theme flex h-4 gap-px overflow-hidden"
+      aria-hidden="true"
+    >
+      @for (p of plan; track $index) {
+        <span [class]="segCls(p.kind, $index)" [style.width]="pct(p.s)"></span>
+      }
+    </div>
+  </div>
+  <div
+    [class]="
+      'rounded-theme grid min-h-40 content-center justify-items-center gap-1 p-6 text-center transition-colors ' +
+      (started && !done ? phaseTone : 'bg-surface')
+    "
+    aria-live="polite"
+  >
+    @if (done) {
+      <icon name="lucide:trophy" class="text-accent size-8" />
+      <b class="text-step-2">Workout done</b>
+      <span class="text-sm opacity-80"
+        >{{ totalStr }} in {{ rounds }} rounds</span
+      >
+    } @else if (started) {
+      <span class="text-sm font-medium tracking-wide uppercase" data-phase
+        >{{ cur.kind
+        }}{{ cur.round ? " · round " + cur.round + " of " + rounds : "" }}</span
+      >
+      <span class="text-step-5 font-semibold tabular-nums">{{ big }}</span>
+      <span class="text-sm opacity-80">{{
+        nextSeg ? "Next: " + nextSeg.kind + " " + nextSeg.s + " s" : "Last one"
+      }}</span>
+    } @else {
+      <span class="text-muted text-sm">Ready</span>
+      <span class="text-step-5 font-semibold tabular-nums">{{
+        stopwatch(total * 1000)
+      }}</span>
+      <span class="text-sm opacity-80"
+        >{{ plan.length }} segments, first: {{ plan[0].kind }}</span
+      >
+    }
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="btn btn-primary" (click)="toggle()" data-go>
+      <icon name="lucide:play" class="size-4" />{{
+        startAt ? "Pause" : done ? "Again" : started ? "Resume" : "Start"
+      }}
+    </button>
+    <button type="button" class="btn" (click)="reset()">Reset</button>
+    <label class="text-muted ml-auto flex items-center gap-2 text-sm">
+      <input type="checkbox" [(checked)]="fast" /> Demo speed ×10
+    </label>
+  </div>
+</div>

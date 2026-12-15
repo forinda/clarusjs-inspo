@@ -1,0 +1,73 @@
+<script lang="ts">
+  import { settingsTree } from "~/data/wayfinding.ts";
+  // Drill-down list (iOS Settings, Android settings): one level at a time, the back button labelled with the
+  // parent's name, so on a phone the header is the breadcrumb.
+  let path = state(["Settings"]);
+  const here = derived(() => path[path.length - 1]);
+  const parent = derived(() => (path.length > 1 ? path[path.length - 2] : ""));
+  const rows = derived(() => settingsTree[here] ?? []);
+  const into = (r: string) => {
+    if (settingsTree[r]) path = [...path, r];
+  };
+  const back = () => (path = path.slice(0, -1));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-sm overflow-hidden border"
+>
+  <header
+    class="border-border grid grid-cols-[1fr_auto_1fr] items-center border-b px-2 py-2.5"
+  >
+    @if (parent) {
+      <button
+        type="button"
+        class="text-accent flex min-w-0 items-center text-sm"
+        (click)="back()"
+        data-back
+      >
+        <icon name="lucide:chevron-left" class="size-5 flex-none" /><span
+          class="truncate"
+          >{{ parent }}</span
+        >
+      </button>
+    } @else {
+      <span></span>
+    }
+    <h3 class="truncate px-2 text-center font-semibold" data-here>
+      {{ here }}
+    </h3>
+    <span></span>
+  </header>
+  @for (p of [here]; track p) {
+    <ul
+      class="divide-border bg-surface rounded-theme border-border m-3 grid divide-y border"
+    >
+      @for (r of rows; track r) {
+        <li>
+          @if (settingsTree[r]) {
+            <button
+              type="button"
+              class="hover:bg-surface-2 flex w-full items-center gap-2 px-4 py-3 text-left text-sm"
+              (click)="into(r)"
+            >
+              <span class="flex-1">{{ r }}</span><icon
+                name="lucide:chevron-right"
+                class="text-muted size-4"
+              />
+            </button>
+          } @else {
+            <label class="flex items-center gap-2 px-4 py-3 text-sm">
+              <span class="flex-1">{{ r }}</span><input
+                type="checkbox"
+                [checked]="true"
+              />
+            </label>
+          }
+        </li>
+      }
+    </ul>
+  }
+  <p class="text-muted px-4 pb-3 text-xs">
+    Depth {{ path.length }} · {{ path.join(" › ") }}
+  </p>
+</div>

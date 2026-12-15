@@ -1,0 +1,188 @@
+<script lang="ts">
+  import { tick } from "clarusjs/runtime";
+  import {
+    thread,
+    quickReplies,
+    modes,
+    frame,
+    avatar,
+    me,
+  } from "~/data/mail.ts";
+  // Gmail / Missive inline reply: answer under the last message, not in a new window. Smart-reply chips start the
+  // draft, the mode switch changes who it goes to, Ctrl/Cmd+Enter sends, and the reply joins the thread.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  const last = thread.messages[thread.messages.length - 1];
+  let mode = state("reply");
+  let text = state("");
+  let fwdTo = state("");
+  let sent = state<{ to: string; text: string }[]>([]);
+  let err = state("");
+  // after sending, the inline composer closes into Reply / Reply all / Forward, as Gmail's does
+  let composing = state(true);
+
+  const cur = derived(() => modes.find((m) => m.id === mode) ?? modes[0]);
+  const start = async (t: string) => {
+    text = t + "\n\n";
+    await tick();
+    const el = document.getElementById(
+      uid + "-text",
+    ) as HTMLTextAreaElement | null;
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  };
+  const onText = (e: Event) => (text = (e.target as HTMLTextAreaElement).value);
+  const onFwd = (e: Event) => (fwdTo = (e.target as HTMLInputElement).value);
+  const send = () => {
+    const to = mode === "forward" ? fwdTo.trim() : cur.to;
+    if (!to) return (err = "Who should this go to?");
+    if (!text.trim()) return (err = "Write something first.");
+    sent = [...sent, { to, text: text.trim() }];
+    composing = false;
+    text = "";
+    fwdTo = "";
+    err = "";
+  };
+  const reopen = async (id: string) => {
+    mode = id;
+    composing = true;
+    await tick();
+    document.getElementById(uid + "-text")?.focus();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      send();
+    }
+  };
+  const seg = (id: string) =>
+    "px-3 py-1 text-sm rounded-full " +
+    (mode === id
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-3xl'">
+  <header class="border-border border-b p-4">
+    <h3 class="t-h3">{{ thread.subject }}</h3>
+  </header>
+  <article class="grid gap-3 p-4">
+    <div class="flex items-center gap-3">
+      <span [class]="avatar">{{ last.ini }}</span>
+      <div class="min-w-0 flex-1 text-sm">
+        <p class="font-semibold">{{ last.from }}</p>
+        <p class="text-muted truncate text-xs">to {{ last.to }}</p>
+      </div>
+      <span class="text-muted text-xs">{{ last.time }}</span>
+    </div>
+    @for (p of last.body; track p) {
+      <p class="text-sm leading-relaxed">{{ p }}</p>
+    }
+  </article>
+  @for (s of sent; track $index) {
+    <article class="border-border bg-surface-2/40 grid gap-2 border-t p-4">
+      <div class="flex items-center gap-3">
+        <span [class]="avatar">{{ me.ini }}</span>
+        <div class="min-w-0 flex-1 text-sm">
+          <p class="font-semibold">{{ me.name }}</p>
+          <p class="text-muted truncate text-xs">to {{ s.to }}</p>
+        </div>
+        <span class="text-muted text-xs">now</span>
+      </div>
+      <p class="text-sm leading-relaxed whitespace-pre-line">{{ s.text }}</p>
+    </article>
+  }
+  @if (composing) {
+    <div class="border-border grid gap-3 border-t p-4">
+      @if (!text) {
+        <div
+          class="flex flex-wrap gap-2"
+          aria-label="Suggested replies"
+          role="group"
+        >
+          @for (q of quickReplies; track q) {
+            <button
+              type="button"
+              class="btn btn-ghost rounded-full px-3 py-1"
+              (click)="start(q)"
+            >
+              {{ q }}
+            </button>
+          }
+        </div>
+      }
+      <div
+        class="rounded-theme border-border grid border focus-within:border-[var(--accent)]"
+      >
+        <div
+          class="border-border flex flex-wrap items-center gap-2 border-b p-1.5"
+        >
+          <div
+            class="bg-surface-2 flex rounded-full p-0.5"
+            role="radiogroup"
+            aria-label="Reply mode"
+          >
+            @for (m of modes; track m.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="mode === m.id"
+                [class]="seg(m.id)"
+                (click)="mode = m.id"
+              >
+                {{ m.label }}
+              </button>
+            }
+          </div>
+          @if (mode === "forward") {
+            <input
+              class="input min-w-40 py-1 text-sm"
+              placeholder="Forward to"
+              aria-label="Forward to"
+              [value]="fwdTo"
+              (input)="onFwd($event)"
+            />
+          } @else {
+            <span class="text-muted min-w-0 truncate text-sm"
+              >to {{ cur.to }}</span
+            >
+          }
+        </div>
+        <textarea
+          [id]="uid + '-text'"
+          class="min-h-24 resize-y bg-transparent p-3 text-sm outline-none"
+          placeholder="Write a reply…"
+          aria-label="Reply"
+          [value]="text"
+          (input)="onText($event)"
+          (keydown)="onKey($event)"
+        ></textarea>
+        <div class="flex items-center gap-3 p-2">
+          <button type="button" class="btn btn-primary" (click)="send()">
+            <icon name="lucide:send" class="size-4" />Send
+          </button>
+          <span class="text-muted text-xs @max-3xl:hidden"
+            ><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send</span
+          >
+          @if (err) {
+            <span class="text-danger text-sm" role="alert">{{ err }}</span>
+          }
+        </div>
+      </div>
+    </div>
+  } @else {
+    <div class="border-border flex flex-wrap gap-2 border-t p-4">
+      @for (m of modes; track m.id) {
+        <button type="button" class="btn btn-ghost" (click)="reopen(m.id)">
+          @if (m.id === "reply") {
+            <icon name="lucide:reply" class="size-4" />
+          } @else if (m.id === "all") {
+            <icon name="lucide:reply-all" class="size-4" />
+          } @else {
+            <icon name="lucide:forward" class="size-4" />
+          }
+          {{ m.label }}
+        </button>
+      }
+    </div>
+  }
+</div>

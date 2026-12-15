@@ -1,0 +1,848 @@
+<script lang="ts">
+  // Celebrations, part three: fireworks, emoji rain in chat, a personal record, a deploy going live, referral
+  // rewards, a league promotion, a plan upgrade and a shareable result. Data in ~/data/celebrate.ts.
+  import {
+    confettiCanvas,
+    reducedMotion,
+    themeColors,
+  } from "~/lib/confetti.ts";
+  import { copyText } from "~/lib/copy.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  import {
+    finaleShots,
+    rainTriggers,
+    rainSuggestions,
+    chatSeed,
+    drops,
+    lift,
+    liftHistory,
+    buildLog,
+    siteUrl,
+    referralGoal,
+    referralLink,
+    friends,
+    league,
+    promoteTop,
+    lessonXp,
+    proFeatures,
+    puzzle,
+    puzzleRows,
+    puzzleStats,
+    guessSpread,
+  } from "~/data/celebrate.ts";
+
+  const { variant = "fireworks" } = defProps<{ variant?: string }>();
+
+  const box = "rounded-theme border-border bg-bg border p-5";
+  let fx: ReturnType<typeof confettiCanvas> | null = null;
+  let canvasEl: HTMLCanvasElement | null = null;
+  const setCanvas = (el: HTMLCanvasElement) => {
+    canvasEl = el;
+    fx = confettiCanvas(el);
+    return () => fx?.stop();
+  };
+  const burstAt = (el: Element | null, count = 70) => {
+    if (!fx || !el) return;
+    fx.fire({ ...fx.from(el), count, spread: 360, speed: 520, life: 2.2 });
+  };
+  const rainDown = (count = 90) => {
+    if (!fx) return;
+    const r = fx.size();
+    for (let i = 0; i < 6; i++)
+      fx.fire({
+        x: (r.width / 6) * (i + 0.5),
+        y: -10,
+        count: Math.round(count / 6),
+        angle: 90,
+        spread: 50,
+        speed: 150,
+        life: 3.5,
+      });
+  };
+  const cannons = (count = 60) => {
+    if (!fx) return;
+    const r = fx.size();
+    fx.fire({ x: 0, y: r.height, count, angle: -60, spread: 40, speed: 1000 });
+    fx.fire({
+      x: r.width,
+      y: r.height,
+      count,
+      angle: -120,
+      spread: 40,
+      speed: 1000,
+    });
+  };
+  const target = (e: Event) => e.currentTarget as HTMLElement;
+
+  // fireworks: one colour a shell, a round burst where you click
+  let shots = state(0);
+  let shell = 0;
+  const firework = (x: number, y: number) => {
+    if (!fx || !canvasEl) return;
+    const cols = themeColors(canvasEl);
+    const c = cols[shell++ % cols.length];
+    fx.fire({
+      x,
+      y,
+      count: 60,
+      spread: 360,
+      speed: 380,
+      life: 1.8,
+      colors: [c, c, "#fff"],
+    });
+    shots = shots + 1;
+  };
+  const skyClick = (e: MouseEvent) => {
+    if (!fx) return;
+    const c = fx.size();
+    // keyboard clicks report 0,0: launch from the middle
+    if (!e.clientX && !e.clientY) firework(c.width / 2, c.height / 3);
+    else firework(e.clientX - c.left, e.clientY - c.top);
+  };
+  const finale = () => {
+    if (!fx) return;
+    const c = fx.size();
+    for (let i = 0; i < finaleShots; i++)
+      setTimeout(
+        () =>
+          firework(
+            (c.width / (finaleShots + 1)) * (i + 1),
+            c.height * (0.2 + ((i * 3) % 5) * 0.06),
+          ),
+        i * 220,
+      );
+  };
+  const skyCss = "background: color-mix(in oklab, var(--accent) 18%, black)";
+
+  // emojirain: a message with the right words makes it rain that emoji
+  let chat = state([...chatSeed]);
+  let draft = state("");
+  let rain = state("");
+  let rainKey = state(0);
+  let rainTimer: ReturnType<typeof setTimeout> | undefined;
+  const triggerFor = (t: string) => {
+    const low = t.toLowerCase();
+    return (
+      rainTriggers.find((r) => r.words.some((w) => low.includes(w)))?.emoji ??
+      ""
+    );
+  };
+  const send = (text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    chat = [...chat, { who: "You", text: t }].slice(-5);
+    draft = "";
+    const e = triggerFor(t);
+    if (e && !reducedMotion()) {
+      rain = e;
+      rainKey = rainKey + 1;
+      clearTimeout(rainTimer);
+      rainTimer = setTimeout(() => (rain = ""), 3200);
+    }
+  };
+  const onSend = (e: Event) => {
+    e.preventDefault();
+    send(draft);
+  };
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+  const dropCss = (d: { left: number; delay: number; dur: number }) =>
+    "left:" +
+    d.left +
+    "%; animation-delay:" +
+    d.delay / 10 +
+    "s; animation-duration:" +
+    d.dur / 10 +
+    "s";
+  const bubbleCls = (who: string) =>
+    "max-w-[80%] rounded-theme px-3 py-2 text-sm " +
+    (who === "You"
+      ? "justify-self-end bg-accent text-on-accent"
+      : "justify-self-start bg-surface-2");
+
+  // record: log a set; beat the estimated one-rep max and it's a personal record
+  const e1rm = (kg: number, reps: number) =>
+    Math.round(kg * (1 + reps / 30) * 10) / 10;
+  let best = state(e1rm(lift.best.kg, lift.best.reps));
+  let sets = state(liftHistory.map((s) => ({ ...s, pr: false })));
+  let kg = state(85);
+  let reps = state(5);
+  let verdict = state("");
+  let isPr = state(false);
+  const onKg = (e: Event) => (kg = +(e.target as HTMLInputElement).value);
+  const onReps = (e: Event) => (reps = +(e.target as HTMLInputElement).value);
+  const logSet = (e: Event) => {
+    e.preventDefault();
+    if (!(kg > 0) || !(reps > 0)) {
+      verdict = "Enter a weight and reps above zero.";
+      isPr = false;
+      return;
+    }
+    const est = e1rm(kg, reps);
+    const pr = est > best;
+    sets = [...sets, { date: "Today", kg, reps, pr }];
+    if (pr) {
+      verdict =
+        "New personal record: " +
+        est +
+        " kg estimated one-rep max (was " +
+        best +
+        ").";
+      best = est;
+      burstAt(target(e).querySelector("button"), 70);
+    } else
+      verdict =
+        Math.round((best - est) * 10) / 10 +
+        " kg short of your best. Solid set.";
+    isPr = pr;
+  };
+
+  // deploy
+  let phase = state<"idle" | "building" | "live">("idle");
+  let shown = state(0);
+  let urlCopied = state(false);
+  const deploy = () => {
+    if (phase === "building") return;
+    phase = "building";
+    shown = 0;
+    urlCopied = false;
+    // ponytail: simulated build; a real one streams the log from the build server
+    const step = () => {
+      shown = shown + 1;
+      if (shown < buildLog.length) setTimeout(step, 260);
+      else
+        setTimeout(() => {
+          phase = "live";
+          cannons(60);
+        }, 300);
+    };
+    setTimeout(step, 200);
+  };
+  const logLines = derived(() => buildLog.slice(0, shown));
+  const copyUrl = async () => (urlCopied = await copyText(siteUrl));
+
+  // referral
+  let joined = state(1);
+  let refCopied = state(false);
+  const join = () => {
+    if (joined >= referralGoal) return;
+    joined = joined + 1;
+    if (joined === referralGoal) rainDown(100);
+  };
+  const copyRef = async () => (refCopied = await copyText(referralLink));
+  const slots = Array.from({ length: referralGoal }, (_, i) => i);
+  const slotCls = (i: number) =>
+    "grid size-12 place-items-center rounded-full border-2 text-sm font-bold transition-colors " +
+    (i < joined
+      ? "border-accent bg-accent text-on-accent"
+      : "border-dashed border-border text-muted");
+
+  // league: rows slide to their new place (FLIP) as your XP climbs
+  let board = state(league.map((p) => ({ ...p })));
+  let promoted = state(false);
+  let boardEl: HTMLElement | null = null;
+  const setBoard = (el: HTMLElement) => {
+    boardEl = el;
+  };
+  const ranked = derived(() => [...board].sort((a, b) => b.xp - a.xp));
+  const youRank = derived(() => ranked.findIndex((p) => p.name === "You") + 1);
+  const earn = () => {
+    const rows = [
+      ...(boardEl?.querySelectorAll<HTMLElement>("[data-row]") ?? []),
+    ];
+    const before = new Map(
+      rows.map((r) => [r.dataset.row, r.getBoundingClientRect().top]),
+    );
+    board = board.map((p) =>
+      p.name === "You" ? { ...p, xp: p.xp + lessonXp } : p,
+    );
+    setTimeout(() => {
+      if (!boardEl || reducedMotion()) return;
+      for (const r of boardEl.querySelectorAll<HTMLElement>("[data-row]")) {
+        const was = before.get(r.dataset.row);
+        if (was === undefined) continue;
+        const dy = was - r.getBoundingClientRect().top;
+        if (!dy) continue;
+        r.animate(
+          [{ transform: "translateY(" + dy + "px)" }, { transform: "none" }],
+          {
+            duration: 450,
+            easing: "cubic-bezier(.2,.7,.2,1)",
+          },
+        );
+      }
+    });
+    if (!promoted && youRank <= promoteTop) {
+      promoted = true;
+      setTimeout(
+        () => burstAt(boardEl?.querySelector("[data-row='You']") ?? null, 80),
+        300,
+      );
+    }
+  };
+  const rowCls = (name: string, i: number) =>
+    "flex items-center gap-3 px-3 py-2 text-sm " +
+    (name === "You" ? "bg-accent-soft font-semibold rounded-theme" : "") +
+    (i === promoteTop - 1 ? " border-b-2 border-dashed border-success" : "");
+
+  // upgrade
+  let pro = state(false);
+  const upgrade = () => {
+    pro = true;
+    rainDown(110);
+  };
+  const featureCss = (i: number) => "animation-delay:" + (150 + i * 120) + "ms";
+
+  // share: copy the result as text anyone can paste
+  let shareMsg = state("");
+  let shareText = state("");
+  const chars = (r: string) => r.split("");
+  const tileCls = (c: string) =>
+    "grid aspect-square place-items-center rounded-sm " +
+    (c === "c"
+      ? "bg-success"
+      : c === "p"
+        ? "bg-warning"
+        : "bg-surface-2 border border-border");
+  const emojiRow = (r: string) =>
+    [...r].map((c) => (c === "c" ? "🟩" : c === "p" ? "🟨" : "⬛")).join("");
+  const resultText =
+    puzzle.name +
+    " " +
+    puzzle.no +
+    " " +
+    puzzle.guesses +
+    "/6\n\n" +
+    puzzleRows.map(emojiRow).join("\n");
+  const share = async () => {
+    const ok = await copyText(resultText);
+    shareText = ok ? "" : resultText;
+    shareMsg = ok
+      ? "Result copied. Paste it anywhere."
+      : "Copy blocked: select the text below.";
+  };
+  const spreadMax = Math.max(...guessSpread);
+  const barCss = (n: number) =>
+    "width:" + Math.max(8, Math.round((n / spreadMax) * 100)) + "%";
+  const barCls = (i: number) =>
+    "rounded-sm px-1.5 text-right text-xs font-semibold " +
+    (i + 1 === puzzle.guesses ? "bg-success text-bg" : "bg-surface-2");
+</script>
+
+<style>
+  @keyframes cel-pop {
+    from {
+      transform: scale(0.6);
+      opacity: 0;
+    }
+  }
+  @keyframes cel-fall {
+    from {
+      transform: translateY(-2rem) rotate(-10deg);
+    }
+    to {
+      transform: translateY(24rem) rotate(20deg);
+    }
+  }
+</style>
+
+<div class="relative">
+  <canvas
+    class="pointer-events-none absolute inset-0 z-20 size-full"
+    aria-hidden="true"
+    [use]="setCanvas"
+  ></canvas>
+  @if (variant === "fireworks") {
+    <div [class]="box + ' grid gap-3'">
+      <button
+        type="button"
+        class="rounded-theme relative grid h-80 cursor-crosshair place-items-center text-white"
+        [style]="skyCss"
+        aria-label="Launch a firework"
+        (click)="skyClick($event)"
+        data-sky
+      >
+        @if (!shots) {
+          <span class="text-sm opacity-80">Click anywhere in the sky</span>
+        }
+        <span class="absolute bottom-3 left-3 text-xs opacity-70" data-shots
+          >{{ shots }} launched</span
+        >
+      </button>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-muted text-sm">
+          One colour a shell, a round burst and a short life: fireworks are the
+          same confetti with the cone opened to 360°.
+        </p>
+        <button
+          type="button"
+          class="btn btn-primary text-sm"
+          (click)="finale()"
+          data-finale
+        >
+          <icon name="lucide:sparkles" class="size-4" />Finale
+        </button>
+      </div>
+    </div>
+  } @else if (variant === "emojirain") {
+    <div
+      [class]="
+        box +
+        ' relative mx-auto grid h-96 max-w-lg grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 overflow-hidden'
+      "
+    >
+      <div class="border-border flex items-center gap-2 border-b pb-2">
+        <icon name="lucide:hash" class="text-muted size-4" />
+        <span class="text-sm font-semibold">launch-day</span>
+      </div>
+      <div
+        class="grid content-end gap-2 overflow-hidden"
+        aria-live="polite"
+        data-chat
+      >
+        @for (m of chat; track $index) {
+          <p [class]="bubbleCls(m.who)">
+            @if (m.who !== "You") {
+              <span class="block text-xs font-semibold">{{ m.who }}</span>
+            }
+            {{ m.text }}
+          </p>
+        }
+      </div>
+      <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <div class="flex gap-1.5 overflow-x-auto pb-1">
+          @for (s of rainSuggestions; track s) {
+            <button
+              type="button"
+              class="border-border hover:bg-surface-2 shrink-0 rounded-full border px-2.5 py-1 text-xs"
+              (click)="send(s)"
+              data-suggest
+            >
+              {{ s }}
+            </button>
+          }
+        </div>
+        <form class="flex gap-2" (submit)="onSend($event)">
+          <input
+            class="input min-w-0"
+            placeholder="Message #launch-day"
+            aria-label="Message"
+            [value]="draft"
+            (input)="onDraft($event)"
+            data-draft
+          />
+          <button
+            type="submit"
+            class="btn btn-primary"
+            aria-label="Send"
+            data-send
+          >
+            <icon name="lucide:send" class="size-4" />
+          </button>
+        </form>
+      </div>
+      @if (rain) {
+        @for (d of drops; track $index) {
+          <span
+            class="pointer-events-none absolute top-0 animate-[cel-fall_2s_linear_both] text-2xl"
+            [style]="dropCss(d)"
+            aria-hidden="true"
+            [data-key]="rainKey"
+            data-drop
+            >{{ rain }}</span
+          >
+        }
+      }
+    </div>
+  } @else if (variant === "record") {
+    <div
+      [class]="
+        box +
+        ' grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 @max-3xl:grid-cols-1'
+      "
+    >
+      <form
+        class="grid content-start gap-3"
+        novalidate
+        (submit)="logSet($event)"
+      >
+        <div>
+          <h3 class="font-semibold">{{ lift.name }}</h3>
+          <p class="text-muted text-sm" data-best>
+            Best: {{ best }} kg estimated 1RM
+          </p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="grid gap-1 text-sm">
+            Weight (kg)
+            <input
+              type="number"
+              step="2.5"
+              min="0"
+              class="input w-28 flex-none"
+              [value]="kg"
+              (input)="onKg($event)"
+              data-kg
+            />
+          </label>
+          <label class="grid gap-1 text-sm">
+            Reps
+            <input
+              type="number"
+              min="0"
+              class="input w-20 flex-none"
+              [value]="reps"
+              (input)="onReps($event)"
+              data-reps
+            />
+          </label>
+          <button type="submit" class="btn btn-primary" data-log>
+            Log set
+          </button>
+        </div>
+        @if (verdict) {
+          <p
+            [class]="
+              'rounded-theme p-3 text-sm ' +
+              (isPr
+                ? 'bg-success-soft font-semibold motion-safe:animate-[cel-pop_.4s_cubic-bezier(.2,1.4,.4,1)]'
+                : 'bg-surface-2')
+            "
+            aria-live="polite"
+            data-verdict
+          >
+            @if (isPr) {
+              <icon
+                name="lucide:trophy"
+                class="text-success mr-1 inline size-4"
+              />
+            }
+            {{ verdict }}
+          </p>
+        }
+      </form>
+      <ol class="divide-border grid content-start divide-y text-sm">
+        @for (s of sets; track $index) {
+          <li class="flex items-center justify-between py-2">
+            <span class="text-muted">{{ s.date }}</span>
+            <span class="num">{{ s.kg }} kg × {{ s.reps }}</span>
+            @if (s.pr) {
+              <span
+                class="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs font-semibold"
+                >PR</span
+              >
+            } @else {
+              <span class="w-8"></span>
+            }
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (variant === "deploy") {
+    <div [class]="box + ' grid gap-4'">
+      @if (phase === "live") {
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-5 @max-2xl:grid-cols-1"
+          data-live
+        >
+          <img
+            [src]="pic('celebrate-deploy', 640, 400)"
+            alt="Preview of the deployed site"
+            class="rounded-theme border-border bg-surface-2 aspect-[8/5] w-full border object-cover shadow-lg"
+          />
+          <div class="grid gap-3">
+            <p class="text-step-2 font-semibold">Your site is live</p>
+            <p class="text-muted text-sm">
+              Built in 4.2s and on the edge in every region. Share it, or keep
+              pushing: every commit gets its own preview.
+            </p>
+            <code class="bg-surface-2 rounded-theme p-2 text-xs break-all">{{
+              siteUrl
+            }}</code>
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-primary text-sm"
+                (click)="copyUrl()"
+              >
+                @if (urlCopied) {
+                  <icon name="lucide:check" class="size-4" />Copied
+                } @else {
+                  <icon name="lucide:copy" class="size-4" />Copy URL
+                }
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="deploy()"
+              >
+                Redeploy
+              </button>
+            </div>
+          </div>
+        </div>
+      } @else {
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-semibold">harbor-notes</p>
+            <p class="text-muted text-sm">main · 3f2a9c1 · “Tidy the footer”</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [aria-busy]="phase === 'building'"
+            (click)="deploy()"
+            data-deploy
+          >
+            @if (phase === "building") {
+              <icon
+                name="lucide:loader-circle"
+                class="size-4 motion-safe:animate-spin"
+              />
+              Deploying
+            } @else {
+              <icon name="lucide:rocket" class="size-4" />Deploy
+            }
+          </button>
+        </div>
+        <ol
+          class="bg-surface-2 rounded-theme grid min-h-48 content-start gap-1 overflow-x-auto p-3 font-mono text-xs"
+          aria-live="polite"
+          data-log
+        >
+          @for (l of logLines; track l) {
+            <li class="flex items-center gap-2">
+              <icon
+                name="lucide:check"
+                class="text-success size-3.5 flex-none"
+              />{{ l }}
+            </li>
+          }
+          @if (phase === "idle") {
+            <li class="text-muted">Press Deploy to build main.</li>
+          }
+        </ol>
+      }
+    </div>
+  } @else if (variant === "referral") {
+    <div
+      [class]="box + ' mx-auto grid max-w-lg grid-cols-[minmax(0,1fr)] gap-4'"
+    >
+      @if (joined >= referralGoal) {
+        <div
+          class="bg-success-soft rounded-theme grid gap-1 p-4 text-center"
+          data-reward
+        >
+          <p class="text-step-1 font-semibold">A month of Pro, on us</p>
+          <p class="text-sm">Three friends joined. Your next invoice is $0.</p>
+        </div>
+      } @else {
+        <div>
+          <p class="text-step-1 font-semibold">
+            Invite 3 friends, get a month free
+          </p>
+          <p class="text-muted text-sm" data-left>
+            {{ referralGoal - joined }} more to go. They get a month too.
+          </p>
+        </div>
+      }
+      <div
+        class="flex items-center justify-center gap-3"
+        aria-label="Friends joined"
+      >
+        @for (i of slots; track i) {
+          <span [class]="slotCls(i)">
+            @if (i < joined) {
+              {{ initials(friends[i]) }}
+            } @else {
+              <icon name="lucide:plus" class="size-4" />
+            }
+          </span>
+          @if (i < slots.length - 1) {
+            <span class="bg-border h-0.5 w-6"></span>
+          }
+        }
+      </div>
+      <div class="flex gap-2">
+        <code
+          class="bg-surface-2 rounded-theme min-w-0 flex-1 truncate p-2 text-xs"
+          >{{ referralLink }}</code
+        >
+        <button type="button" class="btn btn-ghost text-sm" (click)="copyRef()">
+          {{ refCopied ? "Copied" : "Copy" }}
+        </button>
+      </div>
+      @if (joined < referralGoal) {
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="join()"
+          data-join
+        >
+          Simulate a friend joining
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn btn-ghost"
+          (click)="joined = 1"
+          data-reset
+        >
+          Reset demo
+        </button>
+      }
+    </div>
+  } @else if (variant === "league") {
+    <div [class]="box + ' mx-auto grid max-w-md gap-3'">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <p class="font-semibold">Silver league</p>
+          <p class="text-muted text-xs">
+            Top {{ promoteTop }} move up on Sunday
+          </p>
+        </div>
+        <span class="num text-sm" data-rank>You're #{{ youRank }}</span>
+      </div>
+      <ol class="grid" [use]="setBoard">
+        @for (p of ranked; track p.name) {
+          <li [class]="rowCls(p.name, $index)" [data-row]="p.name">
+            <span class="num text-muted w-5">{{ $index + 1 }}</span>
+            <span
+              class="bg-surface-2 grid size-8 flex-none place-items-center rounded-full text-xs font-bold"
+              >{{ initials(p.name) }}</span
+            >
+            <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+            <span class="num text-muted">{{ p.xp }} XP</span>
+          </li>
+        }
+      </ol>
+      <button type="button" class="btn btn-primary" (click)="earn()" data-earn>
+        Finish a lesson · +{{ lessonXp }} XP
+      </button>
+      @if (promoted) {
+        <p
+          class="bg-success-soft rounded-theme p-3 text-sm font-semibold"
+          aria-live="polite"
+          data-promoted
+        >
+          You're in the promotion zone. Hold it until Sunday for Gold.
+        </p>
+      }
+    </div>
+  } @else if (variant === "upgrade") {
+    <div [class]="box + ' mx-auto grid max-w-xl gap-4'">
+      @if (pro) {
+        <div class="grid gap-1 text-center" data-welcome>
+          <p class="text-step-3 font-bold">Welcome to Pro</p>
+          <p class="text-muted">Everything below is on, starting now.</p>
+        </div>
+        <ul class="grid grid-cols-2 gap-3 @max-xl:grid-cols-1">
+          @for (f of proFeatures; track f.title) {
+            <li
+              class="border-border rounded-theme bg-surface motion-safe:animate-fade-up grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 border p-3"
+              [style]="featureCss($index)"
+            >
+              <icon
+                name="lucide:circle-check"
+                class="text-accent row-span-2 size-5"
+              />
+              <span class="text-sm font-semibold">{{ f.title }}</span>
+              <span class="text-muted text-xs">{{ f.text }}</span>
+            </li>
+          }
+        </ul>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button type="button" class="btn btn-primary">
+            Start your first project
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            (click)="pro = false"
+            data-back
+          >
+            Back
+          </button>
+        </div>
+      } @else {
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="text-muted text-sm">Free plan · 3 of 3 projects used</p>
+            <p class="text-step-1 font-semibold">Go Pro for $8 a month</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="upgrade()"
+            data-upgrade
+          >
+            <icon name="lucide:zap" class="size-4" />Upgrade
+          </button>
+        </div>
+        <p class="text-muted text-sm">
+          After paying, the page says thank you and shows what just switched on,
+          instead of dropping you back where you were.
+        </p>
+      }
+    </div>
+  } @else {
+    <div
+      [class]="
+        box +
+        ' mx-auto grid max-w-2xl grid-cols-[auto_minmax(0,1fr)] gap-6 @max-xl:grid-cols-1'
+      "
+    >
+      <div class="grid justify-items-center gap-2">
+        <p class="font-semibold">{{ puzzle.name }} #{{ puzzle.no }}</p>
+        <div class="grid w-44 gap-1" aria-label="Your guesses">
+          @for (r of puzzleRows; track $index) {
+            <div class="grid grid-cols-5 gap-1">
+              @for (c of chars(r); track $index) {
+                <span [class]="tileCls(c)"></span>
+              }
+            </div>
+          }
+        </div>
+        <p class="text-success text-sm font-semibold">
+          Solved in {{ puzzle.guesses }}
+        </p>
+      </div>
+      <div class="grid content-start gap-3">
+        <dl class="grid grid-cols-4 gap-2 text-center">
+          @for (s of puzzleStats; track s.label) {
+            <div>
+              <dd class="text-step-1 num font-bold">{{ s.value }}</dd>
+              <dt class="text-muted text-xs">{{ s.label }}</dt>
+            </div>
+          }
+        </dl>
+        <div class="grid gap-1" aria-label="Guess distribution">
+          @for (n of guessSpread; track $index) {
+            <div class="flex items-center gap-2 text-xs">
+              <span class="num w-3">{{ $index + 1 }}</span>
+              <span [class]="barCls($index)" [style]="barCss(n)">{{ n }}</span>
+            </div>
+          }
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary"
+          (click)="share()"
+          data-share
+        >
+          <icon name="lucide:share-2" class="size-4" />Share result
+        </button>
+        <p class="text-muted text-sm" aria-live="polite" data-share-msg>
+          {{ shareMsg }}
+        </p>
+        @if (shareText) {
+          <textarea
+            class="input h-28 font-mono text-xs"
+            readonly
+            [value]="shareText"
+          ></textarea>
+        }
+      </div>
+    </div>
+  }
+</div>

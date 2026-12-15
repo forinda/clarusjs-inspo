@@ -1,0 +1,125 @@
+<script lang="ts">
+  // Money amount: one big number with the currency symbol fixed in front, grouped as you type, two decimals
+  // at most, quick-pick amounts, the wallet balance as the ceiling with an inline error, and the converted value.
+  import { wallets, quickAmounts } from "~/data/inputs.ts";
+
+  let code = state(wallets[0].code);
+  let raw = state("");
+  const w = derived(() => wallets.find((x) => x.code === code) ?? wallets[0]);
+  const value = derived(() => +raw || 0);
+  const over = derived(() => value > w.balance);
+  const fmt = (n: number, cur: string) =>
+    new Intl.NumberFormat("en-GB", { style: "currency", currency: cur }).format(
+      n,
+    );
+  const group = (s: string) => {
+    const [i, d] = s.split(".");
+    const int = (i || "0")
+      .replace(/^0+(?=\d)/, "")
+      .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return d === undefined ? int : int + "." + d;
+  };
+  const shown = derived(() => (raw ? group(raw) : ""));
+  const clean = (s: string) => {
+    let t = s.replace(/[^\d.]/g, "");
+    const dot = t.indexOf(".");
+    if (dot >= 0)
+      t =
+        t.slice(0, dot + 1) +
+        t
+          .slice(dot + 1)
+          .replace(/\./g, "")
+          .slice(0, 2);
+    return t.slice(0, 12);
+  };
+  const onInput = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    const r = clean(el.value);
+    raw = r;
+    el.value = r ? group(r) : "";
+  };
+  const pick = (n: number) => (raw = String(n));
+  const max = () => (raw = w.balance.toFixed(2));
+  const others = derived(() => wallets.filter((x) => x.code !== code));
+  const conv = (to: (typeof wallets)[number]) =>
+    fmt((value / w.perGbp) * to.perGbp, to.code);
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const size = derived(() =>
+    shown.length > 9 ? "text-step-3" : "text-step-5",
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-md grid-cols-[minmax(0,1fr)] gap-5 border p-6"
+>
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-step-1 font-semibold">Send money</h3>
+    <div class="flex gap-1" role="radiogroup" aria-label="Currency">
+      @for (x of wallets; track x.code) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="code === x.code"
+          [class]="chip(code === x.code)"
+          (click)="code = x.code"
+        >
+          {{ x.code }}
+        </button>
+      }
+    </div>
+  </div>
+  <label class="grid justify-items-center gap-1 text-center">
+    <span class="sr-only">Amount in {{ code }}</span>
+    <span
+      [class]="
+        'flex max-w-full items-baseline justify-center font-semibold tabular-nums ' +
+        size +
+        (over ? ' text-danger' : '')
+      "
+    >
+      <span class="text-muted">{{ w.symbol }}</span>
+      <input
+        class="placeholder:text-muted/50 field-sizing-content w-full max-w-[9ch] min-w-[2ch] bg-transparent text-center outline-none"
+        inputmode="decimal"
+        placeholder="0"
+        [value]="shown"
+        (input)="onInput($event)"
+        data-amount
+      />
+    </span>
+    <span
+      [class]="'text-sm ' + (over ? 'text-danger' : 'text-muted')"
+      aria-live="polite"
+      data-balance
+    >
+      {{
+        over
+          ? "More than your " + fmt(w.balance, code) + " balance"
+          : "Balance " + fmt(w.balance, code)
+      }}
+    </span>
+  </label>
+  <div class="flex flex-wrap justify-center gap-2">
+    @for (n of quickAmounts; track n) {
+      <button type="button" class="chip" (click)="pick(n)">
+        {{ w.symbol }}{{ n }}
+      </button>
+    }
+    <button type="button" class="chip" (click)="max()">Max</button>
+  </div>
+  <ul class="bg-surface rounded-theme grid gap-1 p-3 text-sm">
+    @for (o of others; track o.code) {
+      <li class="flex justify-between gap-3">
+        <span class="text-muted">≈ in {{ o.code }}</span
+        ><b class="tabular-nums">{{ conv(o) }}</b>
+      </li>
+    }
+  </ul>
+  <button type="button" class="btn btn-primary" [disabled]="!value || over">
+    Continue{{ value && !over ? " with " + fmt(value, code) : "" }}
+  </button>
+</div>
