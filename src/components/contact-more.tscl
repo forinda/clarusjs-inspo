@@ -1,0 +1,715 @@
+<script lang="ts">
+  import {
+    topics,
+    label,
+    details,
+    needs,
+    articles,
+    responseTimes,
+    community,
+    sizes,
+    callWindows,
+    moods,
+  } from "~/data/contact.ts";
+  const { variant = "wizard" } = defProps<{ variant?: string }>();
+  // Forms never post anywhere: submit flips to a confirmation.
+  const field = "input w-full text-step-0 font-normal";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const stop = (e: Event) => e.preventDefault();
+
+  // wizard: topic, then details, then done
+  let step = state(0);
+  let topic = state("");
+  let wName = state("");
+  let wMsg = state("");
+  const next = (e: Event) => {
+    e.preventDefault();
+    step = step + 1;
+  };
+  const stepDot = (i: number) =>
+    "h-1.5 flex-1 rounded-full transition-colors " +
+    (i <= step ? "bg-accent" : "bg-border");
+
+  // router
+  let need = state("buy");
+  const routed = derived(() => needs.find((n) => n.id === need)!);
+
+  // chat
+  let thread = state<{ me: boolean; text: string }[]>([
+    { me: false, text: "Hi! I'm Aisha from support. How can I help?" },
+  ]);
+  let draft = state("");
+  function send(e: Event) {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t) return;
+    thread = [
+      ...thread,
+      { me: true, text: t },
+      {
+        me: false,
+        text: "Thanks! I'm looking into that now; give me a minute.",
+      },
+    ];
+    draft = "";
+  }
+
+  // validate: errors show after the first submit, then live
+  let vEmail = state("");
+  let vMsg = state("");
+  let tried = state(false);
+  let vSent = state(false);
+  const emailErr = derived(() =>
+    !vEmail.trim()
+      ? "Enter your email."
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vEmail.trim())
+        ? ""
+        : "That email looks incomplete, e.g. you@company.com.",
+  );
+  const msgErr = derived(() =>
+    vMsg.trim().length < 10
+      ? "Tell us a bit more (10 characters or more)."
+      : "",
+  );
+  function validate(e: Event) {
+    e.preventDefault();
+    tried = true;
+    if (!emailErr && !msgErr) vSent = true;
+  }
+
+  // callback
+  let phone = state("");
+  let windowPick = state(callWindows[0]);
+  let called = state(false);
+
+  // deflect: suggest articles while typing
+  let issue = state("");
+  const suggestions = derived(() => {
+    const t = issue.toLowerCase();
+    return t.trim().length < 3
+      ? []
+      : articles.filter((a) => a.keys.some((k) => t.includes(k)));
+  });
+  let dSent = state(false);
+
+  // upload: list picked files (nothing is uploaded)
+  let files = state<{ name: string; size: string }[]>([]);
+  function onFiles(e: Event) {
+    const list = [...((e.target as HTMLInputElement).files ?? [])];
+    files = [
+      ...files,
+      ...list.map((f) => ({
+        name: f.name,
+        size:
+          f.size > 1e6
+            ? (f.size / 1e6).toFixed(1) + " MB"
+            : Math.max(1, Math.round(f.size / 1e3)) + " KB",
+      })),
+    ];
+    (e.target as HTMLInputElement).value = "";
+  }
+  const dropFile = (i: number) => (files = files.filter((_, k) => k !== i));
+
+  // sales: bigger teams get more questions
+  let size = state(sizes[1]);
+  const big = derived(() => sizes.indexOf(size) >= 3);
+  const onSize = (e: Event) => (size = (e.target as HTMLSelectElement).value);
+  let sSent = state(false);
+
+  // copy
+  let copied = state("");
+  function copy(v: string) {
+    navigator.clipboard?.writeText(v).catch(() => {});
+    copied = v;
+    setTimeout(() => {
+      if (copied === v) copied = "";
+    }, 1600);
+  }
+
+  // feedback
+  let mood = state(0);
+  let fSent = state(false);
+  const moodCls = (on: boolean) =>
+    "grid justify-items-center gap-1 rounded-theme border p-3 text-sm transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:bg-surface-2");
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "wizard") {
+      <div class="card mx-auto grid max-w-[560px] gap-6 p-8 @max-md:p-5">
+        <div class="flex gap-2" aria-hidden="true">
+          @for (s of [0, 1, 2]; track s) {
+            <span [class]="stepDot(s)"></span>
+          }
+        </div>
+        <p class="t-small muted">Step {{ Math.min(step + 1, 3) }} of 3</p>
+        @if (step === 0) {
+          <form class="grid gap-4" (submit)="next($event)">
+            <h2 class="t-h3">What's it about?</h2>
+            <div
+              class="flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-label="Topic"
+            >
+              @for (t of topics; track t) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(topic === t)"
+                  [class]="chip(topic === t)"
+                  (click)="topic = t"
+                >
+                  {{ t }}
+                </button>
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary w-fit"
+              [disabled]="!topic"
+            >
+              Continue
+            </button>
+          </form>
+        } @else if (step === 1) {
+          <form class="grid gap-4" (submit)="next($event)">
+            <h2 class="t-h3">{{ topic }}: tell us more</h2>
+            <label [class]="label"
+              >Your name<input
+                [class]="field"
+                [value]="wName"
+                (input)="wName = ($event.target as HTMLInputElement).value"
+                required
+            /></label>
+            <label [class]="label"
+              >Message<textarea
+                [class]="field + ' min-h-24'"
+                (input)="wMsg = ($event.target as HTMLTextAreaElement).value"
+                required
+              ></textarea>
+            </label>
+            <div class="flex gap-2">
+              <button type="button" class="btn btn-ghost" (click)="step = 0">
+                Back
+              </button>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                [disabled]="!wName.trim() || !wMsg.trim()"
+              >
+                Send
+              </button>
+            </div>
+          </form>
+        } @else {
+          <div class="grid gap-2" role="status">
+            <icon name="lucide:check" class="text-success size-8" />
+            <h2 class="t-h3">Thanks, {{ wName.trim() }}</h2>
+            <p class="muted">
+              Your {{ topic.toLowerCase() }} message is with the right team.
+              Expect a reply within one business day.
+            </p>
+          </div>
+        }
+      </div>
+    } @else if (variant === "router") {
+      <div class="grid grid-cols-[1fr_1.2fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <h2 class="t-h2">What do you need?</h2>
+          <div class="grid gap-2" role="radiogroup" aria-label="What you need">
+            @for (n of needs; track n.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(need === n.id)"
+                [class]="
+                  'rounded-theme border p-3 text-left font-medium transition-colors ' +
+                  (need === n.id
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-border hover:bg-surface-2')
+                "
+                (click)="need = n.id"
+              >
+                {{ n.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="card grid content-start gap-4 p-6" aria-live="polite">
+          <p class="eyebrow">Goes to</p>
+          <h3 class="t-h3">{{ routed.to }}</h3>
+          <p class="muted">{{ routed.text }}</p>
+          <p class="t-small">
+            Typical reply: <b>{{ routed.time }}</b>
+          </p>
+          <a href="#" class="btn btn-primary w-fit">{{ routed.action }}</a>
+        </div>
+      </div>
+    } @else if (variant === "chat") {
+      <div class="card mx-auto grid max-w-[440px] overflow-hidden p-0">
+        <header class="bg-accent text-on-accent flex items-center gap-3 p-4">
+          <span
+            class="grid size-9 place-items-center rounded-full bg-white/20 text-sm font-bold"
+            >AB</span
+          >
+          <span class="grid leading-tight"
+            ><b>Aisha · Support</b
+            ><span class="text-xs opacity-85"
+              >Usually replies in 3 minutes</span
+            ></span
+          >
+        </header>
+        <div class="grid min-h-48 content-end gap-2 p-4" aria-live="polite">
+          @for (m of thread; track $index) {
+            <p
+              [class]="
+                'rounded-theme max-w-[85%] px-3 py-2 text-sm ' +
+                (m.me ? 'bg-accent text-on-accent ml-auto' : 'bg-surface-2')
+              "
+            >
+              {{ m.text }}
+            </p>
+          }
+        </div>
+        <form
+          class="border-border flex gap-2 border-t p-3"
+          (submit)="send($event)"
+        >
+          <input
+            class="input"
+            placeholder="Type a message"
+            aria-label="Message"
+            [value]="draft"
+            (input)="draft = ($event.target as HTMLInputElement).value"
+          />
+          <button
+            type="submit"
+            class="btn btn-primary size-10 flex-none p-0"
+            aria-label="Send"
+            [disabled]="!draft.trim()"
+          >
+            <icon name="lucide:send" class="size-4" />
+          </button>
+        </form>
+      </div>
+    } @else if (variant === "validate") {
+      <div class="card mx-auto grid max-w-[520px] gap-4 p-8 @max-md:p-5">
+        @if (vSent) {
+          <div class="grid gap-2" role="status">
+            <icon name="lucide:check" class="text-success size-8" />
+            <h2 class="t-h3">Message sent</h2>
+            <p class="muted">We'll reply to {{ vEmail.trim() }}.</p>
+          </div>
+        } @else {
+          <h2 class="t-h3">Send us a message</h2>
+          <form class="grid gap-4" novalidate (submit)="validate($event)">
+            <label [class]="label">
+              Email
+              <input
+                type="email"
+                [class]="field + (tried && emailErr ? ' border-danger' : '')"
+                [aria-invalid]="tried && emailErr ? 'true' : null"
+                aria-describedby="v-email-err"
+                [value]="vEmail"
+                (input)="vEmail = ($event.target as HTMLInputElement).value"
+              />
+              <span
+                id="v-email-err"
+                class="text-danger min-h-5 text-xs font-normal"
+                >{{ tried ? emailErr : "" }}</span
+              >
+            </label>
+            <label [class]="label">
+              Message
+              <textarea
+                [class]="
+                  field +
+                  ' min-h-24' +
+                  (tried && msgErr ? ' border-danger' : '')
+                "
+                [aria-invalid]="tried && msgErr ? 'true' : null"
+                aria-describedby="v-msg-err"
+                (input)="vMsg = ($event.target as HTMLTextAreaElement).value"
+              ></textarea>
+              <span
+                id="v-msg-err"
+                class="text-danger min-h-5 text-xs font-normal"
+                >{{ tried ? msgErr : "" }}</span
+              >
+            </label>
+            <button type="submit" class="btn btn-primary w-fit">
+              Send message
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "callback") {
+      <div class="card mx-auto grid max-w-[560px] gap-4 p-8 @max-md:p-5">
+        <h2 class="t-h3 inline-flex items-center gap-2">
+          <icon name="lucide:phone-call" class="text-accent size-5" /> We'll
+          call you back
+        </h2>
+        @if (called) {
+          <p role="status">
+            Booked. Expect a call on {{ phone.trim() }},
+            {{ windowPick.toLowerCase() }}, your time.
+          </p>
+          <button
+            type="button"
+            class="link t-small w-fit"
+            (click)="called = false"
+          >
+            Change it
+          </button>
+        } @else {
+          <form
+            class="grid gap-4"
+            (submit)="stop($event); called = !!phone.trim()"
+          >
+            <label [class]="label"
+              >Phone number<input
+                type="tel"
+                autocomplete="tel"
+                [class]="field"
+                placeholder="+1 555 014 2290"
+                [value]="phone"
+                (input)="phone = ($event.target as HTMLInputElement).value"
+            /></label>
+            <fieldset class="grid gap-2">
+              <legend class="t-small mb-1.5 font-medium">Best time</legend>
+              <div class="flex flex-wrap gap-2">
+                @for (w of callWindows; track w) {
+                  <button
+                    type="button"
+                    [class]="chip(windowPick === w)"
+                    [aria-pressed]="String(windowPick === w)"
+                    (click)="windowPick = w"
+                  >
+                    {{ w }}
+                  </button>
+                }
+              </div>
+            </fieldset>
+            <button
+              type="submit"
+              class="btn btn-primary w-fit"
+              [disabled]="!phone.trim()"
+            >
+              Request a call
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "deflect") {
+      <div class="mx-auto grid max-w-[600px] gap-4">
+        <h2 class="t-h2">How can we help?</h2>
+        @if (dSent) {
+          <p class="card p-5" role="status">
+            Sent. We'll reply within one business day.
+          </p>
+        } @else {
+          <form class="grid gap-3" (submit)="stop($event); dSent = true">
+            <label [class]="label"
+              >Describe the problem<textarea
+                [class]="field + ' min-h-24'"
+                placeholder="e.g. I can't download last month's invoice"
+                (input)="issue = ($event.target as HTMLTextAreaElement).value"
+              ></textarea>
+            </label>
+            <div class="grid gap-2" aria-live="polite">
+              @if (suggestions.length) {
+                <p class="t-small muted">These might answer it right away:</p>
+                @for (a of suggestions; track a.title) {
+                  <a
+                    href="#"
+                    class="card hover:bg-surface-2 flex items-center gap-2 p-3 text-sm font-medium"
+                    ><icon
+                      name="lucide:life-buoy"
+                      class="text-accent size-4" />{{ a.title
+                    }}<icon name="lucide:arrow-right" class="ml-auto size-4"
+                  /></a>
+                }
+              }
+            </div>
+            <button
+              type="submit"
+              class="btn btn-primary w-fit"
+              [disabled]="!issue.trim()"
+            >
+              Still need us? Send
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "response") {
+      <div class="section-head">
+        <h2 class="t-h2">Reach us your way</h2>
+        <p class="muted">Times are medians over the last 30 days.</p>
+      </div>
+      <ul
+        class="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (r of responseTimes; track r.channel) {
+          <li class="card grid content-start gap-2 p-5">
+            <span
+              class="bg-accent-soft text-accent grid size-10 place-items-center rounded-full"
+            >
+              @if (r.icon === "chat") {
+                <icon name="lucide:message-circle" class="size-5" />
+              } @else if (r.icon === "mail") {
+                <icon name="lucide:mail" class="size-5" />
+              } @else if (r.icon === "phone") {
+                <icon name="lucide:phone" class="size-5" />
+              } @else {
+                <icon name="lucide:users" class="size-5" />
+              }
+            </span>
+            <b>{{ r.channel }}</b>
+            <span class="t-small muted">{{ r.when }}</span>
+            <span
+              class="bg-success/15 text-success w-fit rounded-full px-2 py-0.5 text-xs font-semibold"
+              >Replies {{ r.time }}</span
+            >
+          </li>
+        }
+      </ul>
+    } @else if (variant === "upload") {
+      <div class="card mx-auto grid max-w-[560px] gap-4 p-8 @max-md:p-5">
+        <h2 class="t-h3">Report a problem</h2>
+        <form class="grid gap-4" (submit)="stop($event)">
+          <label [class]="label"
+            >What happened?<textarea [class]="field + ' min-h-20'"></textarea>
+          </label>
+          <label
+            class="border-border hover:bg-surface-2 rounded-theme focus-within:border-accent grid cursor-pointer justify-items-center gap-1 border-2 border-dashed p-6 text-center transition-colors"
+          >
+            <icon name="lucide:paperclip" class="text-muted size-5" />
+            <span class="text-sm font-medium">Attach screenshots or logs</span>
+            <span class="t-small muted">Up to 10 MB each</span>
+            <input
+              type="file"
+              multiple
+              class="sr-only"
+              (change)="onFiles($event)"
+            />
+          </label>
+          @if (files.length) {
+            <ul class="grid gap-1.5">
+              @for (f of files; track $index) {
+                <li
+                  class="bg-surface-2 rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
+                >
+                  <icon name="lucide:paperclip" class="text-muted size-4" />
+                  <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
+                  <span class="t-small muted">{{ f.size }}</span>
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg"
+                    [aria-label]="'Remove ' + f.name"
+                    (click)="dropFile($index)"
+                  >
+                    <icon name="lucide:x" class="size-4" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <button type="submit" class="btn btn-primary w-fit">
+            Send report
+          </button>
+        </form>
+      </div>
+    } @else if (variant === "community") {
+      <div class="section-head">
+        <h2 class="t-h2">Ask the community</h2>
+        <p class="muted">
+          Often faster than a ticket, and the answer helps the next person too.
+        </p>
+      </div>
+      <ul
+        class="grid grid-cols-4 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+      >
+        @for (c of community; track c.name) {
+          <li>
+            <a
+              href="#"
+              class="card group hover:bg-surface-2 grid h-full content-start gap-2 p-5 transition-colors"
+            >
+              @if (c.icon === "messages") {
+                <icon
+                  name="lucide:messages-square"
+                  class="text-accent size-6"
+                />
+              } @else if (c.icon === "chat") {
+                <icon name="lucide:message-circle" class="text-accent size-6" />
+              } @else if (c.icon === "code") {
+                <icon name="lucide:code" class="text-accent size-6" />
+              } @else {
+                <icon name="lucide:video" class="text-accent size-6" />
+              }
+              <b class="inline-flex items-center gap-1"
+                >{{ c.name }}
+                <icon
+                  name="lucide:arrow-right"
+                  class="size-4 transition-transform group-hover:translate-x-0.5"
+              /></b>
+              <span class="t-small muted">{{ c.text }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "sales") {
+      <div class="card mx-auto grid max-w-[620px] gap-4 p-8 @max-md:p-5">
+        @if (sSent) {
+          <p role="status">
+            <b>Thanks.</b>
+            {{ big ? "Your account executive" : "Someone from sales" }} will be
+            in touch today.
+          </p>
+        } @else {
+          <h2 class="t-h3">Talk to sales</h2>
+          <form
+            class="grid grid-cols-2 gap-4 @max-md:grid-cols-1"
+            (submit)="stop($event); sSent = true"
+          >
+            <label [class]="label"
+              >Work email<input
+                type="email"
+                autocomplete="email"
+                [class]="field"
+                required
+            /></label>
+            <label [class]="label"
+              >Team size
+              <select [class]="field" (change)="onSize($event)">
+                @for (s of sizes; track s) {
+                  <option [selected]="s === size">{{ s }}</option>
+                }
+              </select>
+            </label>
+            @if (big) {
+              <label [class]="label"
+                >Do you need SSO?<select [class]="field">
+                  <option>Yes, SAML</option>
+                  <option>Not yet</option>
+                </select></label
+              >
+              <label [class]="label"
+                >Procurement timeline<select [class]="field">
+                  <option>This quarter</option>
+                  <option>Next quarter</option>
+                  <option>Exploring</option>
+                </select></label
+              >
+            }
+            <label [class]="label + ' col-span-full'"
+              >What are you hoping to solve?<textarea
+                [class]="field + ' min-h-20'"
+              ></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary w-fit">
+              {{ big ? "Talk to an account executive" : "Contact sales" }}
+            </button>
+          </form>
+        }
+      </div>
+    } @else if (variant === "copy") {
+      <ul class="mx-auto grid max-w-[640px] gap-3">
+        @for (d of details; track d.label) {
+          <li class="card flex items-center gap-4 p-4">
+            <span class="grid min-w-0 flex-1 leading-tight"
+              ><span class="t-small muted">{{ d.label }}</span
+              ><b class="truncate">{{ d.value }}</b></span
+            >
+            <button
+              type="button"
+              class="btn btn-outline h-9 flex-none"
+              [aria-label]="
+                (copied === d.value ? 'Copied ' : 'Copy ') +
+                d.label.toLowerCase()
+              "
+              (click)="copy(d.value)"
+            >
+              @if (copied === d.value) {
+                <icon name="lucide:check" class="size-4" /> Copied
+              } @else {
+                <icon name="lucide:copy" class="size-4" /> Copy
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (variant === "feedback") {
+      <div
+        class="card mx-auto grid max-w-[520px] gap-4 p-8 text-center @max-md:p-5"
+      >
+        @if (fSent) {
+          <p role="status">
+            <b>Thank you.</b> Every note is read by the product team.
+          </p>
+        } @else {
+          <h2 class="t-h3">How are we doing?</h2>
+          <div
+            class="grid grid-cols-4 gap-2"
+            role="radiogroup"
+            aria-label="Your rating"
+          >
+            @for (m of moods; track m.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(mood === m.id)"
+                [class]="moodCls(mood === m.id)"
+                (click)="mood = m.id"
+              >
+                @if (m.icon === "frown") {
+                  <icon name="lucide:frown" class="size-6" />
+                } @else if (m.icon === "meh") {
+                  <icon name="lucide:meh" class="size-6" />
+                } @else if (m.icon === "smile") {
+                  <icon name="lucide:smile" class="size-6" />
+                } @else {
+                  <icon name="lucide:laugh" class="size-6" />
+                }
+                {{ m.label }}
+              </button>
+            }
+          </div>
+          <form
+            class="grid gap-3 text-left"
+            (submit)="stop($event); fSent = true"
+          >
+            <label [class]="label"
+              >{{ mood && mood < 3 ? "What went wrong?" : "Anything to add?"
+              }}<textarea [class]="field + ' min-h-20'"></textarea>
+            </label>
+            <button
+              type="submit"
+              class="btn btn-primary w-fit"
+              [disabled]="!mood"
+            >
+              Send feedback
+            </button>
+          </form>
+        }
+      </div>
+    } @else {
+      <div class="grid justify-items-center gap-4 text-center">
+        <p class="eyebrow">Say hello</p>
+        <a
+          href="mailto:hello@acme.com"
+          class="text-accent text-[clamp(2rem,7vw,5rem)] leading-none font-bold tracking-tight break-all hover:underline"
+          >hello@acme.com</a
+        >
+        <p class="muted">
+          A person reads every email. Replies within one business day.
+        </p>
+      </div>
+    }
+  </div>
+</section>

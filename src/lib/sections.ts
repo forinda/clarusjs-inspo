@@ -672,6 +672,71 @@ export const catalog: Record<
         label: "Big email link",
         note: "One large email link. Agencies and freelancers.",
       },
+      {
+        id: "wizard",
+        label: "Step by step",
+        note: "Topic first, then name and message, then a confirmation, with a progress bar. One small question at a time.",
+      },
+      {
+        id: "router",
+        label: "Router",
+        note: "“What do you need?” options route to the right team, showing who answers, how fast and the next step.",
+      },
+      {
+        id: "chat",
+        label: "Chat",
+        note: "A support chat window with a named person and their reply time; sending adds the exchange. Feels like a conversation, not a ticket.",
+      },
+      {
+        id: "validate",
+        label: "With validation",
+        note: "Errors appear after the first submit, then update as you type, each tied to its field. Says how to fix, not just what's wrong.",
+      },
+      {
+        id: "callback",
+        label: "Request a callback",
+        note: "A phone number and a preferred time window, confirmed in plain words. For buyers who'd rather talk than type.",
+      },
+      {
+        id: "deflect",
+        label: "Help first",
+        note: "As you describe the problem, matching help articles appear above the send button. Answers many questions before they become tickets.",
+      },
+      {
+        id: "response",
+        label: "Response times",
+        note: "Each channel with its hours and median reply time. Sets expectations and lets people pick the fastest route.",
+      },
+      {
+        id: "upload",
+        label: "With attachments",
+        note: "A problem report with a drop zone for screenshots or logs, listed with sizes and remove buttons.",
+      },
+      {
+        id: "community",
+        label: "Community links",
+        note: "Forum, chat, code and office hours as linked cards. Often faster than support, and the answer helps others.",
+      },
+      {
+        id: "sales",
+        label: "Sales form",
+        note: "Team size decides the questions: larger teams are asked about SSO and procurement, and get an account executive.",
+      },
+      {
+        id: "copy",
+        label: "Copy details",
+        note: "Email, phone and address each with a copy button. For people who'll contact you from another app.",
+      },
+      {
+        id: "feedback",
+        label: "Feedback",
+        note: "Four faces to rate, then a note whose prompt changes with the rating. Quick to answer, useful to read.",
+      },
+      {
+        id: "mailto",
+        label: "Big email",
+        note: "The address set huge as a mailto link with one line of reassurance. For studios and small teams.",
+      },
     ],
   },
   comparison: {
