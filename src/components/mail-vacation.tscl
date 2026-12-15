@@ -1,0 +1,210 @@
+<script lang="ts">
+  import { oooTemplates, frame, me } from "~/data/mail.ts";
+  // Gmail / Proton Mail vacation responder: first and last day (validated against the fixed "today"), a template to
+  // start from, contacts-only, a preview of the auto-reply, and a banner with Turn off once it's on.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  const TODAY = "2026-12-15";
+  let on = state(false);
+  let saved = state(false);
+  let first = state("2026-12-21");
+  let last = state("2027-01-03");
+  let subject = state(oooTemplates[0].subject);
+  let text = state(oooTemplates[0].text);
+  let contactsOnly = state(true);
+  let tried = state(false);
+
+  const errors = derived(() => {
+    const e: Record<string, string> = {};
+    if (!first) e.first = "Pick a first day.";
+    else if (first < TODAY) e.first = "The first day can't be in the past.";
+    if (last && last < first) e.last = "The last day comes before the first.";
+    if (!text.trim()) e.text = "Write the reply people will get.";
+    return e;
+  });
+  const ok = derived(() => Object.keys(errors).length === 0);
+  const fmt = (v: string) =>
+    v
+      ? new Date(v + "T12:00:00Z").toLocaleDateString("en-GB", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          timeZone: "UTC",
+        })
+      : "";
+  const save = () => {
+    tried = true;
+    if (!ok) return;
+    saved = true;
+  };
+  const turnOff = () => {
+    on = false;
+    saved = false;
+  };
+  const use = (i: number) => {
+    subject = oooTemplates[i].subject;
+    text = oooTemplates[i].text;
+  };
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const onFirst = (e: Event) => (first = val(e));
+  const onLast = (e: Event) => (last = val(e));
+  const onSubject = (e: Event) => (subject = val(e));
+  const onText = (e: Event) => (text = val(e));
+  const show = (k: string) => (tried ? (errors[k] ?? "") : "");
+  const switchCls = derived(
+    () =>
+      "relative h-6 w-11 flex-none rounded-full transition-colors " +
+      (on ? "bg-accent" : "bg-border"),
+  );
+  const knob = derived(
+    () =>
+      "bg-surface absolute top-1 size-4 rounded-full shadow transition-all " +
+      (on ? "left-6" : "left-1"),
+  );
+  const field = (k: string) =>
+    "input w-full " + (show(k) ? "border-danger" : "");
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-3xl'">
+  {{-- one line either way, so saving doesn't push the form down --}}
+  <div
+    [class]="
+      'flex h-12 items-center gap-3 px-4 text-sm ' +
+      (saved && on ? 'bg-warning-soft' : 'bg-surface-2 text-muted')
+    "
+    role="status"
+  >
+    <icon
+      name="lucide:plane"
+      [class]="'size-4 flex-none ' + (saved && on ? 'text-warning' : '')"
+    />
+    @if (saved && on) {
+      <span class="min-w-0 flex-1 truncate"
+        >Auto-reply is on from {{ fmt(first)
+        }}{{ last ? " until " + fmt(last) : "" }}</span
+      >
+      <button
+        type="button"
+        class="flex-none font-semibold underline"
+        (click)="turnOff()"
+      >
+        Turn off
+      </button>
+    } @else {
+      <span class="min-w-0 flex-1 truncate">Auto-reply is off</span>
+    }
+  </div>
+  <div class="grid gap-4 p-4">
+    <div class="flex items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <h3 class="t-h3" [id]="uid + '-t'">Vacation responder</h3>
+        <p class="text-muted text-sm">
+          Replies once per sender every 4 days while you're away.
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        [aria-checked]="on"
+        [aria-labelledby]="uid + '-t'"
+        [class]="switchCls"
+        (click)="(on = !on), (saved = false)"
+      >
+        <span [class]="knob"></span>
+      </button>
+    </div>
+    <fieldset class="grid gap-4 disabled:opacity-50" [disabled]="!on">
+      <div class="grid gap-3 @3xl:grid-cols-2">
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted">First day</span>
+          <input
+            type="date"
+            [class]="field('first')"
+            [min]="TODAY"
+            [value]="first"
+            (input)="onFirst($event)"
+            [aria-invalid]="!!show('first')"
+          />
+          <span class="text-danger min-h-4 text-xs">{{ show("first") }}</span>
+        </label>
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted"
+            >Last day <span class="text-xs">(optional)</span></span
+          >
+          <input
+            type="date"
+            [class]="field('last')"
+            [min]="first"
+            [value]="last"
+            (input)="onLast($event)"
+            [aria-invalid]="!!show('last')"
+          />
+          <span class="text-danger min-h-4 text-xs">{{ show("last") }}</span>
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <span class="text-muted">Start from</span>
+        @for (t of oooTemplates; track t.label) {
+          <button
+            type="button"
+            class="chip hover:bg-accent hover:text-on-accent"
+            (click)="use($index)"
+          >
+            {{ t.label }}
+          </button>
+        }
+      </div>
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted">Subject</span>
+        <input class="input" [value]="subject" (input)="onSubject($event)" />
+      </label>
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted">Message</span>
+        <textarea
+          [class]="field('text') + ' min-h-28 resize-y'"
+          [value]="text"
+          (input)="onText($event)"
+          [aria-invalid]="!!show('text')"
+        ></textarea>
+        @if (show("text")) {
+          <span class="text-danger text-xs">{{ show("text") }}</span>
+        }
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          class="size-4 accent-[var(--accent)]"
+          [checked]="contactsOnly"
+          (change)="contactsOnly = !contactsOnly"
+        />
+        Only reply to people in my contacts
+      </label>
+      <div class="flex items-center gap-3">
+        <button type="button" class="btn btn-primary" (click)="save()">
+          Save changes
+        </button>
+        @if (saved) {
+          <span class="text-success flex items-center gap-1 text-sm"
+            ><icon name="lucide:check" class="size-4" />Saved</span
+          >
+        }
+      </div>
+    </fieldset>
+    <div class="bg-surface-2 rounded-theme grid gap-2 p-4 text-sm">
+      <p class="text-muted text-xs font-medium tracking-wide uppercase">
+        What senders get
+      </p>
+      <p>
+        <span class="text-muted">From:</span> {{ me.name }} ·
+        <span class="text-muted">Subject:</span> {{ subject || "(no subject)" }}
+      </p>
+      <p class="whitespace-pre-line">{{ text || "…" }}</p>
+      <p class="text-muted text-xs">
+        {{
+          contactsOnly
+            ? "Only your contacts get this; everyone else's mail arrives as normal."
+            : "Everyone who writes gets this, including newsletters that reply-to a person."
+        }}
+      </p>
+    </div>
+  </div>
+</div>

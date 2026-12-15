@@ -1,0 +1,201 @@
+<script lang="ts">
+  import { invite, answers, frame, avatar, me } from "~/data/mail.ts";
+  // The invite card Gmail and Outlook put inside the message: RSVP in place, who else is coming, and your day
+  // beside it with the overlap flagged, plus a new time to propose.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let rsvp = state("");
+  let proposing = state(false);
+  let proposal = state("");
+  let note = state("");
+
+  const people = derived(() => [
+    ...invite.attendees,
+    { name: me.name + " (you)", ini: me.ini, status: rsvp },
+  ]);
+  const tally = (s: string) => people.filter((p) => p.status === s).length;
+  const answer = (id: string) => {
+    rsvp = id;
+    proposing = false;
+    proposal = "";
+  };
+  const propose = (t: string) => {
+    proposal = t;
+    proposing = false;
+    rsvp = "maybe";
+  };
+  const onNote = (e: Event) => (note = (e.target as HTMLInputElement).value);
+  const btn = (id: string) =>
+    "btn flex-1 px-3 py-1.5 " + (rsvp === id ? "btn-primary" : "btn-ghost");
+  const status = (s: string) =>
+    s === "yes"
+      ? "Going"
+      : s === "maybe"
+        ? "Maybe"
+        : s === "no"
+          ? "Declined"
+          : "Awaiting";
+  const dot = (s: string) =>
+    "size-2 rounded-full " +
+    (s === "yes"
+      ? "bg-success"
+      : s === "maybe"
+        ? "bg-warning"
+        : s === "no"
+          ? "bg-danger"
+          : "bg-border");
+  const going = derived(() => rsvp !== "no");
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-4xl'">
+  <header class="border-border grid gap-1 border-b p-4">
+    <h3 class="t-h3">
+      Invitation: {{ invite.title }} @ {{ invite.day }} {{ invite.date }}
+      {{ invite.month }} 14:00
+    </h3>
+    <p class="text-muted text-sm">
+      {{ invite.organizer }} · 08:30 · to me, Theo, Jonas, Aisha
+    </p>
+  </header>
+  <div class="grid gap-4 p-4 @3xl:grid-cols-[minmax(0,1fr)_16rem]">
+    <section
+      class="rounded-theme border-border grid content-start gap-4 border p-4"
+      aria-label="Invitation"
+    >
+      <div class="flex gap-4">
+        <div
+          class="rounded-theme border-border grid w-16 flex-none overflow-hidden border text-center"
+        >
+          <span
+            class="bg-danger text-on-accent text-xs font-semibold uppercase"
+            >{{ invite.month }}</span
+          >
+          <span class="t-h2 py-1">{{ invite.date }}</span>
+        </div>
+        <div class="min-w-0 text-sm">
+          <p class="font-semibold">{{ invite.title }}</p>
+          <p>
+            {{ invite.day }} {{ invite.date }} {{ invite.month }} ·
+            {{ invite.time }}
+          </p>
+          <p class="text-muted">{{ invite.where }}</p>
+        </div>
+      </div>
+      <div class="grid gap-2">
+        <p class="text-sm font-medium" [id]="uid + '-q'">Going?</p>
+        <div
+          class="flex gap-2"
+          role="radiogroup"
+          [aria-labelledby]="uid + '-q'"
+        >
+          @for (a of answers; track a.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="rsvp === a.id"
+              [class]="btn(a.id)"
+              (click)="answer(a.id)"
+            >
+              {{ a.label }}
+            </button>
+          }
+        </div>
+        @if (rsvp) {
+          <label class="flex items-center gap-2 text-sm">
+            <span class="text-muted flex-none">Note</span>
+            <input
+              class="input py-1 text-sm"
+              placeholder="Add a note to Priya"
+              [value]="note"
+              (input)="onNote($event)"
+            />
+          </label>
+          <p class="text-muted text-xs" role="status">
+            {{
+              proposal
+                ? "You proposed " +
+                  proposal +
+                  "; Priya will see it beside your Maybe."
+                : "Priya gets your reply: " + status(rsvp) + "."
+            }}
+          </p>
+        }
+        <button
+          type="button"
+          class="text-accent w-fit text-sm font-medium"
+          [aria-expanded]="proposing"
+          (click)="proposing = !proposing"
+        >
+          Propose a new time
+        </button>
+        @if (proposing) {
+          <div class="flex flex-wrap gap-2">
+            @for (t of invite.proposals; track t) {
+              <button
+                type="button"
+                class="chip hover:bg-accent hover:text-on-accent"
+                (click)="propose(t)"
+              >
+                {{ t }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <div class="grid gap-2">
+        <p class="text-sm font-medium">
+          Guests
+          <span class="text-muted font-normal"
+            >· {{ tally("yes") }} yes, {{ tally("maybe") }} maybe,
+            {{ tally("") }} awaiting</span
+          >
+        </p>
+        <ul class="grid gap-2">
+          @for (p of people; track p.name) {
+            <li class="flex items-center gap-2 text-sm">
+              <span [class]="avatar + ' size-7'">{{ p.ini }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+              <span [class]="dot(p.status)"></span>
+              <span class="text-muted w-16 text-xs">{{
+                status(p.status)
+              }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </section>
+
+    <aside
+      class="rounded-theme bg-surface-2 grid content-start gap-2 p-3"
+      aria-label="Your Wednesday"
+    >
+      <p class="text-sm font-medium">
+        Your {{ invite.day }} {{ invite.date }} {{ invite.month }}
+      </p>
+      <ol class="grid gap-1.5 text-sm">
+        @for (e of invite.agenda; track e.time) {
+          @if (e.time === "16:00" && going) {
+            <li class="bg-accent text-on-accent rounded-theme px-2.5 py-1.5">
+              <p class="text-xs opacity-80">14:00 – 15:00</p>
+              <p class="font-medium">{{ invite.title }}</p>
+            </li>
+          }
+          <li
+            [class]="
+              'rounded-theme border-border bg-surface border px-2.5 py-1.5 ' +
+              (e.time === '13:30' && going ? 'border-warning' : '')
+            "
+          >
+            <p class="text-muted text-xs">{{ e.time }} – {{ e.end }}</p>
+            <p class="font-medium">{{ e.title }}</p>
+            @if (e.time === "13:30" && going) {
+              <p class="text-warning flex items-center gap-1 text-xs">
+                <icon name="lucide:triangle-alert" class="size-3.5" />Overlaps
+                by 30 min
+              </p>
+            }
+          </li>
+        }
+      </ol>
+    </aside>
+  </div>
+</div>

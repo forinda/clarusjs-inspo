@@ -1,0 +1,128 @@
+<script lang="ts">
+  import { strangers, destinations, frame, avatar } from "~/data/mail.ts";
+  // Hey's Screener: a first-time sender waits outside the inbox until you say yes or no; a yes also picks where
+  // their mail goes. Every decision stays listed below so it can be changed.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  type Pick = { id: number; ok: boolean; to: string };
+  let picks = state<Pick[]>([]);
+  let dest = state<Record<number, string>>({});
+
+  const waiting = derived(() =>
+    strangers.filter((s) => !picks.some((p) => p.id === s.id)),
+  );
+  const decided = derived(() =>
+    picks.map((p) => ({
+      ...p,
+      who: strangers.find((s) => s.id === p.id) ?? strangers[0],
+    })),
+  );
+  const destOf = (id: number) => dest[id] ?? destinations[0];
+  const onDest = (e: Event, id: number) =>
+    (dest = { ...dest, [id]: (e.target as HTMLSelectElement).value });
+  const decide = (id: number, ok: boolean) =>
+    (picks = [...picks, { id, ok, to: ok ? destOf(id) : "" }]);
+  const change = (id: number) => (picks = picks.filter((p) => p.id !== id));
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-3xl'">
+  <header class="border-border border-b p-4">
+    <h3 class="t-h3">The Screener</h3>
+    <p class="text-muted text-sm" aria-live="polite">
+      @if (waiting.length) {
+        {{ waiting.length }} first-time sender{{
+          waiting.length === 1 ? "" : "s"
+        }}
+        want to reach you. Their mail stays out of your inbox until you decide.
+      } @else {
+        All screened. New first-time senders will wait here.
+      }
+    </p>
+  </header>
+  <ul class="grid grid-cols-[minmax(0,1fr)]">
+    @for (s of waiting; track s.id) {
+      <li
+        class="border-border grid gap-3 border-b p-4 @3xl:grid-cols-[minmax(0,1fr)_auto] @3xl:items-center"
+      >
+        <div class="flex min-w-0 items-center gap-3">
+          <span [class]="avatar">{{ s.ini }}</span>
+          <div class="min-w-0 text-sm">
+            <p class="truncate overflow-x-hidden font-medium">
+              {{ s.name }}
+              <span class="text-muted font-normal">{{ s.email }}</span>
+            </p>
+            <p class="text-muted truncate">{{ s.subject }}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="sr-only" [for]="uid + '-d-' + s.id"
+            >Send {{ s.name }} to</label
+          >
+          <select
+            [id]="uid + '-d-' + s.id"
+            class="input flex-none py-1 text-sm"
+            (change)="onDest($event, s.id)"
+          >
+            @for (d of destinations; track d) {
+              <option [value]="d" [selected]="destOf(s.id) === d">
+                {{ d }}
+              </option>
+            }
+          </select>
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1.5"
+            [aria-label]="'Yes to ' + s.name"
+            (click)="decide(s.id, true)"
+          >
+            <icon name="lucide:thumbs-up" class="size-4" />Yes
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost px-3 py-1.5"
+            [aria-label]="'No to ' + s.name"
+            (click)="decide(s.id, false)"
+          >
+            <icon name="lucide:thumbs-down" class="size-4" />No
+          </button>
+        </div>
+      </li>
+    } @empty {
+      <li
+        class="text-muted grid place-items-center gap-2 p-10 text-center text-sm"
+      >
+        <icon name="lucide:shield-check" class="text-success size-8" />
+        <p class="text-fg font-medium">Screener is empty</p>
+      </li>
+    }
+  </ul>
+  @if (decided.length) {
+    <section class="bg-surface-2/60 grid gap-2 p-4" aria-label="Decided">
+      <p class="text-muted text-xs font-medium tracking-wide uppercase">
+        Decided
+      </p>
+      @for (d of decided; track d.id) {
+        <div class="flex items-center gap-2 text-sm">
+          @if (d.ok) {
+            <icon
+              name="lucide:circle-check"
+              class="text-success size-4 flex-none"
+            />
+          } @else {
+            <icon name="lucide:ban" class="text-danger size-4 flex-none" />
+          }
+          <span class="min-w-0 flex-1 truncate overflow-x-hidden">
+            {{ d.who.name }}
+            <span class="text-muted">→ {{ d.ok ? d.to : "Screened out" }}</span>
+          </span>
+          <button
+            type="button"
+            class="text-accent flex-none text-sm font-medium"
+            (click)="change(d.id)"
+          >
+            Change
+          </button>
+        </div>
+      }
+    </section>
+  }
+</div>

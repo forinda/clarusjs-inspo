@@ -1,0 +1,198 @@
+<script lang="ts">
+  import { signatures, sigFields, frame, me } from "~/data/mail.ts";
+  import { copyText } from "~/lib/copy.ts";
+  // Gmail / Outlook signature settings: several signatures, a default for new mail and one for replies, edited as
+  // fields rather than raw HTML, and previewed inside a message as the recipient will see it.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  type Sig = (typeof signatures)[number];
+  let sigs = state<Sig[]>(signatures);
+  let sel = state(1);
+  let forNew = state(1);
+  let forReply = state(2);
+  let dash = state(true);
+  let copied = state(false);
+  let nextId = 3;
+
+  const newName = derived(() => sigs.find((s) => s.id === forNew)?.name ?? "");
+  const replyName = derived(
+    () => sigs.find((s) => s.id === forReply)?.name ?? "",
+  );
+  const cur = derived(() => sigs.find((s) => s.id === sel) ?? sigs[0]);
+  const onField = (e: Event, key: string) => {
+    const v = (e.target as HTMLInputElement).value;
+    sigs = sigs.map((s) => (s.id === sel ? { ...s, [key]: v } : s));
+  };
+  const onName = (e: Event) => {
+    const v = (e.target as HTMLInputElement).value;
+    sigs = sigs.map((s) => (s.id === sel ? { ...s, name: v } : s));
+  };
+  const add = () => {
+    const id = nextId++;
+    sigs = [
+      ...sigs,
+      {
+        id,
+        name: "Signature " + id,
+        full: me.name,
+        role: "",
+        phone: "",
+        link: "",
+      },
+    ];
+    sel = id;
+  };
+  const remove = () => {
+    if (sigs.length < 2) return;
+    sigs = sigs.filter((s) => s.id !== sel);
+    if (forNew === sel) forNew = sigs[0].id;
+    if (forReply === sel) forReply = 0;
+    sel = sigs[0].id;
+  };
+  const lines = derived(() =>
+    [
+      cur.full,
+      cur.role,
+      [cur.phone, cur.link].filter(Boolean).join(" · "),
+    ].filter(Boolean),
+  );
+  const copy = async () => {
+    copied = await copyText((dash ? "-- \n" : "") + lines.join("\n"));
+    setTimeout(() => (copied = false), 1500);
+  };
+  const onNew = (e: Event) => (forNew = +(e.target as HTMLSelectElement).value);
+  const onReply = (e: Event) =>
+    (forReply = +(e.target as HTMLSelectElement).value);
+  const tab = (id: number) =>
+    "flex-none rounded-full border px-3 py-1 text-sm " +
+    (sel === id
+      ? "border-accent bg-accent-soft font-medium"
+      : "border-border bg-surface hover:bg-surface-2");
+</script>
+
+<div [class]="frame + ' grid @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'">
+  <div
+    class="border-border grid content-start gap-4 border-r p-4 @max-3xl:border-r-0 @max-3xl:border-b"
+  >
+    <div class="flex items-center justify-between gap-3">
+      <h3 class="t-h3">Signatures</h3>
+      <button
+        type="button"
+        class="text-accent flex items-center gap-1 text-sm font-medium"
+        (click)="add()"
+      >
+        <icon name="lucide:plus" class="size-4" />New
+      </button>
+    </div>
+    <div
+      class="flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Signatures"
+    >
+      @for (s of sigs; track s.id) {
+        <button
+          type="button"
+          [class]="tab(s.id)"
+          [aria-pressed]="sel === s.id"
+          (click)="sel = s.id"
+        >
+          {{ s.name || "Untitled" }}
+        </button>
+      }
+    </div>
+    <label class="grid gap-1 text-sm">
+      <span class="text-muted">Signature name</span>
+      <input class="input" [value]="cur.name" (input)="onName($event)" />
+    </label>
+    <div class="grid gap-3 @3xl:grid-cols-2">
+      @for (f of sigFields; track f.key) {
+        <label class="grid gap-1 text-sm">
+          <span class="text-muted">{{ f.label }}</span>
+          <input
+            class="input"
+            [id]="uid + '-' + f.key"
+            [value]="cur[f.key]"
+            (input)="onField($event, f.key)"
+          />
+        </label>
+      }
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        class="size-4 accent-[var(--accent)]"
+        [checked]="dash"
+        (change)="dash = !dash"
+      />
+      Put “-- ” above it, so mail apps can fold it away
+    </label>
+    <div class="grid gap-3 @3xl:grid-cols-2">
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted">For new mail</span>
+        <select class="input" (change)="onNew($event)">
+          @for (s of sigs; track s.id) {
+            <option [value]="s.id" [selected]="forNew === s.id">
+              {{ s.name }}
+            </option>
+          }
+        </select>
+      </label>
+      <label class="grid gap-1 text-sm">
+        <span class="text-muted">For replies and forwards</span>
+        <select class="input" (change)="onReply($event)">
+          <option value="0" [selected]="forReply === 0">No signature</option>
+          @for (s of sigs; track s.id) {
+            <option [value]="s.id" [selected]="forReply === s.id">
+              {{ s.name }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+    <div class="flex gap-2">
+      <button
+        type="button"
+        class="btn btn-ghost"
+        [disabled]="sigs.length < 2"
+        (click)="remove()"
+      >
+        <icon name="lucide:trash-2" class="size-4" />Delete
+      </button>
+      <button type="button" class="btn btn-ghost" (click)="copy()">
+        @if (copied) {
+          <icon name="lucide:check" class="size-4" />Copied
+        } @else {
+          <icon name="lucide:copy" class="size-4" />Copy as text
+        }
+      </button>
+    </div>
+  </div>
+  <div class="bg-surface-2/60 grid content-start gap-3 p-4">
+    <p class="text-muted text-xs font-medium tracking-wide uppercase">
+      Preview
+    </p>
+    <div
+      class="rounded-theme border-border bg-surface grid gap-3 border p-4 text-sm shadow-sm"
+    >
+      <p class="text-muted text-xs">
+        To: theo@larkspur.example · Subject: Phase one wrap-up
+      </p>
+      <p>Hi Theo,</p>
+      <p>
+        Files and the invoice are in the shared folder. Thanks for a great first
+        phase.
+      </p>
+      <div class="grid gap-0.5" aria-live="polite">
+        @if (dash) {
+          <p class="text-muted">--</p>
+        }
+        @for (l of lines; track $index) {
+          <p [class]="$index === 0 ? 'font-semibold' : 'text-muted'">{{ l }}</p>
+        }
+      </div>
+    </div>
+    <p class="text-muted text-xs">
+      New mail uses “{{ newName }}”; replies
+      {{ replyName ? "use “" + replyName + "”" : "go without one" }}.
+    </p>
+  </div>
+</div>

@@ -1,0 +1,305 @@
+<script lang="ts">
+  import { tick } from "clarusjs/runtime";
+  import {
+    mails,
+    folders,
+    labelTone,
+    avatar,
+    iconBtn,
+    frame,
+    me,
+  } from "~/data/mail.ts";
+  // Outlook / Apple Mail: folders | message list | reading pane. Below 48rem the reader slides over the list, with Back.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  type Row = (typeof mails)[number] & { box: string };
+  let rows = state<Row[]>(
+    mails.map((m) => ({
+      ...m,
+      box: "inbox",
+      unread: m.id === 1 ? false : m.unread,
+    })),
+  );
+  let folder = state("inbox");
+  let sel = state(1);
+  let reading = state(false);
+
+  const shown = derived(() =>
+    rows.filter((r) =>
+      folder === "starred" ? r.starred && r.box !== "trash" : r.box === folder,
+    ),
+  );
+  const cur = derived(() => shown.find((r) => r.id === sel) ?? null);
+  const count = (f: string) =>
+    f === "inbox"
+      ? rows.filter((r) => r.box === "inbox" && r.unread).length
+      : 0;
+  const patch = (id: number, p: Partial<Row>) =>
+    (rows = rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+
+  const pickFolder = (f: string) => {
+    folder = f;
+    reading = false;
+    sel =
+      rows.find((r) => (f === "starred" ? r.starred : r.box === f))?.id ?? 0;
+  };
+  const open = (id: number) => {
+    sel = id;
+    patch(id, { unread: false });
+    reading = true;
+  };
+  const back = async () => {
+    reading = false;
+    await tick();
+    document.getElementById(uid + "-m-" + sel)?.focus();
+  };
+  // after archive/delete the next message opens, as in Apple Mail
+  const move = (box: string) => {
+    if (!cur) return;
+    const list = shown;
+    const i = list.findIndex((r) => r.id === cur.id);
+    const next = list[i + 1] ?? list[i - 1];
+    patch(cur.id, { box });
+    sel = next ? next.id : 0;
+    if (next) patch(next.id, { unread: false });
+    if (!next) reading = false;
+  };
+  const onKey = async (e: KeyboardEvent) => {
+    const list = shown;
+    const i = list.findIndex((r) => r.id === sel);
+    let j = i;
+    if (e.key === "ArrowDown") j = Math.min(list.length - 1, i + 1);
+    else if (e.key === "ArrowUp") j = Math.max(0, i - 1);
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = list.length - 1;
+    else return;
+    e.preventDefault();
+    sel = list[j].id;
+    patch(sel, { unread: false });
+    await tick();
+    document.getElementById(uid + "-m-" + sel)?.focus();
+  };
+  const rowCls = (r: Row) =>
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 border-b border-border px-3 py-2.5 text-left text-sm " +
+    (r.id === sel ? "bg-accent-soft " : "hover:bg-surface-2 ") +
+    (r.unread ? "font-semibold" : "");
+  const folderCls = (f: string) =>
+    "flex w-full items-center gap-2 rounded-theme px-2.5 py-1.5 text-sm " +
+    (folder === f
+      ? "bg-accent-soft text-fg font-medium"
+      : "text-muted hover:bg-surface-2 hover:text-fg");
+  const chipCls = (f: string) =>
+    "flex-none rounded-full border px-3 py-1 text-sm " +
+    (folder === f
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface");
+  const title = derived(
+    () => folders.find((f) => f.id === folder)?.label ?? "Inbox",
+  );
+</script>
+
+<div
+  [class]="
+    frame +
+    ' relative flex h-[36rem] flex-col @3xl:grid @3xl:grid-cols-[10rem_17rem_minmax(0,1fr)]'
+  "
+>
+  <nav
+    class="border-border bg-surface-2/50 grid content-start gap-0.5 border-r p-2 @max-3xl:hidden"
+    aria-label="Folders"
+  >
+    <p class="text-muted truncate px-2.5 pt-1 pb-2 text-xs">{{ me.email }}</p>
+    @for (f of folders; track f.id) {
+      <button
+        type="button"
+        [class]="folderCls(f.id)"
+        [aria-current]="folder === f.id ? 'page' : null"
+        (click)="pickFolder(f.id)"
+      >
+        @if (f.id === "inbox") {
+          <icon name="lucide:inbox" class="size-4" />
+        } @else if (f.id === "starred") {
+          <icon name="lucide:star" class="size-4" />
+        } @else if (f.id === "archive") {
+          <icon name="lucide:archive" class="size-4" />
+        } @else {
+          <icon name="lucide:trash-2" class="size-4" />
+        }
+        <span class="flex-1 text-left">{{ f.label }}</span>
+        @if (count(f.id)) {
+          <span class="text-xs">{{ count(f.id) }}</span>
+        }
+      </button>
+    }
+  </nav>
+  {{-- phone: folders as a scrolling chip row --}}
+  <div
+    class="border-border flex gap-2 overflow-x-auto border-b p-2 @3xl:hidden"
+  >
+    @for (f of folders; track f.id) {
+      <button
+        type="button"
+        [class]="chipCls(f.id)"
+        [aria-pressed]="folder === f.id"
+        (click)="pickFolder(f.id)"
+      >
+        {{ f.label }}
+      </button>
+    }
+  </div>
+
+  <div
+    [class]="'border-border grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] border-r @max-3xl:border-r-0'"
+  >
+    <h3 class="border-border border-b px-3 py-2 text-sm font-semibold">
+      {{ title }}
+      <span class="text-muted font-normal">· {{ shown.length }}</span>
+    </h3>
+    <div
+      class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto"
+      role="listbox"
+      [aria-label]="title"
+      (keydown)="onKey($event)"
+    >
+      @for (r of shown; track r.id) {
+        <button
+          type="button"
+          role="option"
+          [id]="uid + '-m-' + r.id"
+          [class]="rowCls(r)"
+          [aria-selected]="r.id === sel"
+          [tabindex]="r.id === sel || (!cur && $index === 0) ? 0 : -1"
+          (click)="open(r.id)"
+        >
+          <span class="flex min-w-0 items-center gap-1.5 truncate">
+            @if (r.unread) {
+              <span class="bg-accent size-2 flex-none rounded-full"></span>
+            }
+            <span class="truncate">{{ r.from }}</span>
+          </span>
+          <span class="text-muted text-xs font-normal">{{ r.time }}</span>
+          <span class="col-span-2 truncate">{{ r.subject }}</span>
+          <span class="text-muted col-span-2 truncate font-normal">{{
+            r.preview
+          }}</span>
+        </button>
+      } @empty {
+        <p class="text-muted p-6 text-center text-sm">
+          Nothing in {{ title }}.
+        </p>
+      }
+    </div>
+  </div>
+
+  <article
+    [class]="
+      'grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] ' +
+      (reading
+        ? '@max-3xl:bg-surface @max-3xl:absolute @max-3xl:inset-0 @max-3xl:z-10'
+        : '@max-3xl:hidden')
+    "
+  >
+    @if (cur) {
+      <div class="border-border flex items-center gap-1 border-b px-2 py-1.5">
+        <button
+          type="button"
+          class="btn btn-ghost px-2 py-1 @3xl:hidden"
+          (click)="back()"
+        >
+          <icon name="lucide:chevron-left" class="size-4" />Back
+        </button>
+        <span class="flex-1"></span>
+        <button
+          type="button"
+          [class]="iconBtn"
+          [aria-label]="cur.starred ? 'Unstar' : 'Star'"
+          [aria-pressed]="cur.starred"
+          (click)="patch(cur.id, { starred: !cur.starred })"
+        >
+          @if (cur.starred) {
+            <icon name="lucide:star" class="text-warning size-4" />
+          } @else {
+            <icon name="lucide:star" class="size-4" />
+          }
+        </button>
+        <button
+          type="button"
+          [class]="iconBtn"
+          aria-label="Mark unread"
+          (click)="patch(cur.id, { unread: true })"
+        >
+          <icon name="lucide:mail" class="size-4" />
+        </button>
+        @if (cur.box !== "archive") {
+          <button
+            type="button"
+            [class]="iconBtn"
+            aria-label="Archive"
+            (click)="move('archive')"
+          >
+            <icon name="lucide:archive" class="size-4" />
+          </button>
+        } @else {
+          <button
+            type="button"
+            [class]="iconBtn"
+            aria-label="Move to inbox"
+            (click)="move('inbox')"
+          >
+            <icon name="lucide:inbox" class="size-4" />
+          </button>
+        }
+        @if (cur.box !== "trash") {
+          <button
+            type="button"
+            [class]="iconBtn"
+            aria-label="Delete"
+            (click)="move('trash')"
+          >
+            <icon name="lucide:trash-2" class="size-4" />
+          </button>
+        }
+      </div>
+      <div class="grid content-start gap-4 overflow-y-auto p-4">
+        <h3 class="t-h3">{{ cur.subject }}</h3>
+        <div class="flex items-center gap-3">
+          <span [class]="avatar">{{ cur.ini }}</span>
+          <div class="min-w-0 flex-1 text-sm">
+            <p class="truncate font-medium">{{ cur.from }}</p>
+            <p class="text-muted truncate">{{ cur.email }} · to me</p>
+          </div>
+          <span class="text-muted text-xs">{{ cur.time }}</span>
+        </div>
+        <div class="flex gap-1.5">
+          @for (l of cur.labels; track l) {
+            <span class="chip gap-1.5"
+              ><span [class]="'size-2 rounded-full ' + labelTone[l]"></span
+              >{{ l }}</span
+            >
+          }
+        </div>
+        <div class="grid gap-3 text-sm leading-relaxed">
+          @for (p of cur.body; track $index) {
+            @if (p) {
+              <p>{{ p }}</p>
+            }
+          }
+        </div>
+        @if (cur.attach) {
+          <div
+            class="rounded-theme border-border flex w-fit max-w-full items-center gap-2 border px-3 py-2 text-sm"
+          >
+            <icon name="lucide:paperclip" class="text-muted size-4 flex-none" />
+            <span class="truncate">{{ cur.attach }}</span>
+          </div>
+        }
+      </div>
+    } @else {
+      <div
+        class="text-muted row-span-2 grid place-content-center gap-2 text-center text-sm"
+      >
+        <icon name="lucide:mail-open" class="mx-auto size-8" />
+        <p>No message selected</p>
+      </div>
+    }
+  </article>
+</div>
