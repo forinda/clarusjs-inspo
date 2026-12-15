@@ -3152,6 +3152,91 @@ export const catalog: Record<
         label: "Top tabs",
         note: "Few destinations (Deel, Plausible); breaks past 5–6 tabs.",
       },
+      {
+        id: "collapsible",
+        label: "Collapsible sidebar",
+        note: "Linear and Notion fold the sidebar to an icon rail on demand; the toggle keeps its place and says which way it goes.",
+      },
+      {
+        id: "command",
+        label: "Command-first home",
+        note: "Linear, Raycast and Vercel lead with ⌘K: a filterable palette with arrow keys and Enter beats hunting the nav.",
+      },
+      {
+        id: "workspaces",
+        label: "Workspace switcher",
+        note: "Slack and Discord: a contrasting column of workspaces, then that workspace's channels; unread counts sit on the others.",
+      },
+      {
+        id: "onboarding",
+        label: "Setup checklist",
+        note: "Attio, Wix and Expensify make the first-run home a short checklist with a progress bar; done items strike through.",
+      },
+      {
+        id: "drill",
+        label: "KPI drill-down",
+        note: "Stripe's home: each KPI card is a tab that swaps the one big chart, so four numbers share one chart.",
+      },
+      {
+        id: "range",
+        label: "Period picker",
+        note: "Plausible and Google Analytics: one period control at the top drives every tile and chart below it.",
+      },
+      {
+        id: "customize",
+        label: "Customizable widgets",
+        note: "Shopify Home and Jira dashboards: a Customize panel shows or hides widgets, with an empty state when none are left.",
+      },
+      {
+        id: "inbox",
+        label: "Inbox list and detail",
+        note: "Front and Intercom: list beside the open conversation; on phones the detail opens under the row you tapped.",
+      },
+      {
+        id: "mobile",
+        label: "Bottom tab bar",
+        note: "Revolut and Monzo: four bottom tabs within thumb reach; the balance leads Home and actions sit under it.",
+      },
+      {
+        id: "groups",
+        label: "Grouped sidebar",
+        note: "Linear and Supabase group the sidebar into collapsible sections with counts, so long navs stay scannable.",
+      },
+      {
+        id: "feed",
+        label: "Activity feed",
+        note: "GitHub and Vercel dashboards open on a timeline of what changed, with type filters and colour-coded dots.",
+      },
+      {
+        id: "empty",
+        label: "Empty state with sample data",
+        note: "Mixpanel and Amplitude: an empty home offers to connect a source or explore with sample data, clearly badged.",
+      },
+      {
+        id: "alerts",
+        label: "Alerts first",
+        note: "Datadog and PagerDuty put open alerts above charts; Acknowledge updates the count, uptime tiles sit below.",
+      },
+      {
+        id: "goals",
+        label: "Goals and pace",
+        note: "HubSpot and Stripe goals: bar to target with a tick for where you should be by now, so Behind shows early.",
+      },
+      {
+        id: "panes",
+        label: "Resizable panes",
+        note: "Supabase and Retool: tables, rows and inspector in panes; drag the divider or use arrow keys to resize.",
+      },
+      {
+        id: "menus",
+        label: "Top menus",
+        note: "The AWS console and Vercel keep the full width for content: top-level menus open a mega panel; Escape closes.",
+      },
+      {
+        id: "settings",
+        label: "Settings with save bar",
+        note: "Stripe and GitHub settings: secondary nav, and a save bar that only appears once something has changed.",
+      },
     ],
   },
   table: {

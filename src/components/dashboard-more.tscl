@@ -1,0 +1,1554 @@
+<script lang="ts">
+  import {
+    nav,
+    kpis,
+    bars,
+    workspaces,
+    setupTasks,
+    setupDone,
+    drill,
+    ranges,
+    rangeIds,
+    topPages,
+    widgets,
+    topProducts,
+    tickets,
+    mobileTabs,
+    txns,
+    navGroups,
+    issues,
+    feedKinds,
+    feed,
+    alerts,
+    services,
+    quarters,
+    goals,
+    quarterElapsed,
+    tables,
+    rows,
+    menus,
+    recent,
+    settingsNav,
+    workspaceName,
+    commands,
+  } from "~/data/dashboard.ts";
+  import type { RangeId } from "~/data/dashboard.ts";
+  import { initials } from "~/lib/fake.ts";
+  // uid: unique per section instance on the page, for ids (see page-preview)
+  const { variant = "collapsible", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string;
+  }>();
+  const id = (part: string) => "dash-" + variant + "-" + part + "-" + uid;
+
+  const frame =
+    "rounded-theme border-border bg-bg relative flex min-h-[540px] overflow-hidden border text-sm";
+  const card = "rounded-theme border-border bg-surface border p-4";
+  const seg = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-xs font-medium transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1 text-xs transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+
+  // collapsible: the sidebar folds to an icon rail and back (Linear, Notion)
+  let wide = state(true);
+
+  // command: a palette over the home (Linear, Raycast)
+  let palette = state(false);
+  let cq = state("");
+  let cAt = state(0);
+  let ran = state("");
+  const cmdHits = derived(() => {
+    const t = cq.trim().toLowerCase();
+    return t
+      ? commands.filter((c) => c.label.toLowerCase().includes(t))
+      : commands;
+  });
+  const openPalette = () => {
+    palette = true;
+    cq = "";
+    cAt = 0;
+    setTimeout(() =>
+      document.getElementById(id("q"))?.focus({ preventScroll: true }),
+    );
+  };
+  const onCq = (e: Event) => {
+    cq = (e.target as HTMLInputElement).value;
+    cAt = 0;
+  };
+  const run = (label: string) => {
+    ran = label;
+    palette = false;
+  };
+  const cmdKeys = (e: KeyboardEvent) => {
+    const n = cmdHits.length;
+    if (e.key === "Escape") palette = false;
+    else if (e.key === "ArrowDown" && n) {
+      e.preventDefault();
+      cAt = (cAt + 1) % n;
+    } else if (e.key === "ArrowUp" && n) {
+      e.preventDefault();
+      cAt = (cAt - 1 + n) % n;
+    } else if (e.key === "Enter" && n) run(cmdHits[cAt].label);
+  };
+  const cmdCls = (i: number) =>
+    "flex w-full items-center gap-3 rounded-theme px-3 py-2 text-left " +
+    (i === cAt ? "bg-accent-soft text-fg" : "text-fg hover:bg-surface-2");
+
+  // workspaces
+  let ws = state("acme");
+  let channel = state("general");
+  const space = derived(() => workspaces.find((w) => w.id === ws)!);
+  const pickWs = (w: string) => {
+    ws = w;
+    channel = workspaces.find((x) => x.id === w)!.channels[0];
+  };
+  const wsCls = (w: string) =>
+    "relative grid size-10 place-items-center rounded-theme text-xs font-bold transition-colors " +
+    (w === ws
+      ? "bg-accent text-on-accent"
+      : "bg-surface-2 text-muted hover:text-fg");
+  const chCls = (c: string) =>
+    "rounded-theme w-full px-2.5 py-1.5 text-left transition-colors " +
+    (c === channel
+      ? "bg-accent-soft text-fg font-medium"
+      : "text-muted hover:bg-surface-2");
+
+  // onboarding
+  let done = state<string[]>([...setupDone]);
+  const toggleTask = (t: string) =>
+    (done = done.includes(t) ? done.filter((x) => x !== t) : [...done, t]);
+  const pct = derived(() => (done.length / setupTasks.length) * 100);
+
+  // drill
+  let metric = state("gross");
+  const shownMetric = derived(() => drill.find((m) => m.id === metric)!);
+  const kpiCls = (m: string) =>
+    "rounded-theme border p-4 text-left transition-colors " +
+    (m === metric
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-fg/30");
+
+  // range
+  let range = state<RangeId>("7d");
+  const r = derived(() => ranges[range]);
+
+  // customize
+  let shown = state<string[]>(widgets.map((w) => w.id));
+  let editing = state(false);
+  const toggleW = (w: string) =>
+    (shown = shown.includes(w) ? shown.filter((x) => x !== w) : [...shown, w]);
+
+  // inbox
+  let sel = state("t0");
+  let closed = state<string[]>([]);
+  let box = state("Open");
+  const isOpen = (t: { id: string; open: boolean }) =>
+    t.open && !closed.includes(t.id);
+  const inBox = derived(() =>
+    tickets.filter((t) => (box === "Open" ? isOpen(t) : !isOpen(t))),
+  );
+  // phones: rows unfold in place (several may be open), so nothing above a tapped row moves
+  let unfolded = state<string[]>([]);
+  const pickT = (t: string) => {
+    sel = t;
+    unfolded = unfolded.includes(t)
+      ? unfolded.filter((x) => x !== t)
+      : [...unfolded, t];
+  };
+  const ticket = derived(() => tickets.find((t) => t.id === sel)!);
+  const openCount = derived(() => tickets.filter(isOpen).length);
+  const tCls = (t: string) =>
+    "flex w-full flex-col gap-0.5 px-4 py-3 text-left transition-colors " +
+    (t === sel ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // mobile
+  let tab = state("home");
+  let frozen = state(false);
+  const tabCls = (t: string) =>
+    "flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] " +
+    (t === tab ? "text-accent font-medium" : "text-muted");
+
+  // groups
+  let folded = state<string[]>([]);
+  let item = state("My issues");
+  const fold = (g: string) =>
+    (folded = folded.includes(g)
+      ? folded.filter((x) => x !== g)
+      : [...folded, g]);
+  const itemCls = (i: string) =>
+    "rounded-theme flex w-full items-center justify-between px-2.5 py-1.5 text-left transition-colors " +
+    (i === item
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+
+  // feed
+  let kind = state("All");
+  const feedShown = derived(() =>
+    kind === "All" ? feed : feed.filter((f) => f.kind === kind),
+  );
+
+  // empty
+  let sample = state(false);
+
+  // alerts
+  let acked = state<string[]>([]);
+  const openAlerts = derived(
+    () => alerts.filter((a) => !acked.includes(a.id)).length,
+  );
+  const alertCls = (a: { id: string; sev: string }) =>
+    "rounded-theme flex flex-wrap items-center gap-x-3 gap-y-2 border p-3 " +
+    (acked.includes(a.id)
+      ? "border-border bg-surface opacity-70"
+      : a.sev === "critical"
+        ? "border-danger bg-danger-soft"
+        : "border-warning bg-warning-soft");
+
+  // goals
+  let q = state<(typeof quarters)[number]>("Q3");
+  const ratio = (g: (typeof goals)[number]) => g.actual[q] / g.target;
+  const goalPct = (g: (typeof goals)[number]) => Math.min(100, ratio(g) * 100);
+  const fmt = (g: (typeof goals)[number], v: number) =>
+    g.unit === "$"
+      ? "$" + (v / 1000).toFixed(1) + "k"
+      : g.unit === "%"
+        ? v + "%"
+        : String(v);
+  const goalState = (g: (typeof goals)[number]) => {
+    const pace = quarterElapsed[q] / 100;
+    if (g.lowerIsBetter)
+      return g.actual[q] <= g.target ? "On target" : "Over limit";
+    if (ratio(g) >= 1) return "Hit";
+    return ratio(g) >= pace * 0.95 ? "On track" : "Behind";
+  };
+  const goalBadge = (g: (typeof goals)[number]) => {
+    const s = goalState(g);
+    return (
+      "rounded-full px-2 py-0.5 text-xs font-medium " +
+      (s === "Behind" || s === "Over limit"
+        ? "bg-danger-soft text-danger"
+        : "bg-success-soft text-success")
+    );
+  };
+  const barCls = (g: (typeof goals)[number]) =>
+    "block h-full rounded-full " +
+    (goalState(g) === "Behind" || goalState(g) === "Over limit"
+      ? "bg-danger"
+      : "bg-success");
+
+  // panes: drag or arrow-key the separator
+  let paneW = state(160);
+  let table = state("customers");
+  let row = state(1040);
+  const picked = derived(() => rows.find((x) => x.id === row)!);
+  let dragX = -1;
+  const clampW = (w: number) => Math.max(120, Math.min(280, w));
+  const sepDown = (e: PointerEvent) => {
+    dragX = e.clientX - paneW;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const sepMove = (e: PointerEvent) => {
+    if (dragX >= 0) paneW = clampW(e.clientX - dragX);
+  };
+  const sepUp = () => (dragX = -1);
+  const sepKeys = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") paneW = clampW(paneW + 16);
+    else if (e.key === "ArrowLeft") paneW = clampW(paneW - 16);
+    else return;
+    e.preventDefault();
+  };
+  const tableCls = (t: string) =>
+    "rounded-theme flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-mono text-xs transition-colors " +
+    (t === table ? "bg-accent-soft text-fg" : "text-muted hover:bg-surface-2");
+  const rowCls = (i: number) =>
+    "cursor-pointer border-border border-t transition-colors " +
+    (i === row ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // menus
+  let menu = state("");
+  const menuKeys = (e: KeyboardEvent) => {
+    if (e.key === "Escape") menu = "";
+  };
+  const shownMenu = derived(() => menus.find((m) => m.id === menu));
+  const menuBtn = (m: string) =>
+    "rounded-theme inline-flex items-center gap-1 px-2.5 py-1.5 transition-colors " +
+    (m === menu ? "bg-surface-2 text-fg" : "text-muted hover:text-fg");
+
+  // settings
+  let section = state("General");
+  let wsName = state(workspaceName);
+  let digest = state(true);
+  let savedName = state(workspaceName);
+  let savedDigest = state(true);
+  let savedNote = state(false);
+  const dirty = derived(() => wsName !== savedName || digest !== savedDigest);
+  const onName = (e: Event) => {
+    wsName = (e.target as HTMLInputElement).value;
+    savedNote = false;
+  };
+  const save = () => {
+    savedName = wsName;
+    savedDigest = digest;
+    savedNote = true;
+  };
+  const toggleDigest = () => {
+    digest = !digest;
+    savedNote = false;
+  };
+  const closeT = (t: string) => (closed = [...closed, t]);
+  const ack = (a: string) => (acked = [...acked, a]);
+  const toggleMenu = (m: string) => (menu = menu === m ? "" : m);
+  const discard = () => {
+    wsName = savedName;
+    digest = savedDigest;
+  };
+  const setCls = (s: string) =>
+    "rounded-theme w-full px-3 py-2 text-left transition-colors " +
+    (s === section
+      ? "bg-surface-2 font-medium text-fg"
+      : "text-muted hover:text-fg");
+  const switchCls = (on: boolean) =>
+    "relative h-6 w-10 flex-none rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "absolute top-0.5 size-5 rounded-full bg-bg shadow transition-all " +
+    (on ? "left-[1.125rem]" : "left-0.5");
+</script>
+
+<section class="bg-surface-2 p-[var(--space)]">
+  @if (variant === "collapsible") {
+    <div [class]="frame">
+      <aside
+        [class]="
+          'border-border bg-surface-2 flex flex-none flex-col gap-1 border-r p-2 transition-[width] ' +
+          (wide ? 'w-52 @max-md:w-44' : 'w-14')
+        "
+        [id]="id('nav')"
+      >
+        <div class="mb-3 flex items-center gap-2 px-1.5 pt-1">
+          @if (wide) {
+            <span class="flex flex-1 items-center gap-2 font-bold"
+              ><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i
+              >Acme</span
+            >
+          }
+          <button
+            type="button"
+            class="rounded-theme text-muted hover:bg-surface hover:text-fg grid size-8 flex-none place-items-center"
+            [aria-expanded]="wide ? 'true' : 'false'"
+            [aria-controls]="id('nav')"
+            [aria-label]="wide ? 'Collapse sidebar' : 'Expand sidebar'"
+            (click)="wide = !wide"
+          >
+            @if (wide) {
+              <icon name="lucide:panel-left-close" class="size-4" />
+            } @else {
+              <icon name="lucide:panel-left-open" class="size-4" />
+            }
+          </button>
+        </div>
+        @for (n of nav; track n.label) {
+          <a
+            href="#"
+            [title]="n.label"
+            [class]="
+              ($first
+                ? 'bg-surface text-fg font-medium shadow-sm '
+                : 'text-muted hover:text-fg ') +
+              'rounded-theme flex items-center gap-2.5 px-2.5 py-2'
+            "
+            ><lucide-icon [name]="n.icon" />
+            @if (wide) {
+              <span class="truncate">{{ n.label }}</span>
+            }
+          </a>
+        }
+      </aside>
+      <div class="grid min-w-0 flex-1 content-start gap-4 p-5 @max-md:p-3">
+        <h2 class="text-lg font-semibold">Overview</h2>
+        <div
+          class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (k of kpis; track k.label) {
+            <div [class]="card">
+              <p class="text-muted text-xs">{{ k.label }}</p>
+              <p class="num mt-1 text-xl font-bold">{{ k.value }}</p>
+            </div>
+          }
+        </div>
+        <div [class]="card + ' flex h-44 items-end gap-1.5'">
+          @for (b of bars; track $index) {
+            <i
+              class="bg-accent flex-1 rounded-t-sm"
+              [style.height]="b + '%'"
+            ></i>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "command") {
+    <div [class]="frame + ' flex-col'" (keydown)="cmdKeys($event)">
+      <header
+        class="border-border flex h-14 items-center gap-3 border-b px-5 @max-md:px-3"
+      >
+        <span class="flex items-center gap-2 font-bold"
+          ><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i
+          >Acme</span
+        >
+        <button
+          type="button"
+          class="rounded-theme border-border bg-surface text-muted hover:text-fg mx-auto flex w-full max-w-md min-w-0 items-center gap-2 border px-3 py-1.5"
+          aria-haspopup="dialog"
+          [aria-expanded]="palette ? 'true' : 'false'"
+          (click)="openPalette()"
+        >
+          <icon name="lucide:search" class="size-4 flex-none" />
+          <span class="truncate">Search or jump to…</span>
+          <kbd class="border-border ml-auto rounded border px-1.5 text-[11px]"
+            >⌘K</kbd
+          >
+        </button>
+      </header>
+      <div class="grid content-start gap-4 p-5 @max-md:p-3">
+        @if (ran) {
+          <p
+            class="rounded-theme bg-success-soft text-success px-3 py-2"
+            role="status"
+          >
+            Ran “{{ ran }}”
+          </p>
+        }
+        <p class="text-muted">
+          Everything is one keystroke away: press <kbd>C</kbd> to create,
+          <kbd>G</kbd> then a letter to go.
+        </p>
+        <div class="grid grid-cols-3 gap-3 @max-2xl:grid-cols-1">
+          @for (k of kpis.slice(0, 3); track k.label) {
+            <div [class]="card">
+              <p class="text-muted text-xs">{{ k.label }}</p>
+              <p class="num mt-1 text-xl font-bold">{{ k.value }}</p>
+            </div>
+          }
+        </div>
+      </div>
+      @if (palette) {
+        <div
+          class="bg-fg/30 absolute inset-0 z-10 grid place-items-start justify-center p-4 pt-16"
+          (click)="palette = false"
+        ></div>
+        <div
+          class="rounded-theme border-border bg-bg absolute top-16 left-1/2 z-20 w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 overflow-hidden border shadow-xl"
+          role="dialog"
+          aria-label="Command palette"
+        >
+          <input
+            [id]="id('q')"
+            class="border-border w-full border-b bg-transparent px-4 py-3 outline-none"
+            placeholder="Type a command…"
+            role="combobox"
+            aria-expanded="true"
+            [aria-controls]="id('list')"
+            [aria-activedescendant]="cmdHits.length ? id('o' + cAt) : ''"
+            [value]="cq"
+            (input)="onCq($event)"
+          />
+          <ul
+            class="grid max-h-64 gap-0.5 overflow-y-auto p-2"
+            role="listbox"
+            [id]="id('list')"
+          >
+            @for (c of cmdHits; track c.label) {
+              <li
+                role="option"
+                [id]="id('o' + $index)"
+                [aria-selected]="$index === cAt"
+              >
+                <button
+                  type="button"
+                  [class]="cmdCls($index)"
+                  (click)="run(c.label)"
+                >
+                  <span class="flex-1">{{ c.label }}</span>
+                  <span class="text-muted text-xs">{{ c.group }}</span>
+                  @if (c.keys) {
+                    <kbd
+                      class="border-border rounded border px-1.5 text-[11px]"
+                      >{{ c.keys }}</kbd
+                    >
+                  }
+                </button>
+              </li>
+            } @empty {
+              <li class="text-muted px-3 py-6 text-center">
+                No commands match
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  } @else if (variant === "workspaces") {
+    <div [class]="frame">
+      <nav
+        class="bg-fg flex w-16 flex-none flex-col items-center gap-3 py-4"
+        aria-label="Workspaces"
+      >
+        @for (w of workspaces; track w.id) {
+          <button
+            type="button"
+            [class]="wsCls(w.id)"
+            [aria-pressed]="w.id === ws"
+            [title]="w.name"
+            (click)="pickWs(w.id)"
+          >
+            {{ initials(w.name) }}{{ w.name.slice(1, 2) }}
+            @if (w.unread && w.id !== ws) {
+              <span
+                class="bg-danger text-bg absolute -top-1 -right-1 min-w-4 rounded-full px-1 text-[10px]"
+                >{{ w.unread }}</span
+              >
+            }
+          </button>
+        }
+      </nav>
+      <aside
+        class="border-border bg-surface-2 w-48 flex-none border-r p-3 @max-2xl:hidden"
+      >
+        <p class="mb-3 px-2.5 font-bold">{{ space.name }}</p>
+        <p class="text-muted mb-1 px-2.5 text-xs">Channels</p>
+        @for (c of space.channels; track c) {
+          <button type="button" [class]="chCls(c)" (click)="channel = c">
+            # {{ c }}
+          </button>
+        }
+      </aside>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="border-border flex h-14 items-center border-b px-4">
+          <h2 class="font-semibold"># {{ channel }}</h2>
+          <span class="text-muted ml-2 truncate text-xs @max-md:hidden"
+            >in {{ space.name }}</span
+          >
+        </header>
+        <div
+          class="border-border flex gap-2 overflow-x-auto border-b px-4 py-2 @min-2xl:hidden"
+        >
+          @for (c of space.channels; track c) {
+            <button
+              type="button"
+              [class]="chip(c === channel) + ' flex-none'"
+              (click)="channel = c"
+            >
+              # {{ c }}
+            </button>
+          }
+        </div>
+        <ul class="grid content-start gap-4 p-4">
+          @for (k of kpis.slice(0, 3); track k.label) {
+            <li class="flex gap-3">
+              <span
+                class="bg-accent-soft text-accent grid size-9 flex-none place-items-center rounded-full text-xs font-bold"
+                >{{ initials(space.name + " " + k.label) }}</span
+              >
+              <span class="min-w-0"
+                ><b class="font-medium">{{ k.label }} bot</b>
+                <span class="text-muted block"
+                  >{{ k.label }} is {{ k.value }}, {{ k.delta }} on last month.
+                  Posted to #{{ channel }}.</span
+                ></span
+              >
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  } @else if (variant === "onboarding") {
+    <div [class]="frame + ' flex-col'">
+      <header
+        class="border-border flex h-14 items-center gap-2 border-b px-5 font-bold"
+      >
+        <i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i>Acme
+      </header>
+      <div class="grid content-start gap-5 p-5 @max-md:p-3">
+        <div>
+          <h2 class="text-xl font-semibold">Welcome to Acme</h2>
+          <p class="text-muted">
+            Five steps to a workspace your team will use.
+          </p>
+        </div>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_16rem] gap-4 @max-3xl:grid-cols-1"
+        >
+          <div [class]="card + ' grid gap-3'">
+            <div class="flex items-center justify-between gap-3">
+              <p class="font-semibold">Get set up</p>
+              <p class="text-muted text-xs" aria-live="polite">
+                {{ done.length }} of {{ setupTasks.length }} done
+              </p>
+            </div>
+            <div
+              class="bg-surface-2 h-2 overflow-hidden rounded-full"
+              role="progressbar"
+              [aria-valuenow]="done.length"
+              aria-valuemin="0"
+              [aria-valuemax]="setupTasks.length"
+              aria-label="Setup progress"
+            >
+              <i
+                class="bg-accent block h-full transition-[width]"
+                [style.width]="pct + '%'"
+              ></i>
+            </div>
+            @if (done.length === setupTasks.length) {
+              <p class="rounded-theme bg-success-soft text-success px-3 py-2">
+                You're all set. This checklist will tuck itself away.
+              </p>
+            }
+            <ul class="divide-border grid divide-y">
+              @for (t of setupTasks; track t.id) {
+                <li>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    [aria-checked]="done.includes(t.id)"
+                    class="flex w-full items-center gap-3 py-2.5 text-left"
+                    (click)="toggleTask(t.id)"
+                  >
+                    <span
+                      [class]="
+                        'grid size-5 flex-none place-items-center rounded-full border ' +
+                        (done.includes(t.id)
+                          ? 'bg-success border-success text-bg'
+                          : 'border-border')
+                      "
+                    >
+                      @if (done.includes(t.id)) {
+                        <icon name="lucide:check" class="size-3.5" />
+                      }
+                    </span>
+                    <span class="min-w-0 flex-1">
+                      <span
+                        [class]="
+                          'block font-medium ' +
+                          (done.includes(t.id) ? 'text-muted line-through' : '')
+                        "
+                        >{{ t.label }}</span
+                      >
+                      <span class="text-muted block text-xs">{{ t.hint }}</span>
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </div>
+          <div [class]="card + ' grid content-start gap-2'">
+            <p class="font-semibold">Need a hand?</p>
+            <p class="text-muted">
+              Book 20 minutes with someone who has set up 300 of these.
+            </p>
+            <button type="button" class="btn btn-secondary mt-2">
+              Book a call
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "drill") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <h2 class="text-lg font-semibold">Today</h2>
+      <div
+        class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2"
+        role="tablist"
+        aria-label="Metric"
+      >
+        @for (m of drill; track m.id) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="m.id === metric"
+            [aria-controls]="id('chart')"
+            [class]="kpiCls(m.id)"
+            (click)="metric = m.id"
+          >
+            <span class="text-muted block text-xs">{{ m.label }}</span>
+            <span class="num mt-1 block text-xl font-bold">{{ m.value }}</span>
+            <span class="text-muted block text-xs">{{ m.delta }}</span>
+          </button>
+        }
+      </div>
+      <div
+        [class]="card + ' flex flex-1 flex-col'"
+        role="tabpanel"
+        [id]="id('chart')"
+      >
+        <p class="font-semibold">{{ shownMetric.label }}, last 12 months</p>
+        <div class="mt-4 flex h-56 items-end gap-1.5">
+          @for (v of shownMetric.series; track $index) {
+            <i
+              class="bg-accent flex-1 rounded-t-sm transition-[height]"
+              [style.height]="v + '%'"
+            ></i>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "range") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">northwind.dev</h2>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Period"
+        >
+          @for (x of rangeIds; track x) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="x === range"
+              [class]="seg(x === range)"
+              (click)="range = x"
+            >
+              {{ x }}
+            </button>
+          }
+        </div>
+      </div>
+      <dl class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+        <div [class]="card">
+          <dt class="text-muted text-xs">Visitors</dt>
+          <dd class="num mt-1 text-xl font-bold">{{ r.visitors }}</dd>
+        </div>
+        <div [class]="card">
+          <dt class="text-muted text-xs">Pageviews</dt>
+          <dd class="num mt-1 text-xl font-bold">{{ r.views }}</dd>
+        </div>
+        <div [class]="card">
+          <dt class="text-muted text-xs">Bounce rate</dt>
+          <dd class="num mt-1 text-xl font-bold">{{ r.bounce }}</dd>
+        </div>
+        <div [class]="card">
+          <dt class="text-muted text-xs">Visit duration</dt>
+          <dd class="num mt-1 text-xl font-bold">{{ r.time }}</dd>
+        </div>
+      </dl>
+      <div
+        class="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 @max-3xl:grid-cols-1"
+      >
+        <div [class]="card + ' flex min-h-48 items-end gap-1.5'">
+          @for (v of r.series; track $index) {
+            <i
+              class="bg-accent/70 flex-1 rounded-t-sm"
+              [style.height]="v + '%'"
+            ></i>
+          }
+        </div>
+        <div [class]="card">
+          <p class="mb-3 font-semibold">Top pages</p>
+          @for (p of topPages; track p.path) {
+            <p class="relative mb-1.5 truncate px-2 py-1 text-xs">
+              <i
+                class="bg-accent-soft rounded-theme absolute inset-y-0 left-0 -z-0"
+                [style.width]="p.share + '%'"
+              ></i>
+              <span class="relative">{{ p.path }}</span>
+            </p>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (variant === "customize") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="relative flex items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Home</h2>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [aria-expanded]="editing ? 'true' : 'false'"
+          [aria-controls]="id('panel')"
+          (click)="editing = !editing"
+        >
+          <icon name="lucide:sliders-horizontal" class="size-4" />Customize
+        </button>
+        @if (editing) {
+          <fieldset
+            [id]="id('panel')"
+            class="rounded-theme border-border bg-bg absolute top-full right-0 z-10 mt-2 grid w-56 gap-1 border p-3 shadow-lg"
+          >
+            <legend class="sr-only">Widgets on Home</legend>
+            @for (w of widgets; track w.id) {
+              <label
+                class="rounded-theme hover:bg-surface-2 flex items-center gap-2 px-2 py-1.5"
+              >
+                <input
+                  type="checkbox"
+                  class="accent-accent flex-none"
+                  [checked]="shown.includes(w.id)"
+                  (change)="toggleW(w.id)"
+                />{{ w.label }}
+              </label>
+            }
+          </fieldset>
+        }
+      </div>
+      <p class="text-muted text-xs" aria-live="polite">
+        {{ shown.length }} of {{ widgets.length }} widgets shown
+      </p>
+      <div
+        class="grid grid-cols-3 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        data-widgets
+      >
+        @if (shown.includes("sales")) {
+          <div [class]="card">
+            <p class="text-muted text-xs">Total sales</p>
+            <p class="num mt-1 text-xl font-bold">$12,480</p>
+            <p class="text-success text-xs">+8% vs last week</p>
+          </div>
+        }
+        @if (shown.includes("orders")) {
+          <div [class]="card">
+            <p class="text-muted text-xs">Orders to fulfil</p>
+            <p class="num mt-1 text-xl font-bold">23</p>
+            <p class="text-warning text-xs">4 are late</p>
+          </div>
+        }
+        @if (shown.includes("sessions")) {
+          <div [class]="card">
+            <p class="text-muted text-xs">Online sessions</p>
+            <p class="num mt-1 text-xl font-bold">3,912</p>
+            <p class="text-muted text-xs">Peak at 19:00</p>
+          </div>
+        }
+        @if (shown.includes("top")) {
+          <div [class]="card">
+            <p class="font-semibold">Top products</p>
+            <ol class="text-muted mt-2 grid list-decimal gap-1 pl-5">
+              @for (p of topProducts; track p) {
+                <li>{{ p }}</li>
+              }
+            </ol>
+          </div>
+        }
+        @if (shown.includes("tasks")) {
+          <div [class]="card">
+            <p class="font-semibold">Your tasks</p>
+            <p class="text-muted mt-2">
+              Reply to 2 reviews · Restock wool throws
+            </p>
+          </div>
+        }
+        @if (!shown.length) {
+          <p class="text-muted col-span-full py-10 text-center">
+            Nothing pinned. Use Customize to add widgets.
+          </p>
+        }
+      </div>
+    </div>
+  } @else if (variant === "inbox") {
+    <div [class]="frame">
+      <div
+        class="border-border flex w-80 flex-none flex-col border-r @max-2xl:w-full @max-2xl:border-r-0"
+      >
+        <div class="border-border flex items-center gap-2 border-b p-3">
+          <div
+            class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+            role="radiogroup"
+            aria-label="Mailbox"
+          >
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="box === 'Open'"
+              [class]="seg(box === 'Open')"
+              (click)="box = 'Open'"
+            >
+              Open {{ openCount }}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="box === 'Closed'"
+              [class]="seg(box === 'Closed')"
+              (click)="box = 'Closed'"
+            >
+              Closed
+            </button>
+          </div>
+        </div>
+        <ul class="divide-border divide-y overflow-y-auto">
+          @for (t of inBox; track t.id) {
+            <li>
+              <button
+                type="button"
+                [class]="tCls(t.id)"
+                [aria-current]="t.id === sel"
+                (click)="pickT(t.id)"
+              >
+                <span class="flex w-full items-center gap-2">
+                  <b class="truncate font-medium">{{ t.company }}</b>
+                  <span class="text-muted ml-auto flex-none text-xs">{{
+                    t.when
+                  }}</span>
+                </span>
+                <span class="w-full truncate">{{ t.subject }}</span>
+              </button>
+              @if (unfolded.includes(t.id)) {
+                <div class="grid gap-3 px-4 pb-4 @min-2xl:hidden">
+                  <p class="text-muted">{{ t.body }}</p>
+                  @if (isOpen(t)) {
+                    <button
+                      type="button"
+                      class="btn btn-secondary justify-self-start"
+                      (click)="closeT(t.id)"
+                    >
+                      Close conversation
+                    </button>
+                  }
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="text-muted p-6 text-center">Inbox zero.</li>
+          }
+        </ul>
+      </div>
+      <article class="flex min-w-0 flex-1 flex-col gap-4 p-5 @max-2xl:hidden">
+        <header class="flex items-start gap-3">
+          <span
+            class="bg-accent-soft text-accent grid size-10 flex-none place-items-center rounded-full text-xs font-bold"
+            >{{ initials(ticket.from) }}</span
+          >
+          <div class="min-w-0 flex-1">
+            <h2 class="font-semibold">{{ ticket.subject }}</h2>
+            <p class="text-muted text-xs">
+              {{ ticket.from }} · {{ ticket.company }} · {{ ticket.when }}
+            </p>
+          </div>
+          @if (isOpen(ticket)) {
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="closeT(ticket.id)"
+            >
+              Close
+            </button>
+          } @else {
+            <span
+              class="bg-success-soft text-success rounded-full px-2 py-0.5 text-xs"
+              >Closed</span
+            >
+          }
+        </header>
+        <p class="rounded-theme bg-surface-2 p-4">{{ ticket.body }}</p>
+        <textarea
+          class="input mt-auto min-h-24"
+          placeholder="Reply…"
+          aria-label="Reply"
+        ></textarea>
+      </article>
+    </div>
+  } @else if (variant === "mobile") {
+    <div class="flex justify-center">
+      <div
+        class="rounded-theme border-border bg-bg flex h-[560px] w-full max-w-sm flex-col overflow-hidden border text-sm"
+      >
+        <div
+          class="grid flex-1 content-start gap-4 overflow-y-auto p-4"
+          [id]="id('panel')"
+          role="tabpanel"
+        >
+          @if (tab === "home") {
+            <div>
+              <p class="text-muted text-xs">Main account</p>
+              <p class="num text-3xl font-bold">$8,214.07</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <button
+                type="button"
+                class="rounded-theme bg-surface-2 grid justify-items-center gap-1 py-3"
+              >
+                <icon name="lucide:plus" class="size-4" />Add
+              </button>
+              <button
+                type="button"
+                class="rounded-theme bg-surface-2 grid justify-items-center gap-1 py-3"
+              >
+                <icon name="lucide:arrow-up-right" class="size-4" />Send
+              </button>
+              <button
+                type="button"
+                class="rounded-theme bg-surface-2 grid justify-items-center gap-1 py-3"
+              >
+                <icon name="lucide:repeat" class="size-4" />Exchange
+              </button>
+            </div>
+            <ul class="divide-border divide-y">
+              @for (t of txns; track t.who) {
+                <li class="flex items-center justify-between gap-3 py-2.5">
+                  <span class="min-w-0"
+                    ><b class="block truncate font-medium">{{ t.who }}</b
+                    ><span class="text-muted text-xs">{{ t.when }}</span></span
+                  >
+                  <span class="num flex-none">{{ t.amt }}</span>
+                </li>
+              }
+            </ul>
+          } @else if (tab === "cards") {
+            <div
+              [class]="
+                'rounded-theme text-on-accent grid aspect-[1.6] content-between p-4 ' +
+                (frozen ? 'bg-muted' : 'bg-accent')
+              "
+            >
+              <span class="font-bold">Acme</span>
+              <span class="num tracking-widest">•••• 4242</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              [aria-pressed]="frozen"
+              (click)="frozen = !frozen"
+            >
+              <icon name="lucide:snowflake" class="size-4" />{{
+                frozen ? "Unfreeze card" : "Freeze card"
+              }}
+            </button>
+            <p class="text-muted text-xs">
+              {{
+                frozen
+                  ? "Card frozen: payments are declined until you unfreeze."
+                  : "Spent $412 of your $1,500 monthly limit."
+              }}
+            </p>
+          } @else if (tab === "pay") {
+            <p class="font-semibold">Scheduled</p>
+            <p class="text-muted">Rent · $1,850 on the 1st</p>
+            <p class="text-muted">Gym · $39 on the 4th</p>
+          } @else {
+            <p class="font-semibold">Profile</p>
+            <p class="text-muted">Plan: Standard · Verified</p>
+          }
+        </div>
+        <nav
+          class="border-border bg-surface flex border-t"
+          role="tablist"
+          aria-label="Sections"
+        >
+          @for (t of mobileTabs; track t.id) {
+            <button
+              type="button"
+              role="tab"
+              [aria-selected]="t.id === tab"
+              [aria-controls]="id('panel')"
+              [class]="tabCls(t.id)"
+              (click)="tab = t.id"
+            >
+              @if (t.id === "home") {
+                <icon name="lucide:house" class="size-5" />
+              } @else if (t.id === "cards") {
+                <icon name="lucide:credit-card" class="size-5" />
+              } @else if (t.id === "pay") {
+                <icon name="lucide:arrow-left-right" class="size-5" />
+              } @else {
+                <icon name="lucide:user" class="size-5" />
+              }
+              {{ t.label }}
+            </button>
+          }
+        </nav>
+      </div>
+    </div>
+  } @else if (variant === "groups") {
+    <div [class]="frame">
+      <aside
+        class="border-border bg-surface-2 w-56 flex-none overflow-y-auto border-r p-3 @max-2xl:w-40"
+      >
+        <p class="mb-3 flex items-center gap-2 px-1 font-bold">
+          <i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i>Acme
+        </p>
+        @for (g of navGroups; track g.label) {
+          <div class="mb-2">
+            <button
+              type="button"
+              class="text-muted hover:text-fg flex w-full items-center gap-1 px-1 py-1 text-xs font-medium"
+              [aria-expanded]="folded.includes(g.label) ? 'false' : 'true'"
+              [aria-controls]="id('g' + $index)"
+              (click)="fold(g.label)"
+            >
+              <icon
+                name="lucide:chevron-down"
+                [class]="
+                  'size-3.5 transition-transform ' +
+                  (folded.includes(g.label) ? '-rotate-90' : '')
+                "
+              />{{ g.label }}
+            </button>
+            @if (!folded.includes(g.label)) {
+              <ul [id]="id('g' + $index)" class="grid gap-0.5">
+                @for (i of g.items; track i.label) {
+                  <li>
+                    <button
+                      type="button"
+                      [class]="itemCls(i.label)"
+                      [aria-current]="i.label === item"
+                      (click)="item = i.label"
+                    >
+                      <span class="truncate">{{ i.label }}</span>
+                      @if (i.count) {
+                        <span class="text-muted text-xs">{{ i.count }}</span>
+                      }
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+      </aside>
+      <div class="min-w-0 flex-1">
+        <header
+          class="border-border flex h-14 items-center border-b px-5 @max-md:px-3"
+        >
+          <h2 class="truncate font-semibold">{{ item }}</h2>
+        </header>
+        <ul class="divide-border divide-y">
+          @for (x of issues; track x.key) {
+            <li
+              class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-5 py-3 @max-md:px-3"
+            >
+              <span class="text-muted font-mono text-xs">{{ x.key }}</span>
+              <span class="truncate">{{ x.title }}</span>
+              <span class="text-muted col-start-2 text-xs">{{ x.state }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  } @else if (variant === "feed") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Activity</h2>
+        <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
+          @for (k of feedKinds; track k) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="k === kind"
+              [class]="chip(k === kind)"
+              (click)="kind = k"
+            >
+              {{ k }}
+            </button>
+          }
+        </div>
+      </div>
+      <ol class="border-border grid gap-0 border-l pl-5" data-feed>
+        @for (f of feedShown; track f.text) {
+          <li class="relative py-2.5">
+            <span
+              [class]="
+                'ring-bg absolute top-3.5 -left-[1.6rem] size-2.5 rounded-full ring-4 ' +
+                (f.kind === 'Deploys'
+                  ? 'bg-success'
+                  : f.kind === 'Issues'
+                    ? 'bg-warning'
+                    : 'bg-accent')
+              "
+            ></span>
+            <p>
+              <b class="font-medium">{{ f.who }}</b>
+              <span class="text-muted">{{ f.text }}</span>
+            </p>
+            <p class="text-muted text-xs">{{ f.when }} ago</p>
+          </li>
+        }
+      </ol>
+    </div>
+  } @else if (variant === "empty") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-lg font-semibold">Overview</h2>
+        @if (sample) {
+          <span
+            class="bg-warning-soft text-warning rounded-full px-2 py-0.5 text-xs font-medium"
+            >Sample data</span
+          >
+          <button
+            type="button"
+            class="text-muted hover:text-fg ml-auto text-xs underline"
+            (click)="sample = false"
+          >
+            Clear sample data
+          </button>
+        }
+      </div>
+      @if (sample) {
+        <div class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2">
+          @for (k of kpis; track k.label) {
+            <div [class]="card">
+              <p class="text-muted text-xs">{{ k.label }}</p>
+              <p class="num mt-1 text-xl font-bold">{{ k.value }}</p>
+            </div>
+          }
+        </div>
+        <div [class]="card + ' flex min-h-48 flex-1 items-end gap-1.5'">
+          @for (b of bars; track $index) {
+            <i
+              class="bg-accent/60 flex-1 rounded-t-sm"
+              [style.height]="b + '%'"
+            ></i>
+          }
+        </div>
+      } @else {
+        <div
+          class="rounded-theme border-border grid flex-1 place-items-center border border-dashed p-8 text-center"
+        >
+          <div class="grid max-w-sm justify-items-center gap-3">
+            <span
+              class="bg-accent-soft text-accent grid size-12 place-items-center rounded-full"
+              ><icon name="lucide:chart-column" class="size-6"
+            /></span>
+            <p class="font-semibold">No data yet</p>
+            <p class="text-muted">
+              Connect a source and your numbers show up here within minutes. Or
+              look around first with sample data.
+            </p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button type="button" class="btn btn-primary">
+                Connect a source
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="sample = true"
+              >
+                Explore with sample data
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  } @else if (variant === "alerts") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-lg font-semibold">Production</h2>
+        <span
+          [class]="
+            'rounded-full px-2.5 py-0.5 text-xs font-medium ' +
+            (openAlerts
+              ? 'bg-danger-soft text-danger'
+              : 'bg-success-soft text-success')
+          "
+          aria-live="polite"
+          >{{ openAlerts ? openAlerts + " open alerts" : "All quiet" }}</span
+        >
+      </div>
+      <ul class="grid gap-2">
+        @for (a of alerts; track a.id) {
+          <li [class]="alertCls(a)">
+            @if (a.sev === "critical") {
+              <icon
+                name="lucide:octagon-alert"
+                class="text-danger size-5 flex-none"
+              />
+            } @else {
+              <icon
+                name="lucide:triangle-alert"
+                class="text-warning size-5 flex-none"
+              />
+            }
+            <span class="min-w-0 flex-1">
+              <b class="font-mono text-xs">{{ a.service }}</b>
+              <span class="block">{{ a.text }}</span>
+              <span class="text-muted text-xs">for {{ a.since }}</span>
+            </span>
+            @if (acked.includes(a.id)) {
+              <span class="text-muted inline-flex items-center gap-1 text-xs"
+                ><icon name="lucide:check" class="size-3.5" />Acknowledged</span
+              >
+            } @else {
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="ack(a.id)"
+              >
+                Acknowledge
+              </button>
+            }
+          </li>
+        }
+      </ul>
+      <div
+        class="grid grid-cols-6 gap-2 @max-3xl:grid-cols-3 @max-md:grid-cols-2"
+      >
+        @for (s of services; track s.name) {
+          <div [class]="card + ' p-3'">
+            <p class="truncate font-mono text-xs">{{ s.name }}</p>
+            <p class="num mt-1 font-semibold">{{ s.up }}</p>
+          </div>
+        }
+      </div>
+    </div>
+  } @else if (variant === "goals") {
+    <div [class]="frame + ' flex-col gap-4 p-5 @max-md:p-3'">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Goals</h2>
+        <div
+          class="rounded-theme bg-surface-2 flex gap-0.5 p-0.5"
+          role="radiogroup"
+          aria-label="Quarter"
+        >
+          @for (x of quarters; track x) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="x === q"
+              [class]="seg(x === q)"
+              (click)="q = x"
+            >
+              {{ x }}
+            </button>
+          }
+        </div>
+      </div>
+      <p class="text-muted text-xs">
+        {{ quarterElapsed[q] }}% of {{ q }} elapsed. The tick on each bar marks
+        where you should be by now.
+      </p>
+      <ul class="grid gap-3">
+        @for (g of goals; track g.label) {
+          <li [class]="card + ' grid gap-2'">
+            <div class="flex flex-wrap items-center gap-2">
+              <b class="font-semibold">{{ g.label }}</b>
+              <span [class]="goalBadge(g)">{{ goalState(g) }}</span>
+              <span class="num text-muted ml-auto"
+                >{{ fmt(g, g.actual[q]) }} / {{ fmt(g, g.target) }}</span
+              >
+            </div>
+            <div class="bg-surface-2 relative h-2.5 rounded-full">
+              <i [class]="barCls(g)" [style.width]="goalPct(g) + '%'"></i>
+              @if (!g.lowerIsBetter) {
+                <i
+                  class="bg-fg absolute -top-1 h-4.5 w-0.5"
+                  [style.left]="quarterElapsed[q] + '%'"
+                ></i>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </div>
+  } @else if (variant === "panes") {
+    <div [class]="frame + ' @max-3xl:flex-col'">
+      <div class="flex min-h-80 min-w-0 flex-1">
+        <aside
+          class="bg-surface-2 flex-none overflow-hidden p-2"
+          [style.width]="paneW + 'px'"
+        >
+          <p class="text-muted px-2.5 pb-2 text-xs">Tables</p>
+          @for (t of tables; track t) {
+            <button type="button" [class]="tableCls(t)" (click)="table = t">
+              <icon name="lucide:table-2" class="size-3.5 flex-none" /><span
+                class="truncate"
+                >{{ t }}</span
+              >
+            </button>
+          }
+        </aside>
+        <div
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label="Resize tables panel"
+          aria-valuemin="120"
+          aria-valuemax="280"
+          [aria-valuenow]="paneW"
+          class="bg-border hover:bg-accent focus-visible:bg-accent w-1 flex-none cursor-col-resize touch-none outline-none"
+          (pointerdown)="sepDown($event)"
+          (pointermove)="sepMove($event)"
+          (pointerup)="sepUp()"
+          (keydown)="sepKeys($event)"
+        ></div>
+        <div class="min-w-0 flex-1 overflow-x-auto">
+          <p class="border-border border-b px-4 py-3 font-mono font-semibold">
+            {{ table }}
+          </p>
+          <table class="w-full min-w-72 text-left">
+            <thead class="text-muted text-xs">
+              <tr>
+                <th class="px-4 py-2 font-medium">id</th>
+                <th class="px-4 py-2 font-medium">name</th>
+                <th class="px-4 py-2 font-medium">plan</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of rows; track x.id) {
+                <tr [class]="rowCls(x.id)" (click)="row = x.id">
+                  <td class="num px-4 py-2">{{ x.id }}</td>
+                  <td class="px-4 py-2">
+                    <button
+                      type="button"
+                      class="text-left"
+                      (click)="row = x.id"
+                    >
+                      {{ x.name }}
+                    </button>
+                  </td>
+                  <td class="px-4 py-2">{{ x.plan }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <aside
+        class="border-border grid w-64 flex-none content-start gap-3 border-l p-4 @max-3xl:w-auto @max-3xl:border-t @max-3xl:border-l-0"
+        aria-live="polite"
+      >
+        <p class="text-muted text-xs">Row {{ picked.id }}</p>
+        <p class="font-semibold">{{ picked.name }}</p>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dt class="text-muted">Plan</dt>
+          <dd>{{ picked.plan }}</dd>
+          <dt class="text-muted">MRR</dt>
+          <dd class="num">${{ picked.mrr }}</dd>
+        </dl>
+      </aside>
+    </div>
+  } @else if (variant === "menus") {
+    <div [class]="frame + ' flex-col'" (keydown)="menuKeys($event)">
+      <header
+        class="border-border relative flex h-14 items-center gap-1 border-b px-4 @max-md:px-2"
+      >
+        <span class="mr-3 flex items-center gap-2 font-bold @max-md:mr-1"
+          ><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i
+          ><span class="@max-md:hidden">Acme</span></span
+        >
+        @for (m of menus; track m.id) {
+          <button
+            type="button"
+            [class]="menuBtn(m.id)"
+            [aria-expanded]="m.id === menu ? 'true' : 'false'"
+            [aria-controls]="id('menu')"
+            (click)="toggleMenu(m.id)"
+          >
+            {{ m.label }}<icon name="lucide:chevron-down" class="size-3.5" />
+          </button>
+        }
+        <span
+          class="bg-accent-soft text-accent ml-auto grid size-8 flex-none place-items-center rounded-full text-xs font-bold"
+          >MC</span
+        >
+        @if (shownMenu) {
+          <div
+            [id]="id('menu')"
+            class="border-border bg-bg absolute inset-x-0 top-full z-10 grid grid-cols-4 gap-2 border-b p-4 shadow-lg @max-2xl:grid-cols-2"
+          >
+            @for (i of shownMenu.items; track i) {
+              <a
+                href="#"
+                class="rounded-theme hover:bg-surface-2 grid gap-0.5 p-3"
+                (click)="menu = ''"
+              >
+                <b class="font-medium">{{ i }}</b>
+                <span class="text-muted text-xs"
+                  >{{ shownMenu.label }} · {{ i.toLowerCase() }}</span
+                >
+              </a>
+            }
+          </div>
+        }
+      </header>
+      <div class="grid content-start gap-3 p-5 @max-md:p-3">
+        <h2 class="text-lg font-semibold">Recently deployed</h2>
+        <ul class="divide-border border-border rounded-theme divide-y border">
+          @for (x of recent; track x.name) {
+            <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+              <b class="font-mono font-medium">{{ x.name }}</b>
+              <span class="bg-surface-2 rounded-full px-2 py-0.5 text-xs">{{
+                x.env
+              }}</span>
+              <span class="text-muted ml-auto text-xs">{{ x.when }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  } @else if (variant === "settings") {
+    <div [class]="frame + ' @max-2xl:flex-col'">
+      <nav
+        class="border-border w-52 flex-none border-r p-3 @max-2xl:w-auto @max-2xl:border-r-0 @max-2xl:border-b"
+        aria-label="Settings"
+      >
+        <p class="mb-2 px-3 text-lg font-semibold">Settings</p>
+        <ul class="grid gap-0.5 @max-2xl:flex @max-2xl:overflow-x-auto">
+          @for (s of settingsNav; track s) {
+            <li class="flex-none">
+              <button
+                type="button"
+                [class]="setCls(s)"
+                [aria-current]="s === section ? 'page' : 'false'"
+                (click)="section = s"
+              >
+                {{ s }}
+              </button>
+            </li>
+          }
+        </ul>
+      </nav>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="grid content-start gap-5 p-5 @max-md:p-3">
+          <h2 class="text-lg font-semibold">{{ section }}</h2>
+          @if (section === "General") {
+            <label class="grid max-w-sm gap-1.5">
+              <span class="font-medium">Workspace name</span>
+              <input class="input" [value]="wsName" (input)="onName($event)" />
+            </label>
+            <div class="flex max-w-sm items-center justify-between gap-4">
+              <span
+                ><b class="block font-medium">Weekly digest</b
+                ><span class="text-muted text-xs"
+                  >A Monday email with last week's numbers.</span
+                ></span
+              >
+              <button
+                type="button"
+                role="switch"
+                [aria-checked]="digest"
+                aria-label="Weekly digest"
+                [class]="switchCls(digest)"
+                (click)="toggleDigest()"
+              >
+                <i [class]="knobCls(digest)"></i>
+              </button>
+            </div>
+          } @else {
+            <p class="text-muted">
+              {{ section }} settings live here. Each page saves on its own.
+            </p>
+          }
+        </div>
+        @if (dirty) {
+          <div
+            class="border-border bg-surface mt-auto flex flex-wrap items-center gap-3 border-t px-5 py-3"
+            role="status"
+          >
+            <span class="font-medium">Unsaved changes</span>
+            <span class="flex-1"></span>
+            <button type="button" class="btn btn-secondary" (click)="discard()">
+              Discard
+            </button>
+            <button type="button" class="btn btn-primary" (click)="save()">
+              Save
+            </button>
+          </div>
+        } @else if (savedNote) {
+          <p class="text-success mt-auto px-5 py-3" role="status">Saved.</p>
+        }
+      </div>
+    </div>
+  }
+</section>
