@@ -1,0 +1,188 @@
+<script lang="ts">
+  // Search-first bar, as on ticketing, travel and marketplace sites where people arrive knowing what they want:
+  // the field sits right after the logo and takes the room links would, with recent searches on focus and grouped
+  // suggestions as you type. "/" focuses it from anywhere on the page; arrows move, Enter goes, Escape clears.
+  import {
+    type SearchHit as Hit,
+    searchAll as all,
+    searchRecent as recent,
+  } from "~/data/nav.ts";
+
+  let q = state("");
+  let focused = state(false);
+  let hi = state(0);
+  let went = state("");
+  const hits = derived<Hit[]>(() => {
+    const s = q.trim().toLowerCase();
+    if (!s)
+      return recent.map((label) => ({ group: "Recent", label, meta: "" }));
+    return all.filter((h) => h.label.toLowerCase().includes(s)).slice(0, 7);
+  });
+  const open = derived(() => focused && hits.length > 0);
+  // group header shown before the first hit of each group
+  const head = (i: number) =>
+    i === 0 || hits[i - 1].group !== hits[i].group ? hits[i].group : "";
+  // split a label around the match so it can be bolded
+  const parts = (label: string) => {
+    const s = q.trim().toLowerCase();
+    const at = s ? label.toLowerCase().indexOf(s) : -1;
+    return at < 0
+      ? [label, "", ""]
+      : [
+          label.slice(0, at),
+          label.slice(at, at + s.length),
+          label.slice(at + s.length),
+        ];
+  };
+  const go = (h: Hit, e: Event) => {
+    went = h.label;
+    q = "";
+    focused = false;
+    (
+      (e.currentTarget as HTMLElement)
+        .closest("[data-root]")
+        ?.querySelector("[data-q]") as HTMLElement | null
+    )?.blur();
+  };
+  const onInput = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    hi = 0;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (q) q = "";
+      else (e.target as HTMLElement).blur();
+      return;
+    }
+    if (!open) return;
+    if (e.key === "ArrowDown") hi = (hi + 1) % hits.length;
+    else if (e.key === "ArrowUp") hi = (hi - 1 + hits.length) % hits.length;
+    else if (e.key === "Enter") go(hits[hi], e);
+    else return;
+    e.preventDefault();
+  };
+  // a pointerdown inside the list must not blur the field before the click lands
+  const keep = (e: Event) => e.preventDefault();
+
+  effect(() => {
+    if (typeof window === "undefined") return;
+    const slash = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || t.closest("input, textarea, [contenteditable]"))
+        return;
+      const el = document.querySelector<HTMLInputElement>(
+        "[data-nav-search] [data-q]",
+      );
+      if (!el) return;
+      e.preventDefault();
+      el.focus({ preventScroll: true });
+    };
+    addEventListener("keydown", slash);
+    return () => removeEventListener("keydown", slash);
+  });
+  const wrapCls = derived(() => "relative " + (open ? "min-h-[24rem]" : ""));
+</script>
+
+<div [class]="wrapCls" data-root data-nav-search>
+  <header class="border-border bg-bg relative z-10 border-b">
+    <div class="wrap flex h-16 items-center gap-5 @max-md:gap-3">
+      <a href="#" aria-label="Acme home" class="flex-none"><brand-logo /></a>
+      <div class="relative max-w-lg min-w-0 flex-1">
+        <label
+          class="bg-surface-2 rounded-theme focus-within:ring-accent flex h-10 items-center gap-2 px-3 focus-within:ring-2"
+        >
+          <icon name="lucide:search" class="text-muted size-4 flex-none" />
+          <input
+            class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            placeholder="Artists, teams, venues"
+            role="combobox"
+            aria-label="Search events"
+            aria-autocomplete="list"
+            [aria-expanded]="open"
+            [value]="q"
+            (input)="onInput($event)"
+            (focus)="focused = true"
+            (blur)="focused = false"
+            (keydown)="onKey($event)"
+            data-q
+          />
+          @if (!focused) {
+            <kbd
+              class="border-border text-muted rounded border px-1.5 text-xs @max-md:hidden"
+              >/</kbd
+            >
+          }
+        </label>
+        @if (open) {
+          <ul
+            class="bg-bg border-border rounded-theme absolute inset-x-0 top-full z-20 mt-2 grid max-h-80 overflow-y-auto border p-1 shadow-lg"
+            role="listbox"
+            aria-label="Suggestions"
+            (pointerdown)="keep($event)"
+            data-hits
+          >
+            @for (h of hits; track h.group + h.label) {
+              @if (head($index)) {
+                <li class="eyebrow px-3 pt-2 pb-1" role="presentation">
+                  {{ head($index) }}
+                </li>
+              }
+              <li
+                role="option"
+                [aria-selected]="hi === $index"
+                [class]="
+                  'rounded-theme flex cursor-pointer items-center gap-3 px-3 py-2 text-sm ' +
+                  (hi === $index ? 'bg-surface-2' : '')
+                "
+                (mouseenter)="hi = $index"
+                (click)="go(h, $event)"
+                data-hit
+              >
+                @if (h.group === "Recent") {
+                  <icon
+                    name="lucide:history"
+                    class="text-muted size-4 flex-none"
+                  />
+                } @else if (h.group === "Venues") {
+                  <icon
+                    name="lucide:map-pin"
+                    class="text-muted size-4 flex-none"
+                  />
+                } @else if (h.group === "Categories") {
+                  <icon name="lucide:tag" class="text-muted size-4 flex-none" />
+                } @else {
+                  <icon
+                    name="lucide:ticket"
+                    class="text-muted size-4 flex-none"
+                  />
+                }
+                <span class="min-w-0 flex-1 truncate"
+                  >{{ parts(h.label)[0]
+                  }}<b class="text-accent">{{ parts(h.label)[1] }}</b
+                  >{{ parts(h.label)[2] }}</span
+                >
+                <span class="text-muted text-xs whitespace-nowrap">{{
+                  h.meta
+                }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+      <nav
+        class="text-muted text-step-0 ml-auto flex gap-5 whitespace-nowrap @max-4xl:hidden"
+        aria-label="Main"
+      >
+        <a href="#" class="hover:text-fg">Sports</a>
+        <a href="#" class="hover:text-fg">Music</a>
+        <a href="#" class="hover:text-fg">Comedy</a>
+      </nav>
+      <a href="#" class="btn btn-ghost flex-none @max-md:hidden">Sign in</a>
+    </div>
+    @if (went) {
+      <p class="wrap text-muted pb-2 text-xs" aria-live="polite" data-went>
+        Went to {{ went }}
+      </p>
+    }
+  </header>
+</div>

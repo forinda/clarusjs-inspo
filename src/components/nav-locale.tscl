@@ -1,0 +1,167 @@
+<script lang="ts">
+  // Language and currency switcher in the bar, as on global SaaS and travel sites: one compact "EN · USD" button
+  // opens both choices side by side, each language written in its own name, and the page changes in place
+  // (the links relabel, the price converts) so the choice is confirmed without a reload.
+  import { rove, focusFirst } from "~/lib/menu-keys.ts";
+  import {
+    localeLangs as langs,
+    localeMoney as money,
+    localeBasePrice as BASE,
+  } from "~/data/nav.ts";
+
+  let lang = state(0);
+  let cur = state(0);
+  let open = state(false);
+  const L = derived(() => langs[lang]);
+  const price = derived(
+    () =>
+      money[cur].sym + Math.round(BASE * money[cur].rate).toLocaleString("en"),
+  );
+
+  const root = (e: Event) =>
+    (e.currentTarget as HTMLElement).closest("[data-root]");
+  const toggle = (e: Event) => {
+    const was = open;
+    open = !was;
+    if (!was) focusFirst(root(e), "[data-langs] [aria-checked=true]");
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!open) return;
+    const r = e.currentTarget as HTMLElement;
+    if (e.key === "Escape") {
+      open = false;
+      r.querySelector<HTMLElement>("[data-switch]")?.focus();
+      return;
+    }
+    const t = e.target as HTMLElement;
+    const list = t.closest("[data-langs], [data-money]");
+    if (!list) return;
+    // Left and Right jump between the two columns, keeping the row
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const other = r.querySelector(
+        list.matches("[data-langs]") ? "[data-money]" : "[data-langs]",
+      );
+      other?.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+      return;
+    }
+    rove(e, list);
+  };
+  const opt = (on: boolean) =>
+    "hover:bg-surface-2 rounded-theme flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left text-sm " +
+    (on ? "text-fg font-medium" : "text-muted");
+  const wrapCls = derived(() => "relative " + (open ? "min-h-[19rem]" : ""));
+</script>
+
+<div [class]="wrapCls" (keydown)="onKey($event)" data-root>
+  <header
+    class="border-border bg-bg relative z-10 border-b"
+    [lang]="L.code.toLowerCase()"
+  >
+    <div class="wrap relative flex h-16 items-center gap-6 @max-md:gap-2">
+      <a href="#" aria-label="Acme home" class="flex-none"><brand-logo /></a>
+      <nav
+        class="text-muted text-step-0 flex gap-6 @max-4xl:hidden"
+        aria-label="Main"
+        data-links
+      >
+        @for (l of L.links; track $index) {
+          <a href="#" class="hover:text-fg whitespace-nowrap">{{ l }}</a>
+        }
+      </nav>
+      <span class="chip num ml-auto whitespace-nowrap @max-xl:hidden" data-price
+        >{{ L.from }} {{ price }}/mo</span
+      >
+      <span class="@max-xl:ml-auto">
+        <button
+          type="button"
+          class="btn btn-ghost gap-1.5 px-2.5"
+          [aria-expanded]="open"
+          aria-haspopup="true"
+          [aria-label]="
+            'Language and currency: ' + L.name + ', ' + money[cur].code
+          "
+          (click)="toggle($event)"
+          data-switch
+        >
+          <icon name="lucide:globe" class="size-4" />
+          <span class="num text-sm"
+            >{{ L.code
+            }}<span class="@max-md:hidden"> · {{ money[cur].code }}</span></span
+          >
+          <icon name="lucide:chevron-down" class="size-3.5 @max-md:hidden" />
+        </button>
+        @if (open) {
+          <div
+            class="bg-bg border-border rounded-theme absolute top-full right-[var(--space-5)] z-20 grid w-[22rem] max-w-[calc(100%-2*var(--space-5))] grid-cols-2 gap-2 border p-2 shadow-lg"
+          >
+            <div class="grid content-start gap-0.5">
+              <p class="eyebrow px-2.5 py-1">Language</p>
+              <ul
+                class="grid gap-0.5"
+                role="menu"
+                aria-label="Language"
+                data-langs
+              >
+                @for (l of langs; track l.code) {
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      [aria-checked]="lang === $index"
+                      [class]="opt(lang === $index)"
+                      [lang]="l.code.toLowerCase()"
+                      (click)="lang = $index"
+                      data-item
+                    >
+                      {{ l.name }}
+                      @if (lang === $index) {
+                        <icon
+                          name="lucide:check"
+                          class="text-accent size-4 flex-none"
+                        />
+                      }
+                    </button>
+                  </li>
+                }
+              </ul>
+            </div>
+            <div class="grid content-start gap-0.5">
+              <p class="eyebrow px-2.5 py-1">Currency</p>
+              <ul
+                class="grid gap-0.5"
+                role="menu"
+                aria-label="Currency"
+                data-money
+              >
+                @for (m of money; track m.code) {
+                  <li role="none">
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      [aria-checked]="cur === $index"
+                      [class]="opt(cur === $index)"
+                      (click)="cur = $index"
+                      data-item
+                    >
+                      <span class="num">{{ m.code }}</span>
+                      @if (cur === $index) {
+                        <icon
+                          name="lucide:check"
+                          class="text-accent size-4 flex-none"
+                        />
+                      }
+                    </button>
+                  </li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
+      </span>
+      <a href="#" class="btn btn-primary whitespace-nowrap @max-md:px-3">{{
+        L.cta
+      }}</a>
+    </div>
+  </header>
+</div>

@@ -1,0 +1,168 @@
+<script lang="ts">
+  // Mega menu with a live preview: a short list on the left and a picture of the hovered (or focused) item on the
+  // right, so people see where a link goes before they commit. Arrow keys move the highlight and the preview with
+  // it; Escape closes and returns focus to the trigger.
+  import { pic } from "~/lib/img.ts";
+  import { rove, focusFirst, clickOpen } from "~/lib/menu-keys.ts";
+  import { previewMenus as menus } from "~/data/nav.ts";
+
+  let open = state(-1);
+  let hi = state(0);
+  const cur = derived(() => (open < 0 ? null : menus[open]));
+  const shown = derived(() =>
+    cur ? cur.items[Math.min(hi, cur.items.length - 1)] : null,
+  );
+  const img = (name: string) => pic("nav-prev-" + name, 480, 300);
+
+  const toggle = (e: MouseEvent, i: number) => {
+    open = clickOpen(e, open, i);
+    hi = 0;
+  };
+  const openAt = (e: KeyboardEvent, i: number) => {
+    if (e.key !== "ArrowDown" && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    open = i;
+    hi = 0;
+    focusFirst(
+      (e.currentTarget as HTMLElement).closest("[data-root]"),
+      "[data-panel] [data-item]",
+    );
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const root = e.currentTarget as HTMLElement;
+    if (e.key === "Escape" && open >= 0) {
+      const was = open;
+      open = -1;
+      root.querySelectorAll<HTMLElement>("[data-trigger]")[was]?.focus();
+      return;
+    }
+    if (!(e.target as HTMLElement).matches("[data-panel] [data-item]")) return;
+    const i = rove(e, root.querySelector("[data-panel]"));
+    if (i >= 0) hi = i;
+  };
+  const wrapCls = derived(
+    () =>
+      "relative " + (open >= 0 ? "min-h-[25rem] @max-3xl:min-h-[22rem]" : ""),
+  );
+</script>
+
+<div
+  [class]="wrapCls"
+  (keydown)="onKey($event)"
+  (mouseleave)="open = -1"
+  data-root
+>
+  <header class="border-border bg-bg relative z-10 border-b">
+    <div class="wrap flex h-16 items-center gap-6 @max-md:gap-3">
+      <a href="#" aria-label="Acme home"><brand-logo /></a>
+      <nav class="text-step-0 flex gap-1" aria-label="Main">
+        @for (m of menus; track m.id) {
+          <button
+            type="button"
+            [class]="
+              'rounded-theme flex items-center gap-1 px-3 py-1.5 transition-colors ' +
+              (open === $index
+                ? 'bg-surface-2 text-fg'
+                : 'text-muted hover:text-fg')
+            "
+            [aria-expanded]="open === $index"
+            (mouseenter)="open = $index"
+            (click)="toggle($event, $index)"
+            (keydown)="openAt($event, $index)"
+            data-trigger
+          >
+            {{ m.label }}
+            <icon
+              name="lucide:chevron-down"
+              [class]="
+                'size-4 transition-transform ' +
+                (open === $index ? 'rotate-180' : '')
+              "
+            />
+          </button>
+        }
+        <a
+          href="#"
+          class="text-muted hover:text-fg px-3 py-1.5 @max-3xl:hidden"
+          (mouseenter)="open = -1"
+          >Pricing</a
+        >
+      </nav>
+      <a href="#" class="btn btn-primary ml-auto @max-md:hidden">Start free</a>
+    </div>
+    @if (cur && shown) {
+      <div
+        class="border-border bg-surface absolute inset-x-0 top-full border-b shadow-lg"
+        data-panel
+      >
+        <div
+          class="wrap grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-8 py-6 @max-3xl:grid-cols-[minmax(0,1fr)]"
+        >
+          <ul
+            class="grid content-start gap-1"
+            role="menu"
+            [aria-label]="cur.label"
+          >
+            @for (it of cur.items; track it.name) {
+              <li role="none">
+                <a
+                  href="#"
+                  role="menuitem"
+                  [class]="
+                    'rounded-theme flex gap-3 p-3 transition-colors ' +
+                    (hi === $index ? 'bg-bg shadow-sm' : 'hover:bg-bg')
+                  "
+                  (mouseenter)="hi = $index"
+                  (focus)="hi = $index"
+                  data-item
+                >
+                  <span
+                    class="bg-accent-soft text-accent rounded-theme grid size-9 flex-none place-items-center"
+                  >
+                    {{-- <icon> names resolve at build time (clarusjs #777), hence the chain --}}
+                    @if (it.icon === "layout-dashboard") {
+                      <icon name="lucide:layout-dashboard" />
+                    } @else if (it.icon === "calendar-range") {
+                      <icon name="lucide:calendar-range" />
+                    } @else if (it.icon === "file-text") {
+                      <icon name="lucide:file-text" />
+                    } @else if (it.icon === "bot") {
+                      <icon name="lucide:bot" />
+                    } @else if (it.icon === "megaphone") {
+                      <icon name="lucide:megaphone" />
+                    } @else if (it.icon === "code") {
+                      <icon name="lucide:code" />
+                    } @else {
+                      <icon name="lucide:briefcase" />
+                    }
+                  </span>
+                  <span class="min-w-0 leading-tight">
+                    <b class="text-step-0 block">{{ it.name }}</b>
+                    <span class="text-muted text-sm">{{ it.desc }}</span>
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+          <figure
+            class="grid content-start gap-3 @max-3xl:hidden"
+            aria-live="polite"
+            data-preview
+          >
+            <img
+              [src]="img(shown.name)"
+              alt=""
+              width="480"
+              height="300"
+              class="bg-surface-2 rounded-theme border-border aspect-[16/10] w-full border object-cover"
+            />
+            <figcaption class="grid gap-1">
+              <b class="text-step-1">{{ shown.name }}</b>
+              <span class="text-muted text-sm">{{ shown.blurb }}</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    }
+  </header>
+</div>

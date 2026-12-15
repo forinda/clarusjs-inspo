@@ -1,0 +1,113 @@
+<script lang="ts">
+  // Two tiers, as in code hosts and cloud consoles: a thin global bar says where you are (workspace / project),
+  // and a row of local tabs with counts moves within that project. The tab row is a real tablist: arrows move and
+  // select, Home and End jump, and it scrolls sideways on a phone rather than wrapping.
+  import { rove } from "~/lib/menu-keys.ts";
+  import {
+    subtabsTabs as tabs,
+    subtabsRows as rows,
+    subtabsIssues as issues,
+  } from "~/data/nav.ts";
+
+  let at = state(1);
+  const cur = derived(() => tabs[at]);
+  const lines = derived(() =>
+    cur.id === "code" ? rows : cur.id === "issues" ? issues : [],
+  );
+
+  const onKey = (e: KeyboardEvent) => {
+    const i = rove(e, e.currentTarget as HTMLElement, "[role=tab]", "x");
+    if (i >= 0) at = i;
+  };
+  const tabCls = (on: boolean) =>
+    "relative flex items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full " +
+    (on ? "text-fg font-medium after:bg-accent" : "text-muted hover:text-fg");
+</script>
+
+<div>
+  <header class="border-border bg-bg border-b">
+    <div class="wrap flex h-12 items-center gap-2 text-sm">
+      <a href="#" aria-label="Acme home" class="mr-2 flex-none"
+        ><brand-logo size="sm"
+      /></a>
+      <span class="text-muted @max-md:hidden">northwind</span>
+      <span class="text-muted @max-md:hidden" aria-hidden="true">/</span>
+      <b class="truncate font-medium">storefront-web</b>
+      <span class="chip text-[10px]">Private</span>
+      <div class="ml-auto flex flex-none items-center gap-1">
+        <a href="#" class="btn btn-ghost px-2.5" aria-label="Search"
+          ><icon name="lucide:search" class="size-4"
+        /></a>
+        <a
+          href="#"
+          class="btn btn-ghost px-2.5 @max-md:hidden"
+          aria-label="Inbox"
+          ><icon name="lucide:inbox" class="size-4"
+        /></a>
+        <span
+          class="bg-accent-soft text-accent grid size-7 place-items-center rounded-full text-xs font-semibold"
+          >KO</span
+        >
+      </div>
+    </div>
+    <div class="wrap [scrollbar-width:none] overflow-x-auto">
+      <div
+        class="flex"
+        role="tablist"
+        aria-label="Project"
+        (keydown)="onKey($event)"
+      >
+        @for (t of tabs; track t.id) {
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="at === $index"
+            [tabindex]="at === $index ? 0 : -1"
+            [class]="tabCls(at === $index)"
+            (click)="at = $index"
+          >
+            @if (t.id === "code") {
+              <icon name="lucide:code" class="size-4" />
+            } @else if (t.id === "issues") {
+              <icon name="lucide:circle-dot" class="size-4" />
+            } @else if (t.id === "pulls") {
+              <icon name="lucide:git-pull-request" class="size-4" />
+            } @else if (t.id === "runs") {
+              <icon name="lucide:circle-play" class="size-4" />
+            } @else if (t.id === "insights") {
+              <icon name="lucide:chart-line" class="size-4" />
+            } @else {
+              <icon name="lucide:settings" class="size-4" />
+            }
+            {{ t.label }}
+            @if (t.count) {
+              <span class="bg-surface-2 num rounded-full px-1.5 text-xs">{{
+                t.count
+              }}</span>
+            }
+          </button>
+        }
+      </div>
+    </div>
+  </header>
+  <div
+    class="bg-surface-2/50 border-border border-b"
+    role="tabpanel"
+    [aria-label]="cur.label"
+    data-panel
+  >
+    <div class="wrap grid gap-1 py-4 text-sm">
+      @for (l of lines; track $index) {
+        <p
+          class="text-muted grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2"
+        >
+          <i class="bg-border size-1.5 rounded-full"></i
+          ><span class="truncate">{{ l }}</span>
+        </p>
+      }
+      @if (!lines.length) {
+        <p class="text-muted">{{ cur.label }} for storefront-web.</p>
+      }
+    </div>
+  </div>
+</div>
