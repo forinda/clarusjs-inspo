@@ -335,6 +335,71 @@ export const catalog: Record<
         label: "Tier rows",
         note: "Tiers as aligned rows: four tiers in less height, less detail per tier.",
       },
+      {
+        id: "seats",
+        label: "Seat stepper",
+        note: "One seat count above the tiers turns every card into a team total. Team plans sell on the bill, not the unit price; tiers that cap out grey themselves.",
+      },
+      {
+        id: "builder",
+        label: "Plan builder",
+        note: "Pick a plan unit, set quantities, read a monthly and yearly total. For products billed on several meters at once (sites plus editors).",
+      },
+      {
+        id: "blocks",
+        label: "Volume blocks",
+        note: "Type an estimate, see the blocks you'd buy and the tier row light up. Graduated volume pricing made legible: the table is the price list.",
+      },
+      {
+        id: "credits",
+        label: "Credit top-ups",
+        note: "One-off credit packs priced per 1k, beside a live balance and what it buys. Credit products sell outcomes; the conversion answers how much is enough.",
+      },
+      {
+        id: "quiz",
+        label: "Plan recommender",
+        note: "Three questions pick the plan and say why. Cuts the choice to one answer for buyers who can't map features to needs.",
+      },
+      {
+        id: "addons",
+        label: "Base plan + add-ons",
+        note: "One plan, optional add-ons as switches, an itemised bill that follows. Keeps the tier count low while still selling extras.",
+      },
+      {
+        id: "paywall",
+        label: "Trial paywall",
+        note: "Plan options as one radio list with a single button, beside a dated trial timeline. App paywall pattern: the reminder date answers the fear of being charged.",
+      },
+      {
+        id: "currency",
+        label: "Regional currency",
+        note: "Currency switch with prices set per region (not converted) and their USD equivalent. Parity pricing for markets where list price would shut buyers out.",
+      },
+      {
+        id: "pwyw",
+        label: "Pay what you want",
+        note: "Suggested amounts, a floor, unlock tiers and the creator's share. Anchors on the suggestion while rewarding anyone who pays more.",
+      },
+      {
+        id: "discount",
+        label: "Startup / nonprofit pricing",
+        note: "A program switch reprices the cards and opens an eligibility check by email domain. Publishes the discount instead of hiding it behind sales.",
+      },
+      {
+        id: "carousel",
+        label: "Plan carousel",
+        note: "Swipeable plan cards that open on the featured plan, with a corner ribbon and dots. Mobile-first: one plan at a time beats five squeezed columns.",
+      },
+      {
+        id: "overage",
+        label: "Allowance + overage",
+        note: "Included credits, per-credit overage and a spend cap, with the projected bill and a cheaper-plan hint. Takes the fear out of usage pricing.",
+      },
+      {
+        id: "enterprise",
+        label: "Self-serve + sales split",
+        note: "Self-serve plan beside a validated enterprise form that rejects personal email. Routes big buyers to sales without hiding the price for everyone else.",
+      },
     ],
   },
   testimonials: {

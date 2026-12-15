@@ -1,4 +1,36 @@
 <script lang="ts">
+  import { pic } from "~/lib/img.ts";
+  import {
+    subs,
+    defaultSub,
+    NOW,
+    freemail,
+    seatTiers,
+    sitePlans,
+    EDITOR_PRICE,
+    BLOCK,
+    DEDICATED_IP,
+    blockTiers,
+    packs,
+    creditCosts,
+    START_BALANCE,
+    questions,
+    quizStart,
+    BASE_SEAT,
+    addOns,
+    offers,
+    regions,
+    PWYW_MIN,
+    PWYW_SHARE,
+    suggested,
+    unlocks,
+    programs,
+    starterPlan,
+    CAR_START,
+    ovPlans,
+    ovStart,
+    teamSizes,
+  } from "~/data/pricing.ts";
   const { variant = "three" } = defProps<{ variant?: string }>();
 
   const plans = [
@@ -125,6 +157,396 @@
     "Unlimited seats",
     "Priority support",
   ];
+
+  const subFor = (v: string) => subs[v] ?? defaultSub;
+
+  // ---- Shared by the variants below
+  const usd = (n: number) =>
+    "$" +
+    n.toLocaleString("en-US", {
+      minimumFractionDigits: n % 1 ? 2 : 0,
+      maximumFractionDigits: 2,
+    });
+  const short = (n: number) =>
+    n >= 1e6 ? n / 1e6 + "M" : n >= 1e3 ? n / 1e3 + "k" : String(n);
+  const txt = (e: Event) => (e.target as HTMLInputElement).value;
+  const segCls = (on: boolean) =>
+    "text-step-s rounded-full px-3.5 py-1.5 font-semibold whitespace-nowrap transition-colors " +
+    (on ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg");
+  const pickCls = (on: boolean) =>
+    "rounded-theme grid gap-1 border p-4 text-left transition-colors " +
+    (on ? "border-accent bg-accent-soft" : "border-border hover:border-muted");
+  const switchCls = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors " +
+    (on ? "bg-accent" : "bg-border");
+  const knobCls = (on: boolean) =>
+    "bg-surface absolute size-4 rounded-full shadow transition-all " +
+    (on ? "left-[18px]" : "left-0.5");
+  const pct = (part: number, whole: number) =>
+    "width:" + (whole > 0 ? Math.min(100, (part / whole) * 100) : 0) + "%";
+  const day = (d: number) =>
+    new Date(NOW + d * 864e5).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+  const domainOf = (v: string) => v.trim().toLowerCase().split("@")[1] ?? "";
+
+  // Seats: one stepper drives every card's total.
+  let seats = state(5);
+
+  // Builder: plan units × quantity plus users, with "2 months free" on annual.
+  let bAnnual = state(true);
+  let bPlan = state("Premium");
+  let bSites = state(1);
+  let bUsers = state(3);
+  const build = derived(() => {
+    const plan = sitePlans.find((p) => p.name === bPlan) ?? sitePlans[0];
+    const k = bAnnual ? 10 / 12 : 1;
+    const sites = Math.round(plan.per * bSites * k * 100) / 100;
+    const users = Math.round(EDITOR_PRICE * bUsers * k * 100) / 100;
+    return {
+      plan,
+      sites,
+      users,
+      month: sites + users,
+      year: Math.round((sites + users) * 12),
+    };
+  });
+
+  // Blocks: volume tiers, all units at the tier the total lands in.
+  let sendsRaw = state("400000");
+  let dedicatedIp = state(false);
+  const blocks = derived(() => {
+    const raw = sendsRaw.replace(/[,_\s]/g, "").toLowerCase();
+    const n = raw.endsWith("k")
+      ? +raw.slice(0, -1) * 1e3
+      : raw.endsWith("m")
+        ? +raw.slice(0, -1) * 1e6
+        : +raw;
+    const ip = dedicatedIp ? DEDICATED_IP : 0;
+    if (!raw || !Number.isFinite(n) || n < 0)
+      return {
+        err: raw ? "Enter a number of emails, like 250000 or 2m." : "",
+        count: 0,
+        tier: -1,
+        rate: 0,
+        total: ip,
+      };
+    const count = Math.ceil(n / BLOCK);
+    const tier = count === 0 ? -1 : blockTiers.findIndex((t) => count <= t.to);
+    const rate = tier < 0 ? 0 : blockTiers[tier].rate;
+    return { err: "", count, tier, rate, total: count * rate + ip };
+  });
+
+  // Credits: one-off top-up packs into a balance.
+  let pack = state(2);
+  let balance = state(START_BALANCE);
+  let added = state(0);
+  const per1k = (p: { credits: number; price: number }) =>
+    "$" + (p.price / (p.credits / 1000)).toFixed(2) + " / 1k";
+  const buyPack = () => {
+    const p = packs[pack];
+    balance = balance + p.credits;
+    added = p.credits;
+  };
+  const afford = (c: number, bal: number) =>
+    Math.floor(bal / c).toLocaleString("en-US");
+
+  // Quiz: three answers pick a tier and say why.
+  let answers = state([...quizStart]);
+  const answer = (qi: number, oi: number) => {
+    answers = answers.map((a, i) => (i === qi ? oi : a));
+  };
+  const advice = derived(() => {
+    const [team, sso, vol] = answers;
+    const why: string[] = [];
+    let tier = 0;
+    if (team >= 1 || vol >= 1) tier = 1;
+    if (team >= 1)
+      why.push("Shared dashboards need a paid seat for each teammate.");
+    if (vol >= 1)
+      why.push(
+        vol === 2
+          ? "Over 1M events needs Business volume."
+          : "Up to 1M events fits Pro's allowance.",
+      );
+    if (sso === 1 || vol === 2 || team === 2) tier = Math.max(tier, 2);
+    if (sso === 1) why.push("SSO and audit logs start on Business.");
+    if (team === 3) {
+      tier = 3;
+      why.push("50+ seats get a custom contract and a named contact.");
+    }
+    if (!why.length)
+      why.push("Solo and under 10k events: Free covers it, no card needed.");
+    return { plan: plans[tier], why };
+  });
+
+  // Add-ons: a base plan plus toggles, itemised.
+  let addSeats = state(4);
+  let addOn = state(["ai"]);
+  const toggleAdd = (id: string) => {
+    addOn = addOn.includes(id) ? addOn.filter((x) => x !== id) : [...addOn, id];
+  };
+  const addLines = derived(() => [
+    {
+      label: "Base plan × " + addSeats + " seats",
+      amount: BASE_SEAT * addSeats,
+    },
+    ...addOns
+      .filter((a) => addOn.includes(a.id))
+      .map((a) => ({
+        label: a.name + (a.flat ? "" : " × " + addSeats + " seats"),
+        amount: a.flat ? a.price : a.price * addSeats,
+      })),
+  ]);
+  const addTotal = derived(() => addLines.reduce((s, l) => s + l.amount, 0));
+
+  // Paywall: one choice, one button, and a trial timeline that follows it.
+  let offer = state("annual");
+  const offerKey = (e: KeyboardEvent, i: number) => {
+    const d =
+      e.key === "ArrowDown" || e.key === "ArrowRight"
+        ? 1
+        : e.key === "ArrowUp" || e.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = (i + d + offers.length) % offers.length;
+    offer = offers[next].id;
+    const sib = (e.currentTarget as HTMLElement).parentElement?.children[next];
+    if (sib instanceof HTMLElement) sib.focus({ preventScroll: true });
+  };
+  const timeline = derived(() =>
+    offer === "annual"
+      ? [
+          { when: "Today", what: "Full access starts. Nothing charged." },
+          {
+            when: day(5),
+            what: "We email a reminder two days before the trial ends.",
+          },
+          {
+            when: day(7),
+            what: "$39.99 billed for the year. Cancel before and pay nothing.",
+          },
+        ]
+      : offer === "monthly"
+        ? [
+            { when: "Today", what: "$9.99 billed. Full access starts." },
+            { when: day(31), what: "Renews at $9.99. Cancel any time." },
+          ]
+        : [
+            { when: "Today", what: "$199 billed once." },
+            {
+              when: "Forever",
+              what: "Every future update included. No renewals.",
+            },
+          ],
+  );
+
+  // Currency: prices set per region (not converted), with what they come to in USD.
+  let region = state("USD");
+  const reg = derived(
+    () => regions.find((r) => r.code === region) ?? regions[0],
+  );
+  const money = (n: number, code: string) => {
+    const r = regions.find((x) => x.code === code) ?? regions[0];
+    return new Intl.NumberFormat(r.locale, {
+      style: "currency",
+      currency: r.code,
+      maximumFractionDigits: 0,
+    }).format(n);
+  };
+  const vsUs = (i: number, code: string) => {
+    const r = regions.find((x) => x.code === code) ?? regions[0];
+    const inUsd = r.prices[i] / r.fx;
+    const off = Math.round((1 - inUsd / regions[0].prices[i]) * 100);
+    return (
+      "≈ $" +
+      Math.round(inUsd) +
+      (off > 2 ? " · " + off + "% below US list" : "")
+    );
+  };
+
+  // Pay what you want: suggested amounts, a floor, and tiers that unlock.
+  let payRaw = state("10");
+  const pay = derived(() => {
+    const n = Number(payRaw.replace("$", ""));
+    const ok = payRaw.trim() !== "" && Number.isFinite(n) && n >= PWYW_MIN;
+    return {
+      n: ok ? n : 0,
+      ok,
+      err:
+        payRaw.trim() === ""
+          ? "Enter an amount."
+          : ok
+            ? ""
+            : "The minimum is $" + PWYW_MIN + ".",
+      maker: ok ? Math.round(n * PWYW_SHARE * 100) / 100 : 0,
+      fee: ok ? Math.round(n * (1 - PWYW_SHARE) * 100) / 100 : 0,
+    };
+  });
+  const cover = pic("pricing-typeface", 480, 360);
+
+  // Discounts: a program switch reprices the cards and opens an eligibility check.
+  let program = state("standard");
+  let progEmail = state("");
+  let progMsg = state("");
+  let progOk = state(false);
+  const prog = derived(
+    () => programs.find((p) => p.id === program) ?? programs[0],
+  );
+  const setProgram = (id: string) => {
+    program = id;
+    progMsg = "";
+    progOk = false;
+  };
+  const discounted = (list: number, off: number) =>
+    off >= 100 ? "Free" : usd(Math.round(list * (100 - off)) / 100);
+  const applyProgram = () => {
+    const v = progEmail;
+    const d = domainOf(v);
+    let msg = "";
+    if (!emailOk(v)) msg = "Enter a valid email address.";
+    else if (
+      program === "education" &&
+      !/\.(edu|ac\.[a-z]{2}|edu\.[a-z]{2})$/.test(d)
+    )
+      msg = "Education pricing needs a school address (.edu or .ac.*).";
+    else if (program !== "education" && freemail.includes(d))
+      msg =
+        "Use your " +
+        (program === "startup" ? "company" : "organisation") +
+        " email, not a personal one.";
+    progOk = !msg;
+    progMsg =
+      msg ||
+      "Check your inbox at " +
+        v.trim() +
+        ". Verified accounts see the discount at checkout.";
+  };
+
+  // Carousel: native scroll-snap; buttons and dots scroll the track, scrolling moves the dots.
+  const carPlans = [plans[0], starterPlan, plans[1], plans[2], plans[3]];
+  let slide = state(CAR_START);
+  // Set while a button-driven smooth scroll runs, so the scroll handler doesn't fight it; cleared on scrollend.
+  let steer = -1;
+  const trackOf = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest("[data-carousel]")
+      ?.querySelector<HTMLElement>("[data-track]") ?? null;
+  // Scroll card i to the middle; returns whether the track will actually move.
+  const centre = (t: HTMLElement, i: number, smooth: boolean) => {
+    const card = t.children[i];
+    if (!(card instanceof HTMLElement)) return false;
+    const end = t.scrollWidth - t.clientWidth;
+    const left = Math.max(
+      0,
+      Math.min(end, card.offsetLeft - (t.clientWidth - card.clientWidth) / 2),
+    );
+    if (Math.abs(left - t.scrollLeft) < 1) return false;
+    t.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
+    return true;
+  };
+  const goSlide = (e: Event, i: number) => {
+    const t = trackOf(e);
+    const n = Math.max(0, Math.min(carPlans.length - 1, i));
+    slide = n;
+    if (t) steer = centre(t, n, true) ? n : -1;
+  };
+  const endSteer = () => {
+    steer = -1;
+  };
+  const onTrack = (e: Event) => {
+    if (steer >= 0) return;
+    const t = e.currentTarget as HTMLElement;
+    const mid = t.scrollLeft + t.clientWidth / 2;
+    const gaps = Array.from(t.children, (c) => {
+      const el = c as HTMLElement;
+      return Math.abs(el.offsetLeft + el.clientWidth / 2 - mid);
+    });
+    const best = gaps.indexOf(Math.min(...gaps));
+    if (best !== slide) slide = best;
+  };
+  // Open on the featured plan. No element refs in clarusjs templates, so find untouched tracks once mounted.
+  effect(() => {
+    if (typeof window === "undefined" || variant !== "carousel") return;
+    setTimeout(() =>
+      document
+        .querySelectorAll<HTMLElement>(
+          "[data-carousel] [data-track]:not([data-ready])",
+        )
+        .forEach((t) => {
+          t.dataset.ready = "1";
+          centre(t, CAR_START, false);
+        }),
+    );
+  });
+  const dotCls = (on: boolean) =>
+    "h-2 rounded-full transition-all " +
+    (on ? "bg-accent w-6" : "bg-border hover:bg-muted w-2");
+
+  // Overage: included allowance + per-unit overage, with a spend cap.
+  let ovPlan = state(ovStart.plan);
+  let ovUse = state(ovStart.use);
+  let ovCapRaw = state(ovStart.cap);
+  const costOn = (
+    p: { base: number; inc: number; rate: number },
+    use: number,
+  ) => Math.round((p.base + Math.max(0, use - p.inc) * p.rate) * 100) / 100;
+  const ov = derived(() => {
+    const p = ovPlans[ovPlan];
+    const over = Math.max(0, ovUse - p.inc);
+    const total = costOn(p, ovUse);
+    const cap = ovCapRaw.trim() === "" ? 0 : Number(ovCapRaw);
+    const capErr =
+      !Number.isFinite(cap) || cap < 0
+        ? "Enter a dollar amount."
+        : cap > 0 && cap < p.base
+          ? "A cap can't be below the " + usd(p.base) + " base fee."
+          : "";
+    const capped = !capErr && cap > 0 && total > cap;
+    const stopAt = capped ? p.inc + Math.floor((cap - p.base) / p.rate) : 0;
+    const cheapest = ovPlans.reduce(
+      (b, q) => (costOn(q, ovUse) < costOn(b, ovUse) ? q : b),
+      ovPlans[0],
+    );
+    const save = Math.round((total - costOn(cheapest, ovUse)) * 100) / 100;
+    return {
+      p,
+      over,
+      inUse: Math.min(ovUse, p.inc),
+      bill: capped ? cap : total,
+      total,
+      capErr,
+      capped,
+      stopAt,
+      cheapest,
+      save,
+      overCost: Math.round(over * p.rate * 100) / 100,
+    };
+  });
+
+  // Enterprise: self-serve card beside a validated sales form.
+  let entName = state("");
+  let entEmail = state("");
+  let entSize = state("");
+  let entErr = state<Record<string, string>>({});
+  let entSent = state(false);
+  const sendEnt = () => {
+    const err: Record<string, string> = {};
+    if (!entName.trim()) err.name = "Tell us your name.";
+    if (!emailOk(entEmail)) err.email = "Enter a valid work email.";
+    else if (freemail.includes(domainOf(entEmail)))
+      err.email = "Use a work email, not a personal one.";
+    if (!entSize) err.size = "Pick a team size.";
+    entErr = err;
+    entSent = Object.keys(err).length === 0;
+  };
+  const fieldCls = (bad: boolean) =>
+    "input w-full " + (bad ? "border-danger" : "");
 </script>
 
 <section class="section">
@@ -133,13 +555,7 @@
       <p class="eyebrow">Pricing</p>
       <h2 class="t-h2">Simple pricing that scales with you</h2>
       <p class="muted">
-        {{
-          variant === "slider"
-            ? "Pay for the events you track. Seats are always free."
-            : variant === "single"
-              ? "One plan, everything included. No add-ons, no surprises."
-              : "Priced per seat. Every plan includes unlimited dashboards."
-        }}
+        {{ subFor(variant) }}
       </p>
     </div>
 
@@ -437,6 +853,1141 @@
             >
           </article>
         }
+      </div>
+    } @else if (variant === "seats") {
+      <div class="grid gap-8">
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <span class="font-semibold">Number of seats</span>
+          <pricing-stepper
+            label="Seats"
+            [min]="1"
+            [max]="500"
+            [(value)]="seats"
+          />
+        </div>
+        <div class="grid grid-cols-3 items-stretch gap-4 @max-3xl:grid-cols-1">
+          @for (t of seatTiers; track t.name) {
+            <article
+              [class]="
+                'card flex flex-col gap-3 p-6 transition-opacity ' +
+                (t.name === 'Growth' ? 'border-accent border-2 ' : '') +
+                (seats > t.max ? 'opacity-60' : '')
+              "
+            >
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="t-h3">{{ t.name }}</h3>
+                @if (t.name === "Growth") {
+                  <span class="chip">Most popular</span>
+                }
+              </div>
+              <p class="t-small muted">{{ t.blurb }}</p>
+              <p class="flex items-baseline gap-2" aria-live="polite">
+                <span class="num text-step-5 font-bold tracking-tight">{{
+                  usd(t.per * seats)
+                }}</span>
+                <span class="t-small muted">/ month</span>
+              </p>
+              <p class="t-small muted num">
+                {{ usd(t.per) }} per seat × {{ seats }}
+              </p>
+              @if (seats > t.max) {
+                <p class="text-step-s flex items-center gap-1.5 font-semibold">
+                  <icon name="lucide:info" class="text-warning shrink-0" />
+                  Up to {{ t.max }} seats on {{ t.name }}.
+                </p>
+              }
+              <button
+                type="button"
+                [class]="
+                  t.name === 'Growth' ? 'btn btn-primary' : 'btn btn-ghost'
+                "
+                [disabled]="seats > t.max"
+              >
+                Subscribe
+              </button>
+              <ul class="text-step-0 mt-1 grid gap-2">
+                @for (pt of t.points; track pt) {
+                  <li class="flex items-center gap-2">
+                    <icon name="lucide:check" class="text-accent shrink-0" />
+                    {{ pt }}
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+          <article class="card bg-surface-2 flex flex-col gap-3 p-6">
+            <h3 class="t-h3">Custom</h3>
+            <p class="t-small muted">
+              Over 200 seats, or tokens pooled across teams.
+            </p>
+            <p class="text-step-4 font-bold tracking-tight">Let's talk</p>
+            <a href="#" class="btn btn-ghost">Contact sales</a>
+            <ul class="text-step-0 mt-1 grid gap-2">
+              <li class="flex items-center gap-2">
+                <icon name="lucide:check" class="text-accent shrink-0" />
+                Everything in Growth
+              </li>
+              <li class="flex items-center gap-2">
+                <icon name="lucide:check" class="text-accent shrink-0" />
+                Pooled token bank
+              </li>
+              <li class="flex items-center gap-2">
+                <icon name="lucide:check" class="text-accent shrink-0" />
+                Invoice billing
+              </li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    } @else if (variant === "builder") {
+      <div
+        class="grid grid-cols-[1fr_1.4fr] items-start gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-4">
+          <h3 class="t-h3">How much will it cost?</h3>
+          <p class="muted">
+            Budget for the sites and editors your team needs. Every site
+            includes unlimited readers.
+          </p>
+          <p class="t-small muted">
+            Need custom terms?
+            <a
+              href="#"
+              class="text-accent font-semibold underline-offset-4 hover:underline"
+              >Talk to sales</a
+            >
+          </p>
+          <a href="#" class="btn btn-primary justify-self-start"
+            >Start for free</a
+          >
+        </div>
+        <div class="card grid gap-5 p-6 @max-md:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span class="font-semibold">Pricing calculator</span>
+            <span class="flex items-center gap-2">
+              <button
+                type="button"
+                role="switch"
+                [aria-checked]="bAnnual ? 'true' : 'false'"
+                aria-label="Bill annually"
+                [class]="switchCls(bAnnual)"
+                (click)="bAnnual = !bAnnual"
+              >
+                <span [class]="knobCls(bAnnual)"></span>
+              </button>
+              <span class="text-step-s font-semibold">Annual</span>
+              <span class="chip">2 months free</span>
+            </span>
+          </div>
+          <div class="grid gap-2">
+            <p class="text-step-s muted font-semibold">Site plan</p>
+            <div
+              class="grid grid-cols-2 gap-3 @max-md:grid-cols-1"
+              role="radiogroup"
+              aria-label="Site plan"
+            >
+              @for (sp of sitePlans; track sp.name) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="bPlan === sp.name ? 'true' : 'false'"
+                  [class]="pickCls(bPlan === sp.name)"
+                  (click)="bPlan = sp.name"
+                >
+                  <span class="flex items-baseline justify-between gap-2">
+                    <span class="font-semibold">{{ sp.name }}</span>
+                    <span class="num font-bold"
+                      >{{ usd(sp.per)
+                      }}<span class="t-small muted font-normal">
+                        / site</span
+                      ></span
+                    >
+                  </span>
+                  <span class="t-small muted">{{ sp.note }}</span>
+                </button>
+              }
+            </div>
+          </div>
+          <div class="border-border grid gap-3 border-t pt-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span>Sites on {{ bPlan }}</span>
+              <pricing-stepper
+                label="Sites"
+                [min]="1"
+                [max]="50"
+                [(value)]="bSites"
+              />
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <span>Editors <span class="t-small muted">$12 each</span></span>
+              <pricing-stepper
+                label="Editors"
+                [min]="0"
+                [max]="200"
+                [(value)]="bUsers"
+              />
+            </div>
+          </div>
+          <dl
+            class="bg-surface-2 rounded-theme grid gap-2 p-4"
+            aria-live="polite"
+          >
+            <div class="t-small muted flex justify-between gap-3">
+              <dt>{{ bSites }} × {{ bPlan }}</dt>
+              <dd class="num">{{ usd(build.sites) }}</dd>
+            </div>
+            <div class="t-small muted flex justify-between gap-3">
+              <dt>{{ bUsers }} editors</dt>
+              <dd class="num">{{ usd(build.users) }}</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="font-semibold">Total per month</dt>
+              <dd class="num text-step-3 font-bold">{{ usd(build.month) }}</dd>
+            </div>
+            <div class="t-small muted flex justify-between gap-3">
+              <dt>{{ bAnnual ? "Billed yearly" : "Per year" }}</dt>
+              <dd class="num">{{ usd(build.year) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    } @else if (variant === "blocks") {
+      <div
+        class="card grid grid-cols-[1fr_1.3fr] gap-0 p-0 @max-3xl:grid-cols-1"
+      >
+        <div class="grid content-start gap-5 p-6">
+          <label class="grid gap-2">
+            <span class="font-semibold">Emails you send per month</span>
+            <input
+              class="input text-step-2 num w-full"
+              inputmode="numeric"
+              placeholder="e.g. 400000"
+              [value]="sendsRaw"
+              (input)="sendsRaw = txt($event)"
+              [aria-invalid]="blocks.err ? 'true' : 'false'"
+              aria-describedby="blocks-err"
+            />
+            <span id="blocks-err" class="text-step-s text-danger min-h-5">{{
+              blocks.err
+            }}</span>
+          </label>
+          <label class="flex items-center gap-2.5">
+            <input
+              type="checkbox"
+              class="accent-accent size-4"
+              [checked]="dedicatedIp"
+              (change)="dedicatedIp = !dedicatedIp"
+            />
+            <span class="text-step-0"
+              >Dedicated IP <span class="muted">+$29.95 / month</span></span
+            >
+          </label>
+          <div
+            class="bg-surface-2 rounded-theme grid gap-1 p-4"
+            aria-live="polite"
+          >
+            <p class="t-small muted num">
+              {{ blocks.count }} block{{ blocks.count === 1 ? "" : "s" }} ×
+              {{ usd(blocks.rate) }}{{ dedicatedIp ? " + IP" : "" }}
+            </p>
+            <p class="flex items-baseline gap-2">
+              <span class="num text-step-5 font-bold tracking-tight">{{
+                usd(blocks.total)
+              }}</span>
+              <span class="t-small muted">/ month</span>
+            </p>
+            <a href="#" class="btn btn-primary mt-2 justify-self-start"
+              >Try it free</a
+            >
+          </div>
+        </div>
+        <div
+          class="border-border border-l @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <p class="border-border border-b px-5 py-3 text-center font-semibold">
+            Each block is 25,000 emails
+          </p>
+          <table class="text-step-0 w-full">
+            <thead>
+              <tr class="text-step-s muted text-left">
+                <th class="px-5 py-2 font-semibold">Blocks</th>
+                <th class="px-5 py-2 font-semibold">Emails / month</th>
+                <th class="px-5 py-2 text-right font-semibold">Per block</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of blockTiers; track t.from) {
+                <tr
+                  [class]="
+                    'border-border border-t transition-colors ' +
+                    (blocks.tier === $index
+                      ? 'bg-accent-soft font-semibold'
+                      : '')
+                  "
+                  [aria-current]="blocks.tier === $index ? 'true' : 'false'"
+                >
+                  <td class="num px-5 py-2.5">
+                    {{ t.to > 1e6 ? t.from + "+" : t.from + "–" + t.to }}
+                  </td>
+                  <td class="num px-5 py-2.5">
+                    {{
+                      t.to > 1e6
+                        ? short((t.from - 1) * BLOCK) + "+"
+                        : "up to " + short(t.to * BLOCK)
+                    }}
+                  </td>
+                  <td class="num px-5 py-2.5 text-right">{{ usd(t.rate) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    } @else if (variant === "credits") {
+      <div class="grid gap-6">
+        <div class="card flex flex-wrap items-center justify-between gap-4 p-5">
+          <div class="grid gap-1">
+            <span class="t-small muted">Your balance</span>
+            <span
+              class="num text-step-4 font-bold tracking-tight"
+              aria-live="polite"
+            >
+              {{ balance.toLocaleString("en-US") }} credits
+            </span>
+            {{-- always rendered so buying doesn't shift the layout --}}
+            <span
+              [class]="
+                'text-step-s text-success flex min-h-5 items-center gap-1 font-semibold ' +
+                (added ? '' : 'invisible')
+              "
+            >
+              <icon name="lucide:circle-check" /> Added
+              {{ added.toLocaleString("en-US") }}
+            </span>
+          </div>
+          <dl class="flex flex-wrap gap-x-6 gap-y-2">
+            @for (c of creditCosts; track c.what) {
+              <div class="grid">
+                <dt class="t-small muted">{{ c.what }} · {{ c.credits }} cr</dt>
+                <dd class="num font-semibold">
+                  ≈ {{ afford(c.credits, balance) }}
+                </dd>
+              </div>
+            }
+          </dl>
+        </div>
+        <div
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1"
+          role="radiogroup"
+          aria-label="Credit pack"
+        >
+          @for (p of packs; track p.credits) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="pack === $index ? 'true' : 'false'"
+              [class]="'relative ' + pickCls(pack === $index) + ' gap-3 p-5'"
+              (click)="pack = $index"
+            >
+              @if ($index === 2) {
+                <span class="chip absolute -top-3 left-5">Best value</span>
+              }
+              <span class="grid">
+                <span class="num text-step-4 font-bold tracking-tight">{{
+                  p.credits.toLocaleString("en-US")
+                }}</span>
+                <span class="text-step-s muted tracking-wider uppercase"
+                  >credits</span
+                >
+              </span>
+              <span class="flex items-baseline justify-between gap-2">
+                <span class="num text-step-3 font-bold">{{
+                  usd(p.price)
+                }}</span>
+                <span class="t-small muted num">{{ per1k(p) }}</span>
+              </span>
+            </button>
+          }
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="t-small muted">
+            One-off payment. Credits are valid for 12 months and shared across
+            your team.
+          </p>
+          <button type="button" class="btn btn-primary" (click)="buyPack()">
+            Add {{ packs[pack].credits.toLocaleString("en-US") }} credits ·
+            {{ usd(packs[pack].price) }}
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "quiz") {
+      <div
+        class="grid grid-cols-[1.2fr_1fr] items-start gap-6 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-5">
+          @for (q of questions; track q.n) {
+            <fieldset class="grid gap-2">
+              <legend class="mb-2 font-semibold">
+                {{ q.n + 1 }}. {{ q.q }}
+              </legend>
+              <div class="flex flex-wrap gap-2">
+                @for (o of q.opts; track o) {
+                  <button
+                    type="button"
+                    [aria-pressed]="answers[q.n] === $index ? 'true' : 'false'"
+                    [class]="
+                      'text-step-s rounded-full border px-3.5 py-1.5 font-semibold transition-colors ' +
+                      (answers[q.n] === $index
+                        ? 'border-accent bg-accent text-on-accent'
+                        : 'border-border hover:border-muted')
+                    "
+                    (click)="answer(q.n, $index)"
+                  >
+                    {{ o }}
+                  </button>
+                }
+              </div>
+            </fieldset>
+          }
+        </div>
+        <article
+          class="card border-accent grid gap-3 border-2 p-6"
+          aria-live="polite"
+        >
+          <span class="t-small muted">We'd pick</span>
+          <div class="flex items-baseline justify-between gap-3">
+            <h3 class="t-h2">{{ advice.plan.name }}</h3>
+            <span>
+              <span class="num text-step-3 font-bold">{{
+                advice.plan.price
+              }}</span>
+              <span class="t-small muted block text-right">{{
+                advice.plan.unit
+              }}</span>
+            </span>
+          </div>
+          <ul class="text-step-0 grid gap-2">
+            @for (w of advice.why; track w) {
+              <li class="flex gap-2">
+                <icon
+                  name="lucide:sparkles"
+                  class="text-accent mt-1 shrink-0"
+                />
+                {{ w }}
+              </li>
+            }
+          </ul>
+          <a href="#" class="btn btn-primary">{{ advice.plan.cta }}</a>
+          <p class="t-small muted flex flex-wrap gap-1.5">
+            Other plans:
+            @for (p of plans; track p.name) {
+              @if (p.name !== advice.plan.name) {
+                <a href="#" class="underline underline-offset-4">{{
+                  p.name
+                }}</a>
+              }
+            }
+          </p>
+        </article>
+      </div>
+    } @else if (variant === "addons") {
+      <div
+        class="grid grid-cols-[1.4fr_1fr] items-start gap-6 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-3">
+          <article
+            class="card flex flex-wrap items-center justify-between gap-4 p-5"
+          >
+            <div class="grid gap-1">
+              <h3 class="t-h3">Team plan</h3>
+              <p class="t-small muted">
+                $15 per seat / month. Docs, tasks, chat.
+              </p>
+            </div>
+            <pricing-stepper
+              label="Seats"
+              [min]="1"
+              [max]="100"
+              [(value)]="addSeats"
+            />
+          </article>
+          <p
+            class="text-step-s muted mt-2 font-semibold tracking-wider uppercase"
+          >
+            Add-ons
+          </p>
+          @for (a of addOns; track a.id) {
+            <div
+              [class]="
+                'card flex items-center gap-4 p-4 transition-colors ' +
+                (addOn.includes(a.id) ? 'border-accent' : '')
+              "
+            >
+              <div class="grid min-w-0 flex-1 gap-0.5">
+                <span class="font-semibold">{{ a.name }}</span>
+                <span class="t-small muted">{{ a.blurb }}</span>
+              </div>
+              <span class="num text-step-s shrink-0 text-right">
+                {{ usd(a.price)
+                }}<span class="muted block">{{
+                  a.flat ? "/ month" : "/ seat"
+                }}</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                [aria-checked]="addOn.includes(a.id) ? 'true' : 'false'"
+                [aria-label]="a.name"
+                [class]="switchCls(addOn.includes(a.id))"
+                (click)="toggleAdd(a.id)"
+              >
+                <span [class]="knobCls(addOn.includes(a.id))"></span>
+              </button>
+            </div>
+          }
+        </div>
+        <aside class="card bg-surface-2 sticky top-4 grid gap-3 p-5">
+          <h3 class="font-semibold">Your monthly bill</h3>
+          <ul class="text-step-0 grid gap-2" aria-live="polite">
+            @for (l of addLines; track l.label) {
+              <li class="flex justify-between gap-3">
+                <span class="muted min-w-0">{{ l.label }}</span>
+                <span class="num shrink-0">{{ usd(l.amount) }}</span>
+              </li>
+            }
+          </ul>
+          <p
+            class="border-border flex items-baseline justify-between gap-3 border-t pt-3"
+          >
+            <span class="font-semibold">Total</span>
+            <span class="num text-step-4 font-bold">{{ usd(addTotal) }}</span>
+          </p>
+          <a href="#" class="btn btn-primary">Continue to checkout</a>
+          <p class="t-small muted">
+            Add or remove add-ons any time; changes prorate.
+          </p>
+        </aside>
+      </div>
+    } @else if (variant === "paywall") {
+      <div
+        class="mx-auto grid max-w-[880px] grid-cols-2 items-start gap-8 @max-3xl:grid-cols-1"
+      >
+        <ol class="grid gap-0" aria-label="What happens next">
+          @for (s of timeline; track s.when) {
+            <li
+              class="relative grid grid-cols-[2.5rem_1fr] gap-3 pb-6 last:pb-0"
+            >
+              <span
+                class="bg-accent-soft text-accent relative z-10 grid size-10 place-items-center rounded-full"
+              >
+                <icon name="lucide:calendar-check" />
+              </span>
+              @if ($index < timeline.length - 1) {
+                <span
+                  class="bg-border absolute top-10 bottom-0 left-5 w-px"
+                  aria-hidden="true"
+                ></span>
+              }
+              <span class="grid gap-0.5 pt-1">
+                <span class="font-semibold">{{ s.when }}</span>
+                <span class="t-small muted">{{ s.what }}</span>
+              </span>
+            </li>
+          }
+        </ol>
+        <div class="grid gap-4 @max-3xl:order-first">
+          <div
+            class="card divide-border grid divide-y p-0"
+            role="radiogroup"
+            aria-label="Plan"
+          >
+            @for (o of offers; track o.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="offer === o.id ? 'true' : 'false'"
+                [tabindex]="offer === o.id ? '0' : '-1'"
+                [class]="
+                  'first:rounded-t-theme last:rounded-b-theme flex items-center gap-4 p-4 text-left transition-colors ' +
+                  (offer === o.id ? 'bg-accent-soft' : 'hover:bg-surface-2')
+                "
+                (click)="offer = o.id"
+                (keydown)="offerKey($event, $index)"
+              >
+                <span class="grid min-w-0 flex-1 gap-0.5">
+                  @if (o.badge) {
+                    <span class="chip justify-self-start">{{ o.badge }}</span>
+                  }
+                  <span class="font-semibold"
+                    >{{ o.name }} · {{ o.price }}</span
+                  >
+                  <span class="t-small muted">{{ o.sub }}</span>
+                </span>
+                <span
+                  [class]="
+                    'grid size-6 shrink-0 place-items-center rounded-full border-2 ' +
+                    (offer === o.id
+                      ? 'border-accent bg-accent text-on-accent'
+                      : 'border-border')
+                  "
+                >
+                  @if (offer === o.id) {
+                    <icon name="lucide:check" class="size-3.5" />
+                  }
+                </span>
+              </button>
+            }
+          </div>
+          <a href="#" class="btn btn-primary">
+            {{
+              offer === "annual"
+                ? "Start your 7-day free trial"
+                : offer === "monthly"
+                  ? "Subscribe for $9.99"
+                  : "Buy lifetime access"
+            }}
+          </a>
+          <p class="t-small muted text-center">
+            {{
+              offer === "annual"
+                ? "No payment today. Cancel in settings any time."
+                : offer === "monthly"
+                  ? "Renews monthly. Cancel any time."
+                  : "One payment. No subscription."
+            }}
+          </p>
+        </div>
+      </div>
+    } @else if (variant === "currency") {
+      <div class="grid gap-6">
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <span class="t-small muted">Currency</span>
+          <div
+            class="bg-surface-2 border-border inline-flex flex-wrap rounded-full border p-1"
+            role="group"
+            aria-label="Currency"
+          >
+            @for (r of regions; track r.code) {
+              <button
+                type="button"
+                [class]="segCls(region === r.code)"
+                [aria-pressed]="region === r.code ? 'true' : 'false'"
+                (click)="region = r.code"
+              >
+                {{ r.code }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid grid-cols-3 items-start gap-4 @max-3xl:grid-cols-1">
+          @for (p of plans.slice(0, 3); track p.name) {
+            <article
+              [class]="
+                'card flex flex-col gap-2.5 p-6 ' +
+                (featured(p.name) ? 'border-accent border-2' : '')
+              "
+            >
+              <h3 class="t-h3">{{ p.name }}</h3>
+              <p class="t-small muted">{{ p.blurb }}</p>
+              <p
+                class="flex flex-wrap items-baseline gap-x-2"
+                aria-live="polite"
+              >
+                <span class="num text-step-5 font-bold tracking-tight">{{
+                  money(reg.prices[$index], region)
+                }}</span>
+                <span class="t-small muted">{{
+                  $index === 0 ? "forever" : "per seat / month"
+                }}</span>
+              </p>
+              <p class="t-small muted num min-h-5">
+                {{ $index > 0 && region !== "USD" ? vsUs($index, region) : "" }}
+              </p>
+              <a
+                href="#"
+                [class]="featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost'"
+                >{{ p.cta }}</a
+              >
+            </article>
+          }
+        </div>
+        <p class="t-small muted text-center">
+          {{ reg.tax }} Prices are set per region, not converted at checkout.
+        </p>
+      </div>
+    } @else if (variant === "pwyw") {
+      <article
+        class="card mx-auto grid max-w-[880px] grid-cols-[1fr_1.3fr] gap-0 overflow-hidden p-0 @max-3xl:grid-cols-1"
+      >
+        <div class="bg-surface-2 relative min-h-56">
+          <img
+            [src]="cover"
+            alt=""
+            class="absolute inset-0 size-full object-cover"
+            loading="lazy"
+          />
+        </div>
+        <div class="grid content-start gap-4 p-6">
+          <div class="grid gap-1">
+            <h3 class="t-h3">Kestrel Sans</h3>
+            <p class="t-small muted">
+              A grotesque in 8 weights. Pay what it's worth to you; $10
+              suggested.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            @for (a of suggested; track a) {
+              <button
+                type="button"
+                [aria-pressed]="pay.n === a ? 'true' : 'false'"
+                [class]="
+                  'num rounded-full border px-4 py-1.5 font-semibold transition-colors ' +
+                  (pay.n === a
+                    ? 'border-accent bg-accent text-on-accent'
+                    : 'border-border hover:border-muted')
+                "
+                (click)="payRaw = a + ''"
+              >
+                {{ usd(a) }}
+              </button>
+            }
+            <label class="relative flex items-center">
+              <span class="muted pointer-events-none absolute left-3">$</span>
+              <input
+                class="input num w-28 flex-none pl-6"
+                inputmode="decimal"
+                aria-label="Your price in dollars"
+                [value]="payRaw"
+                (input)="payRaw = txt($event)"
+                [aria-invalid]="pay.err ? 'true' : 'false'"
+              />
+            </label>
+          </div>
+          <p class="text-step-s text-danger min-h-5" aria-live="polite">
+            {{ pay.err }}
+          </p>
+          <ul class="text-step-0 grid gap-2">
+            @for (u of unlocks; track u.at) {
+              <li
+                [class]="
+                  'flex items-center gap-2 transition-opacity ' +
+                  (pay.n >= u.at ? '' : 'opacity-50')
+                "
+              >
+                @if (pay.n >= u.at) {
+                  <icon
+                    name="lucide:circle-check"
+                    class="text-success shrink-0"
+                  />
+                } @else {
+                  <icon name="lucide:lock" class="text-muted shrink-0" />
+                }
+                <span
+                  ><span class="num font-semibold">{{ usd(u.at) }}+</span>
+                  {{ u.what }}</span
+                >
+              </li>
+            }
+          </ul>
+          <div class="grid gap-1.5">
+            <div class="bg-surface-2 flex h-2 overflow-hidden rounded-full">
+              <span class="bg-accent" [style]="pct(90, 100)"></span>
+            </div>
+            <p class="t-small muted num">
+              {{ usd(pay.maker) }} to the designer · {{ usd(pay.fee) }} platform
+              fee
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" [disabled]="!pay.ok">
+            {{ pay.ok ? "Pay " + usd(pay.n) : "Enter an amount" }}
+          </button>
+        </div>
+      </article>
+    } @else if (variant === "discount") {
+      <div class="grid gap-6">
+        <div class="flex justify-center">
+          <div
+            class="bg-surface-2 border-border inline-flex flex-wrap justify-center rounded-full border p-1"
+            role="group"
+            aria-label="Pricing program"
+          >
+            @for (pr of programs; track pr.id) {
+              <button
+                type="button"
+                [class]="segCls(program === pr.id)"
+                [aria-pressed]="program === pr.id ? 'true' : 'false'"
+                (click)="setProgram(pr.id)"
+              >
+                {{ pr.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4 @max-xl:grid-cols-1">
+          @for (p of plans.slice(1, 3); track p.name) {
+            <article class="card flex flex-col gap-2.5 p-6">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="t-h3">{{ p.name }}</h3>
+                @if (prog.off) {
+                  <span class="chip">{{
+                    prog.off >= 100 ? "Free" : prog.off + "% off"
+                  }}</span>
+                }
+              </div>
+              <p
+                class="flex flex-wrap items-baseline gap-x-2"
+                aria-live="polite"
+              >
+                <span class="num text-step-5 font-bold tracking-tight">{{
+                  discounted(monthly[p.name], prog.off)
+                }}</span>
+                @if (prog.off) {
+                  <s class="num muted">{{ p.price }}</s>
+                }
+                <span class="t-small muted">per seat / month</span>
+              </p>
+              <ul class="text-step-0 grid gap-2">
+                @for (pt of p.points; track pt) {
+                  <li class="flex items-center gap-2">
+                    <icon name="lucide:check" class="text-accent shrink-0" />
+                    {{ pt }}
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+        @if (prog.off) {
+          <form
+            class="card bg-surface-2 grid gap-3 p-5"
+            (submit.prevent)="applyProgram()"
+            novalidate
+          >
+            <p class="font-semibold">{{ prog.rule }}</p>
+            <div class="flex gap-2 @max-md:flex-col">
+              <input
+                class="input"
+                type="email"
+                [placeholder]="
+                  program === 'education' ? 'you@school.edu' : 'you@company.com'
+                "
+                aria-label="Email to verify"
+                [value]="progEmail"
+                (input)="progEmail = txt($event)"
+              />
+              <button class="btn btn-primary">Check eligibility</button>
+            </div>
+            <p
+              [class]="
+                'text-step-s min-h-5 ' +
+                (progOk ? 'text-success' : 'text-danger')
+              "
+              aria-live="polite"
+            >
+              {{ progMsg }}
+            </p>
+          </form>
+        }
+      </div>
+    } @else if (variant === "carousel") {
+      <div class="grid gap-5" data-carousel>
+        <div
+          class="relative -mx-2 flex snap-x snap-mandatory [scrollbar-width:none] gap-4 overflow-x-auto px-2 py-3"
+          data-track
+          tabindex="0"
+          aria-label="Plans"
+          (scroll)="onTrack($event)"
+          (scrollend)="endSteer()"
+        >
+          @for (p of carPlans; track p.name) {
+            <article
+              [class]="
+                'card relative flex w-[300px] shrink-0 snap-center flex-col gap-2.5 overflow-hidden p-6 @max-md:w-[82%] ' +
+                (featured(p.name) ? 'border-accent border-2' : '')
+              "
+              [aria-label]="
+                p.name + ', ' + ($index + 1) + ' of ' + carPlans.length
+              "
+            >
+              @if (featured(p.name)) {
+                <span
+                  class="bg-accent text-on-accent text-step-xs absolute top-5 -right-9 w-36 rotate-45 py-1 text-center font-semibold tracking-wide uppercase"
+                >
+                  Popular
+                </span>
+              }
+              <h3 class="t-h3">{{ p.name }}</h3>
+              <p class="t-small muted">{{ p.blurb }}</p>
+              <p>
+                <span class="num text-step-5 font-bold tracking-tight">{{
+                  p.price
+                }}</span>
+                <span class="t-small muted">{{ p.unit }}</span>
+              </p>
+              <a
+                href="#"
+                [class]="featured(p.name) ? 'btn btn-primary' : 'btn btn-ghost'"
+                (focus)="goSlide($event, $index)"
+                >{{ p.cta }}</a
+              >
+              <ul class="text-step-0 mt-2 grid gap-2">
+                @for (pt of p.points; track pt) {
+                  <li class="flex items-center gap-2">
+                    <icon name="lucide:check" class="text-accent shrink-0" />
+                    {{ pt }}
+                  </li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+        <div class="flex items-center justify-center gap-4">
+          <button
+            type="button"
+            class="btn btn-ghost size-9 p-0"
+            aria-label="Previous plan"
+            [disabled]="slide === 0"
+            (click)="goSlide($event, slide - 1)"
+          >
+            <icon name="lucide:chevron-left" />
+          </button>
+          <div class="flex items-center gap-2">
+            @for (p of carPlans; track p.name) {
+              <button
+                type="button"
+                [class]="dotCls(slide === $index)"
+                [aria-label]="'Show ' + p.name"
+                [aria-current]="slide === $index ? 'true' : 'false'"
+                (click)="goSlide($event, $index)"
+              ></button>
+            }
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost size-9 p-0"
+            aria-label="Next plan"
+            [disabled]="slide === carPlans.length - 1"
+            (click)="goSlide($event, slide + 1)"
+          >
+            <icon name="lucide:chevron-right" />
+          </button>
+        </div>
+      </div>
+    } @else if (variant === "overage") {
+      <div
+        class="card grid grid-cols-[1.2fr_1fr] gap-0 p-0 @max-3xl:grid-cols-1"
+      >
+        <div class="grid content-start gap-5 p-6">
+          <div
+            class="bg-surface-2 border-border inline-flex justify-self-start rounded-full border p-1"
+            role="group"
+            aria-label="Plan"
+          >
+            @for (p of ovPlans; track p.name) {
+              <button
+                type="button"
+                [class]="segCls(ovPlan === $index)"
+                [aria-pressed]="ovPlan === $index ? 'true' : 'false'"
+                (click)="ovPlan = $index"
+              >
+                {{ p.name }}
+              </button>
+            }
+          </div>
+          <p class="t-small muted">
+            {{ usd(ov.p.base) }} / month includes
+            {{ ov.p.inc.toLocaleString("en-US") }} credits; then
+            {{ "$" + ov.p.rate.toFixed(3) }} per credit.
+          </p>
+          <div class="grid gap-3">
+            <span class="flex items-baseline justify-between gap-4">
+              <span class="font-semibold">Credits you expect to use</span>
+              <span class="num text-accent text-step-2 font-bold">{{
+                ovUse.toLocaleString("en-US")
+              }}</span>
+            </span>
+            <ui-slider
+              label="Credits per month"
+              [min]="0"
+              [max]="80000"
+              [step]="1000"
+              [(value)]="ovUse"
+            />
+            <div
+              class="bg-surface-2 flex h-2.5 overflow-hidden rounded-full"
+              aria-hidden="true"
+            >
+              <span class="bg-accent" [style]="pct(ov.inUse, ovUse)"></span>
+              <span class="bg-warning" [style]="pct(ov.over, ovUse)"></span>
+            </div>
+            <span class="t-small muted flex flex-wrap gap-x-4">
+              <span class="flex items-center gap-1.5"
+                ><span class="bg-accent size-2 rounded-full"></span
+                >Included</span
+              >
+              <span class="flex items-center gap-1.5"
+                ><span class="bg-warning size-2 rounded-full"></span>Overage
+                {{ ov.over.toLocaleString("en-US") }}</span
+              >
+            </span>
+          </div>
+          <label class="grid gap-1.5">
+            <span class="font-semibold"
+              >Monthly spend cap
+              <span class="t-small muted font-normal">0 for none</span></span
+            >
+            <span class="relative flex items-center">
+              <span class="muted pointer-events-none absolute left-3">$</span>
+              <input
+                class="input num w-32 flex-none pl-6"
+                inputmode="decimal"
+                [value]="ovCapRaw"
+                (input)="ovCapRaw = txt($event)"
+                [aria-invalid]="ov.capErr ? 'true' : 'false'"
+              />
+            </span>
+            <span class="text-step-s text-danger min-h-5">{{ ov.capErr }}</span>
+          </label>
+        </div>
+        <div
+          class="bg-surface-2 border-border grid content-center gap-3 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-live="polite"
+        >
+          <span class="t-small muted">Projected bill on {{ ov.p.name }}</span>
+          <p class="num text-step-6 leading-none font-bold tracking-tight">
+            {{ usd(ov.bill) }}
+          </p>
+          <dl class="t-small grid gap-1">
+            <div class="flex justify-between gap-3">
+              <dt class="muted">Base</dt>
+              <dd class="num">{{ usd(ov.p.base) }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="muted">Overage</dt>
+              <dd class="num">{{ usd(ov.overCost) }}</dd>
+            </div>
+          </dl>
+          @if (ov.capped) {
+            <p class="bg-warning-soft rounded-theme text-step-s flex gap-2 p-3">
+              <icon
+                name="lucide:octagon-pause"
+                class="text-warning mt-0.5 shrink-0"
+              />
+              Your cap stops usage at
+              {{ ov.stopAt.toLocaleString("en-US") }} credits. Raise it or
+              switch plans to keep going.
+            </p>
+          }
+          @if (ov.save > 0) {
+            <p class="bg-success-soft rounded-theme text-step-s flex gap-2 p-3">
+              <icon
+                name="lucide:trending-down"
+                class="text-success mt-0.5 shrink-0"
+              />
+              At this usage {{ ov.cheapest.name }} costs
+              {{ usd(ov.total - ov.save) }}, saving {{ usd(ov.save) }} a month.
+            </p>
+          }
+          <a href="#" class="btn btn-primary">Choose {{ ov.p.name }}</a>
+        </div>
+      </div>
+    } @else if (variant === "enterprise") {
+      <div
+        class="grid grid-cols-[1fr_1.3fr] items-start gap-6 @max-3xl:grid-cols-1"
+      >
+        <article class="card flex flex-col gap-3 p-6">
+          <span class="chip self-start justify-self-start">Self-serve</span>
+          <h3 class="t-h3">Team</h3>
+          <p>
+            <span class="num text-step-5 font-bold tracking-tight">$20</span>
+            <span class="t-small muted">per seat / month</span>
+          </p>
+          <p class="t-small muted">Up to 50 seats, card billing, live today.</p>
+          <a href="#" class="btn btn-ghost">Start free trial</a>
+          <ul class="text-step-0 grid gap-2">
+            @for (pt of plans[2].points; track pt) {
+              <li class="flex items-center gap-2">
+                <icon name="lucide:check" class="text-accent shrink-0" />
+                {{ pt }}
+              </li>
+            }
+          </ul>
+        </article>
+        <article class="card bg-surface-2 grid gap-4 p-6">
+          <div class="grid gap-1">
+            <h3 class="t-h3">Enterprise</h3>
+            <p class="t-small muted">
+              SAML SSO and SCIM, data residency, a 99.9% SLA, invoicing and a
+              named solutions engineer.
+            </p>
+          </div>
+          @if (entSent) {
+            <div
+              class="bg-success-soft rounded-theme grid gap-1 p-4"
+              role="status"
+            >
+              <p class="flex items-center gap-2 font-semibold">
+                <icon name="lucide:circle-check" class="text-success" /> Thanks,
+                {{ entName.trim().split(" ")[0] }}.
+              </p>
+              <p class="t-small">
+                A solutions engineer will reply to {{ entEmail.trim() }} by
+                {{ day(1) }}.
+              </p>
+            </div>
+          } @else {
+            <form class="grid gap-3" (submit.prevent)="sendEnt()" novalidate>
+              <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+                <label class="grid gap-1">
+                  <span class="text-step-s font-semibold">Name</span>
+                  <input
+                    [class]="fieldCls(!!entErr.name)"
+                    autocomplete="name"
+                    [value]="entName"
+                    (input)="entName = txt($event)"
+                    [aria-invalid]="entErr.name ? 'true' : 'false'"
+                  />
+                  <span class="text-step-s text-danger min-h-[1lh]">{{
+                    entErr.name ?? ""
+                  }}</span>
+                </label>
+                <label class="grid gap-1">
+                  <span class="text-step-s font-semibold">Work email</span>
+                  <input
+                    [class]="fieldCls(!!entErr.email)"
+                    type="email"
+                    autocomplete="email"
+                    [value]="entEmail"
+                    (input)="entEmail = txt($event)"
+                    [aria-invalid]="entErr.email ? 'true' : 'false'"
+                  />
+                  <span class="text-step-s text-danger min-h-[1lh]">{{
+                    entErr.email ?? ""
+                  }}</span>
+                </label>
+              </div>
+              <label class="grid gap-1">
+                <span class="text-step-s font-semibold">Team size</span>
+                <select
+                  [class]="fieldCls(!!entErr.size)"
+                  (change)="entSize = txt($event)"
+                  [aria-invalid]="entErr.size ? 'true' : 'false'"
+                >
+                  <option value="">Choose…</option>
+                  @for (z of teamSizes; track z) {
+                    <option>{{ z }}</option>
+                  }
+                </select>
+                <span class="text-step-s text-danger min-h-[1lh]">{{
+                  entErr.size ?? ""
+                }}</span>
+              </label>
+              <button class="btn btn-primary justify-self-start">
+                Talk to sales
+              </button>
+            </form>
+          }
+        </article>
       </div>
     } @else {
       <div
