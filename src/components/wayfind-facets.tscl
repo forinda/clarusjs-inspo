@@ -1,0 +1,95 @@
+<script lang="ts">
+  import { catTrail, appliedFilters } from "~/data/wayfinding.ts";
+  // Category trail plus filter chips (Zalando, REI, ASOS): the crumbs say where you are in the catalogue, the chips
+  // say how you narrowed it, and both widen the results in one tap with the count always in view.
+  let depth = state(catTrail.length - 1);
+  let on = state(appliedFilters.map((f) => f.id));
+  const trail = derived(() => catTrail.slice(0, depth + 1));
+  const chips = derived(() => appliedFilters.filter((f) => on.includes(f.id)));
+  const count = derived(() =>
+    Math.max(
+      1,
+      Math.round(chips.reduce((n, f) => n * f.keep, catTrail[depth].n)),
+    ),
+  );
+  const drop = (id: string) => (on = on.filter((x) => x !== id));
+  const restore = () => (on = appliedFilters.map((f) => f.id));
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl gap-4 border p-5"
+>
+  <nav aria-label="Breadcrumb">
+    <ol class="flex flex-wrap items-center gap-1 text-sm">
+      @for (c of trail; track c.name) {
+        @if ($index > 0) {
+          <li aria-hidden="true" class="text-muted">
+            <icon name="lucide:chevron-right" class="size-3.5" />
+          </li>
+        }
+        <li>
+          @if ($index === trail.length - 1) {
+            <span class="font-semibold" aria-current="page">{{ c.name }}</span>
+          } @else {
+            <button
+              type="button"
+              class="text-muted hover:text-fg underline-offset-2 hover:underline"
+              (click)="depth = $index"
+            >
+              {{ c.name }}
+            </button>
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h3 class="t-h2">{{ catTrail[depth].name }}</h3>
+    <span class="num text-muted text-sm" aria-live="polite" data-count
+      >{{ count }} results</span
+    >
+  </div>
+  <div class="flex flex-wrap items-center gap-2" data-chips>
+    @for (f of chips; track f.id) {
+      <span
+        class="bg-accent-soft flex items-center gap-1 rounded-full py-1 pr-1 pl-3 text-sm"
+      >
+        {{ f.label }}
+        <button
+          type="button"
+          class="hover:bg-accent hover:text-on-accent grid size-5 place-items-center rounded-full"
+          [aria-label]="'Remove ' + f.label"
+          (click)="drop(f.id)"
+        >
+          <icon name="lucide:x" class="size-3" />
+        </button>
+      </span>
+    }
+    @if (chips.length) {
+      <button
+        type="button"
+        class="text-accent text-sm hover:underline"
+        (click)="on = []"
+      >
+        Clear all
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="text-muted text-sm hover:underline"
+        (click)="restore()"
+      >
+        No filters. Restore them
+      </button>
+    }
+  </div>
+  <ul class="grid grid-cols-4 gap-3 @max-md:grid-cols-2">
+    @for (i of [0, 1, 2, 3]; track i) {
+      <li class="grid gap-1.5">
+        <div class="bg-surface-2 rounded-theme aspect-[3/4]"></div>
+        <div class="bg-surface-2 h-2.5 w-3/4 rounded"></div>
+        <div class="bg-surface-2 h-2.5 w-1/3 rounded"></div>
+      </li>
+    }
+  </ul>
+</div>

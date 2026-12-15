@@ -1,0 +1,153 @@
+<script lang="ts">
+  import { files } from "~/data/wayfinding.ts";
+  // Editable path bar (Windows File Explorer, macOS Finder's Go to Folder): crumbs to click, and a click on the
+  // bar's empty end turns it into a text field for pasting or typing a path; a wrong path says so in place.
+  let path = state("/projects/atlas");
+  let editing = state(false);
+  let draft = state("");
+  let err = state("");
+  const parts = derived(() => path.split("/").filter(Boolean));
+  const upTo = (i: number) => "/" + parts.slice(0, i + 1).join("/");
+  const list = derived(() => files[path] ?? []);
+  const open = (name: string) => {
+    if (!name.endsWith("/")) return;
+    path = (path === "/" ? "" : path) + "/" + name.slice(0, -1);
+  };
+  const edit = (e: Event) => {
+    draft = path;
+    err = "";
+    editing = true;
+    const root = (e.currentTarget as HTMLElement).closest("[data-pb-root]");
+    setTimeout(() =>
+      root?.querySelector<HTMLInputElement>("[data-path-input]")?.select(),
+    );
+  };
+  const commit = () => {
+    const p = "/" + draft.trim().split("/").filter(Boolean).join("/");
+    if (!files[p]) {
+      err = "No folder at " + p;
+      return;
+    }
+    path = p;
+    editing = false;
+    err = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") commit();
+    if (e.key === "Escape") {
+      editing = false;
+      err = "";
+    }
+  };
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl border"
+  data-pb-root
+>
+  <div class="border-border flex items-center gap-2 border-b p-2">
+    <button
+      type="button"
+      class="text-muted hover:bg-surface-2 hover:text-fg grid size-8 flex-none place-items-center rounded disabled:opacity-40"
+      [disabled]="path === '/'"
+      aria-label="Up one level"
+      (click)="path = parts.length > 1 ? upTo(parts.length - 2) : '/'"
+    >
+      <icon name="lucide:arrow-up" class="size-4" />
+    </button>
+    @if (editing) {
+      <input
+        class="input flex-1 font-mono text-sm"
+        [value]="draft"
+        (input)="onDraft($event)"
+        (keydown)="onKey($event)"
+        aria-label="Folder path"
+        [aria-invalid]="err ? 'true' : 'false'"
+        data-path-input
+      />
+      <button
+        type="button"
+        class="btn btn-primary flex-none px-3 py-1"
+        (click)="commit()"
+      >
+        Go
+      </button>
+    } @else {
+      <nav
+        aria-label="Folder path"
+        class="border-border bg-surface flex min-w-0 flex-1 items-center rounded border"
+      >
+        <ol class="flex min-w-0 flex-1 items-center overflow-x-auto text-sm">
+          <li class="flex-none">
+            <button
+              type="button"
+              class="hover:bg-surface-2 rounded px-2 py-1"
+              (click)="path = '/'"
+            >
+              <icon name="lucide:hard-drive" class="size-4" /><span
+                class="sr-only"
+                >Root</span
+              >
+            </button>
+          </li>
+          @for (p of parts; track $index) {
+            <li class="text-muted flex-none" aria-hidden="true">
+              <icon name="lucide:chevron-right" class="size-3.5" />
+            </li>
+            <li class="flex-none">
+              @if ($index === parts.length - 1) {
+                <span class="px-2 py-1 font-medium" aria-current="page">{{
+                  p
+                }}</span>
+              } @else {
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 rounded px-2 py-1"
+                  (click)="path = upTo($index)"
+                >
+                  {{ p }}
+                </button>
+              }
+            </li>
+          }
+        </ol>
+        <button
+          type="button"
+          class="text-muted hover:text-fg min-w-10 flex-none self-stretch px-2"
+          aria-label="Edit path"
+          (click)="edit($event)"
+          data-edit
+        >
+          <icon name="lucide:pencil" class="size-3.5" />
+        </button>
+      </nav>
+    }
+  </div>
+  @if (err) {
+    <p class="text-danger bg-danger-soft px-3 py-1.5 text-xs" role="alert">
+      {{ err }}
+    </p>
+  }
+  <ul class="divide-border grid divide-y" data-files>
+    @for (f of list; track f) {
+      <li>
+        @if (f.endsWith("/")) {
+          <button
+            type="button"
+            class="hover:bg-surface-2 flex w-full items-center gap-2 px-4 py-2 text-left text-sm"
+            (click)="open(f)"
+          >
+            <icon name="lucide:folder" class="text-accent size-4" />{{
+              f.slice(0, -1)
+            }}
+          </button>
+        } @else {
+          <span class="flex items-center gap-2 px-4 py-2 text-sm">
+            <icon name="lucide:file" class="text-muted size-4" />{{ f }}
+          </span>
+        }
+      </li>
+    }
+  </ul>
+</div>

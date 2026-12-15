@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { mail, mailTotal, perPage } from "~/data/wayfinding.ts";
+  // Range and arrows (Gmail, Google Drive): no page numbers, just "51–100 of 389" and two arrows in the toolbar.
+  // ponytail: 100 seeded rows repeat to fill 389; a real list would fetch each range.
+  let size = state(25);
+  let start = state(0);
+  const end = derived(() => Math.min(start + size, mailTotal));
+  const rows = derived(() =>
+    Array.from({ length: Math.min(size, 8) }, (_, i) => ({
+      n: start + i + 1,
+      ...mail[(start + i) % mail.length],
+    })).filter((r) => r.n <= mailTotal),
+  );
+  const prev = () => (start = Math.max(0, start - size));
+  const next = () => {
+    if (end < mailTotal) start = start + size;
+  };
+  // a new size keeps the first visible row on screen
+  const onSize = (e: Event) => {
+    size = Number((e.target as HTMLSelectElement).value);
+    start = Math.floor(start / size) * size;
+  };
+  const icon =
+    "grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
+</script>
+
+<div class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl border">
+  <div
+    class="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2"
+  >
+    <b class="flex-1 text-sm">Inbox</b>
+    <label class="text-muted flex items-center gap-1.5 text-xs">
+      Show
+      <select
+        class="border-border bg-surface rounded border px-1.5 py-1 text-xs"
+        [value]="String(size)"
+        (change)="onSize($event)"
+        aria-label="Rows per page"
+      >
+        @for (p of perPage; track p) {
+          <option [value]="String(p)" [selected]="p === size">{{ p }}</option>
+        }
+      </select>
+    </label>
+    <span class="num text-muted text-xs" aria-live="polite" data-range
+      >{{ start + 1 }}–{{ end }} of {{ mailTotal }}</span
+    >
+    <button
+      type="button"
+      [class]="icon"
+      [disabled]="start === 0"
+      aria-label="Newer"
+      (click)="prev()"
+    >
+      <icon name="lucide:chevron-left" class="size-4" />
+    </button>
+    <button
+      type="button"
+      [class]="icon"
+      [disabled]="end >= mailTotal"
+      aria-label="Older"
+      (click)="next()"
+      data-next
+    >
+      <icon name="lucide:chevron-right" class="size-4" />
+    </button>
+  </div>
+  <ul class="divide-border grid divide-y">
+    @for (r of rows; track r.n) {
+      <li
+        class="grid grid-cols-[2.5rem_9rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-sm @max-md:grid-cols-[2.5rem_minmax(0,1fr)_auto]"
+      >
+        <span class="num text-muted text-xs">#{{ r.n }}</span>
+        <b class="truncate @max-md:hidden">{{ r.from }}</b>
+        <span class="text-muted truncate">{{ r.subject }}</span>
+        <span class="num text-muted text-xs">{{ r.day }}</span>
+      </li>
+    }
+  </ul>
+  <p class="text-muted border-border border-t px-3 py-2 text-xs">
+    Showing the first 8 of each range here.
+  </p>
+</div>

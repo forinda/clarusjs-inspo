@@ -1,0 +1,87 @@
+<script lang="ts">
+  import { wiki } from "~/data/wayfinding.ts";
+  // History trail (Notion's back and forward, browser history): on a wiki of cross-links the path you took is
+  // more useful than the hierarchy, so back, forward and the last few pages you visited sit above the page.
+  let stack = state(["Home"]);
+  let at = state(0);
+  const page = derived(() => stack[at]);
+  const recent = derived(() => stack.slice(Math.max(0, at - 3), at + 1));
+  // following a link drops any forward history, like a browser
+  const visit = (name: string) => {
+    stack = [...stack.slice(0, at + 1), name];
+    at = at + 1;
+  };
+  const jump = (name: string) => (at = stack.lastIndexOf(name, at));
+  const icon =
+    "grid size-8 place-items-center rounded text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent";
+</script>
+
+<div class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl border">
+  <div class="border-border flex items-center gap-1 border-b p-2">
+    <button
+      type="button"
+      [class]="icon"
+      [disabled]="at === 0"
+      aria-label="Back"
+      (click)="at = at - 1"
+      data-back
+    >
+      <icon name="lucide:arrow-left" class="size-4" />
+    </button>
+    <button
+      type="button"
+      [class]="icon"
+      [disabled]="at >= stack.length - 1"
+      aria-label="Forward"
+      (click)="at = at + 1"
+      data-fwd
+    >
+      <icon name="lucide:arrow-right" class="size-4" />
+    </button>
+    <nav aria-label="Recently visited" class="min-w-0 flex-1">
+      <ol class="flex min-w-0 items-center gap-1 overflow-x-auto text-sm">
+        @if (at > 3) {
+          <li class="text-muted flex-none px-1">…</li>
+        }
+        @for (r of recent; track $index) {
+          @if ($index > 0) {
+            <li aria-hidden="true" class="text-muted flex-none">
+              <icon name="lucide:chevron-right" class="size-3.5" />
+            </li>
+          }
+          <li class="flex-none">
+            @if ($index === recent.length - 1) {
+              <span class="px-1 font-medium" aria-current="page">{{ r }}</span>
+            } @else {
+              <button
+                type="button"
+                class="text-muted hover:text-fg px-1"
+                (click)="jump(r)"
+              >
+                {{ r }}
+              </button>
+            }
+          </li>
+        }
+      </ol>
+    </nav>
+  </div>
+  <article class="grid gap-3 p-6">
+    <h3 class="t-h2" data-title>{{ page }}</h3>
+    <p class="text-muted">{{ wiki[page].body }}</p>
+    <p class="text-sm">
+      Linked pages:
+      @for (l of wiki[page].links; track l) {
+        <a
+          href="https://wiki.example/page"
+          class="text-accent mr-3 underline underline-offset-2"
+          (click)="visit(l)"
+          >{{ l }}</a
+        >
+      }
+    </p>
+    <p class="text-muted text-xs">
+      Step {{ at + 1 }} of {{ stack.length }} in this session
+    </p>
+  </article>
+</div>

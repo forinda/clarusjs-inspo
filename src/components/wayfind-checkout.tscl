@@ -1,0 +1,131 @@
+<script lang="ts">
+  import { checkoutSteps, shipOptions } from "~/data/wayfinding.ts";
+  // Checkout trail (Shopify checkout): Cart › Information › Shipping › Payment as breadcrumbs where steps you've
+  // done are links back and steps ahead are plain text, so the trail doubles as progress without a stepper.
+  let step = state(1);
+  let email = state("");
+  let err = state("");
+  let ship = state("std");
+  const onEmail = (e: Event) => (email = (e.target as HTMLInputElement).value);
+  const next = () => {
+    if (step === 1 && !/^\S+@\S+\.\S+$/.test(email)) {
+      err = "Enter an email like name@example.com";
+      return;
+    }
+    err = "";
+    step = Math.min(step + 1, checkoutSteps.length - 1);
+  };
+  const crumb = (i: number) =>
+    i === step
+      ? "font-semibold text-fg"
+      : i < step
+        ? "text-accent hover:underline"
+        : "text-muted";
+  const shipLabel = derived(
+    () => shipOptions.find((o) => o.id === ship)?.label ?? "",
+  );
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-xl gap-5 border p-6"
+>
+  <nav aria-label="Checkout steps">
+    <ol class="flex flex-wrap items-center gap-1.5 text-sm">
+      @for (s of checkoutSteps; track s) {
+        @if ($index > 0) {
+          <li aria-hidden="true" class="text-muted">
+            <icon name="lucide:chevron-right" class="size-3.5" />
+          </li>
+        }
+        <li>
+          @if ($index < step) {
+            <button
+              type="button"
+              [class]="crumb($index)"
+              (click)="step = $index"
+            >
+              {{ s }}
+            </button>
+          } @else {
+            <span
+              [class]="crumb($index)"
+              [aria-current]="$index === step ? 'step' : null"
+              >{{ s }}</span
+            >
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+  <div class="grid min-h-52 content-start gap-3">
+    @if (step === 0) {
+      <p class="text-muted text-sm">2 items · $184.00</p>
+    } @else if (step === 1) {
+      <label class="grid gap-1.5 text-sm">
+        <span class="font-medium">Email</span>
+        <input
+          class="input"
+          type="email"
+          [value]="email"
+          (input)="onEmail($event)"
+          placeholder="you@example.com"
+          [aria-invalid]="err ? 'true' : 'false'"
+          data-email
+        />
+        <span class="text-danger min-h-4 text-xs" role="alert">{{ err }}</span>
+      </label>
+    } @else if (step === 2) {
+      <p class="text-muted text-sm">Contact: {{ email }}</p>
+      <fieldset class="grid gap-2">
+        <legend class="mb-1 text-sm font-medium">Shipping method</legend>
+        @for (o of shipOptions; track o.id) {
+          <label
+            class="rounded-theme border-border has-[:checked]:border-accent flex items-center gap-3 border p-3 text-sm"
+          >
+            <input
+              type="radio"
+              name="ship"
+              [checked]="ship === o.id"
+              (change)="ship = o.id"
+            />
+            <span class="flex-1"
+              ><b>{{ o.label }}</b>
+              <span class="text-muted">{{ o.note }}</span></span
+            >
+            <span>{{ o.price }}</span>
+          </label>
+        }
+      </fieldset>
+    } @else {
+      <p class="text-muted text-sm">
+        Contact: {{ email }} · Shipping: {{ shipLabel }}
+      </p>
+      <div class="bg-surface-2 rounded-theme h-20"></div>
+    }
+  </div>
+  <div class="flex items-center justify-between gap-2">
+    @if (step > 0) {
+      <button
+        type="button"
+        class="text-accent flex items-center gap-1 text-sm"
+        (click)="step = step - 1"
+      >
+        <icon name="lucide:chevron-left" class="size-4" />Back
+      </button>
+    } @else {
+      <span></span>
+    }
+    @if (step < checkoutSteps.length - 1) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="next()"
+        data-continue
+      >
+        Continue to {{ checkoutSteps[step + 1].toLowerCase() }}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-primary">Pay now</button>
+    }
+  </div>
+</div>
