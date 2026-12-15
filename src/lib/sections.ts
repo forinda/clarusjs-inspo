@@ -1912,6 +1912,71 @@ export const catalog: Record<
         label: "Import data",
         note: "Drop zone, connectors and sample data so nobody hits a dead end.",
       },
+      {
+        id: "persona",
+        label: "Role & goals survey",
+        note: "Two short questions, role then goals, with the workspace they'll create building up beside them (Notion, ClickUp). Answers visibly change something.",
+      },
+      {
+        id: "invite",
+        label: "Invite teammates",
+        note: "Paste many emails at once; each becomes a chip, bad ones flagged, plus a copyable link and Skip (Slack, Linear). Collaboration is the strongest retention hook.",
+      },
+      {
+        id: "carousel",
+        label: "Intro slides",
+        note: "Three or four paged value slides with dots, arrow keys and Skip, as in Headspace and most mobile first runs. Skip goes straight to the start button.",
+      },
+      {
+        id: "hotspots",
+        label: "Hotspot beacons",
+        note: "Pulsing dots on the real UI, opened in any order with a count of what's explored (Appcues, Intercom). Less pushy than a forced tour.",
+      },
+      {
+        id: "sample",
+        label: "Sample data mode",
+        note: "Ship the dashboard full of labelled sample numbers, with one button to clear them (Stripe test mode, Amplitude demo). Nobody's first screen is empty.",
+      },
+      {
+        id: "workspace",
+        label: "Name your workspace",
+        note: "Name fills the URL, availability checked as you type, a sidebar preview shows the result (Slack, Linear). The URL can still be edited.",
+      },
+      {
+        id: "connect",
+        label: "Install & verify",
+        note: "Platform tabs, a copyable snippet and a Check that listens for the first event (PostHog, Sentry). Setup ends on proof it works, not on hope.",
+      },
+      {
+        id: "profile",
+        label: "About you",
+        note: "Name, role, time zone and avatar colour next to a message as teammates will see it (Slack). The preview explains why each field is asked.",
+      },
+      {
+        id: "goals",
+        label: "Daily goal",
+        note: "Pick a pace and see what it adds up to per week, with a reminder time (Duolingo). A small commitment people choose themselves.",
+      },
+      {
+        id: "launcher",
+        label: "Checklist launcher",
+        note: "A floating pill with a progress ring opens the setup checklist over the app (Intercom, Userpilot). Always reachable, never in the way.",
+      },
+      {
+        id: "quickstart",
+        label: "Developer quickstart",
+        note: "Numbered steps with one language switch for every code block, copy buttons and done marks (Stripe, Vercel docs). Time to first API call is the metric.",
+      },
+      {
+        id: "permissions",
+        label: "Permission pre-prompt",
+        note: "Explain what notifications are for before the browser asks, with Not now and a blocked-state fix (iOS soft ask, Slack). A denied system prompt is hard to undo.",
+      },
+      {
+        id: "success",
+        label: "All set",
+        note: "A recap of what got set up and a choice of where to start, the button following the pick (Asana, Linear). Onboarding ends on a next step, not a dead end.",
+      },
     ],
   },
   changelog: {
