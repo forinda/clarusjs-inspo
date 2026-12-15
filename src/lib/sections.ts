@@ -1872,6 +1872,71 @@ export const catalog: Record<
         label: "Appearance",
         note: "Light/dark/system previews, density and accent swatches.",
       },
+      {
+        id: "search",
+        label: "Searchable settings",
+        note: "One box filters every setting and highlights the match, as in VS Code and macOS System Settings. Long settings pages stop needing a map.",
+      },
+      {
+        id: "inline",
+        label: "Edit in place",
+        note: "Values read as text; Edit opens one row as a form (QuickBooks, Remote). Nothing changes by accident, and Esc backs out.",
+      },
+      {
+        id: "preview",
+        label: "Live preview",
+        note: "Text size, highlight and background beside a sample post that follows them, like X's Display settings. People judge looks by seeing, not by reading labels.",
+      },
+      {
+        id: "sessions",
+        label: "Sessions & devices",
+        note: "Every signed-in device with place and last seen, sign out one or all others (GitHub, Google). The current device is marked and can't be revoked by mistake.",
+      },
+      {
+        id: "keys",
+        label: "API keys",
+        note: "Name a key, see the secret once with a copy button, then only its last four characters (Stripe, OpenAI). Revoke sits on every row.",
+      },
+      {
+        id: "integrations",
+        label: "Integrations",
+        note: "Category chips over connect/disconnect cards with a live connected count, as in Linear and Notion. Status sits beside the action that changes it.",
+      },
+      {
+        id: "drill",
+        label: "Drill-down list",
+        note: "iOS Settings pattern: a grouped list opens one screen at a time with Back in the header. Fits a phone width and keeps each screen short.",
+      },
+      {
+        id: "shortcuts",
+        label: "Shortcut recorder",
+        note: "Click a binding and press the new keys; clashes are flagged on the spot (VS Code, Linear). Reset brings the defaults back.",
+      },
+      {
+        id: "export",
+        label: "Export your data",
+        note: "Pick parts with their sizes, see the total, choose a format, then request (Google Takeout, Slack). Progress and a ready state follow in place.",
+      },
+      {
+        id: "locale",
+        label: "Language & region",
+        note: "Time zone, date and time format and week start beside a sample date that updates, as in Todoist and Google Calendar. Format codes alone are hard to read.",
+      },
+      {
+        id: "plans",
+        label: "Change plan",
+        note: "Cycle toggle, plan radios and the prorated amount due today before Confirm, like the Stripe customer portal. No surprise on the next invoice.",
+      },
+      {
+        id: "profile",
+        label: "Profile with checks",
+        note: "Username availability and format checked as you type, bio counter and an initials avatar (GitHub, Vercel). Save stays off until the handle is valid.",
+      },
+      {
+        id: "cards",
+        label: "Per-card save",
+        note: "Each setting is its own card with a hint footer and a Save that wakes only on change, as in Vercel's project settings. One change never drags others along.",
+      },
     ],
   },
   onboarding: {

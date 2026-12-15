@@ -1,0 +1,1425 @@
+<script lang="ts">
+  import {
+    searchable,
+    inlineRows,
+    textSizes,
+    backgrounds,
+    samplePost,
+    sessions,
+    apiKeys,
+    freshKeys,
+    integrationCats,
+    integrations,
+    drillRoot,
+    drillDetail,
+    shortcuts,
+    exportParts,
+    exportFormats,
+    languages,
+    timeZones,
+    tzOffset,
+    sampleNow,
+    dateFormats,
+    weekDays,
+    planTiers,
+    currentPlan,
+    daysLeft,
+    periodDays,
+    takenHandles,
+    bioMax,
+    avatarTints,
+    cardSettings,
+  } from "~/data/settings.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { copyText } from "~/lib/copy.ts";
+  const { variant = "search" } = defProps<{ variant?: string }>();
+
+  const frame =
+    "rounded-theme border-border bg-bg text-step-0 overflow-hidden border";
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const track = (on: boolean) =>
+    "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 " +
+    (on ? "bg-accent" : "bg-border");
+  const knob = (on: boolean) =>
+    "absolute left-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200 " +
+    (on ? "translate-x-4" : "translate-x-0");
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const seg = (on: boolean) =>
+    "rounded-theme px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "bg-surface text-fg font-medium shadow-sm"
+      : "text-muted hover:text-fg");
+
+  // search: one box filters every setting, matches highlighted
+  let sq = state("");
+  let sOn = state<string[]>(searchable.filter((s) => s.on).map((s) => s.label));
+  const sHits = derived(() => {
+    const t = sq.trim().toLowerCase();
+    return t
+      ? searchable.filter((s) =>
+          (s.label + " " + s.hint + " " + s.group).toLowerCase().includes(t),
+        )
+      : searchable;
+  });
+  const sGroups = derived(() => [...new Set(sHits.map((s) => s.group))]);
+  const inGroup = (g: string) => sHits.filter((s) => s.group === g);
+  const flipS = (l: string) =>
+    (sOn = sOn.includes(l) ? sOn.filter((x) => x !== l) : [...sOn, l]);
+  const parts = (text: string) => {
+    const t = sq.trim().toLowerCase();
+    const at = t ? text.toLowerCase().indexOf(t) : -1;
+    return at < 0
+      ? [text, "", ""]
+      : [
+          text.slice(0, at),
+          text.slice(at, at + t.length),
+          text.slice(at + t.length),
+        ];
+  };
+
+  // inline: read-only rows, one opens into a form at a time
+  let rows = state(inlineRows.map((r) => ({ ...r })));
+  let editing = state("");
+  let draft = state("");
+  const startEdit = (k: string) => {
+    editing = k;
+    draft = rows.find((r) => r.key === k)?.value ?? "";
+  };
+  const saveRow = () => {
+    rows = rows.map((r) =>
+      r.key === editing ? { ...r, value: draft.trim() || r.value } : r,
+    );
+    editing = "";
+  };
+  const escRow = (e: KeyboardEvent) => {
+    if (e.key === "Escape") editing = "";
+  };
+
+  // preview: display controls next to a sample that follows them
+  let size = state(2);
+  let tint = state(0);
+  let bgSel = state("Default");
+  const tints = [
+    "text-accent",
+    "text-accent-2",
+    "text-accent-3",
+    "text-accent-4",
+  ];
+  const dots = ["bg-accent", "bg-accent-2", "bg-accent-3", "bg-accent-4"];
+  const previewBg = (b: string) =>
+    b === "Dim"
+      ? "bg-surface-2 text-fg"
+      : b === "Contrast"
+        ? "bg-fg text-bg"
+        : "bg-surface text-fg";
+  const sizeDot = (i: number) =>
+    "relative z-10 grid size-6 place-items-center rounded-full border-2 transition-colors " +
+    (i <= size ? "border-accent bg-accent" : "border-border bg-surface");
+  const bgCls = (b: string) =>
+    "rounded-theme border px-3 py-3 text-sm font-medium transition-colors " +
+    previewBg(b) +
+    (b === bgSel ? " border-accent ring-1 ring-accent" : " border-border");
+  const swatch = (i: number) =>
+    "grid size-8 place-items-center rounded-full text-white " +
+    dots[i] +
+    (i === tint ? " ring-2 ring-offset-2 ring-offset-bg ring-fg" : "");
+
+  // sessions: revoke one or all the others
+  let live = state(sessions.map((s) => s.id));
+  const liveSessions = derived(() =>
+    sessions.filter((s) => live.includes(s.id)),
+  );
+  const otherCount = derived(
+    () => liveSessions.filter((s) => !s.current).length,
+  );
+  const revokeS = (id: string) => (live = live.filter((x) => x !== id));
+  const revokeOthers = () =>
+    (live = sessions.filter((s) => s.current).map((s) => s.id));
+
+  // keys: create shows the secret once; list shows only the tail
+  let keys = state(apiKeys.map((k) => ({ ...k })));
+  let keyName = state("");
+  let keyErr = state(false);
+  let made = state(0);
+  let shown = state("");
+  let copiedK = state(false);
+  const createKey = () => {
+    const name = keyName.trim();
+    keyErr = !name;
+    if (!name) return;
+    const secret = freshKeys[made % freshKeys.length];
+    made = made + 1;
+    keys = [
+      { name, tail: secret.slice(-4), created: "Dec 15, 2026", used: "Never" },
+      ...keys,
+    ];
+    shown = secret;
+    copiedK = false;
+    keyName = "";
+  };
+  const copyKey = async () => (copiedK = await copyText(shown));
+  const revokeKey = (tail: string) =>
+    (keys = keys.filter((k) => k.tail !== tail));
+
+  // integrations: filter by category, connect or disconnect
+  let cat = state("All");
+  let conn = state(integrations.filter((i) => i.on).map((i) => i.id));
+  const shownApps = derived(() =>
+    cat === "All" ? integrations : integrations.filter((i) => i.cat === cat),
+  );
+  const flipApp = (id: string) =>
+    (conn = conn.includes(id) ? conn.filter((x) => x !== id) : [...conn, id]);
+
+  // drill: one screen at a time with a back button
+  let at = state("");
+  let dOn = state<string[]>(
+    Object.entries(drillDetail).flatMap(([id, list]) =>
+      list.filter((x) => x.on).map((x) => id + "|" + x.label),
+    ),
+  );
+  const flipD = (k: string) =>
+    (dOn = dOn.includes(k) ? dOn.filter((x) => x !== k) : [...dOn, k]);
+  const atLabel = derived(
+    () => drillRoot.find((r) => r.id === at)?.label ?? "Settings",
+  );
+  const atRows = derived(() => drillDetail[at] ?? []);
+
+  // shortcuts: record a new combo, warn on clashes
+  const defaults = Object.fromEntries(shortcuts.map((s) => [s.id, s.keys]));
+  let binds = state<Record<string, string>>({ ...defaults });
+  let rec = state("");
+  const combo = (e: KeyboardEvent) => {
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return "";
+    const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+    return [
+      e.ctrlKey && "Ctrl",
+      e.altKey && "Alt",
+      e.shiftKey && "Shift",
+      e.metaKey && "Cmd",
+      k,
+    ]
+      .filter(Boolean)
+      .join("+");
+  };
+  const onRec = (e: KeyboardEvent, id: string) => {
+    if (rec !== id) return;
+    e.preventDefault();
+    if (e.key === "Escape") {
+      rec = "";
+      return;
+    }
+    const c = combo(e);
+    if (!c) return;
+    binds = { ...binds, [id]: c };
+    rec = "";
+  };
+  const stopRec = (id: string) => {
+    if (rec === id) rec = "";
+  };
+  const keysOf = (id: string) => binds[id].split(/[+ ]/);
+  const clash = (id: string) =>
+    shortcuts.find((s) => s.id !== id && binds[s.id] === binds[id])?.label ??
+    "";
+  const changedBinds = derived(() =>
+    shortcuts.some((s) => binds[s.id] !== defaults[s.id]),
+  );
+
+  // export: pick parts, see the size, request (simulated)
+  let picks = state(
+    exportParts.filter((p) => p.id !== "files").map((p) => p.id),
+  );
+  let fmt = state("JSON");
+  let phase = state("idle");
+  let pct = state(0);
+  const totalMb = derived(() =>
+    exportParts
+      .filter((p) => picks.includes(p.id))
+      .reduce((a, p) => a + p.mb, 0),
+  );
+  const fmtMb = (mb: number) =>
+    mb >= 1000 ? (mb / 1000).toFixed(1) + " GB" : mb + " MB";
+  const flipPick = (id: string) => {
+    picks = picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id];
+    phase = "idle";
+  };
+  // ponytail: simulated progress in 25% ticks; a real export polls a job endpoint
+  const requestExport = () => {
+    phase = "working";
+    pct = 0;
+    const tick = () => {
+      pct = Math.min(100, pct + 25);
+      if (pct < 100) setTimeout(tick, 200);
+      else phase = "ready";
+    };
+    setTimeout(tick, 200);
+  };
+  const pctW = derived(() => "width:" + pct + "%");
+
+  // locale: a fixed moment rendered in the chosen formats
+  let lang = state(languages[0]);
+  let tz = state(timeZones[0]);
+  let df = state(dateFormats[0]);
+  let h24 = state(true);
+  let wk = state("Mon");
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const sample = derived(() => {
+    const { y, m, d, min } = sampleNow;
+    const h = sampleNow.h + tzOffset[tz];
+    const date =
+      df === "DD/MM/YYYY"
+        ? p2(d) + "/" + p2(m) + "/" + y
+        : df === "MM/DD/YYYY"
+          ? p2(m) + "/" + p2(d) + "/" + y
+          : y + "-" + p2(m) + "-" + p2(d);
+    const time = h24
+      ? p2(h) + ":" + p2(min)
+      : (h % 12 || 12) + ":" + p2(min) + (h < 12 ? " AM" : " PM");
+    return date + " · " + time;
+  });
+  // 15 Dec 2026 is a Tuesday: the week runs 14–20 from Monday, 13–19 from Sunday
+  const weekCells = derived(() => {
+    const names = wk === "Mon" ? weekDays : ["Sun", ...weekDays.slice(0, 6)];
+    const first = wk === "Mon" ? 14 : 13;
+    return names.map((n, i) => ({ n, d: first + i }));
+  });
+  const dayCls = (d: number) =>
+    "grid gap-1 rounded-theme py-2 text-center " +
+    (d === sampleNow.d ? "bg-accent text-on-accent" : "bg-surface");
+
+  // plans: monthly or yearly, prorated against the current plan
+  let cycle = state("monthly");
+  let chosen = state(currentPlan);
+  let switched = state("");
+  const cur = planTiers.find((p) => p.id === currentPlan) ?? planTiers[0];
+  const priceOf = (m: number) => (cycle === "yearly" ? m * 10 : m);
+  const chosenPlan = derived(
+    () => planTiers.find((p) => p.id === chosen) ?? cur,
+  );
+  const due = derived(() =>
+    cycle === "yearly"
+      ? chosenPlan.monthly * 10 - (cur.monthly * daysLeft) / periodDays
+      : ((chosenPlan.monthly - cur.monthly) * daysLeft) / periodDays,
+  );
+  const money = (n: number) => "$" + Math.abs(n).toFixed(2);
+  const sameAsNow = derived(
+    () => chosen === currentPlan && cycle === "monthly",
+  );
+  const planCls = (id: string) =>
+    "rounded-theme grid gap-1 border bg-surface p-4 text-left transition-colors " +
+    (id === chosen
+      ? "border-accent ring-1 ring-accent"
+      : "border-border hover:border-muted");
+  const pickPlan = (id: string) => {
+    chosen = id;
+    switched = "";
+  };
+  const pickCycle = (c: string) => {
+    cycle = c;
+    switched = "";
+  };
+  const confirmPlan = () => (switched = chosenPlan.name + ", " + cycle);
+
+  // profile: live username checks and a bio counter
+  let pname = state("Maya Reyes");
+  let handle = state("maya-reyes");
+  let bio = state("");
+  let tintI = state(0);
+  let profSaved = state(false);
+  const handleMsg = derived(() => {
+    const h = handle.trim().toLowerCase();
+    if (!h) return { ok: false, text: "Pick a username." };
+    if (!/^[a-z0-9-]{3,20}$/.test(h))
+      return { ok: false, text: "Use 3–20 letters, numbers or dashes." };
+    if (takenHandles.includes(h))
+      return { ok: false, text: "@" + h + " is taken." };
+    return { ok: true, text: "@" + h + " is available." };
+  });
+  const msgCls = derived(
+    () =>
+      "flex items-center gap-1.5 text-xs " +
+      (handleMsg.ok ? "text-success" : "text-danger"),
+  );
+  const tintBtn = (i: number) =>
+    "grid size-7 place-items-center rounded-full text-[10px] font-bold " +
+    avatarTints[i] +
+    (i === tintI ? " ring-2 ring-fg ring-offset-2 ring-offset-bg" : "");
+
+  // cards: each card saves on its own
+  const firstVals = Object.fromEntries(
+    cardSettings.map((c) => [c.id, c.value]),
+  );
+  let cardVals = state<Record<string, string>>({ ...firstVals });
+  let savedVals = state<Record<string, string>>({ ...firstVals });
+  let justSaved = state("");
+  const setCard = (id: string, v: string) => {
+    cardVals = { ...cardVals, [id]: v };
+    justSaved = "";
+  };
+  const saveCard = (id: string) => {
+    savedVals = { ...savedVals, [id]: cardVals[id] };
+    justSaved = id;
+  };
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap">
+    @if (variant === "search") {
+      <div [class]="frame + ' mx-auto max-w-2xl'">
+        <div class="border-border border-b p-4">
+          <label
+            class="rounded-theme border-border bg-surface flex items-center gap-2 border px-3"
+          >
+            <icon name="lucide:search" class="text-muted size-4 flex-none" />
+            <span class="sr-only">Search settings</span>
+            <input
+              class="min-w-0 flex-1 bg-transparent py-2.5 outline-none"
+              placeholder="Search settings"
+              [value]="sq"
+              (input)="sq = val($event)"
+            />
+            @if (sq) {
+              <button
+                type="button"
+                class="text-muted hover:text-fg text-xs"
+                (click)="sq = ''"
+              >
+                Clear
+              </button>
+            }
+          </label>
+          <p class="text-muted mt-2 text-xs" aria-live="polite">
+            {{ sHits.length }} setting{{ sHits.length === 1 ? "" : "s" }}
+          </p>
+        </div>
+        <div class="max-h-[440px] overflow-y-auto px-4 pb-4">
+          @for (g of sGroups; track g) {
+            <p
+              class="text-muted pt-4 pb-1 text-xs font-semibold tracking-wide uppercase"
+            >
+              {{ g }}
+            </p>
+            <ul class="divide-border divide-y">
+              @for (s of inGroup(g); track s.label) {
+                <li class="flex items-center justify-between gap-4 py-3">
+                  <span class="grid min-w-0">
+                    <span class="text-sm font-medium"
+                      >{{ parts(s.label)[0]
+                      }}<mark class="bg-accent-soft text-fg rounded-sm">{{
+                        parts(s.label)[1]
+                      }}</mark
+                      >{{ parts(s.label)[2] }}</span
+                    >
+                    <span class="text-muted text-xs">{{ s.hint }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    [aria-checked]="String(sOn.includes(s.label))"
+                    [aria-label]="s.label"
+                    [class]="track(sOn.includes(s.label))"
+                    (click)="flipS(s.label)"
+                  >
+                    <span [class]="knob(sOn.includes(s.label))"></span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          @if (!sHits.length) {
+            <div class="grid place-items-center gap-2 py-12 text-center">
+              <icon name="lucide:search-x" class="text-muted size-6" />
+              <p class="text-sm">No settings match “{{ sq }}”.</p>
+              <button
+                type="button"
+                class="btn btn-ghost text-sm"
+                (click)="sq = ''"
+              >
+                Clear search
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (variant === "inline") {
+      <div [class]="frame + ' mx-auto max-w-3xl'">
+        <header class="border-border border-b px-6 py-5">
+          <h2 class="text-lg font-semibold">Personal details</h2>
+          <p class="text-muted text-sm">Edit one detail at a time.</p>
+        </header>
+        <ul class="divide-border divide-y px-6">
+          @for (r of rows; track r.key) {
+            <li class="py-4">
+              @if (editing === r.key) {
+                <form
+                  class="grid gap-3"
+                  (submit.prevent)="saveRow()"
+                  (keydown)="escRow($event)"
+                >
+                  <label class="grid gap-1.5">
+                    <span class="text-sm font-medium">{{ r.label }}</span>
+                    <input
+                      class="input"
+                      [value]="draft"
+                      (input)="draft = val($event)"
+                    />
+                  </label>
+                  <div class="flex gap-2">
+                    <button type="submit" class="btn btn-primary">Save</button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost"
+                      (click)="editing = ''"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              } @else {
+                <div
+                  class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-4 @max-md:grid-cols-[minmax(0,1fr)_auto] @max-md:gap-1"
+                >
+                  <span class="text-muted text-sm">{{ r.label }}</span>
+                  <span class="truncate text-sm font-medium @max-md:order-3">{{
+                    r.value
+                  }}</span>
+                  <button
+                    type="button"
+                    class="text-accent inline-flex items-center gap-1 text-sm font-medium"
+                    [aria-label]="'Edit ' + r.label"
+                    (click)="startEdit(r.key)"
+                  >
+                    <icon name="lucide:pencil" class="size-3.5" /> Edit
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "preview") {
+      <div
+        [class]="
+          frame +
+          ' grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @max-3xl:grid-cols-1'
+        "
+      >
+        <div class="grid content-start gap-6 p-6">
+          <div>
+            <h2 class="text-lg font-semibold">Display</h2>
+            <p class="text-muted text-sm">
+              Changes apply to this browser right away.
+            </p>
+          </div>
+          <div class="grid gap-3">
+            <p class="text-sm font-medium">
+              Text size <span class="text-muted">{{ textSizes[size] }}px</span>
+            </p>
+            <div class="flex items-center gap-3">
+              <span class="text-muted text-xs">Aa</span>
+              <div
+                class="relative flex flex-1 items-center justify-between"
+                role="radiogroup"
+                aria-label="Text size"
+              >
+                <span
+                  class="bg-border absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2"
+                ></span>
+                @for (s of textSizes; track s) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [aria-checked]="String(size === $index)"
+                    [aria-label]="s + 'px'"
+                    [class]="sizeDot($index)"
+                    (click)="size = $index"
+                  ></button>
+                }
+              </div>
+              <span class="text-muted text-lg">Aa</span>
+            </div>
+          </div>
+          <div class="grid gap-3">
+            <p class="text-sm font-medium">Highlight colour</p>
+            <div class="flex gap-3" role="radiogroup" aria-label="Colour">
+              @for (d of dots; track d) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(tint === $index)"
+                  [aria-label]="'Colour ' + ($index + 1)"
+                  [class]="swatch($index)"
+                  (click)="tint = $index"
+                >
+                  @if (tint === $index) {
+                    <icon name="lucide:check" class="size-4" />
+                  }
+                </button>
+              }
+            </div>
+          </div>
+          <div class="grid gap-3">
+            <p class="text-sm font-medium">Background</p>
+            <div
+              class="grid grid-cols-3 gap-2"
+              role="radiogroup"
+              aria-label="Background"
+            >
+              @for (b of backgrounds; track b) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(bgSel === b)"
+                  [class]="bgCls(b)"
+                  (click)="bgSel = b"
+                >
+                  {{ b }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+        <div
+          class="bg-surface-2 border-border grid place-items-center border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+        >
+          <article
+            [class]="
+              'rounded-theme border-border w-full max-w-sm border p-4 shadow-sm transition-colors ' +
+              previewBg(bgSel)
+            "
+            aria-live="polite"
+          >
+            <div class="mb-2 flex items-center gap-2">
+              <span
+                class="bg-accent-soft text-accent grid size-9 place-items-center rounded-full text-xs font-bold"
+                >NW</span
+              >
+              <span class="grid leading-tight">
+                <b class="text-sm">{{ samplePost.name }}</b>
+                <span [class]="'text-xs ' + tints[tint]">{{
+                  samplePost.handle
+                }}</span>
+              </span>
+            </div>
+            <p [style]="'font-size:' + textSizes[size] + 'px'">
+              {{ samplePost.body }}
+            </p>
+            <p [class]="'mt-3 text-xs font-medium ' + tints[tint]">
+              Show this thread
+            </p>
+          </article>
+        </div>
+      </div>
+    } @else if (variant === "sessions") {
+      <div [class]="frame + ' mx-auto max-w-3xl'">
+        <header
+          class="border-border flex flex-wrap items-center justify-between gap-3 border-b px-6 py-5"
+        >
+          <div>
+            <h2 class="text-lg font-semibold">Where you're signed in</h2>
+            <p class="text-muted text-sm">
+              Don't recognise a device? Sign it out and change your password.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost text-danger"
+            [disabled]="otherCount === 0"
+            (click)="revokeOthers()"
+          >
+            Sign out of all other sessions
+          </button>
+        </header>
+        <ul class="divide-border divide-y px-6" aria-live="polite">
+          @for (s of liveSessions; track s.id) {
+            <li class="flex items-center gap-4 py-4">
+              <span
+                class="bg-surface-2 rounded-theme grid size-10 flex-none place-items-center"
+              >
+                @if (s.icon === "laptop") {
+                  <icon name="lucide:laptop" class="size-5" />
+                } @else if (s.icon === "smartphone") {
+                  <icon name="lucide:smartphone" class="size-5" />
+                } @else if (s.icon === "tablet") {
+                  <icon name="lucide:tablet" class="size-5" />
+                } @else {
+                  <icon name="lucide:monitor" class="size-5" />
+                }
+              </span>
+              <span class="grid min-w-0 flex-1">
+                <span
+                  class="flex flex-wrap items-center gap-2 text-sm font-medium"
+                  >{{ s.device }}
+                  @if (s.current) {
+                    <span
+                      class="bg-success-soft text-success rounded-full px-2 py-0.5 text-[11px]"
+                      >This device</span
+                    >
+                  }
+                </span>
+                <span class="text-muted text-xs"
+                  >{{ s.where }} · {{ s.seen }}</span
+                >
+              </span>
+              @if (!s.current) {
+                <button
+                  type="button"
+                  class="text-muted hover:text-danger text-sm"
+                  [aria-label]="'Sign out ' + s.device"
+                  (click)="revokeS(s.id)"
+                >
+                  Sign out
+                </button>
+              }
+            </li>
+          }
+        </ul>
+        @if (otherCount === 0) {
+          <p
+            class="bg-success-soft text-success flex items-center gap-2 px-6 py-3 text-sm"
+          >
+            <icon name="lucide:shield-check" class="size-4" /> Only this device
+            is signed in.
+          </p>
+        }
+      </div>
+    } @else if (variant === "keys") {
+      <div [class]="frame + ' mx-auto max-w-3xl'">
+        <header class="border-border border-b px-6 py-5">
+          <h2 class="text-lg font-semibold">API keys</h2>
+          <p class="text-muted text-sm">
+            Keys act as you. Keep them out of client code and version control.
+          </p>
+          <form
+            class="mt-4 flex gap-2 @max-md:flex-col"
+            (submit.prevent)="createKey()"
+          >
+            <label class="grid min-w-0 flex-1">
+              <span class="sr-only">Key name</span>
+              <input
+                class="input"
+                placeholder="Name, e.g. CI deploys"
+                [value]="keyName"
+                [aria-invalid]="String(keyErr)"
+                (input)="keyName = val($event)"
+              />
+            </label>
+            <button type="submit" class="btn btn-primary">
+              <icon name="lucide:plus" class="size-4" /> Create key
+            </button>
+          </form>
+          @if (keyErr) {
+            <p class="text-danger mt-2 text-xs">Give the key a name first.</p>
+          }
+        </header>
+        @if (shown) {
+          <div
+            class="bg-warning-soft border-border grid gap-2 border-b px-6 py-4"
+            role="status"
+          >
+            <p class="text-sm font-medium">
+              Copy this key now. You won't be able to see it again.
+            </p>
+            <div class="flex gap-2 @max-md:flex-col">
+              <code
+                class="rounded-theme bg-surface border-border min-w-0 flex-1 truncate border px-3 py-2 text-sm"
+                >{{ shown }}</code
+              >
+              <button type="button" class="btn btn-ghost" (click)="copyKey()">
+                @if (copiedK) {
+                  <icon name="lucide:check" class="size-4" />Copied
+                } @else {
+                  <icon name="lucide:copy" class="size-4" />Copy
+                }
+              </button>
+              <button type="button" class="btn btn-ghost" (click)="shown = ''">
+                Done
+              </button>
+            </div>
+          </div>
+        }
+        <ul class="divide-border divide-y px-6">
+          @for (k of keys; track k.tail) {
+            <li
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-4"
+            >
+              <span class="grid min-w-0">
+                <span class="truncate text-sm font-medium">{{ k.name }}</span>
+                <code class="text-muted text-xs">nw_live_••••{{ k.tail }}</code>
+              </span>
+              <button
+                type="button"
+                class="text-muted hover:text-danger text-sm"
+                [aria-label]="'Revoke ' + k.name"
+                (click)="revokeKey(k.tail)"
+              >
+                Revoke
+              </button>
+              <span class="text-muted col-span-2 text-xs"
+                >Created {{ k.created }} · Last used {{ k.used }}</span
+              >
+            </li>
+          }
+        </ul>
+        @if (!keys.length) {
+          <p class="text-muted px-6 py-8 text-center text-sm">
+            No keys yet. Create one to call the API.
+          </p>
+        }
+      </div>
+    } @else if (variant === "integrations") {
+      <div [class]="frame + ' p-6'">
+        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Integrations</h2>
+            <p class="text-muted text-sm" aria-live="polite">
+              {{ conn.length }} connected
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Category">
+            @for (c of integrationCats; track c) {
+              <button
+                type="button"
+                [class]="chip(cat === c)"
+                [aria-pressed]="String(cat === c)"
+                (click)="cat = c"
+              >
+                {{ c }}
+              </button>
+            }
+          </div>
+        </div>
+        <ul
+          class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
+        >
+          @for (a of shownApps; track a.id) {
+            <li class="card grid content-between gap-4 p-4">
+              <div class="flex items-start gap-3">
+                <span
+                  class="bg-accent-soft text-accent rounded-theme grid size-10 flex-none place-items-center text-xs font-bold"
+                  >{{ a.mono }}</span
+                >
+                <span class="grid min-w-0">
+                  <b class="text-sm">{{ a.name }}</b>
+                  <span class="text-muted text-xs">{{ a.body }}</span>
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                @if (conn.includes(a.id)) {
+                  <span
+                    class="text-success inline-flex items-center gap-1 text-xs font-medium"
+                    ><icon name="lucide:circle-check" class="size-3.5" />
+                    Connected</span
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-ghost text-sm"
+                    [aria-label]="'Disconnect ' + a.name"
+                    (click)="flipApp(a.id)"
+                  >
+                    Disconnect
+                  </button>
+                } @else {
+                  <span class="text-muted text-xs">{{ a.cat }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-primary text-sm"
+                    [aria-label]="'Connect ' + a.name"
+                    (click)="flipApp(a.id)"
+                  >
+                    Connect
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "drill") {
+      <div [class]="frame + ' bg-surface-2 mx-auto max-w-sm'">
+        <header
+          class="border-border bg-bg grid grid-cols-[4.5rem_1fr_4.5rem] items-center border-b px-2 py-3"
+        >
+          @if (at) {
+            <button
+              type="button"
+              class="text-accent inline-flex items-center text-sm"
+              (click)="at = ''"
+            >
+              <icon name="lucide:chevron-left" class="size-4" /> Back
+            </button>
+          } @else {
+            <span></span>
+          }
+          <h2 class="text-center text-sm font-semibold">{{ atLabel }}</h2>
+        </header>
+        <div class="min-h-[340px] p-4" aria-live="polite">
+          @if (!at) {
+            <ul
+              class="rounded-theme bg-bg divide-border border-border divide-y border"
+            >
+              @for (r of drillRoot; track r.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="hover:bg-surface flex w-full items-center gap-3 px-3 py-3 text-left text-sm"
+                    (click)="at = r.id"
+                  >
+                    <span
+                      class="bg-accent text-on-accent grid size-7 flex-none place-items-center rounded-md"
+                      >@if (r.icon === "user") {
+                        <icon name="lucide:user" class="size-4" />
+                      } @else if (r.icon === "bell") {
+                        <icon name="lucide:bell" class="size-4" />
+                      } @else if (r.icon === "lock") {
+                        <icon name="lucide:lock" class="size-4" />
+                      } @else {
+                        <icon name="lucide:hard-drive" class="size-4" />
+                      }</span
+                    >
+                    <span class="flex-1">{{ r.label }}</span>
+                    <span class="text-muted">{{ r.value }}</span>
+                    <icon
+                      name="lucide:chevron-right"
+                      class="text-muted size-4"
+                    />
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <ul
+              class="rounded-theme bg-bg divide-border border-border divide-y border"
+            >
+              @for (x of atRows; track x.label) {
+                <li
+                  class="flex items-center justify-between gap-3 px-3 py-3 text-sm"
+                >
+                  {{ x.label }}
+                  <button
+                    type="button"
+                    role="switch"
+                    [aria-checked]="String(dOn.includes(at + '|' + x.label))"
+                    [aria-label]="x.label"
+                    [class]="track(dOn.includes(at + '|' + x.label))"
+                    (click)="flipD(at + '|' + x.label)"
+                  >
+                    <span
+                      [class]="knob(dOn.includes(at + '|' + x.label))"
+                    ></span>
+                  </button>
+                </li>
+              }
+            </ul>
+            <p class="text-muted px-3 pt-2 text-xs">
+              Changes save as you make them.
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "shortcuts") {
+      <div [class]="frame + ' mx-auto max-w-2xl'">
+        <header
+          class="border-border flex items-center justify-between gap-3 border-b px-6 py-5"
+        >
+          <div>
+            <h2 class="text-lg font-semibold">Keyboard shortcuts</h2>
+            <p class="text-muted text-sm">
+              Click a shortcut, then press the new keys. Esc cancels.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost text-sm"
+            [disabled]="!changedBinds"
+            (click)="binds = { ...defaults }"
+          >
+            Reset
+          </button>
+        </header>
+        <ul class="divide-border divide-y px-6">
+          @for (s of shortcuts; track s.id) {
+            <li class="grid gap-1 py-3">
+              <div class="flex items-center justify-between gap-4">
+                <span class="text-sm">{{ s.label }}</span>
+                <button
+                  type="button"
+                  [class]="
+                    'rounded-theme border px-2 py-1 text-xs transition-colors ' +
+                    (rec === s.id
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border hover:bg-surface')
+                  "
+                  [aria-label]="'Change shortcut for ' + s.label"
+                  (click)="rec = rec === s.id ? '' : s.id"
+                  (keydown)="onRec($event, s.id)"
+                  (blur)="stopRec(s.id)"
+                >
+                  @if (rec === s.id) {
+                    <span class="text-accent">Press keys…</span>
+                  } @else {
+                    <span class="flex gap-1">
+                      @for (k of keysOf(s.id); track $index) {
+                        <kbd
+                          class="bg-surface border-border rounded border px-1.5 py-0.5 font-sans text-[11px]"
+                          >{{ k }}</kbd
+                        >
+                      }
+                    </span>
+                  }
+                </button>
+              </div>
+              @if (clash(s.id)) {
+                <p
+                  class="text-warning flex items-center gap-1 text-xs"
+                  role="status"
+                >
+                  <icon name="lucide:triangle-alert" class="size-3.5" /> Also
+                  used by {{ clash(s.id) }}
+                </p>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    } @else if (variant === "export") {
+      <div [class]="frame + ' mx-auto max-w-2xl p-6'">
+        <h2 class="text-lg font-semibold">Export your data</h2>
+        <p class="text-muted text-sm">
+          We'll email a download link when the archive is ready.
+        </p>
+        <fieldset class="mt-5 grid gap-1">
+          <legend class="mb-2 text-sm font-medium">Include</legend>
+          @for (p of exportParts; track p.id) {
+            <label
+              class="rounded-theme hover:bg-surface flex items-center gap-3 px-2 py-2 text-sm"
+            >
+              <input
+                type="checkbox"
+                class="accent-[var(--accent)]"
+                [checked]="picks.includes(p.id)"
+                (change)="flipPick(p.id)"
+              />
+              <span class="flex-1">{{ p.label }}</span>
+              <span class="text-muted num text-xs">{{ fmtMb(p.mb) }}</span>
+            </label>
+          }
+        </fieldset>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div
+            class="bg-surface-2 rounded-theme flex p-1"
+            role="radiogroup"
+            aria-label="Format"
+          >
+            @for (f of exportFormats; track f) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="String(fmt === f)"
+                [class]="seg(fmt === f)"
+                (click)="fmt = f"
+              >
+                {{ f }}
+              </button>
+            }
+          </div>
+          <p class="text-sm" aria-live="polite">
+            About <b class="num">{{ fmtMb(totalMb) }}</b>
+          </p>
+        </div>
+        <div class="border-border mt-5 border-t pt-5" aria-live="polite">
+          @if (phase === "idle") {
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="!picks.length"
+              (click)="requestExport()"
+            >
+              <icon name="lucide:download" class="size-4" /> Request export
+            </button>
+          } @else if (phase === "working") {
+            <p class="mb-2 text-sm">Preparing your archive… {{ pct }}%</p>
+            <div class="bg-surface-2 h-2 overflow-hidden rounded-full">
+              <div
+                class="bg-accent h-full transition-[width]"
+                [style]="pctW"
+              ></div>
+            </div>
+          } @else {
+            <p
+              class="bg-success-soft text-success rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
+            >
+              <icon name="lucide:circle-check" class="size-4" /> Your {{ fmt }}
+              archive is ready. The link expires in 7 days.
+            </p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "locale") {
+      <div
+        [class]="
+          frame +
+          ' grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @max-3xl:grid-cols-1'
+        "
+      >
+        <div class="grid content-start gap-4 p-6">
+          <h2 class="text-lg font-semibold">Language & region</h2>
+          <label class="grid gap-1.5 text-sm"
+            ><span class="font-medium">Language</span
+            ><select
+              class="input flex-none"
+              [value]="lang"
+              (change)="lang = val($event)"
+            >
+              @for (l of languages; track l) {
+                <option [value]="l">{{ l }}</option>
+              }
+            </select></label
+          >
+          <label class="grid gap-1.5 text-sm"
+            ><span class="font-medium">Time zone</span
+            ><select
+              class="input flex-none"
+              [value]="tz"
+              (change)="tz = val($event)"
+            >
+              @for (z of timeZones; track z) {
+                <option [value]="z">{{ z }}</option>
+              }
+            </select></label
+          >
+          <label class="grid gap-1.5 text-sm"
+            ><span class="font-medium">Date format</span
+            ><select
+              class="input flex-none"
+              [value]="df"
+              (change)="df = val($event)"
+            >
+              @for (f of dateFormats; track f) {
+                <option [value]="f">{{ f }}</option>
+              }
+            </select></label
+          >
+          <div class="flex flex-wrap gap-4">
+            <div class="grid gap-1.5 text-sm">
+              <span class="font-medium">Time</span>
+              <div
+                class="bg-surface-2 rounded-theme flex p-1"
+                role="radiogroup"
+                aria-label="Time format"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(h24)"
+                  [class]="seg(h24)"
+                  (click)="h24 = true"
+                >
+                  24-hour
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(!h24)"
+                  [class]="seg(!h24)"
+                  (click)="h24 = false"
+                >
+                  12-hour
+                </button>
+              </div>
+            </div>
+            <div class="grid gap-1.5 text-sm">
+              <span class="font-medium">Week starts</span>
+              <div
+                class="bg-surface-2 rounded-theme flex p-1"
+                role="radiogroup"
+                aria-label="Week starts on"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(wk === 'Mon')"
+                  [class]="seg(wk === 'Mon')"
+                  (click)="wk = 'Mon'"
+                >
+                  Monday
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(wk === 'Sun')"
+                  [class]="seg(wk === 'Sun')"
+                  (click)="wk = 'Sun'"
+                >
+                  Sunday
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          class="bg-surface-2 border-border grid content-center gap-4 border-l p-6 @max-3xl:border-t @max-3xl:border-l-0"
+          aria-live="polite"
+        >
+          <p class="text-muted text-xs font-semibold tracking-wide uppercase">
+            How dates will look
+          </p>
+          <p class="num text-step-2 font-semibold">{{ sample }}</p>
+          <div class="grid grid-cols-7 gap-1 text-xs">
+            @for (c of weekCells; track c.n) {
+              <span [class]="dayCls(c.d)"
+                ><span class="opacity-70">{{ c.n }}</span
+                ><b class="num">{{ c.d }}</b></span
+              >
+            }
+          </div>
+          <p class="text-muted text-xs">Shown in {{ lang }}.</p>
+        </div>
+      </div>
+    } @else if (variant === "plans") {
+      <div [class]="frame + ' mx-auto max-w-3xl p-6'">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Change plan</h2>
+            <p class="text-muted text-sm">
+              You're on {{ cur.name }}, billed monthly.
+            </p>
+          </div>
+          <div
+            class="bg-surface-2 rounded-theme flex p-1"
+            role="radiogroup"
+            aria-label="Billing cycle"
+          >
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(cycle === 'monthly')"
+              [class]="seg(cycle === 'monthly')"
+              (click)="pickCycle('monthly')"
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(cycle === 'yearly')"
+              [class]="seg(cycle === 'yearly')"
+              (click)="pickCycle('yearly')"
+            >
+              Yearly <span class="text-success text-xs">2 months free</span>
+            </button>
+          </div>
+        </div>
+        <div
+          class="grid grid-cols-3 gap-3 @max-xl:grid-cols-1"
+          role="radiogroup"
+          aria-label="Plan"
+        >
+          @for (p of planTiers; track p.id) {
+            <button
+              type="button"
+              role="radio"
+              [aria-checked]="String(chosen === p.id)"
+              [class]="planCls(p.id)"
+              (click)="pickPlan(p.id)"
+            >
+              <span class="flex items-center justify-between gap-2">
+                <b>{{ p.name }}</b>
+                @if (p.id === currentPlan) {
+                  <span
+                    class="bg-surface-2 rounded-full px-2 py-0.5 text-[11px]"
+                    >Current</span
+                  >
+                }
+              </span>
+              <span class="num text-step-1 font-semibold"
+                >${{ priceOf(p.monthly)
+                }}<span class="text-muted text-sm font-normal">{{
+                  cycle === "yearly" ? "/yr" : "/mo"
+                }}</span></span
+              >
+              <span class="text-muted text-xs">{{ p.seats }}</span>
+            </button>
+          }
+        </div>
+        <div
+          class="bg-surface-2 rounded-theme mt-5 flex flex-row-reverse flex-wrap items-center justify-between gap-3 p-4"
+        >
+          {{-- button first so a changing summary never moves it --}}
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="sameAsNow || !!switched"
+            (click)="confirmPlan()"
+          >
+            Confirm change
+          </button>
+          <div aria-live="polite">
+            @if (switched) {
+              <p class="text-success flex items-center gap-2 text-sm">
+                <icon name="lucide:circle-check" class="size-4" /> You're now on
+                {{ switched }}.
+              </p>
+            } @else if (sameAsNow) {
+              <p class="text-muted text-sm">
+                Pick a plan or cycle to see the cost.
+              </p>
+            } @else {
+              <p class="text-sm">
+                @if (due >= 0) {
+                  <b class="num">{{ money(due) }}</b> due today, prorated for
+                  the {{ daysLeft }} days left.
+                } @else {
+                  <b class="num">{{ money(due) }}</b> credit on your next
+                  invoice.
+                }
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "profile") {
+      <form
+        [class]="frame + ' mx-auto grid max-w-2xl gap-5 p-6'"
+        (submit.prevent)="profSaved = handleMsg.ok"
+        (input)="profSaved = false"
+      >
+        <h2 class="text-lg font-semibold">Public profile</h2>
+        <div class="flex items-center gap-4">
+          <span
+            [class]="
+              'grid size-16 flex-none place-items-center rounded-full text-lg font-bold ' +
+              avatarTints[tintI]
+            "
+            >{{ initials(pname || "?") }}</span
+          >
+          <div class="grid gap-2">
+            <span class="text-sm font-medium">Avatar colour</span>
+            <div
+              class="flex gap-2"
+              role="radiogroup"
+              aria-label="Avatar colour"
+            >
+              @for (t of avatarTints; track t) {
+                <button
+                  type="button"
+                  role="radio"
+                  [aria-checked]="String(tintI === $index)"
+                  [aria-label]="'Colour ' + ($index + 1)"
+                  [class]="tintBtn($index)"
+                  (click)="tintI = $index"
+                >
+                  Aa
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+        <label class="grid gap-1.5 text-sm"
+          ><span class="font-medium">Name</span
+          ><input class="input" [value]="pname" (input)="pname = val($event)"
+        /></label>
+        <label class="grid gap-1.5 text-sm">
+          <span class="font-medium">Username</span>
+          <span
+            class="rounded-theme border-border bg-surface flex overflow-hidden border"
+          >
+            <span
+              class="bg-surface-2 text-muted border-border border-r px-3 py-2"
+              >@</span
+            >
+            <input
+              class="min-w-0 flex-1 bg-transparent px-3 outline-none"
+              [value]="handle"
+              [aria-invalid]="String(!handleMsg.ok)"
+              (input)="handle = val($event)"
+            />
+          </span>
+          <span [class]="msgCls" aria-live="polite">
+            @if (handleMsg.ok) {
+              <icon name="lucide:circle-check" class="size-3.5" />
+            } @else {
+              <icon name="lucide:circle-x" class="size-3.5" />
+            }{{ handleMsg.text }}
+          </span>
+        </label>
+        <label class="grid gap-1.5 text-sm">
+          <span class="flex justify-between"
+            ><span class="font-medium">Bio</span
+            ><span
+              [class]="
+                'num text-xs ' +
+                (bio.length > bioMax - 20 ? 'text-warning' : 'text-muted')
+              "
+              >{{ bio.length }}/{{ bioMax }}</span
+            ></span
+          >
+          <textarea
+            class="input min-h-20 resize-y"
+            rows="3"
+            [maxlength]="bioMax"
+            placeholder="A line about what you work on"
+            [value]="bio"
+            (input)="bio = val($event)"
+          ></textarea>
+        </label>
+        <div class="flex items-center gap-3">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="!handleMsg.ok"
+          >
+            Save profile
+          </button>
+          @if (profSaved) {
+            <span class="text-success text-sm" role="status"
+              >Profile saved.</span
+            >
+          }
+        </div>
+      </form>
+    } @else if (variant === "cards") {
+      <div class="mx-auto grid max-w-3xl gap-5">
+        @for (c of cardSettings; track c.id) {
+          <form [class]="frame" (submit.prevent)="saveCard(c.id)">
+            <label class="grid gap-1 p-6">
+              <span class="text-base font-semibold">{{ c.title }}</span>
+              <span class="text-muted mb-2 text-sm">{{ c.body }}</span>
+              <input
+                class="input max-w-md"
+                [maxlength]="c.max"
+                [value]="cardVals[c.id]"
+                (input)="setCard(c.id, val($event))"
+              />
+            </label>
+            <div
+              class="bg-surface-2 border-border flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3"
+            >
+              <p class="text-muted text-xs">{{ c.foot }}</p>
+              <div class="flex items-center gap-3">
+                <span
+                  [class]="
+                    'text-success text-xs ' +
+                    (justSaved === c.id ? '' : 'invisible')
+                  "
+                  role="status"
+                  >Saved</span
+                >
+                <button
+                  type="submit"
+                  class="btn btn-primary text-sm"
+                  [disabled]="cardVals[c.id] === savedVals[c.id]"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </form>
+        }
+      </div>
+    }
+  </div>
+</section>
