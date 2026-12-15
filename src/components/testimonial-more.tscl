@@ -1,0 +1,826 @@
+<script lang="ts">
+  import {
+    videos,
+    sources,
+    posts,
+    reviews,
+    starShare,
+    reviewCount,
+    stories,
+    results,
+    social,
+    roleTabs,
+    byRole,
+    journey,
+    switches,
+    badges,
+    badgeQuotes,
+    members,
+    memberLines,
+    memberCount,
+    longStory,
+  } from "~/data/testimonials.ts";
+  import { initials } from "~/lib/fake.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "video" } = defProps<{ variant?: string }>();
+
+  const avatar =
+    "grid size-10 flex-none place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent";
+  const chip = (on: boolean) =>
+    "rounded-full border px-3 py-1.5 text-sm transition-colors " +
+    (on
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface hover:bg-surface-2");
+  const tab = (on: boolean) =>
+    "-mb-px border-b-2 px-1 pb-3 text-sm font-medium transition-colors " +
+    (on
+      ? "border-accent text-fg"
+      : "border-transparent text-muted hover:text-fg");
+  // arrows move between tabs in a tablist (roving focus)
+  function tabKeys(e: KeyboardEvent) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "[role=tab]",
+      ),
+    ];
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const next =
+      list[
+        (at + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length
+      ];
+    next?.focus();
+    next?.click();
+  }
+
+  // video: one card plays at a time (ponytail: a poster and captions stand in for the video file)
+  let playing = state("");
+  let captions = state(true);
+  const play = (id: string) => (playing = playing === id ? "" : id);
+
+  // wall
+  let src = state<string>("All");
+  const shownPosts = derived(() =>
+    src === "All" ? posts : posts.filter((p) => p.src === src),
+  );
+  const srcCount = (s: string) =>
+    s === "All" ? posts.length : posts.filter((p) => p.src === s).length;
+
+  // rating: filter by stars, sort, and mark reviews helpful
+  let stars = state(0);
+  let sort = state<"recent" | "helpful">("recent");
+  let voted = state<number[]>([]);
+  const helpfulOf = (r: { id: number; helpful: number }) =>
+    r.helpful + (voted.includes(r.id) ? 1 : 0);
+  const shownReviews = derived(() =>
+    reviews
+      .filter((r) => !stars || r.stars === stars)
+      .slice()
+      .sort((a, b) =>
+        sort === "recent" ? b.day - a.day : helpfulOf(b) - helpfulOf(a),
+      ),
+  );
+  const pickStars = (n: number) => (stars = stars === n ? 0 : n);
+  const vote = (id: number) =>
+    (voted = voted.includes(id)
+      ? voted.filter((v) => v !== id)
+      : [...voted, id]);
+  const onSort = (e: Event) =>
+    (sort = (e.target as HTMLSelectElement).value as "recent" | "helpful");
+  const starRow = (n: number) => [1, 2, 3, 4, 5].map((i) => i <= n);
+  const barWidth = (i: number) => "width:" + starShare[i] + "%";
+  const barRow = (i: number) =>
+    "grid w-full grid-cols-[3rem_1fr_2.5rem] items-center gap-3 rounded-theme px-2 py-1 text-sm transition-colors " +
+    (stars === 5 - i ? "bg-accent-soft" : "hover:bg-surface-2");
+
+  // logos
+  let story = state("northwind");
+  const current = derived(() => stories.find((s) => s.id === story)!);
+
+  // social: likes are yours to toggle
+  let liked = state<number[]>([]);
+  const like = (id: number) =>
+    (liked = liked.includes(id)
+      ? liked.filter((v) => v !== id)
+      : [...liked, id]);
+  const likes = (p: { id: number; likes: number }) =>
+    p.likes + (liked.includes(p.id) ? 1 : 0);
+
+  // roles
+  let role = state<string>("Engineering");
+  const roleQuotes = derived(() => byRole[role]);
+
+  // portrait: one person at a time, named thumbnails to jump
+  let person = state(0);
+  const people = videos;
+  const step = (d: number) =>
+    (person = (person + d + people.length) % people.length);
+  const thumb = (i: number) =>
+    "flex items-center gap-2 rounded-full border px-2 py-1 pr-3 text-sm transition-colors " +
+    (i === person
+      ? "border-accent bg-accent-soft"
+      : "border-border hover:bg-surface-2");
+
+  // journey
+  let stage = state(0);
+  const dotCls = (i: number) =>
+    "grid size-8 place-items-center rounded-full border-2 text-xs font-bold transition-colors " +
+    (i <= stage
+      ? "border-accent bg-accent text-on-accent"
+      : "border-border bg-surface text-muted");
+  const lineCls = (i: number) =>
+    "h-0.5 flex-1 transition-colors " + (i < stage ? "bg-accent" : "bg-border");
+
+  // switch
+  let from = state(0);
+
+  // badges
+  let site = state("");
+  const shownBadgeQuotes = derived(() =>
+    site ? badgeQuotes.filter((q) => q.site === site) : badgeQuotes,
+  );
+  const badgeCls = (s: string) =>
+    "card grid gap-1 p-4 text-left transition-colors " +
+    (site === s ? "border-accent bg-accent-soft" : "hover:bg-surface-2");
+  const pickSite = (s: string) => (site = site === s ? "" : s);
+
+  // community: each avatar opens its owner's line
+  let member = state(-1);
+  const lineOf = (i: number) => memberLines[i % memberLines.length];
+  const memberCls = (i: number) =>
+    "grid aspect-square place-items-center rounded-full text-xs font-bold transition-transform hover:scale-110 focus-visible:scale-110 " +
+    (i === member
+      ? "bg-accent text-on-accent"
+      : i % 3 === 0
+        ? "bg-accent-soft text-accent"
+        : "bg-surface-2 text-muted");
+
+  // highlight
+  let open = state(false);
+</script>
+
+<section class="section">
+  <div class="wrap">
+    @if (variant === "video") {
+      <div class="section-head">
+        <p class="eyebrow">Customer stories</p>
+        <h2 class="t-h2">Hear it from the teams</h2>
+      </div>
+      <div class="mb-4 flex justify-end">
+        <label class="t-small flex items-center gap-2">
+          <input
+            type="checkbox"
+            class="accent-accent"
+            [checked]="captions"
+            (change)="captions = !captions"
+          />
+          Captions
+        </label>
+      </div>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (v of videos; track v.id) {
+          <figure class="card grid overflow-hidden">
+            <div class="bg-surface-2 relative aspect-video">
+              <img
+                [src]="pic(v.seed, 640, 360)"
+                alt=""
+                class="size-full object-cover"
+                loading="lazy"
+              />
+              <button
+                type="button"
+                class="absolute inset-0 grid place-items-center bg-black/20 transition-colors hover:bg-black/30"
+                [aria-label]="
+                  (playing === v.id ? 'Pause ' : 'Play ') + v.name + '’s story'
+                "
+                [aria-pressed]="String(playing === v.id)"
+                (click)="play(v.id)"
+              >
+                <span
+                  class="bg-surface text-fg grid size-14 place-items-center rounded-full shadow-lg"
+                >
+                  @if (playing === v.id) {
+                    <icon name="lucide:pause" class="size-5" />
+                  } @else {
+                    <icon name="lucide:play" class="size-5" />
+                  }
+                </span>
+              </button>
+              <span
+                class="rounded-theme absolute right-2 bottom-2 bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white"
+                >{{ v.length }}</span
+              >
+              @if (playing === v.id && captions) {
+                <p
+                  class="rounded-theme absolute inset-x-3 bottom-9 bg-black/75 px-2 py-1 text-center text-sm text-white"
+                  aria-live="polite"
+                >
+                  {{ v.caption }}
+                </p>
+              }
+            </div>
+            <figcaption class="grid gap-2 p-5">
+              <blockquote class="font-medium">“{{ v.quote }}”</blockquote>
+              <p class="t-small muted">{{ v.name }} · {{ v.role }}</p>
+            </figcaption>
+          </figure>
+        }
+      </div>
+    } @else if (variant === "wall") {
+      <div class="section-head">
+        <p class="eyebrow">Wall of love</p>
+        <h2 class="t-h2">What people say, where they said it</h2>
+      </div>
+      <div
+        class="mb-6 flex flex-wrap justify-center gap-2"
+        role="group"
+        aria-label="Filter by source"
+      >
+        @for (s of sources; track s) {
+          <button
+            type="button"
+            [class]="chip(src === s)"
+            [aria-pressed]="String(src === s)"
+            (click)="src = s"
+          >
+            {{ s }} <span class="opacity-70">{{ srcCount(s) }}</span>
+          </button>
+        }
+      </div>
+      <div class="[columns:3_240px] gap-4">
+        @for (p of shownPosts; track p.id) {
+          <figure class="card mb-4 grid break-inside-avoid gap-3 p-5">
+            <figcaption class="flex items-center gap-3 leading-tight">
+              <span [class]="avatar">{{ initials(p.who) }}</span>
+              <span class="min-w-0 flex-1"
+                ><b>{{ p.who }}</b
+                ><br /><span class="t-small muted">{{ p.handle }}</span></span
+              >
+              {{-- one icon per source: <icon> can't take a bound name (https://github.com/forinda/clarusjs/issues/777) --}}
+              @if (p.src === "X") {
+                <icon name="lucide:at-sign" class="text-muted size-4" />
+              } @else if (p.src === "LinkedIn") {
+                <icon name="lucide:briefcase" class="text-muted size-4" />
+              } @else if (p.src === "G2") {
+                <icon name="lucide:star" class="text-muted size-4" />
+              } @else {
+                <icon name="lucide:mail" class="text-muted size-4" />
+              }
+            </figcaption>
+            <blockquote>{{ p.text }}</blockquote>
+            <p class="t-small muted">{{ p.src }} · {{ p.date }}</p>
+          </figure>
+        }
+      </div>
+    } @else if (variant === "rating") {
+      <div class="grid grid-cols-[280px_1fr] gap-10 @max-3xl:grid-cols-1">
+        <div class="grid content-start gap-4">
+          <p class="eyebrow">Reviews</p>
+          <div class="flex items-end gap-3">
+            <strong class="num text-step-6 leading-none font-bold">4.8</strong>
+            <span class="t-small muted pb-1"
+              >out of 5<br />{{
+                reviewCount.toLocaleString("en-US")
+              }}
+              reviews</span
+            >
+          </div>
+          <div class="grid gap-1" role="group" aria-label="Filter by rating">
+            @for (share of starShare; track $index) {
+              <button
+                type="button"
+                [class]="barRow($index)"
+                [aria-pressed]="String(stars === 5 - $index)"
+                (click)="pickStars(5 - $index)"
+              >
+                <span class="text-left">{{ 5 - $index }} star</span>
+                <span class="bg-surface-2 h-2 overflow-hidden rounded-full"
+                  ><span
+                    class="bg-accent block h-full rounded-full"
+                    [style]="barWidth($index)"
+                  ></span
+                ></span>
+                <span class="muted text-right">{{ share }}%</span>
+              </button>
+            }
+          </div>
+        </div>
+        <div class="grid content-start gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="t-small muted" aria-live="polite">
+              {{ shownReviews.length }}
+              {{ shownReviews.length === 1 ? "review" : "reviews"
+              }}{{ stars ? " with " + stars + " stars" : "" }}
+            </p>
+            <label class="t-small flex items-center gap-2">
+              Sort
+              <select
+                class="input h-9 w-auto flex-none"
+                (change)="onSort($event)"
+              >
+                <option value="recent">Most recent</option>
+                <option value="helpful">Most helpful</option>
+              </select>
+            </label>
+          </div>
+          @for (r of shownReviews; track r.id) {
+            <article
+              class="border-border grid gap-2 border-b pb-4 last:border-b-0"
+            >
+              <div class="flex items-center gap-2">
+                <span
+                  class="text-accent flex"
+                  role="img"
+                  [aria-label]="r.stars + ' out of 5 stars'"
+                >
+                  @for (on of starRow(r.stars); track $index) {
+                    @if (on) {
+                      <icon name="lucide:star" class="size-4 fill-current" />
+                    } @else {
+                      <icon name="lucide:star" class="text-border size-4" />
+                    }
+                  }
+                </span>
+                <b>{{ r.title }}</b>
+              </div>
+              <p>{{ r.body }}</p>
+              <div
+                class="t-small muted flex flex-wrap items-center gap-x-3 gap-y-1"
+              >
+                <span>{{ r.who }} · {{ r.role }} · {{ r.date }}</span>
+                <button
+                  type="button"
+                  class="hover:text-fg ml-auto inline-flex items-center gap-1"
+                  [aria-pressed]="String(voted.includes(r.id))"
+                  (click)="vote(r.id)"
+                >
+                  <icon name="lucide:thumbs-up" class="size-3.5" /> Helpful ({{
+                    helpfulOf(r)
+                  }})
+                </button>
+              </div>
+            </article>
+          } @empty {
+            <p class="muted">No reviews with that rating.</p>
+          }
+        </div>
+      </div>
+    } @else if (variant === "logos") {
+      <div class="section-head">
+        <p class="eyebrow">Customers</p>
+        <h2 class="t-h2">Pick a company, read its story</h2>
+      </div>
+      <div
+        class="border-border mb-8 flex flex-wrap justify-center gap-x-8 gap-y-2 border-b"
+        role="tablist"
+        aria-label="Customers"
+        (keydown)="tabKeys($event)"
+      >
+        @for (s of stories; track s.id) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'story-' + s.id"
+            [aria-selected]="String(story === s.id)"
+            [tabindex]="story === s.id ? 0 : -1"
+            [class]="tab(story === s.id) + ' text-lg'"
+            (click)="story = s.id"
+          >
+            <span [style]="s.mark">{{ s.name }}</span>
+          </button>
+        }
+      </div>
+      <div
+        class="grid grid-cols-[1fr_1.2fr] items-center gap-10 @max-3xl:grid-cols-1"
+        role="tabpanel"
+        [aria-labelledby]="'story-' + story"
+      >
+        <img
+          [src]="pic(current.seed, 720, 520)"
+          alt=""
+          class="rounded-theme aspect-[18/13] w-full object-cover"
+          loading="lazy"
+        />
+        <figure class="grid gap-6">
+          <div>
+            <strong
+              class="num text-accent text-step-6 leading-none font-bold"
+              >{{ current.value }}</strong
+            >
+            <p class="muted">{{ current.label }}</p>
+          </div>
+          <blockquote class="t-h3">“{{ current.quote }}”</blockquote>
+          <figcaption class="flex items-center gap-3 leading-tight">
+            <span [class]="avatar">{{ initials(current.who) }}</span>
+            <span
+              ><b>{{ current.who }}</b
+              ><br /><span class="t-small muted"
+                >{{ current.role }}, {{ current.name }}</span
+              ></span
+            >
+          </figcaption>
+          <a href="#" class="link t-small"
+            >Read the {{ current.name }} story →</a
+          >
+        </figure>
+      </div>
+    } @else if (variant === "metrics") {
+      <div class="section-head">
+        <p class="eyebrow">Results</p>
+        <h2 class="t-h2">The numbers, then the people behind them</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (r of results; track r.what) {
+          <figure class="card grid content-between gap-6 p-6">
+            <div class="grid gap-1">
+              <p class="flex items-baseline gap-2">
+                <span class="num muted text-step-2 line-through decoration-1">{{
+                  r.before
+                }}</span>
+                <icon
+                  name="lucide:arrow-right"
+                  class="text-muted size-4 self-center"
+                />
+                <strong
+                  class="num text-accent text-step-5 leading-none font-bold"
+                  >{{ r.after }}</strong
+                >
+              </p>
+              <p class="muted">{{ r.what }}</p>
+            </div>
+            <div class="border-border grid gap-2 border-t pt-4">
+              <blockquote>“{{ r.quote }}”</blockquote>
+              <figcaption class="t-small muted">
+                {{ r.who }}, {{ r.role }}
+              </figcaption>
+            </div>
+          </figure>
+        }
+      </div>
+    } @else if (variant === "social") {
+      <div class="section-head">
+        <p class="eyebrow">From the timeline</p>
+        <h2 class="t-h2">People keep posting about it</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+        @for (p of social; track p.id) {
+          <article class="card grid content-between gap-4 p-5">
+            <header class="flex items-center gap-3 leading-tight">
+              <span [class]="avatar">{{ initials(p.who) }}</span>
+              <span class="min-w-0 flex-1"
+                ><b>{{ p.who }}</b
+                ><br /><span class="t-small muted">{{ p.handle }}</span></span
+              >
+              <icon name="lucide:at-sign" class="text-muted size-4" />
+            </header>
+            <p>{{ p.text }}</p>
+            <footer class="t-small muted flex items-center gap-4">
+              <span>{{ p.date }}</span>
+              <button
+                type="button"
+                class="hover:text-fg inline-flex items-center gap-1"
+                [aria-pressed]="String(liked.includes(p.id))"
+                [aria-label]="'Like, ' + likes(p) + ' likes'"
+                (click)="like(p.id)"
+              >
+                @if (liked.includes(p.id)) {
+                  <icon
+                    name="lucide:heart"
+                    class="text-danger size-4 fill-current"
+                  />
+                } @else {
+                  <icon name="lucide:heart" class="size-4" />
+                }
+                {{ likes(p) }}
+              </button>
+            </footer>
+          </article>
+        }
+      </div>
+    } @else if (variant === "roles") {
+      <div class="section-head">
+        <p class="eyebrow">Customers</p>
+        <h2 class="t-h2">What it changed, by team</h2>
+      </div>
+      <div
+        class="border-border mb-8 flex [scrollbar-width:none] justify-center gap-6 overflow-x-auto border-b"
+        role="tablist"
+        aria-label="Team"
+        (keydown)="tabKeys($event)"
+      >
+        @for (r of roleTabs; track r) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'role-' + r"
+            [aria-selected]="String(role === r)"
+            [tabindex]="role === r ? 0 : -1"
+            [class]="tab(role === r) + ' whitespace-nowrap'"
+            (click)="role = r"
+          >
+            {{ r }}
+          </button>
+        }
+      </div>
+      <div
+        class="grid grid-cols-2 gap-4 @max-3xl:grid-cols-1"
+        role="tabpanel"
+        [aria-labelledby]="'role-' + role"
+      >
+        @for (q of roleQuotes; track q.who) {
+          <figure class="card grid content-between gap-6 p-6">
+            <blockquote class="t-h3">“{{ q.text }}”</blockquote>
+            <figcaption class="flex items-center gap-3 leading-tight">
+              <span [class]="avatar">{{ initials(q.who) }}</span>
+              <span
+                ><b>{{ q.who }}</b
+                ><br /><span class="t-small muted">{{ q.role }}</span></span
+              >
+            </figcaption>
+          </figure>
+        }
+      </div>
+    } @else if (variant === "portrait") {
+      <div
+        class="grid grid-cols-[1fr_1.2fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <img
+          [src]="pic(people[person].seed, 720, 820)"
+          alt=""
+          class="rounded-theme aspect-[36/41] w-full object-cover @max-3xl:aspect-video"
+        />
+        <div class="grid gap-6" aria-live="polite">
+          <p class="eyebrow">Customer spotlight</p>
+          {{-- every quote in one cell, only the current one visible: the cell is as tall as the longest, so the controls below never move --}}
+          <div class="grid">
+            @for (p of people; track p.id) {
+              <figure
+                class="grid content-start gap-6 [grid-area:1/1]"
+                [class.invisible]="person !== $index"
+                [aria-hidden]="person !== $index ? 'true' : null"
+              >
+                <blockquote class="t-h2">“{{ p.caption }}”</blockquote>
+                <figcaption>
+                  <b>{{ p.name }}</b> <span class="muted">· {{ p.role }}</span>
+                </figcaption>
+              </figure>
+            }
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-outline size-10 p-0"
+              aria-label="Previous customer"
+              (click)="step(-1)"
+            >
+              <icon name="lucide:arrow-left" class="size-4" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline size-10 p-0"
+              aria-label="Next customer"
+              (click)="step(1)"
+            >
+              <icon name="lucide:arrow-right" class="size-4" />
+            </button>
+            @for (p of people; track p.id) {
+              <button
+                type="button"
+                [class]="thumb($index)"
+                [aria-pressed]="String(person === $index)"
+                (click)="person = $index"
+              >
+                <span
+                  class="bg-accent-soft text-accent grid size-6 place-items-center rounded-full text-[10px] font-bold"
+                  >{{ initials(p.name) }}</span
+                >
+                {{ p.name.split(" ")[0] }}
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    } @else if (variant === "journey") {
+      <div class="section-head">
+        <p class="eyebrow">One customer, one year</p>
+        <h2 class="t-h2">How Northwind grew into it</h2>
+      </div>
+      <ol
+        class="mx-auto mb-8 flex max-w-[640px] items-center"
+        aria-label="Stages"
+      >
+        @for (j of journey; track j.when) {
+          <li class="contents">
+            @if ($index > 0) {
+              <span [class]="lineCls($index)" aria-hidden="true"></span>
+            }
+            <button
+              type="button"
+              [class]="dotCls($index)"
+              [aria-current]="stage === $index ? 'step' : null"
+              [aria-label]="j.when + ': ' + j.title"
+              (click)="stage = $index"
+            >
+              {{ $index + 1 }}
+            </button>
+          </li>
+        }
+      </ol>
+      <figure
+        class="card mx-auto grid max-w-[640px] gap-4 p-8 text-center @max-md:p-6"
+        aria-live="polite"
+      >
+        <p class="eyebrow">{{ journey[stage].when }}</p>
+        <h3 class="t-h3">{{ journey[stage].title }}</h3>
+        <blockquote class="muted">“{{ journey[stage].text }}”</blockquote>
+        <figcaption class="t-small">
+          Maya Chen · Head of Product, Northwind
+        </figcaption>
+        <div class="flex justify-center gap-2">
+          <button
+            type="button"
+            class="btn btn-outline"
+            [disabled]="stage === 0"
+            (click)="stage = stage - 1"
+          >
+            Earlier
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            [disabled]="stage === journey.length - 1"
+            (click)="stage = stage + 1"
+          >
+            Later
+          </button>
+        </div>
+      </figure>
+    } @else if (variant === "switch") {
+      <div class="section-head">
+        <p class="eyebrow">Switching stories</p>
+        <h2 class="t-h2">Moving from something else?</h2>
+      </div>
+      <div
+        class="mb-6 flex flex-wrap justify-center gap-2"
+        role="group"
+        aria-label="Switched from"
+      >
+        @for (s of switches; track s.from) {
+          <button
+            type="button"
+            [class]="chip(from === $index)"
+            [aria-pressed]="String(from === $index)"
+            (click)="from = $index"
+          >
+            From {{ s.from.toLowerCase() }}
+          </button>
+        }
+      </div>
+      <div
+        class="card grid grid-cols-[1fr_1.3fr] gap-8 p-8 @max-3xl:grid-cols-1 @max-md:p-6"
+        aria-live="polite"
+      >
+        <div class="grid content-start gap-4">
+          <p class="t-small muted">
+            Typical switch: <b class="text-fg">{{ switches[from].weeks }}</b>
+          </p>
+          <ul class="grid gap-2">
+            @for (r of switches[from].reasons; track r) {
+              <li class="flex items-start gap-2">
+                <icon
+                  name="lucide:check"
+                  class="text-success mt-1 size-4 flex-none"
+                />{{ r }}
+              </li>
+            }
+          </ul>
+        </div>
+        <figure
+          class="border-border grid content-center gap-4 border-l pl-8 @max-3xl:border-t @max-3xl:border-l-0 @max-3xl:pt-6 @max-3xl:pl-0"
+        >
+          <blockquote class="t-h3">“{{ switches[from].quote }}”</blockquote>
+          <figcaption class="flex items-center gap-3 leading-tight">
+            <span [class]="avatar">{{ initials(switches[from].who) }}</span>
+            <span
+              ><b>{{ switches[from].who }}</b
+              ><br /><span class="t-small muted">{{
+                switches[from].role
+              }}</span></span
+            >
+          </figcaption>
+        </figure>
+      </div>
+    } @else if (variant === "badges") {
+      <div class="section-head">
+        <p class="eyebrow">Independent reviews</p>
+        <h2 class="t-h2">Rated by the people who use it</h2>
+      </div>
+      <div
+        class="mb-8 grid grid-cols-4 gap-3 @max-3xl:grid-cols-2"
+        role="group"
+        aria-label="Show quotes from"
+      >
+        @for (b of badges; track b.site) {
+          <button
+            type="button"
+            [class]="badgeCls(b.site)"
+            [aria-pressed]="String(site === b.site)"
+            (click)="pickSite(b.site)"
+          >
+            <span class="t-small muted">{{ b.site }}</span>
+            <b>{{ b.title }}</b>
+            <span class="t-small muted"
+              >{{ b.score ? b.score + " · " : "" }}{{ b.sub }}</span
+            >
+          </button>
+        }
+      </div>
+      <div
+        class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1"
+        aria-live="polite"
+      >
+        @for (q of shownBadgeQuotes; track q.text) {
+          <figure class="border-border grid gap-2 border-l-2 pl-4">
+            <blockquote>“{{ q.text }}”</blockquote>
+            <figcaption class="t-small muted">
+              {{ q.who }} · on {{ q.site }}
+            </figcaption>
+          </figure>
+        }
+      </div>
+    } @else if (variant === "community") {
+      <div
+        class="grid grid-cols-[1fr_1fr] items-center gap-10 @max-3xl:grid-cols-1"
+      >
+        <div class="grid gap-4">
+          <p class="eyebrow">Community</p>
+          <h2 class="t-h2">{{ memberCount }} teams, and counting</h2>
+          <p class="muted">Pick a face to hear from them.</p>
+          <figure
+            class="card grid min-h-[9rem] content-center gap-2 p-5"
+            aria-live="polite"
+          >
+            @if (member >= 0) {
+              <blockquote class="font-medium">
+                “{{ lineOf(member) }}”
+              </blockquote>
+              <figcaption class="t-small muted">
+                {{ members[member] }}
+              </figcaption>
+            } @else {
+              <p class="muted">No one picked yet.</p>
+            }
+          </figure>
+        </div>
+        <div
+          class="grid grid-cols-8 gap-2 @max-md:grid-cols-6"
+          role="group"
+          aria-label="Customers"
+        >
+          @for (m of members; track m) {
+            <button
+              type="button"
+              [class]="memberCls($index)"
+              [aria-label]="m"
+              [aria-pressed]="String(member === $index)"
+              (click)="member = $index"
+              (mouseenter)="member = $index"
+              (focus)="member = $index"
+            >
+              {{ initials(m) }}
+            </button>
+          }
+        </div>
+      </div>
+    } @else {
+      <figure class="mx-auto grid max-w-[860px] gap-6">
+        <p class="eyebrow">Customer story</p>
+        <blockquote class="t-h2">
+          “{{ longStory.lead }}
+          <mark class="bg-accent-soft text-fg rounded px-1">{{
+            longStory.mark
+          }}</mark>{{ longStory.rest }}”
+        </blockquote>
+        <figcaption class="flex flex-wrap items-center gap-3 leading-tight">
+          <span [class]="avatar">{{ initials(longStory.who) }}</span>
+          <span class="flex-1"
+            ><b>{{ longStory.who }}</b
+            ><br /><span class="t-small muted">{{ longStory.role }}</span></span
+          >
+          <button
+            type="button"
+            class="btn btn-outline @max-md:w-full"
+            aria-controls="story-more"
+            [aria-expanded]="String(open)"
+            (click)="open = !open"
+          >
+            {{ open ? "Show less" : "Read the full story" }}
+          </button>
+        </figcaption>
+        @if (open) {
+          <p class="muted text-step-1" id="story-more">{{ longStory.more }}</p>
+        }
+      </figure>
+    }
+  </div>
+</section>
