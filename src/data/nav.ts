@@ -355,3 +355,58 @@ export const tabbarPosts = fakeList(7301, 3, (f, i) => ({
   where: f.location.city(),
   img: pic("nav-tabbar-" + i, 400, 220),
 }));
+
+export const links = ["Product", "Pricing", "Customers", "Docs"];
+
+export const mega = [
+  {
+    title: "Analyze",
+    items: [
+      {
+        icon: "layout-dashboard",
+        name: "Dashboards",
+        desc: "Every metric on one screen",
+      },
+      { icon: "filter", name: "Funnels", desc: "Find where users drop off" },
+      {
+        icon: "repeat",
+        name: "Retention",
+        desc: "See who comes back, and why",
+      },
+    ],
+  },
+  {
+    title: "Act",
+    items: [
+      { icon: "bell", name: "Alerts", desc: "Hear about spikes first" },
+      {
+        icon: "split",
+        name: "Experiments",
+        desc: "Ship A/B tests in minutes",
+      },
+      { icon: "share", name: "Sharing", desc: "Send reports to your team" },
+    ],
+  },
+] as const;
+
+// variants drawn by <nav-bars>
+export const bars = ["islands", "ticker", "glide", "priority"];
+
+export const modes = [
+  { id: "hide", label: "Hide and reveal" },
+  { id: "shrink", label: "Shrink" },
+  { id: "progress", label: "Reveal + progress" },
+] as const;
+
+// px of upward scroll before the bar comes back
+export const TOL = 24;
+
+export const NAV = 64;
+
+export const sections = [
+  { h: "Ship the plan, not the spreadsheet", lines: 4 },
+  { h: "Every team on one timeline", lines: 5 },
+  { h: "Reports that write themselves", lines: 4 },
+  { h: "Priced per workspace, not per seat", lines: 3 },
+  { h: "Questions people ask", lines: 6 },
+];
