@@ -248,19 +248,39 @@ export const arrivals = [
   { t: "09:06", to: "Lakeside", via: "Local", plat: "8", status: "On time" },
 ];
 
-// delivery
-export const orderSteps = [
-  { label: "Order placed", time: "12:02", state: "done" },
-  { label: "Being prepared", time: "12:05", state: "done" },
-  { label: "Picked up by Sam", time: "12:21", state: "done" },
-  { label: "On the way", time: "Now", state: "now" },
-  { label: "Delivered", time: "12:34–12:40", state: "next" },
+// formation: where each coach stops against the platform sectors (DB Navigator Wagenreihung, SBB)
+export const formTrain = {
+  name: "ICE 1527",
+  to: "Hamburg Hbf",
+  platform: "7",
+  dep: "10:42",
+  myCoach: 7,
+  mySeat: "64",
+};
+export const sectors = ["A", "B", "C", "D", "E", "F"];
+export type Perk = "first" | "quiet" | "bike" | "bistro" | "access" | "family";
+export const perks: { id: Perk; label: string }[] = [
+  { id: "first", label: "1st class" },
+  { id: "quiet", label: "Quiet zone" },
+  { id: "bike", label: "Bikes" },
+  { id: "bistro", label: "Bistro" },
+  { id: "access", label: "Step-free" },
+  { id: "family", label: "Family area" },
 ];
-
-export const orderItems = [
-  { q: 2, name: "Grain bowl", price: "$23.00" },
-  { q: 1, name: "Sparkling water", price: "$3.50" },
-  { q: 1, name: "Lemon tart", price: "$6.00" },
+// n 0 is a power car: no seats, not selectable. Two units per sector.
+export const coaches: { id: string; n: number; perks: Perk[] }[] = [
+  { id: "pc-front", n: 0, perks: [] },
+  { id: "c1", n: 1, perks: ["first", "quiet"] },
+  { id: "c2", n: 2, perks: ["first"] },
+  { id: "c3", n: 3, perks: ["bistro"] },
+  { id: "c4", n: 4, perks: ["access"] },
+  { id: "c5", n: 5, perks: ["family"] },
+  { id: "c6", n: 6, perks: [] },
+  { id: "c7", n: 7, perks: ["quiet"] },
+  { id: "c8", n: 8, perks: [] },
+  { id: "c9", n: 9, perks: ["bike"] },
+  { id: "c10", n: 10, perks: ["bike"] },
+  { id: "pc-rear", n: 0, perks: [] },
 ];
 
 // scooter: nearby vehicles, list ↔ pin selection

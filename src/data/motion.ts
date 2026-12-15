@@ -1,5 +1,5 @@
 // Demo data for the motion gallery section (src/components): the copy, lists and numbers its variants show.
-import { fake, fakeList } from "~/lib/fake.ts";
+import { fakeList } from "~/lib/fake.ts";
 import { pic } from "~/lib/img.ts";
 
 // cart
@@ -71,23 +71,23 @@ export const posts = fakeList(5303, 3, (f, i) => ({
   score: [412, 128, 57][i],
 }));
 
-// reactions: the emoji set is drawn as icons
-export const reactionSet = [
-  { id: "thumbs-up", label: "Thumbs up" },
-  { id: "heart", label: "Heart" },
-  { id: "laugh", label: "Laugh" },
-  { id: "party-popper", label: "Celebrate" },
-  { id: "eye", label: "Looking" },
-  { id: "flame", label: "Fire" },
-];
-export const reactionMsg = fake(5304, (f) => ({
-  who: f.person.firstName() + " " + f.person.lastName(),
-  text: "The new onboarding flow is live for everyone. Thanks all for the late nights!",
-  start: { "thumbs-up": 4, heart: 2 } as Record<string, number>,
+// deck: weekend stays to swipe through (photos only, no people)
+export const stays = fakeList(5307, 6, (f, i) => ({
+  id: "stay-" + i,
+  place: f.location.city(),
+  kind: ["Cabin", "Loft", "Farmhouse", "Houseboat", "Treehouse", "Studio"][i],
+  nights: [2, 3, 2, 4, 2, 3][i],
+  price: f.number.int({ min: 90, max: 260 }),
+  img: pic(`motion-stay-${i}`, 640, 480),
 }));
+// how far (px) a card travels before letting go decides it
+export const swipeAt = 110;
 
-// rating
-export const ratingLabels = ["Awful", "Poor", "Okay", "Good", "Great"];
+// autosave
+export const doc = {
+  title: "Launch notes",
+  text: "Ship the pricing page on Thursday. Copy is final; the comparison table still needs the annual prices.",
+};
 
 // stepper
 export const menu = [
