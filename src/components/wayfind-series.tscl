@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { series } from "~/data/wayfinding.ts";
+  // Article series box (Smashing Magazine, dev.to series): "Part 2 of 5" up top, every part listed with the ones
+  // you've read ticked, and the next part as the obvious way on.
+  let at = state(1);
+  let read = state([0]);
+  const part = derived(() => series.parts[at]);
+  const done = derived(() => read.length);
+  const pct = derived(
+    () => "width:" + (done / series.parts.length) * 100 + "%",
+  );
+  const go = (i: number) => {
+    if (!read.includes(at)) read = [...read, at];
+    at = i;
+  };
+  const row = (i: number) =>
+    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors " +
+    (i === at ? "bg-accent-soft font-medium" : "hover:bg-surface-2");
+</script>
+
+<div
+  class="mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_18rem] gap-6 @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <article
+    class="rounded-theme border-border bg-bg grid content-start gap-3 border p-6"
+  >
+    <p class="text-accent text-xs font-semibold tracking-wide uppercase">
+      {{ series.name }} · Part {{ at + 1 }} of {{ series.parts.length }}
+    </p>
+    <h3 class="t-h2 @max-2xl:min-h-[2lh]" data-title>{{ part.title }}</h3>
+    <p class="text-muted text-sm">{{ part.mins }} min read</p>
+    <div class="bg-surface-2 rounded-theme h-28"></div>
+    @if (at < series.parts.length - 1) {
+      <button
+        type="button"
+        class="btn btn-primary justify-self-start"
+        (click)="go(at + 1)"
+        data-next
+      >
+        Next: {{ series.parts[at + 1].title
+        }}<icon name="lucide:arrow-right" class="size-4" />
+      </button>
+    } @else {
+      <p class="text-success text-sm font-medium">That's the whole series.</p>
+    }
+  </article>
+  <aside
+    class="rounded-theme border-border bg-surface grid content-start gap-3 border p-4"
+    aria-label="Series"
+  >
+    <div class="grid gap-1.5">
+      <b class="text-sm">{{ series.name }}</b>
+      <div class="bg-surface-2 h-1.5 overflow-hidden rounded-full">
+        <div class="bg-accent h-full transition-[width]" [style]="pct"></div>
+      </div>
+      <span class="text-muted text-xs"
+        >{{ done }} of {{ series.parts.length }} read</span
+      >
+    </div>
+    <ol class="grid gap-0.5">
+      @for (p of series.parts; track p.title) {
+        <li>
+          <button
+            type="button"
+            [class]="row($index)"
+            [aria-current]="$index === at ? 'page' : null"
+            (click)="go($index)"
+          >
+            @if (read.includes($index)) {
+              <icon
+                name="lucide:circle-check"
+                class="text-success size-4 flex-none"
+              />
+            } @else {
+              <span
+                class="num text-muted grid size-4 flex-none place-items-center text-xs"
+                >{{ $index + 1 }}</span
+              >
+            }
+            <span class="min-w-0 flex-1 truncate">{{ p.title }}</span>
+          </button>
+        </li>
+      }
+    </ol>
+  </aside>
+</div>

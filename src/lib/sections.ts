@@ -3387,6 +3387,81 @@ export const catalog: Record<
         label: "Path switcher",
         note: "Team / project / environment where each crumb is also a filterable menu of its siblings; switching a level resets the levels below to their defaults.",
       },
+      {
+        id: "range",
+        label: "Range and arrows",
+        note: 'No page numbers at all: "51–100 of 389" and two arrows in the list toolbar, with a page size that keeps your first row; Gmail and Google Drive page this way because mail is read from the top, not by page.',
+      },
+      {
+        id: "alpha",
+        label: "A–Z index",
+        note: "Every letter shown, empty letters dimmed and inert so the alphabet never reflows; jumping by first letter suits glossaries and directories where people know the name (BBC A–Z, contact lists).",
+      },
+      {
+        id: "docnav",
+        label: "Previous / next pages",
+        note: "Docs footer pager as two cards naming the page and its section, plus how far you are in the guide, so the end of a page is a way on rather than a dead end (Stripe, MDN, Vercel docs).",
+      },
+      {
+        id: "toc",
+        label: "On this page",
+        note: 'A table of contents that follows your reading position (scroll spy) and jumps on click inside the article; on narrow screens it folds into an "On this page" menu above the text (Stripe docs, MDN, GitHub READMEs).',
+      },
+      {
+        id: "scrubber",
+        label: "Timeline scrubber",
+        note: "A slider over months with a bubble naming where you'll land before you let go; years of photos are too long to page, so you jump by date instead (Google Photos, Apple Photos).",
+      },
+      {
+        id: "dots",
+        label: "Page dots",
+        note: "One dot per screen on a swipeable track: the dots follow the swipe, a tap jumps, and the last screen swaps Next for the real action (iOS page control, onboarding carousels).",
+      },
+      {
+        id: "pathbar",
+        label: "Editable path bar",
+        note: "Crumbs to click, and a click on the bar's end turns it into a text field to paste or type a path; a wrong path says so in place (Windows File Explorer, macOS Go to Folder).",
+      },
+      {
+        id: "facets",
+        label: "Trail and filter chips",
+        note: "Category crumbs say where you are, removable chips say how you narrowed it, and the count updates as either widens the results; the retail pattern at Zalando, REI and ASOS.",
+      },
+      {
+        id: "recent",
+        label: "History trail",
+        note: "On a wiki of cross-links the path you took beats the hierarchy: back, forward and the last few pages you visited sit above the page, and following a link drops forward history like a browser (Notion).",
+      },
+      {
+        id: "archive",
+        label: "Date archive",
+        note: "Years as tabs and a month grid with post counts, empty months dimmed; when readers remember a post by when it came out, browsing by date beats page 7 of 12 (blog and changelog archives).",
+      },
+      {
+        id: "checkout",
+        label: "Checkout trail",
+        note: "Cart › Information › Shipping › Payment as breadcrumbs: done steps link back, steps ahead are plain text, and Continue validates before moving on, so the trail doubles as progress (Shopify checkout).",
+      },
+      {
+        id: "drill",
+        label: "Drill-down list",
+        note: "One level at a time with the back button labelled with the parent's name, so on a phone the header is the breadcrumb (iOS and Android Settings).",
+      },
+      {
+        id: "tree",
+        label: "Docs sidebar tree",
+        note: "The current page highlighted with its ancestors already open, folders that open on click, and a filter that opens whatever matches (Stripe docs, MDN).",
+      },
+      {
+        id: "filmstrip",
+        label: "Counter and filmstrip",
+        note: '"3 / 12" says how far you are, a thumbnail strip shows what\'s next and keeps the current one centred, and arrow keys page when the viewer has focus (Airbnb photo tour, Google Photos).',
+      },
+      {
+        id: "series",
+        label: "Article series",
+        note: '"Part 2 of 5" above the article, every part listed with the read ones ticked and a progress bar, and the next part as the obvious way on (Smashing Magazine, dev.to series).',
+      },
     ],
   },
   clocks: {

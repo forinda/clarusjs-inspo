@@ -1,0 +1,139 @@
+<script lang="ts">
+  import { docsTree, currentDoc } from "~/data/wayfinding.ts";
+  import type { Node } from "~/data/wayfinding.ts";
+  // Docs sidebar tree (Stripe docs, MDN): the current page highlighted with its ancestors already open, folders
+  // that open on click, and a filter that opens whatever matches.
+  const holds = (n: Node, name: string): boolean =>
+    n.name === name || (n.kids ?? []).some((k) => holds(k, name));
+  const matches = (n: Node, q: string): boolean =>
+    n.name.toLowerCase().includes(q) ||
+    (n.kids ?? []).some((k) => matches(k, q));
+  let open = state<string[]>(
+    docsTree
+      .flatMap((n) => [n, ...(n.kids ?? [])])
+      .filter((n) => n.kids && holds(n, currentDoc))
+      .map((n) => n.name),
+  );
+  let cur = state(currentDoc);
+  let q = state("");
+  const ql = derived(() => q.trim().toLowerCase());
+  const isOpen = (n: Node) => (ql ? matches(n, ql) : open.includes(n.name));
+  const shows = (n: Node) => !ql || matches(n, ql);
+  const toggle = (n: Node) =>
+    (open = open.includes(n.name)
+      ? open.filter((x) => x !== n.name)
+      : [...open, n.name]);
+  const onQ = (e: Event) => (q = (e.target as HTMLInputElement).value);
+  const leaf = (name: string) =>
+    "block w-full rounded px-2 py-1 text-left text-sm transition-colors " +
+    (cur === name
+      ? "bg-accent-soft text-fg font-medium"
+      : "text-muted hover:text-fg hover:bg-surface-2");
+  const folder =
+    "flex w-full items-center gap-1 rounded px-1 py-1 text-left text-sm font-medium hover:bg-surface-2";
+  const kids = (n: Node) => n.kids ?? [];
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-3xl grid-cols-[15rem_minmax(0,1fr)] border @max-md:grid-cols-[minmax(0,1fr)]"
+>
+  <nav
+    aria-label="Docs"
+    class="border-border grid content-start gap-2 border-r p-3 @max-md:border-r-0 @max-md:border-b"
+  >
+    <input
+      class="input text-sm"
+      type="search"
+      placeholder="Filter pages"
+      [value]="q"
+      (input)="onQ($event)"
+      aria-label="Filter pages"
+    />
+    <ul class="grid" role="tree">
+      @for (n of docsTree; track n.name) {
+        @if (shows(n)) {
+          <li role="treeitem" [aria-expanded]="isOpen(n)">
+            <button type="button" [class]="folder" (click)="toggle(n)">
+              @if (isOpen(n)) {
+                <icon name="lucide:chevron-down" class="text-muted size-4" />
+              } @else {
+                <icon name="lucide:chevron-right" class="text-muted size-4" />
+              }
+              {{ n.name }}
+            </button>
+            @if (isOpen(n)) {
+              <ul class="border-border ml-3 grid border-l pl-2" role="group">
+                @for (k of kids(n); track k.name) {
+                  @if (shows(k)) {
+                    <li
+                      role="treeitem"
+                      [aria-expanded]="k.kids ? isOpen(k) : null"
+                    >
+                      @if (k.kids) {
+                        <button
+                          type="button"
+                          [class]="folder"
+                          (click)="toggle(k)"
+                        >
+                          @if (isOpen(k)) {
+                            <icon
+                              name="lucide:chevron-down"
+                              class="text-muted size-4"
+                            />
+                          } @else {
+                            <icon
+                              name="lucide:chevron-right"
+                              class="text-muted size-4"
+                            />
+                          }
+                          {{ k.name }}
+                        </button>
+                        @if (isOpen(k)) {
+                          <ul
+                            class="border-border ml-3 grid border-l pl-2"
+                            role="group"
+                          >
+                            @for (g of kids(k); track g.name) {
+                              @if (shows(g)) {
+                                <li role="treeitem">
+                                  <button
+                                    type="button"
+                                    [class]="leaf(g.name)"
+                                    [aria-current]="
+                                      cur === g.name ? 'page' : null
+                                    "
+                                    (click)="cur = g.name"
+                                  >
+                                    {{ g.name }}
+                                  </button>
+                                </li>
+                              }
+                            }
+                          </ul>
+                        }
+                      } @else {
+                        <button
+                          type="button"
+                          [class]="leaf(k.name)"
+                          [aria-current]="cur === k.name ? 'page' : null"
+                          (click)="cur = k.name"
+                        >
+                          {{ k.name }}
+                        </button>
+                      }
+                    </li>
+                  }
+                }
+              </ul>
+            }
+          </li>
+        }
+      }
+    </ul>
+  </nav>
+  <article class="grid content-start gap-2 p-6">
+    <p class="text-muted text-xs">You are reading</p>
+    <h3 class="t-h2" data-cur>{{ cur }}</h3>
+    <div class="bg-surface-2 rounded-theme h-32"></div>
+  </article>
+</div>

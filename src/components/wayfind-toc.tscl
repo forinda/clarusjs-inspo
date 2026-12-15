@@ -1,0 +1,112 @@
+<script lang="ts">
+  import { article } from "~/data/wayfinding.ts";
+  // On this page (Stripe docs, MDN, GitHub READMEs): a table of contents beside the article that follows your
+  // reading position (scroll spy) and jumps on click; narrow screens fold it into a menu above the text.
+  let cur = state(article[0].id);
+  let open = state(false);
+  const curH = derived(() => article.find((a) => a.id === cur)?.h ?? "");
+  const body = (e: Event) =>
+    (e.currentTarget as HTMLElement)
+      .closest("[data-toc-root]")
+      ?.querySelector<HTMLElement>("[data-body]");
+  // the heading nearest the top of the scroll box is the current one; the last one wins at the very bottom
+  const onScroll = (e: Event) => {
+    const box = e.currentTarget as HTMLElement;
+    const heads = [...box.querySelectorAll<HTMLElement>("[data-h]")];
+    const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    let id = heads[0]?.dataset.h ?? cur;
+    for (const h of heads)
+      if (h.offsetTop - box.offsetTop <= box.scrollTop + 24)
+        id = h.dataset.h ?? id;
+    cur = atEnd ? (heads[heads.length - 1]?.dataset.h ?? id) : id;
+  };
+  // scroll the article box only, never the page
+  const go = (e: Event, id: string) => {
+    e.preventDefault();
+    const box = body(e);
+    const h = box?.querySelector<HTMLElement>(`[data-h="${id}"]`);
+    if (box && h)
+      box.scrollTo({
+        top: h.offsetTop - box.offsetTop - 8,
+        behavior: "smooth",
+      });
+    cur = id;
+    open = false;
+  };
+  const link = (id: string) =>
+    "block border-l-2 py-1 pl-3 text-sm transition-colors " +
+    (cur === id
+      ? "border-accent text-fg font-medium"
+      : "border-transparent text-muted hover:text-fg");
+</script>
+
+<div
+  class="rounded-theme border-border bg-bg mx-auto grid max-w-4xl grid-cols-[minmax(0,1fr)_13rem] border @max-2xl:grid-cols-[minmax(0,1fr)]"
+  data-toc-root
+>
+  <div class="border-border hidden border-b p-3 @max-2xl:block">
+    <button
+      type="button"
+      class="flex w-full items-center gap-2 text-left text-sm"
+      [aria-expanded]="open"
+      (click)="open = !open"
+      data-toc-toggle
+    >
+      <icon name="lucide:list" class="text-muted size-4" /><span
+        class="text-muted"
+        >On this page:</span
+      ><b class="min-w-0 flex-1 truncate">{{ curH }}</b
+      ><icon name="lucide:chevron-down" class="text-muted size-4" />
+    </button>
+    @if (open) {
+      <ul class="mt-2 grid">
+        @for (a of article; track a.id) {
+          <li>
+            <a
+              [href]="'https://docs.example/rate-limits#' + a.id"
+              [class]="link(a.id)"
+              (click)="go($event, a.id)"
+              >{{ a.h }}</a
+            >
+          </li>
+        }
+      </ul>
+    }
+  </div>
+  <div
+    class="h-80 overflow-y-auto p-6 @max-2xl:row-start-2"
+    (scroll)="onScroll($event)"
+    data-body
+    tabindex="0"
+  >
+    <h3 class="t-h2 mb-4">Rate limits and retries</h3>
+    @for (a of article; track a.id) {
+      <section class="mb-6 grid gap-2">
+        <h4 class="text-lg font-semibold" [data-h]="a.id">{{ a.h }}</h4>
+        <p class="text-muted">{{ a.p }}</p>
+        <p class="text-muted">{{ a.p }}</p>
+      </section>
+    }
+  </div>
+  <nav
+    aria-label="On this page"
+    class="border-border border-l p-4 @max-2xl:hidden"
+  >
+    <p class="mb-2 text-xs font-semibold tracking-wide uppercase">
+      On this page
+    </p>
+    <ul class="grid">
+      @for (a of article; track a.id) {
+        <li>
+          <a
+            [href]="'https://docs.example/rate-limits#' + a.id"
+            [class]="link(a.id)"
+            [aria-current]="cur === a.id ? 'location' : null"
+            (click)="go($event, a.id)"
+            >{{ a.h }}</a
+          >
+        </li>
+      }
+    </ul>
+  </nav>
+</div>
