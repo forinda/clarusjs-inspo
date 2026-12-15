@@ -1,0 +1,311 @@
+<script lang="ts">
+  // WhatsApp-style phone: one pane at a time. The list filters (All / Unread / Groups) and moves with arrow keys;
+  // opening a chat clears its badge, back returns focus to the row.
+  import { tick } from "clarusjs/runtime";
+  import { convos, type Convo } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let list = state<Convo[]>(convos);
+  let filter = state<"all" | "unread" | "groups">("all");
+  let q = state("");
+  let openId = state<number | null>(null);
+  let draft = state("");
+  let nextId = 100;
+  let listEl: HTMLElement | null = null;
+  let log: HTMLElement | null = null;
+  const setList = (el: HTMLElement) => {
+    listEl = el;
+  };
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const rows = derived(() =>
+    list.filter(
+      (c) =>
+        (filter === "all" || (filter === "unread" ? c.unread > 0 : c.group)) &&
+        c.name.toLowerCase().includes(q.trim().toLowerCase()),
+    ),
+  );
+  const cur = derived(() => list.find((c) => c.id === openId));
+  const totalUnread = derived(() => list.filter((c) => c.unread).length);
+  const open = async (id: number) => {
+    list = list.map((c) => (c.id === id ? { ...c, unread: 0 } : c));
+    openId = id;
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const back = async () => {
+    const id = openId;
+    openId = null;
+    await tick();
+    listEl
+      ?.querySelector<HTMLElement>(`[data-row="${id}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  const onListKey = (e: KeyboardEvent) => {
+    if (!listEl || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+    const btns = [...listEl.querySelectorAll<HTMLElement>("[data-row]")];
+    const i = btns.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    btns[
+      (i + (e.key === "ArrowDown" ? 1 : -1) + btns.length) % btns.length
+    ]?.focus({ preventScroll: true });
+  };
+  const send = async () => {
+    const t = draft.trim();
+    if (!t || openId === null) return;
+    const id = openId;
+    list = list.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            last: "You: " + t,
+            at: "Now",
+            msgs: [...c.msgs, { id: nextId++, mine: true, text: t }],
+          }
+        : c,
+    );
+    draft = "";
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  const chip = (v: string) =>
+    "rounded-full px-3 py-1 text-xs font-medium " +
+    (filter === v ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted");
+  const icon = "hover:bg-surface-2 grid size-9 place-items-center rounded-full";
+</script>
+
+<div class="flex justify-center">
+  <div class="bg-fg w-full max-w-[360px] rounded-[2.5rem] p-2 shadow-xl">
+    <div
+      class="bg-bg relative flex h-[40rem] max-h-[80vh] min-h-[32rem] flex-col overflow-hidden rounded-[2rem]"
+    >
+      <div
+        class="flex shrink-0 items-center justify-between px-6 pt-3 pb-1 text-xs font-semibold"
+        aria-hidden="true"
+      >
+        <span class="num">9:41</span
+        ><span class="flex items-center gap-1"
+          ><icon name="lucide:signal" class="size-3.5" /><icon
+            name="lucide:wifi"
+            class="size-3.5" /><icon name="lucide:battery-full" class="size-4"
+        /></span>
+      </div>
+
+      @if (!cur) {
+        <div class="flex min-h-0 flex-1 flex-col" data-list-screen>
+          <div class="flex items-center justify-between px-4 pt-2">
+            <p class="t-h3 font-semibold">Chats</p>
+            <span class="flex"
+              ><button type="button" [class]="icon" aria-label="Camera">
+                <icon name="lucide:camera" class="size-5" /></button
+              ><button type="button" [class]="icon" aria-label="New chat">
+                <icon name="lucide:square-pen" class="size-5" /></button
+            ></span>
+          </div>
+          <label class="relative mx-4 mt-2 flex items-center">
+            <icon
+              name="lucide:search"
+              class="text-muted absolute left-3 size-4"
+            />
+            <input
+              class="bg-surface-2 w-full rounded-full py-2 pr-3 pl-9 text-sm outline-none"
+              type="search"
+              placeholder="Search"
+              aria-label="Search chats"
+              [value]="q"
+              (input)="q = $event.target.value"
+            />
+          </label>
+          <div class="flex gap-2 px-4 py-2" role="group" aria-label="Filter">
+            <button
+              type="button"
+              [class]="chip('all')"
+              [aria-pressed]="filter === 'all'"
+              (click)="filter = 'all'"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              [class]="chip('unread')"
+              [aria-pressed]="filter === 'unread'"
+              (click)="filter = 'unread'"
+              data-unread
+            >
+              Unread
+              @if (totalUnread) {
+                <span class="num">{{ totalUnread }}</span>
+              }
+            </button>
+            <button
+              type="button"
+              [class]="chip('groups')"
+              [aria-pressed]="filter === 'groups'"
+              (click)="filter = 'groups'"
+            >
+              Groups
+            </button>
+          </div>
+          <ul
+            class="min-h-0 flex-1 overflow-y-auto"
+            [use]="setList"
+            (keydown)="onListKey($event)"
+            aria-label="Chats"
+          >
+            @for (c of rows; track c.id) {
+              <li>
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 focus-visible:bg-surface-2 flex w-full items-center gap-3 px-4 py-2.5 text-left"
+                  [data-row]="c.id"
+                  (click)="open(c.id)"
+                >
+                  <chat-avatar
+                    [name]="c.name"
+                    [tint]="c.id"
+                    size="size-12 text-sm"
+                  />
+                  <span
+                    class="border-border grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2 border-b pb-2.5"
+                  >
+                    <b class="truncate text-sm">{{ c.name }}</b>
+                    <span
+                      [class]="
+                        'num text-xs ' +
+                        (c.unread ? 'text-success font-semibold' : 'text-muted')
+                      "
+                      >{{ c.at }}</span
+                    >
+                    <span class="text-muted truncate text-sm">{{
+                      c.last
+                    }}</span>
+                    <span class="flex items-center justify-end gap-1">
+                      @if (c.muted) {
+                        <icon
+                          name="lucide:bell-off"
+                          class="text-muted size-3.5"
+                        />
+                      }
+                      @if (c.unread) {
+                        <span
+                          class="bg-success text-bg num grid min-w-5 place-items-center rounded-full px-1 text-xs font-semibold"
+                          [aria-label]="c.unread + ' unread'"
+                          >{{ c.unread }}</span
+                        >
+                      }
+                    </span>
+                  </span>
+                </button>
+              </li>
+            } @empty {
+              <li class="text-muted p-6 text-center text-sm">No chats here</li>
+            }
+          </ul>
+          <nav
+            class="border-border text-muted grid grid-cols-4 border-t py-2 text-[0.65rem]"
+            aria-label="Tabs"
+          >
+            <span class="grid justify-items-center gap-0.5"
+              ><icon name="lucide:circle-dashed" class="size-5" />Updates</span
+            >
+            <span class="grid justify-items-center gap-0.5"
+              ><icon name="lucide:phone" class="size-5" />Calls</span
+            >
+            <span class="grid justify-items-center gap-0.5"
+              ><icon name="lucide:users" class="size-5" />Communities</span
+            >
+            <span
+              class="text-fg grid justify-items-center gap-0.5 font-semibold"
+              ><icon name="lucide:message-circle" class="size-5" />Chats</span
+            >
+          </nav>
+        </div>
+      } @else {
+        <div class="flex min-h-0 flex-1 flex-col" data-chat-screen>
+          <header
+            class="border-border flex items-center gap-2 border-b px-2 py-2"
+          >
+            <button
+              type="button"
+              [class]="icon"
+              aria-label="Back to chats"
+              (click)="back()"
+              data-back
+            >
+              <icon name="lucide:chevron-left" class="size-6" />
+            </button>
+            <chat-avatar [name]="cur.name" [tint]="cur.id" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-semibold" data-title>
+                {{ cur.name }}
+              </p>
+              <p class="text-muted truncate text-xs">
+                {{ cur.group ? "tap here for group info" : "online" }}
+              </p>
+            </div>
+            <icon name="lucide:video" class="text-muted size-5" />
+            <icon name="lucide:phone" class="text-muted mx-2 size-5" />
+          </header>
+          <ol
+            class="bg-surface-2 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-3"
+            [use]="setLog"
+            aria-live="polite"
+          >
+            <li
+              class="bg-surface text-muted rounded-theme mx-auto px-2 py-0.5 text-xs"
+            >
+              Today
+            </li>
+            @for (m of cur.msgs; track m.id) {
+              <li
+                [class]="
+                  'rounded-theme max-w-[80%] px-3 py-1.5 text-sm break-words shadow-sm ' +
+                  (m.mine ? 'bg-accent-soft self-end' : 'bg-surface self-start')
+                "
+              >
+                {{ m.text }}
+                <span
+                  class="text-muted ml-2 align-bottom text-[0.65rem] whitespace-nowrap"
+                  >9:41 @if (m.mine) {
+                    <icon name="lucide:check-check" class="text-accent inline size-3.5" />
+                  }</span
+                >
+              </li>
+            }
+          </ol>
+          <div class="flex items-center gap-2 p-2">
+            <input
+              class="bg-surface-2 min-w-0 flex-1 rounded-full px-4 py-2 text-sm outline-none"
+              placeholder="Message"
+              aria-label="Message"
+              [id]="'mb-in-' + uid"
+              [value]="draft"
+              (input)="draft = $event.target.value"
+              (keydown)="onKey($event)"
+              data-input
+            />
+            <button
+              type="button"
+              class="bg-success text-bg grid size-10 flex-none place-items-center rounded-full"
+              [aria-label]="draft.trim() ? 'Send' : 'Record voice message'"
+              (click)="send()"
+              data-send
+            >
+              @if (draft.trim()) {
+                <icon name="lucide:send-horizontal" class="size-5" />
+              } @else {
+                <icon name="lucide:mic" class="size-5" />
+              }
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

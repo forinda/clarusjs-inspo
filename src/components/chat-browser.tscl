@@ -1,0 +1,271 @@
+<script lang="ts">
+  // Slack "Browse channels": search, joined filter, sort, one-click join/leave; invite checks each address.
+  import { channels, type Channel } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let list = state<Channel[]>(channels);
+  let q = state("");
+  let show = state<"all" | "joined" | "other">("all");
+  let sort = state<"members" | "name">("members");
+  let tab = state<"browse" | "invite">("browse");
+  let draft = state("");
+  let emails = state<string[]>([]);
+  let err = state("");
+  let sent = state(0);
+  // sent addresses stay as ticked chips until the next one is added, so the field doesn't jump on send
+  let done = state<string[]>([]);
+  const rows = derived(() =>
+    list
+      .filter((c) =>
+        (c.name + " " + c.about).toLowerCase().includes(q.trim().toLowerCase()),
+      )
+      .filter((c) =>
+        show === "all" ? true : show === "joined" ? c.joined : !c.joined,
+      )
+      .slice()
+      .sort((a, b) =>
+        sort === "name" ? a.name.localeCompare(b.name) : b.members - a.members,
+      ),
+  );
+  const toggle = (id: string) =>
+    (list = list.map((c) =>
+      c.id === id
+        ? { ...c, joined: !c.joined, members: c.members + (c.joined ? -1 : 1) }
+        : c,
+    ));
+  const valid = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+  const add = () => {
+    const parts = draft
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!parts.length) return;
+    const bad = parts.filter((s) => !valid(s));
+    const good = parts.filter((s) => valid(s) && !emails.includes(s));
+    if (good.length) done = [];
+    emails = [...emails, ...good];
+    err = bad.length ? `${bad.join(", ")} isn't a valid email address` : "";
+    draft = bad.join(" ");
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
+      e.preventDefault();
+      add();
+    }
+    if (e.key === "Backspace" && !draft && emails.length)
+      emails = emails.slice(0, -1);
+  };
+  const drop = (m: string) => (emails = emails.filter((x) => x !== m));
+  const invite = () => {
+    add();
+    if (!emails.length || err) return;
+    sent = emails.length;
+    done = emails;
+    emails = [];
+  };
+  const tabCls = (t: string) =>
+    "border-b-2 px-1 pb-2 text-sm font-medium " +
+    (tab === t ? "border-accent" : "text-muted border-transparent");
+  const chip = (v: string) =>
+    "rounded-full border px-3 py-1 text-xs " +
+    (show === v
+      ? "bg-accent text-on-accent border-accent"
+      : "border-border bg-surface");
+</script>
+
+<div class="card mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4">
+  <div class="border-border flex gap-5 border-b" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="tab === 'browse'"
+      [class]="tabCls('browse')"
+      (click)="tab = 'browse'"
+      data-tab-browse
+    >
+      Browse channels
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [aria-selected]="tab === 'invite'"
+      [class]="tabCls('invite')"
+      (click)="tab = 'invite'"
+      data-tab-invite
+    >
+      Invite people
+    </button>
+  </div>
+
+  @if (tab === "browse") {
+    <label class="relative flex items-center">
+      <icon name="lucide:search" class="text-muted absolute left-3 size-4" />
+      <input
+        class="input w-full pl-9"
+        type="search"
+        placeholder="Search by channel name or description"
+        aria-label="Search channels"
+        [value]="q"
+        (input)="q = $event.target.value"
+        data-q
+      />
+    </label>
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        [class]="chip('all')"
+        [aria-pressed]="show === 'all'"
+        (click)="show = 'all'"
+      >
+        All
+      </button>
+      <button
+        type="button"
+        [class]="chip('joined')"
+        [aria-pressed]="show === 'joined'"
+        (click)="show = 'joined'"
+        data-joined
+      >
+        Joined
+      </button>
+      <button
+        type="button"
+        [class]="chip('other')"
+        [aria-pressed]="show === 'other'"
+        (click)="show = 'other'"
+      >
+        Not joined
+      </button>
+      <label class="text-muted ml-auto flex items-center gap-1.5 text-xs"
+        >Sort
+        <select
+          class="input flex-none py-1 text-xs"
+          [value]="sort"
+          (change)="sort = $event.target.value"
+          data-sort
+        >
+          <option value="members">Most members</option>
+          <option value="name">Name</option>
+        </select></label
+      >
+    </div>
+    <p class="text-muted text-xs" aria-live="polite" data-count>
+      {{ rows.length }} {{ rows.length === 1 ? "channel" : "channels" }}
+    </p>
+    <ul class="divide-border grid grid-cols-[minmax(0,1fr)] divide-y">
+      @for (c of rows; track c.id) {
+        <li class="flex items-center gap-3 py-2.5" data-channel>
+          <span
+            class="bg-surface-2 rounded-theme grid size-9 flex-none place-items-center"
+          >
+            @if (c.private) {
+              <icon name="lucide:lock" class="size-4" />
+            } @else {
+              <icon name="lucide:hash" class="size-4" />
+            }
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-semibold">
+              {{ c.name }}
+              @if (c.joined) {
+                <span class="text-success ml-1 text-xs font-medium"
+                  ><icon name="lucide:check" class="inline size-3" />
+                  Joined</span
+                >
+              }
+            </p>
+            <p class="text-muted truncate text-xs">
+              <span class="num">{{ c.members }}</span> members · {{ c.about }}
+            </p>
+          </div>
+          @if (!c.private) {
+            <button
+              type="button"
+              [class]="
+                'btn flex-none px-3 py-1 ' +
+                (c.joined ? 'btn-ghost' : 'btn-primary')
+              "
+              [aria-label]="(c.joined ? 'Leave ' : 'Join ') + c.name"
+              (click)="toggle(c.id)"
+              data-join
+            >
+              {{ c.joined ? "Leave" : "Join" }}
+            </button>
+          } @else {
+            <span class="text-muted flex-none text-xs">Invite only</span>
+          }
+        </li>
+      } @empty {
+        <li class="text-muted py-6 text-center text-sm">
+          No channels match. Try another word or create one.
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="grid gap-2">
+      <label class="text-sm font-medium" [for]="'cb-to-' + uid">To</label>
+      <div
+        [class]="
+          'focus-within:border-accent rounded-theme flex flex-wrap items-center gap-1.5 border px-2 py-1.5 ' +
+          (err ? 'border-danger' : 'border-border')
+        "
+      >
+        @for (m of emails; track m) {
+          <span class="chip items-center gap-1" data-email
+            >{{ m
+            }}<button
+              type="button"
+              class="hover:text-danger"
+              [aria-label]="'Remove ' + m"
+              (click)="drop(m)"
+            >
+              <icon name="lucide:x" class="size-3" /></button
+          ></span>
+        }
+        @for (m of done; track m) {
+          <span class="chip bg-success-soft items-center gap-1" data-done
+            ><icon name="lucide:check" class="text-success size-3" />{{
+              m
+            }}</span
+          >
+        }
+        <input
+          class="min-w-32 flex-1 bg-transparent py-1 text-sm outline-none"
+          [id]="'cb-to-' + uid"
+          placeholder="name@company.com"
+          [aria-invalid]="!!err"
+          [aria-describedby]="'cb-err-' + uid"
+          [value]="draft"
+          (input)="draft = $event.target.value"
+          (keydown)="onKey($event)"
+          (blur)="add()"
+          data-to
+        />
+      </div>
+      <p class="text-danger min-h-4 text-xs" [id]="'cb-err-' + uid" data-err>
+        {{ err }}
+      </p>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-muted text-xs">They'll join # general and # design.</p>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="!emails.length && !draft.trim()"
+          (click)="invite()"
+          data-invite
+        >
+          Send invites
+        </button>
+      </div>
+      @if (sent) {
+        <p
+          class="bg-success-soft rounded-theme flex items-center gap-2 px-3 py-2 text-sm"
+          role="status"
+          data-sent
+        >
+          <icon name="lucide:mail-check" class="size-4" />{{ sent }}
+          {{ sent === 1 ? "invite" : "invites" }} sent
+        </p>
+      }
+    </div>
+  }
+</div>

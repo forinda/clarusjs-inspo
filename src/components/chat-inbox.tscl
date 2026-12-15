@@ -1,0 +1,365 @@
+<script lang="ts">
+  // Support inbox, team side (Intercom, Front): queues by state, a conversation with customer details, assign,
+  // snooze or close, and a composer that switches between a customer reply and an internal note.
+  import { tick } from "clarusjs/runtime";
+  import {
+    tickets,
+    agents,
+    savedReplies,
+    me,
+    type Ticket,
+    type Box,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let list = state<Ticket[]>(tickets);
+  let box = state<Box>("open");
+  let cur = state<number>(1);
+  let pane = state<"list" | "convo">("convo");
+  let mode = state<"reply" | "note">("reply");
+  let draft = state("");
+  let owner = state<Record<number, string>>({
+    1: "Unassigned",
+    2: agents[1],
+    3: "Unassigned",
+    4: agents[2],
+    5: me,
+  });
+  let log: HTMLElement | null = null;
+  let side: HTMLElement | null = null;
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const setSide = (el: HTMLElement) => {
+    side = el;
+  };
+  const rows = derived(() => list.filter((t) => t.box === box));
+  const counts = derived(() => ({
+    open: list.filter((t) => t.box === "open").length,
+    snoozed: list.filter((t) => t.box === "snoozed").length,
+    closed: list.filter((t) => t.box === "closed").length,
+  }));
+  const t = derived(() => list.find((x) => x.id === cur));
+  const boxes: { v: Box; label: string }[] = [
+    { v: "open", label: "Open" },
+    { v: "snoozed", label: "Snoozed" },
+    { v: "closed", label: "Closed" },
+  ];
+  const pick = async (id: number) => {
+    cur = id;
+    pane = "convo";
+    list = list.map((x) => (x.id === id ? { ...x, unread: false } : x));
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const setBox = (b: Box) => {
+    box = b;
+    const first = list.find((x) => x.box === b);
+    if (first) cur = first.id;
+  };
+  const back = async () => {
+    pane = "list";
+    await tick();
+    side
+      ?.querySelector<HTMLElement>(`[data-ticket="${cur}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  // after closing or snoozing, move on to the next open conversation, as Intercom does
+  const move = (to: Box) => {
+    const id = cur;
+    list = list.map((x) =>
+      x.id === id
+        ? { ...x, box: to, wait: to === "snoozed" ? "Tomorrow" : "Now" }
+        : x,
+    );
+    const next = list.find((x) => x.box === box && x.id !== id);
+    if (next) pick(next.id);
+    else pane = "list";
+  };
+  const send = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    const id = cur;
+    const from: "note" | "us" = mode === "note" ? "note" : "us";
+    list = list.map((x) =>
+      x.id === id ? { ...x, msgs: [...x.msgs, { from, who: me, text }] } : x,
+    );
+    draft = "";
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const assign = (e: Event) => {
+    owner = { ...owner, [cur]: (e.target as HTMLSelectElement).value };
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      send();
+    }
+  };
+  const tab = (b: Box) =>
+    "flex-1 border-b-2 px-2 pb-2 text-xs font-medium " +
+    (box === b ? "border-accent" : "text-muted border-transparent");
+  const item = (x: Ticket) =>
+    "grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-theme px-3 py-2 text-left " +
+    (x.id === cur ? "bg-accent-soft" : "hover:bg-surface-2");
+  const bubble = (from: string) =>
+    "max-w-[85%] rounded-theme px-3 py-2 text-sm break-words " +
+    (from === "them"
+      ? "bg-surface-2 self-start"
+      : from === "note"
+        ? "bg-warning-soft self-end border border-dashed border-warning"
+        : "bg-accent text-on-accent self-end");
+</script>
+
+<div
+  class="card grid h-[36rem] overflow-hidden p-0 @3xl:grid-cols-[16rem_minmax(0,1fr)] @5xl:grid-cols-[16rem_minmax(0,1fr)_15rem]"
+>
+  <nav
+    [class]="
+      'border-border flex min-h-0 flex-col border-r @max-3xl:border-r-0 ' +
+      (pane === 'convo' ? '@max-3xl:hidden' : '')
+    "
+    aria-label="Conversations"
+    [use]="setSide"
+  >
+    <p class="px-4 pt-3 pb-2 font-semibold">Support inbox</p>
+    <div class="border-border flex border-b px-2" role="tablist">
+      @for (b of boxes; track b.v) {
+        <button
+          type="button"
+          role="tab"
+          [aria-selected]="box === b.v"
+          [class]="tab(b.v)"
+          (click)="setBox(b.v)"
+          [data-box]="b.v"
+        >
+          {{ b.label }} <span class="num text-muted">{{ counts[b.v] }}</span>
+        </button>
+      }
+    </div>
+    <ul class="grid min-h-0 flex-1 content-start gap-0.5 overflow-y-auto p-2">
+      @for (x of rows; track x.id) {
+        <li>
+          <button
+            type="button"
+            [class]="item(x)"
+            [data-ticket]="x.id"
+            [aria-current]="x.id === cur ? 'true' : null"
+            (click)="pick(x.id)"
+          >
+            <b
+              [class]="'truncate text-sm ' + (x.unread ? '' : 'font-medium')"
+              >{{ x.name }}</b
+            >
+            <span class="text-muted num text-xs">{{ x.wait }}</span>
+            <span class="text-muted truncate text-xs">{{ x.subject }}</span>
+            @if (x.unread) {
+              <span
+                class="bg-accent size-2 self-center justify-self-end rounded-full"
+                aria-label="Unread"
+              ></span>
+            }
+          </button>
+        </li>
+      } @empty {
+        <li class="text-muted p-6 text-center text-sm" data-empty>
+          Nothing here. Nice.
+        </li>
+      }
+    </ul>
+  </nav>
+
+  @if (t) {
+    <div
+      [class]="
+        'flex min-h-0 min-w-0 flex-col ' +
+        (pane === 'list' ? '@max-3xl:hidden' : '')
+      "
+    >
+      <header
+        class="border-border flex flex-wrap items-center gap-2 border-b px-3 py-2"
+      >
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid size-8 place-items-center rounded-full @3xl:hidden"
+          aria-label="Back to conversations"
+          (click)="back()"
+          data-back
+        >
+          <icon name="lucide:arrow-left" class="size-4" />
+        </button>
+        <div class="min-w-0 flex-1 @max-3xl:basis-[calc(100%-3rem)]">
+          <p class="truncate text-sm font-semibold" data-subject>
+            {{ t.subject }}
+          </p>
+          <p class="text-muted truncate text-xs">
+            {{ t.name }} · {{ t.company }}
+          </p>
+        </div>
+        <label class="flex items-center gap-1 text-xs @max-3xl:mr-auto">
+          <span class="sr-only">Assignee</span>
+          <icon name="lucide:user-round" class="text-muted size-3.5" />
+          <select
+            class="input flex-none py-1 text-xs"
+            [value]="owner[t.id]"
+            (change)="assign($event)"
+            data-assign
+          >
+            @for (a of agents; track a) {
+              <option [value]="a">{{ a }}</option>
+            }
+          </select>
+        </label>
+        @if (t.box !== "closed") {
+          <button
+            type="button"
+            class="hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+            aria-label="Snooze until tomorrow"
+            title="Snooze"
+            (click)="move('snoozed')"
+            data-snooze
+          >
+            <icon name="lucide:clock" class="size-4" />
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary px-3 py-1 text-xs"
+            (click)="move('closed')"
+            data-close
+          >
+            <icon name="lucide:check" class="size-3.5" />Close
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-ghost px-3 py-1 text-xs"
+            (click)="move('open')"
+            data-reopen
+          >
+            Reopen
+          </button>
+        }
+      </header>
+      <ol
+        class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3"
+        [use]="setLog"
+        data-log
+      >
+        @for (m of t.msgs; track $index) {
+          <li [class]="bubble(m.from)">
+            @if (m.from === "note") {
+              <p class="mb-0.5 flex items-center gap-1 text-xs font-semibold">
+                <icon name="lucide:lock" class="size-3" />Note · only your team
+                sees this
+              </p>
+            }
+            {{ m.text }}
+            <span class="mt-0.5 block text-[0.65rem] opacity-70">{{
+              m.who
+            }}</span>
+          </li>
+        }
+      </ol>
+      <div
+        [class]="
+          'border-t p-2 ' +
+          (mode === 'note' ? 'bg-warning-soft border-warning' : 'border-border')
+        "
+      >
+        <div
+          class="mb-1 flex items-center gap-1"
+          role="tablist"
+          aria-label="Composer mode"
+        >
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="mode === 'reply'"
+            [class]="
+              'rounded-full px-2.5 py-0.5 text-xs font-medium ' +
+              (mode === 'reply' ? 'bg-accent text-on-accent' : 'text-muted')
+            "
+            (click)="mode = 'reply'"
+            data-mode-reply
+          >
+            Reply
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [aria-selected]="mode === 'note'"
+            [class]="
+              'rounded-full px-2.5 py-0.5 text-xs font-medium ' +
+              (mode === 'note' ? 'bg-warning text-bg' : 'text-muted')
+            "
+            (click)="mode = 'note'"
+            data-mode-note
+          >
+            Note
+          </button>
+          <select
+            class="input ml-auto max-w-40 flex-none py-0.5 text-xs"
+            aria-label="Insert saved reply"
+            (change)="draft = $event.target.value"
+            data-saved
+          >
+            <option value="">Saved replies…</option>
+            @for (r of savedReplies; track r) {
+              <option [value]="r">{{ r }}</option>
+            }
+          </select>
+        </div>
+        <textarea
+          class="w-full resize-none bg-transparent p-1 text-sm outline-none"
+          rows="2"
+          [placeholder]="
+            mode === 'note'
+              ? 'Add a note for your team… (@ to mention)'
+              : 'Reply to ' + t.name
+          "
+          [aria-label]="mode === 'note' ? 'Internal note' : 'Reply to customer'"
+          [id]="'ib-in-' + uid"
+          [value]="draft"
+          (input)="draft = $event.target.value"
+          (keydown)="onKey($event)"
+          data-input
+        ></textarea>
+        <div class="flex items-center justify-between">
+          <span class="text-muted text-[0.65rem]">Ctrl + Enter to send</span>
+          <button
+            type="button"
+            [class]="
+              'btn px-3 py-1 text-xs ' +
+              (mode === 'note' ? 'bg-warning text-bg' : 'btn-primary')
+            "
+            [disabled]="!draft.trim()"
+            (click)="send()"
+            data-send
+          >
+            {{ mode === "note" ? "Add note" : "Send" }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <aside
+      class="border-border hidden content-start gap-3 border-l p-4 text-sm @5xl:grid"
+      aria-label="Customer"
+    >
+      <chat-avatar [name]="t.name" [tint]="t.id" size="size-12 text-sm" />
+      <div>
+        <p class="font-semibold">{{ t.name }}</p>
+        <p class="text-muted text-xs">{{ t.company }}</p>
+      </div>
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+        <dt class="text-muted">Plan</dt>
+        <dd class="truncate">{{ t.plan }}</dd>
+        <dt class="text-muted">Assignee</dt>
+        <dd class="truncate" data-owner>{{ owner[t.id] }}</dd>
+        <dt class="text-muted">Status</dt>
+        <dd class="capitalize">{{ t.box }}</dd>
+        <dt class="text-muted">Local time</dt>
+        <dd>14:32</dd>
+      </dl>
+    </aside>
+  }
+</div>

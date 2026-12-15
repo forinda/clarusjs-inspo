@@ -1,0 +1,269 @@
+<script lang="ts">
+  // Issue comments (Linear, GitHub): comments and status events share one timeline, replies nest under their
+  // comment, and resolving a thread folds it to one line you can reopen.
+  import { tick } from "clarusjs/runtime";
+  import { issue, activity, people, type Activity } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let items = state<Activity[]>(activity);
+  let peek = state<number[]>([]);
+  let replyTo = state<number | null>(null);
+  let replyText = state("");
+  let draft = state("");
+  let subscribed = state(true);
+  let nextId = 50;
+  let root: HTMLElement | null = null;
+  const setRoot = (el: HTMLElement) => {
+    root = el;
+  };
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const patch = (id: number, f: (a: Activity) => Activity) =>
+    (items = items.map((a) => (a.id === id ? f(a) : a)));
+  const resolve = (id: number) => {
+    patch(id, (a) => ({ ...a, resolved: !a.resolved }));
+    peek = peek.filter((x) => x !== id);
+    if (replyTo === id) replyTo = null;
+  };
+  const shown = (a: Activity) => !a.resolved || peek.includes(a.id);
+  const togglePeek = (id: number) =>
+    (peek = peek.includes(id) ? peek.filter((x) => x !== id) : [...peek, id]);
+  const openReply = async (id: number) => {
+    replyTo = id;
+    replyText = "";
+    await tick();
+    root
+      ?.querySelector<HTMLElement>("[data-reply-input]")
+      ?.focus({ preventScroll: true });
+  };
+  const sendReply = () => {
+    const t = replyText.trim();
+    const id = replyTo;
+    if (!t || id === null) return;
+    patch(id, (a) => ({
+      ...a,
+      replies: [...(a.replies ?? []), { who: -1, text: t, at: "just now" }],
+    }));
+    replyTo = null;
+  };
+  const onReplyKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      sendReply();
+    }
+    if (e.key === "Escape") replyTo = null;
+  };
+  const comment = () => {
+    const t = draft.trim();
+    if (!t) return;
+    items = [
+      ...items,
+      {
+        id: nextId++,
+        kind: "comment",
+        who: -1,
+        text: t,
+        at: "just now",
+        replies: [],
+      },
+    ];
+    draft = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      comment();
+    }
+  };
+  const replyCount = (a: Activity) => (a.replies ?? []).length;
+</script>
+
+<div
+  class="card mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-5"
+  [use]="setRoot"
+>
+  <div class="grid gap-2">
+    <p class="text-muted flex items-center gap-2 text-xs">
+      <span class="num font-medium">{{ issue.key }}</span>
+      <span class="bg-warning-soft rounded-full px-2 py-0.5 font-medium"
+        >In Progress</span
+      >
+      <span class="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          class="hover:text-fg flex items-center gap-1"
+          [aria-pressed]="subscribed"
+          (click)="subscribed = !subscribed"
+          data-subscribe
+        >
+          @if (subscribed) {
+            <icon name="lucide:bell" class="size-3.5" />Subscribed
+          } @else {
+            <icon name="lucide:bell-off" class="size-3.5" />Subscribe
+          }
+        </button>
+      </span>
+    </p>
+    <h3 class="t-h3">{{ issue.title }}</h3>
+    <p class="text-muted text-sm">{{ issue.body }}</p>
+  </div>
+
+  <div class="grid gap-1">
+    <p class="text-sm font-semibold">Activity</p>
+    <ol class="border-border relative grid gap-3 border-l pl-5" data-timeline>
+      @for (a of items; track a.id) {
+        @if (a.kind === "event") {
+          <li class="text-muted relative text-xs">
+            <span
+              class="bg-border ring-surface absolute top-1 -left-[1.6rem] size-2 rounded-full ring-4"
+            ></span>
+            <b class="text-fg font-medium">{{ name(a.who) }}</b> {{ a.text }} ·
+            {{ a.at }}
+          </li>
+        } @else if (!shown(a)) {
+          <li class="relative" data-folded>
+            <span
+              class="bg-success ring-surface absolute top-2 -left-[1.6rem] size-2 rounded-full ring-4"
+            ></span>
+            <button
+              type="button"
+              class="text-muted hover:text-fg rounded-theme border-border flex w-full items-center gap-2 border border-dashed px-3 py-1.5 text-left text-xs"
+              (click)="togglePeek(a.id)"
+              data-peek
+            >
+              <icon name="lucide:circle-check" class="text-success size-3.5" />
+              <span class="min-w-0 flex-1 truncate"
+                >Resolved thread from {{ name(a.who) }} ·
+                {{ replyCount(a) + 1 }} comments</span
+              >
+              <span>Show</span>
+            </button>
+          </li>
+        } @else {
+          <li class="relative" [data-comment]="a.id">
+            <span
+              class="ring-surface bg-accent absolute top-3 -left-[1.6rem] size-2 rounded-full ring-4"
+            ></span>
+            <div class="border-border rounded-theme border">
+              <div class="flex gap-2.5 p-3">
+                <chat-avatar
+                  [name]="name(a.who)"
+                  [tint]="tint(a.who)"
+                  size="size-7"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs">
+                    <b>{{ name(a.who) }}</b>
+                    <span class="text-muted">{{ a.at }}</span>
+                  </p>
+                  <p class="text-sm break-words">{{ a.text }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="text-muted hover:text-fg rounded-theme h-7 flex-none px-2 text-xs"
+                  (click)="resolve(a.id)"
+                  [aria-label]="
+                    (a.resolved
+                      ? 'Reopen thread from '
+                      : 'Resolve thread from ') + name(a.who)
+                  "
+                  data-resolve
+                >
+                  {{ a.resolved ? "Reopen" : "Resolve" }}
+                </button>
+              </div>
+              @if (replyCount(a)) {
+                <ol class="border-border grid gap-2 border-t p-3 @xl:pl-12">
+                  @for (r of a.replies ?? []; track $index) {
+                    <li class="flex gap-2">
+                      <chat-avatar
+                        [name]="name(r.who)"
+                        [tint]="tint(r.who)"
+                        size="size-6 text-[0.55rem]"
+                      />
+                      <div class="min-w-0">
+                        <p class="text-xs">
+                          <b>{{ name(r.who) }}</b>
+                          <span class="text-muted">{{ r.at }}</span>
+                        </p>
+                        <p class="text-sm break-words">{{ r.text }}</p>
+                      </div>
+                    </li>
+                  }
+                </ol>
+              }
+              <div class="border-border border-t px-3 py-2 @xl:pl-12">
+                @if (replyTo === a.id) {
+                  <textarea
+                    class="input w-full flex-none resize-none text-sm"
+                    rows="2"
+                    placeholder="Leave a reply…"
+                    aria-label="Reply"
+                    [value]="replyText"
+                    (input)="replyText = $event.target.value"
+                    (keydown)="onReplyKey($event)"
+                    data-reply-input
+                  ></textarea>
+                  <div class="mt-1 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      class="btn btn-ghost px-2 py-1 text-xs"
+                      (click)="replyTo = null"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-primary px-2 py-1 text-xs"
+                      [disabled]="!replyText.trim()"
+                      (click)="sendReply()"
+                      data-reply-send
+                    >
+                      Reply
+                    </button>
+                  </div>
+                } @else {
+                  <button
+                    type="button"
+                    class="text-muted hover:text-fg text-xs"
+                    (click)="openReply(a.id)"
+                    data-reply
+                  >
+                    Reply…
+                  </button>
+                }
+              </div>
+            </div>
+          </li>
+        }
+      }
+    </ol>
+  </div>
+
+  <div
+    class="border-border focus-within:border-accent rounded-theme grid gap-1 border p-2"
+  >
+    <textarea
+      class="w-full resize-none bg-transparent p-1 text-sm outline-none"
+      rows="2"
+      placeholder="Leave a comment…"
+      aria-label="Comment"
+      [id]="'cm-in-' + uid"
+      [value]="draft"
+      (input)="draft = $event.target.value"
+      (keydown)="onKey($event)"
+      data-input
+    ></textarea>
+    <div class="flex items-center justify-between">
+      <span class="text-muted text-[0.65rem]">Ctrl + Enter to post</span>
+      <button
+        type="button"
+        class="btn btn-primary px-3 py-1 text-xs"
+        [disabled]="!draft.trim()"
+        (click)="comment()"
+        data-send
+      >
+        Comment
+      </button>
+    </div>
+  </div>
+</div>

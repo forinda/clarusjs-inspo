@@ -1,0 +1,279 @@
+<script lang="ts">
+  // Message requests (Instagram, Signal, Messenger): strangers wait in their own folder, likely spam is filtered,
+  // links stay inert, and the sender learns nothing (no read receipt) until you Accept, Delete or Block.
+  import { tick } from "clarusjs/runtime";
+  import { requests, type Request } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let list = state<Request[]>(requests);
+  let showSpam = state(false);
+  let openId = state<number | null>(null);
+  let accepted = state<string[]>([]);
+  let toast = state("");
+  let draft = state("");
+  let sent = state<string[]>([]);
+  let root: HTMLElement | null = null;
+  const setRoot = (el: HTMLElement) => {
+    root = el;
+  };
+  const rows = derived(() => list.filter((r) => r.spam === showSpam));
+  const spamCount = derived(() => list.filter((r) => r.spam).length);
+  const cur = derived(() => list.find((r) => r.id === openId));
+  // the open screen reads `view`, never undefined, so it can't throw while it unmounts
+  const view = derived(() => cur ?? requests[0]);
+  const isAccepted = derived(() => !!cur && accepted.includes(cur.handle));
+  // inert links: split text so a URL-like run renders as plain, struck-through-free text with a note
+  const parts = (t: string) =>
+    t
+      .split(/(\S+\.test\S*)/)
+      .filter(Boolean)
+      .map((s) => ({ s, link: /\.test/.test(s) }));
+  const open = async (id: number) => {
+    openId = id;
+    sent = [];
+    draft = "";
+    await tick();
+    root
+      ?.querySelector<HTMLElement>("[data-back]")
+      ?.focus({ preventScroll: true });
+  };
+  const back = async () => {
+    const id = openId;
+    openId = null;
+    await tick();
+    root
+      ?.querySelector<HTMLElement>(`[data-req="${id}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  const flash = (t: string) => {
+    toast = t;
+    setTimeout(() => (toast = ""), 2500);
+  };
+  const remove = (verb: string) => {
+    const r = cur;
+    if (!r) return;
+    openId = null;
+    list = list.filter((x) => x.id !== r.id);
+    flash(`${verb} ${r.name}`);
+  };
+  const accept = () => {
+    if (!cur) return;
+    accepted = [...accepted, cur.handle];
+  };
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    sent = [...sent, t];
+    draft = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+</script>
+
+<div
+  class="card relative mx-auto flex h-[32rem] max-w-md flex-col overflow-hidden p-0"
+  [use]="setRoot"
+>
+  @if (openId === null) {
+    <header class="border-border border-b px-4 py-3">
+      <p class="font-semibold">Message requests</p>
+      <p class="text-muted text-xs">
+        Requests aren't marked as read until you accept them.
+      </p>
+    </header>
+    <div class="flex gap-2 px-4 pt-3" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="!showSpam"
+        [class]="
+          'rounded-full px-3 py-1 text-xs font-medium ' +
+          (!showSpam ? 'bg-accent text-on-accent' : 'bg-surface-2')
+        "
+        (click)="showSpam = false"
+      >
+        Requests
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [aria-selected]="showSpam"
+        [class]="
+          'rounded-full px-3 py-1 text-xs font-medium ' +
+          (showSpam ? 'bg-accent text-on-accent' : 'bg-surface-2')
+        "
+        (click)="showSpam = true"
+        data-spam-tab
+      >
+        Hidden <span class="num">{{ spamCount }}</span>
+      </button>
+    </div>
+    <ul class="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Requests">
+      @for (r of rows; track r.id) {
+        <li>
+          <button
+            type="button"
+            class="hover:bg-surface-2 rounded-theme flex w-full items-center gap-3 px-2 py-2.5 text-left"
+            [data-req]="r.id"
+            (click)="open(r.id)"
+          >
+            <chat-avatar [name]="r.name" [tint]="r.id" size="size-11 text-sm" />
+            <span
+              class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-2"
+            >
+              <b class="truncate text-sm">{{ r.name }}</b>
+              <span class="text-muted text-xs">{{ r.at }}</span>
+              <span class="text-muted col-span-2 truncate text-sm">{{
+                r.spam ? "Filtered as possible spam" : r.text
+              }}</span>
+            </span>
+          </button>
+        </li>
+      } @empty {
+        <li
+          class="text-muted grid place-items-center gap-2 p-8 text-center text-sm"
+          data-empty
+        >
+          <icon name="lucide:inbox" class="size-6" />You're all caught up.
+        </li>
+      }
+    </ul>
+  } @else {
+    <header class="border-border flex items-center gap-2 border-b px-2 py-2">
+      <button
+        type="button"
+        class="hover:bg-surface-2 grid size-9 place-items-center rounded-full"
+        aria-label="Back to requests"
+        (click)="back()"
+        data-back
+      >
+        <icon name="lucide:chevron-left" class="size-5" />
+      </button>
+      <chat-avatar [name]="view.name" [tint]="view.id" />
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-semibold">{{ view.name }}</p>
+        <p class="text-muted truncate text-xs">@{{ view.handle }}</p>
+      </div>
+    </header>
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-4">
+      <div class="grid justify-items-center gap-1 py-2 text-center">
+        <chat-avatar
+          [name]="view.name"
+          [tint]="view.id"
+          size="size-16 text-lg"
+        />
+        <p class="font-semibold">{{ view.name }}</p>
+        <p class="text-muted text-xs">
+          @{{ view.handle }} · {{ view.mutual }}
+        </p>
+      </div>
+      <p
+        class="bg-surface-2 rounded-theme max-w-[85%] self-start px-3 py-2 text-sm break-words"
+        data-req-msg
+      >
+        @for (p of parts(view.text); track $index) {
+          @if (p.link && !isAccepted) {
+            <span
+              class="text-muted"
+              title="Links open after you accept"
+              data-inert
+              >{{ p.s }}</span
+            >
+          } @else if (p.link) {
+            <span class="text-accent underline">{{ p.s }}</span>
+          } @else {
+            {{ p.s }}
+          }
+        }
+      </p>
+      @for (s of sent; track $index) {
+        <p
+          class="bg-accent text-on-accent rounded-theme max-w-[85%] self-end px-3 py-2 text-sm break-words"
+        >
+          {{ s }}
+        </p>
+      }
+      @if (view.spam && !isAccepted) {
+        <p
+          class="bg-danger-soft rounded-theme flex items-start gap-2 px-3 py-2 text-xs"
+          role="note"
+        >
+          <icon
+            name="lucide:shield-alert"
+            class="mt-0.5 size-3.5 flex-none"
+          />This looks like a scam: it asks you to open a prize link. Relay will
+          never message you about prizes.
+        </p>
+      }
+    </div>
+    @if (isAccepted) {
+      <div class="flex items-center gap-2 p-2" data-accepted>
+        <input
+          class="input text-sm"
+          placeholder="Message"
+          aria-label="Message"
+          [id]="'rq-in-' + uid"
+          [value]="draft"
+          (input)="draft = $event.target.value"
+          (keydown)="onKey($event)"
+          data-input
+        />
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-9 flex-none place-items-center rounded-full disabled:opacity-40"
+          aria-label="Send"
+          [disabled]="!draft.trim()"
+          (click)="send()"
+          data-send
+        >
+          <icon name="lucide:send-horizontal" class="size-4" />
+        </button>
+      </div>
+    } @else {
+      <div class="border-border grid gap-2 border-t p-3" data-decide>
+        <p class="text-muted text-center text-xs">
+          Let {{ view.name.split(" ")[0] }} message you? They won't know you've
+          seen this until you accept.
+        </p>
+        <div class="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            class="btn btn-ghost text-danger px-2"
+            (click)="remove('Blocked')"
+            data-block
+          >
+            Block
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost px-2"
+            (click)="remove('Deleted request from')"
+            data-delete
+          >
+            Delete
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary px-2"
+            (click)="accept()"
+            data-accept
+          >
+            Accept
+          </button>
+        </div>
+      </div>
+    }
+  }
+  @if (toast) {
+    <p
+      class="bg-fg text-bg absolute bottom-4 left-1/2 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-full px-3 py-1.5 text-center text-xs"
+      role="status"
+      data-toast
+    >
+      {{ toast }}
+    </p>
+  }
+</div>

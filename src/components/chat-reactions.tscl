@@ -1,0 +1,185 @@
+<script lang="ts">
+  // Emoji reactions (Slack, Discord): pills toggle your reaction and show who reacted; "+" opens a quick row and
+  // a full grid that arrow keys move through (Enter picks, Esc closes).
+  import { tick } from "clarusjs/runtime";
+  import {
+    reactSeed,
+    quickEmoji,
+    allEmoji,
+    people,
+    nameTints,
+    me,
+    type React,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let msgs = state(reactSeed);
+  let picker = state<number | null>(null);
+  let focusI = state(0);
+  let grid: HTMLElement | null = null;
+  const setGrid = (el: HTMLElement) => {
+    grid = el;
+  };
+  const COLS = 8;
+  const name = (w: number) => people[w].name;
+  const tint = (w: number) => people[w].tint;
+  const mine = (r: React) => r.by.includes(me);
+  const who = (r: React) =>
+    r.by.length > 3
+      ? `${r.by.slice(0, 3).join(", ")} and ${r.by.length - 3} more`
+      : r.by.join(", ");
+  const toggle = (id: number, e: string) => {
+    msgs = msgs.map((m) => {
+      if (m.id !== id) return m;
+      const has = m.reacts.find((r) => r.e === e);
+      let reacts: React[];
+      if (!has) reacts = [...m.reacts, { e, by: [me] }];
+      else if (has.by.includes(me))
+        reacts = m.reacts
+          .map((r) =>
+            r.e === e ? { ...r, by: r.by.filter((b) => b !== me) } : r,
+          )
+          .filter((r) => r.by.length);
+      else
+        reacts = m.reacts.map((r) =>
+          r.e === e ? { ...r, by: [...r.by, me] } : r,
+        );
+      return { ...m, reacts };
+    });
+  };
+  const open = async (id: number) => {
+    picker = picker === id ? null : id;
+    focusI = 0;
+    await tick();
+    grid
+      ?.querySelector<HTMLElement>("[data-emoji]")
+      ?.focus({ preventScroll: true });
+  };
+  const choose = async (e: string) => {
+    const id = picker;
+    if (id === null) return;
+    toggle(id, e);
+    picker = null;
+    await tick();
+    document.getElementById(`rx-${uid}-${id}`)?.focus({ preventScroll: true });
+  };
+  const onGridKey = (e: KeyboardEvent) => {
+    const n = allEmoji.length;
+    const d: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowLeft: -1,
+      ArrowDown: COLS,
+      ArrowUp: -COLS,
+    };
+    if (e.key === "Escape") {
+      const id = picker;
+      picker = null;
+      document
+        .getElementById(`rx-${uid}-${id}`)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (!(e.key in d)) return;
+    e.preventDefault();
+    focusI = (focusI + d[e.key] + n) % n;
+    grid
+      ?.querySelectorAll<HTMLElement>("[data-emoji]")
+      [focusI]?.focus({ preventScroll: true });
+  };
+  const pill = (r: React) =>
+    "flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm " +
+    (mine(r)
+      ? "border-accent bg-accent-soft"
+      : "border-border bg-surface hover:border-muted");
+</script>
+
+<div class="card mx-auto flex max-w-2xl flex-col gap-1 p-0 py-2">
+  <p class="border-border text-muted border-b px-4 pb-2 text-xs">
+    # announcements · click a reaction to add or remove yours
+  </p>
+  @for (m of msgs; track m.id) {
+    <article class="relative flex gap-2.5 px-4 py-2" [data-msg]="m.id">
+      <chat-avatar [name]="name(m.who)" [tint]="tint(m.who)" />
+      <div class="min-w-0 flex-1">
+        <p class="text-sm">
+          <b [class]="nameTints[tint(m.who)]">{{ name(m.who) }}</b><span
+            class="text-muted ml-1 text-xs"
+            >{{ m.at }}</span
+          >
+        </p>
+        <p class="text-sm break-words">{{ m.text }}</p>
+        <div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-reacts>
+          @for (r of m.reacts; track r.e) {
+            <button
+              type="button"
+              [class]="pill(r)"
+              [aria-pressed]="mine(r)"
+              [aria-label]="r.e + ' ' + r.by.length + ', reacted by ' + who(r)"
+              [title]="who(r)"
+              (click)="toggle(m.id, r.e)"
+              data-pill
+            >
+              <span aria-hidden="true">{{ r.e }}</span><span
+                class="num text-xs font-semibold"
+                aria-hidden="true"
+                >{{ r.by.length }}</span
+              >
+            </button>
+          }
+          <button
+            type="button"
+            class="border-border text-muted hover:text-fg grid size-7 place-items-center rounded-full border"
+            [id]="'rx-' + uid + '-' + m.id"
+            aria-label="Add reaction"
+            [aria-expanded]="picker === m.id"
+            (click)="open(m.id)"
+            data-add
+          >
+            <icon name="lucide:smile-plus" class="size-4" />
+          </button>
+        </div>
+        @if (picker === m.id) {
+          <div
+            class="border-border bg-surface rounded-theme mt-2 grid w-max max-w-full gap-2 border p-2 shadow-lg"
+            role="dialog"
+            aria-label="Pick a reaction"
+            data-picker
+          >
+            <div class="flex gap-1" aria-label="Frequently used">
+              @for (e of quickEmoji; track e) {
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 grid size-9 place-items-center rounded-full text-lg"
+                  [aria-label]="'React ' + e"
+                  (click)="choose(e)"
+                  data-quick
+                >
+                  {{ e }}
+                </button>
+              }
+            </div>
+            <div
+              class="grid grid-cols-8 gap-0.5"
+              role="grid"
+              aria-label="All emoji"
+              [use]="setGrid"
+              (keydown)="onGridKey($event)"
+            >
+              @for (e of allEmoji; track e) {
+                <button
+                  type="button"
+                  class="hover:bg-surface-2 focus-visible:bg-accent-soft grid size-8 place-items-center rounded-[calc(var(--radius)*0.5)] text-base"
+                  [tabindex]="$index === focusI ? 0 : -1"
+                  [aria-label]="'React ' + e"
+                  (click)="choose(e)"
+                  data-emoji
+                >
+                  {{ e }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </article>
+  }
+</div>

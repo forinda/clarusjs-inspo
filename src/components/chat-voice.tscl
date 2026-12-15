@@ -1,0 +1,306 @@
+<script lang="ts">
+  // Attachments and voice notes: tap the mic to record (timer, live bars, cancel or send), play a note on its
+  // waveform, attach a real file (it "uploads" in place), and photos open from the thread.
+  import { browser } from "clarusjs/runtime";
+  import { pic } from "~/lib/img.ts";
+  import { attachSeed, waveform, people, type Attach } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let msgs = state<Attach[]>(attachSeed);
+  let recording = state(false);
+  let recSecs = state(0);
+  let playing = state<number | null>(null);
+  let pos = state<Record<number, number>>({});
+  let uploads = state<Record<number, number>>({});
+  let draft = state("");
+  let nextId = 50;
+  let recClock: ReturnType<typeof setInterval> | null = null;
+  let playClock: ReturnType<typeof setInterval> | null = null;
+  const friend = people[2];
+  const mmss = (s: number) =>
+    `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+  // ponytail: no microphone access; the recorder counts seconds and makes a fixed waveform
+  const record = () => {
+    if (!browser) return;
+    recording = true;
+    recSecs = 0;
+    recClock = setInterval(() => (recSecs = recSecs + 1), 1000);
+  };
+  const stopRec = (keep: boolean) => {
+    if (recClock) clearInterval(recClock);
+    recording = false;
+    if (keep)
+      msgs = [
+        ...msgs,
+        {
+          id: nextId++,
+          mine: true,
+          kind: "voice",
+          text: "",
+          secs: Math.max(1, recSecs),
+        },
+      ];
+  };
+  const play = (m: Attach) => {
+    if (playClock) clearInterval(playClock);
+    if (playing === m.id) {
+      playing = null;
+      return;
+    }
+    playing = m.id;
+    const len = m.secs ?? 1;
+    // ponytail: no audio file; progress advances on a timer at 4x speed
+    playClock = setInterval(() => {
+      const p = (pos[m.id] ?? 0) + 1 / (len * 2.5);
+      if (p >= 1) {
+        pos = { ...pos, [m.id]: 0 };
+        playing = null;
+        if (playClock) clearInterval(playClock);
+      } else pos = { ...pos, [m.id]: p };
+    }, 100);
+  };
+  const played = (m: Attach, i: number) =>
+    i / waveform.length < (pos[m.id] ?? 0);
+  const at = (m: Attach) =>
+    playing === m.id || pos[m.id]
+      ? mmss((pos[m.id] ?? 0) * (m.secs ?? 0))
+      : mmss(m.secs ?? 0);
+  const size = (b: number) =>
+    b > 1e6
+      ? (b / 1e6).toFixed(1) + " MB"
+      : Math.max(1, Math.round(b / 1e3)) + " KB";
+  const onFile = (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    if (!f) return;
+    const id = nextId++;
+    const photo = f.type.startsWith("image/");
+    msgs = [
+      ...msgs,
+      {
+        id,
+        mine: true,
+        kind: photo ? "photo" : "file",
+        text: f.name,
+        size: size(f.size),
+      },
+    ];
+    uploads = { ...uploads, [id]: 0 };
+    // ponytail: simulated upload progress; nothing leaves the browser
+    const t = setInterval(() => {
+      const p = (uploads[id] ?? 0) + 0.2;
+      uploads = { ...uploads, [id]: Math.min(1, p) };
+      if (p >= 1) clearInterval(t);
+    }, 200);
+    input.value = "";
+  };
+  const uploading = (m: Attach) => m.id in uploads && uploads[m.id] < 1;
+  const pctUp = (m: Attach) => Math.round((uploads[m.id] ?? 1) * 100);
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    msgs = [...msgs, { id: nextId++, mine: true, kind: "text", text: t }];
+    draft = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  const bar = (h: number) => h * 1.6 + "px";
+  const bubble = (m: Attach) =>
+    "max-w-[85%] rounded-theme p-2 text-sm " +
+    (m.mine
+      ? "bg-accent-soft self-end"
+      : "bg-surface self-start border border-border");
+  const live = [4, 9, 6, 12, 8, 5, 10, 7];
+  const liveIdx = live.map((_, i) => i);
+  const liveBar = (i: number) =>
+    (live[(i + recSecs) % live.length] ?? 4) * 1.6 + "px";
+</script>
+
+<div class="card mx-auto flex h-[36rem] max-w-xl flex-col overflow-hidden p-0">
+  <header class="border-border flex items-center gap-3 border-b px-4 py-2.5">
+    <chat-avatar
+      [name]="friend.name"
+      [tint]="friend.tint"
+      [presence]="friend.presence"
+    />
+    <div class="min-w-0 flex-1">
+      <p class="truncate font-semibold">{{ friend.name }}</p>
+      <p class="text-muted text-xs">Planning the reunion</p>
+    </div>
+  </header>
+
+  <ol
+    class="bg-surface-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3"
+    data-log
+  >
+    @for (m of msgs; track m.id) {
+      <li [class]="bubble(m)" [data-kind]="m.kind">
+        @if (m.kind === "photo") {
+          <img
+            class="bg-surface-2 aspect-[4/3] w-56 max-w-full rounded-[calc(var(--radius)*0.6)] object-cover"
+            [src]="pic('chat-' + m.id, 448, 336)"
+            [alt]="m.text"
+            loading="lazy"
+          />
+          <p class="px-1 pt-1">{{ m.text }}</p>
+        } @else if (m.kind === "voice") {
+          <div class="flex w-64 max-w-full items-center gap-2" data-voice>
+            <button
+              type="button"
+              class="bg-accent text-on-accent grid size-9 flex-none place-items-center rounded-full"
+              [aria-label]="
+                playing === m.id ? 'Pause voice message' : 'Play voice message'
+              "
+              [aria-pressed]="playing === m.id"
+              (click)="play(m)"
+              data-play
+            >
+              @if (playing === m.id) {
+                <icon name="lucide:pause" class="size-4" />
+              } @else {
+                <icon name="lucide:play" class="size-4" />
+              }
+            </button>
+            <span
+              class="flex h-6 min-w-0 flex-1 items-center gap-[2px]"
+              aria-hidden="true"
+            >
+              @for (h of waveform; track $index) {
+                <span
+                  [class]="
+                    'w-[3px] flex-none rounded-full ' +
+                    (played(m, $index) ? 'bg-accent' : 'bg-muted/40')
+                  "
+                  [style.height]="bar(h)"
+                ></span>
+              }
+            </span>
+            <span class="num text-muted text-xs" data-pos>{{ at(m) }}</span>
+          </div>
+        } @else if (m.kind === "file") {
+          <div class="flex w-64 max-w-full items-center gap-3" data-file>
+            <span
+              class="bg-surface rounded-theme grid size-10 flex-none place-items-center"
+            >
+              <icon name="lucide:file-text" class="text-accent size-5" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <b class="block truncate">{{ m.text }}</b>
+              @if (uploading(m)) {
+                <span
+                  class="bg-surface mt-1 block h-1.5 overflow-hidden rounded-full"
+                  role="progressbar"
+                  [aria-valuenow]="pctUp(m)"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-label="Uploading"
+                >
+                  <span
+                    class="bg-accent block h-full"
+                    [style.width]="pctUp(m) + '%'"
+                  ></span>
+                </span>
+              } @else {
+                <span class="text-muted text-xs">{{ m.size }} · PDF</span>
+              }
+            </span>
+            @if (!uploading(m)) {
+              <icon name="lucide:download" class="text-muted size-4" />
+            }
+          </div>
+        } @else {
+          <p class="px-1 break-words">{{ m.text }}</p>
+        }
+      </li>
+    }
+  </ol>
+
+  <div class="flex items-center gap-2 p-2" data-composer>
+    @if (recording) {
+      <button
+        type="button"
+        class="text-danger hover:bg-danger-soft grid size-9 flex-none place-items-center rounded-full"
+        aria-label="Cancel recording"
+        (click)="stopRec(false)"
+        data-cancel
+      >
+        <icon name="lucide:trash-2" class="size-5" />
+      </button>
+      <div
+        class="flex min-w-0 flex-1 items-center gap-2 px-2"
+        role="status"
+        aria-live="polite"
+      >
+        <span class="bg-danger size-2.5 animate-pulse rounded-full"></span>
+        <span class="num text-sm" data-rec>{{ mmss(recSecs) }}</span>
+        <span
+          class="flex h-6 min-w-0 flex-1 items-center gap-[3px] overflow-hidden"
+          aria-hidden="true"
+        >
+          @for (i of liveIdx; track i) {
+            <span
+              class="bg-accent w-[3px] rounded-full"
+              [style.height]="liveBar(i)"
+            ></span>
+          }
+        </span>
+      </div>
+      <button
+        type="button"
+        class="bg-accent text-on-accent grid size-10 flex-none place-items-center rounded-full"
+        aria-label="Send voice message"
+        (click)="stopRec(true)"
+        data-send-voice
+      >
+        <icon name="lucide:send-horizontal" class="size-5" />
+      </button>
+    } @else {
+      <label
+        class="hover:bg-surface-2 relative grid size-9 flex-none cursor-pointer place-items-center rounded-full"
+        title="Attach a file"
+      >
+        <icon name="lucide:paperclip" class="size-5" />
+        <input
+          type="file"
+          class="sr-only"
+          aria-label="Attach a file"
+          (change)="onFile($event)"
+          data-file-input
+        />
+      </label>
+      <input
+        class="input text-sm"
+        placeholder="Message"
+        aria-label="Message"
+        [id]="'vc-in-' + uid"
+        [value]="draft"
+        (input)="draft = $event.target.value"
+        (keydown)="onKey($event)"
+        data-input
+      />
+      @if (draft.trim()) {
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-10 flex-none place-items-center rounded-full"
+          aria-label="Send"
+          (click)="send()"
+        >
+          <icon name="lucide:send-horizontal" class="size-5" />
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="bg-accent text-on-accent grid size-10 flex-none place-items-center rounded-full"
+          aria-label="Record voice message"
+          (click)="record()"
+          data-record
+        >
+          <icon name="lucide:mic" class="size-5" />
+        </button>
+      }
+    }
+  </div>
+</div>

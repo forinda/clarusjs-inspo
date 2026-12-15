@@ -1,0 +1,188 @@
+<script lang="ts">
+  // Discord's unread model: the log opens at the top of what you've read, a bar counts new messages with
+  // Jump and Mark as read, a "New" line marks where you left off, day separators stick while scrolling, and
+  // "Jump to present" appears whenever you're away from the bottom.
+  import { browser, tick } from "clarusjs/runtime";
+  import {
+    unreadMsgs,
+    firstUnread,
+    unreadSince,
+    people,
+    nameTints,
+    type DayMsg,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let msgs = state<DayMsg[]>(unreadMsgs);
+  let marker = state<number | null>(firstUnread);
+  let away = state(true);
+  let draft = state("");
+  let nextId = 50;
+  let log: HTMLElement | null = null;
+  const newCount = derived(() =>
+    marker === null ? 0 : msgs.filter((m) => m.id >= marker!).length,
+  );
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const newDay = (i: number) => i === 0 || msgs[i - 1].day !== msgs[i].day;
+  const grouped = (i: number) =>
+    i > 0 &&
+    !newDay(i) &&
+    msgs[i - 1].who === msgs[i].who &&
+    msgs[i].id !== marker;
+  const onScroll = () => {
+    if (!log) return;
+    away = log.scrollHeight - log.scrollTop - log.clientHeight > 40;
+  };
+  // start scrolled to the oldest read message, as if you'd left the channel there
+  const setLog = (el: HTMLElement) => {
+    log = el;
+    if (browser)
+      setTimeout(() => {
+        el.scrollTop = 0;
+        onScroll();
+      });
+  };
+  const jump = async () => {
+    await tick();
+    const el = log?.querySelector<HTMLElement>("[data-new]");
+    if (log && el) log.scrollTop = el.offsetTop - 48;
+    onScroll();
+  };
+  const present = () => {
+    if (log) log.scrollTop = log.scrollHeight;
+    onScroll();
+  };
+  const markRead = () => {
+    marker = null;
+  };
+  const send = async () => {
+    const t = draft.trim();
+    if (!t) return;
+    msgs = [
+      ...msgs,
+      { id: nextId++, who: -1, text: t, at: "Now", day: "Today" },
+    ];
+    draft = "";
+    marker = null;
+    await tick();
+    present();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+</script>
+
+<div class="card mx-auto flex h-[32rem] max-w-2xl flex-col overflow-hidden p-0">
+  <header class="border-border flex items-center gap-2 border-b px-4 py-2.5">
+    <icon name="lucide:hash" class="text-muted size-5" />
+    <p class="min-w-0 flex-1 truncate font-semibold">releases</p>
+    <icon name="lucide:bell" class="text-muted size-4" />
+  </header>
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    @if (newCount) {
+      <div
+        class="bg-accent text-on-accent rounded-theme absolute inset-x-3 top-2 z-10 flex items-center gap-2 px-3 py-1.5 text-xs shadow"
+        role="status"
+        data-bar
+      >
+        <span class="min-w-0 flex-1 truncate">
+          <b class="num">{{ newCount }}</b> new messages since {{ unreadSince }}
+        </span>
+        <button
+          type="button"
+          class="font-semibold underline-offset-2 hover:underline"
+          (click)="jump()"
+          data-jump
+        >
+          Jump
+        </button>
+        <button
+          type="button"
+          class="flex items-center gap-1 font-semibold"
+          (click)="markRead()"
+          data-mark
+        >
+          Mark as read <icon name="lucide:check-check" class="size-3.5" />
+        </button>
+      </div>
+    }
+    <ol
+      class="min-h-0 flex-1 overflow-y-auto pb-2"
+      [use]="setLog"
+      (scroll)="onScroll()"
+      aria-label="Messages in #releases"
+      data-log
+    >
+      @for (m of msgs; track m.id) {
+        @if (newDay($index)) {
+          <li
+            class="bg-surface sticky top-0 z-[1] flex items-center gap-3 px-4 py-2"
+            data-day
+          >
+            <span class="bg-border h-px flex-1"></span>
+            <span class="text-muted text-xs font-semibold">{{ m.day }}</span>
+            <span class="bg-border h-px flex-1"></span>
+          </li>
+        }
+        @if (m.id === marker) {
+          <li class="flex items-center gap-2 px-4 py-1" data-new>
+            <span class="bg-danger h-px flex-1"></span>
+            <span
+              class="bg-danger text-bg rounded-sm px-1 text-[0.65rem] font-bold uppercase"
+              >New</span
+            >
+          </li>
+        }
+        <li
+          [class]="
+            'flex gap-3 px-4 ' + (grouped($index) ? 'py-0.5' : 'pt-2 pb-0.5')
+          "
+        >
+          @if (grouped($index)) {
+            <span class="w-9 flex-none"></span>
+          } @else {
+            <chat-avatar [name]="name(m.who)" [tint]="tint(m.who)" />
+          }
+          <div class="min-w-0">
+            @if (!grouped($index)) {
+              <p class="text-sm">
+                <b [class]="nameTints[tint(m.who)]">{{ name(m.who) }}</b><span
+                  class="text-muted ml-1.5 text-xs"
+                  >{{
+                    m.day === "Today" ? "Today at " + m.at : m.day + " " + m.at
+                  }}</span
+                >
+              </p>
+            }
+            <p class="text-sm break-words">{{ m.text }}</p>
+          </div>
+        </li>
+      }
+    </ol>
+    @if (away) {
+      <button
+        type="button"
+        class="bg-surface border-border absolute right-3 bottom-2 z-10 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow"
+        (click)="present()"
+        data-present
+      >
+        Jump to present <icon name="lucide:arrow-down" class="size-3.5" />
+      </button>
+    }
+  </div>
+  <div class="p-3 pt-1">
+    <input
+      class="input w-full flex-none text-sm"
+      placeholder="Message #releases"
+      aria-label="Message #releases"
+      [id]="'ur-in-' + uid"
+      [value]="draft"
+      (input)="draft = $event.target.value"
+      (keydown)="onKey($event)"
+      data-input
+    />
+  </div>
+</div>

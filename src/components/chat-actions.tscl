@@ -1,0 +1,358 @@
+<script lang="ts">
+  // Message actions (Slack, Discord): a toolbar on hover or focus within a message. Reply quotes it above the
+  // composer, Edit swaps in an input (Enter saves, Esc cancels), Pin feeds the banner, Forward picks a chat,
+  // Delete asks first and leaves a tombstone.
+  import { tick } from "clarusjs/runtime";
+  import {
+    actionsSeed,
+    forwardTargets,
+    people,
+    nameTints,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  interface AMsg {
+    id: number;
+    who: number;
+    text: string;
+    at: string;
+    edited?: boolean;
+    deleted?: boolean;
+    quote?: string;
+  }
+  let msgs = state<AMsg[]>(actionsSeed);
+  let pinned = state<number | null>(1);
+  let replyTo = state<number | null>(null);
+  let editing = state<number | null>(null);
+  let editText = state("");
+  let confirm = state<number | null>(null);
+  let fwd = state<number | null>(null);
+  let toast = state("");
+  let draft = state("");
+  let nextId = 50;
+  let root: HTMLElement | null = null;
+  const setRoot = (el: HTMLElement) => {
+    root = el;
+  };
+  const focus = async (sel: string) => {
+    await tick();
+    root?.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+  };
+  const byId = (id: number | null) => msgs.find((m) => m.id === id);
+  const pinMsg = derived(() => byId(pinned));
+  const replyMsg = derived(() => byId(replyTo));
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const short = (t: string) => (t.length > 48 ? t.slice(0, 48) + "…" : t);
+  const patch = (id: number, f: (m: AMsg) => AMsg) =>
+    (msgs = msgs.map((m) => (m.id === id ? f(m) : m)));
+  const reply = (id: number) => {
+    replyTo = id;
+    focus("[data-input]");
+  };
+  const edit = (m: AMsg) => {
+    editing = m.id;
+    editText = m.text;
+    focus("[data-edit]");
+  };
+  const saveEdit = () => {
+    const id = editing;
+    const t = editText.trim();
+    if (id === null) return;
+    if (t && t !== byId(id)?.text)
+      patch(id, (m) => ({ ...m, text: t, edited: true }));
+    editing = null;
+    focus(`[data-msg="${id}"] [data-edit-btn]`);
+  };
+  const onEditKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      saveEdit();
+    }
+    if (e.key === "Escape") {
+      const id = editing;
+      editing = null;
+      focus(`[data-msg="${id}"] [data-edit-btn]`);
+    }
+  };
+  const del = (id: number) => {
+    patch(id, (m) => ({ ...m, deleted: true, text: "" }));
+    if (pinned === id) pinned = null;
+    confirm = null;
+  };
+  const pin = (id: number) => (pinned = pinned === id ? null : id);
+  const forward = (to: string) => {
+    toast = `Forwarded to ${to}`;
+    fwd = null;
+    setTimeout(() => (toast = ""), 2500);
+  };
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    const q = byId(replyTo);
+    msgs = [
+      ...msgs,
+      {
+        id: nextId++,
+        who: -1,
+        text: t,
+        at: "Now",
+        quote: q ? `${name(q.who)}: ${short(q.text)}` : undefined,
+      },
+    ];
+    draft = "";
+    replyTo = null;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+    if (e.key === "Escape") replyTo = null;
+  };
+  const tool =
+    "hover:bg-surface-2 grid size-7 place-items-center rounded-[calc(var(--radius)*0.5)]";
+</script>
+
+<div
+  class="card relative mx-auto flex max-w-2xl flex-col overflow-hidden p-0"
+  [use]="setRoot"
+>
+  <header class="border-border border-b px-4 py-3">
+    <p class="font-semibold"># offsite-2025</p>
+    <p class="text-muted text-xs">
+      Hover or tab into a message for its actions
+    </p>
+  </header>
+  @if (pinMsg) {
+    <button
+      type="button"
+      class="border-border bg-surface-2 flex items-center gap-2 border-b px-4 py-2 text-left text-sm"
+      (click)="pinned = null"
+      [aria-label]="'Unpin: ' + pinMsg.text"
+      data-pinned
+    >
+      <icon name="lucide:pin" class="text-accent size-4 flex-none" />
+      <span class="min-w-0 flex-1 truncate"
+        ><b>Pinned</b> · {{ pinMsg.text }}</span
+      >
+      <icon name="lucide:x" class="text-muted size-3.5" />
+    </button>
+  }
+  <ol class="flex flex-col py-2" data-log>
+    @for (m of msgs; track m.id) {
+      <li
+        class="group hover:bg-surface-2 focus-within:bg-surface-2 relative flex gap-2.5 px-4 py-1.5"
+        [data-msg]="m.id"
+      >
+        <chat-avatar [name]="name(m.who)" [tint]="tint(m.who)" />
+        <div class="min-w-0 flex-1">
+          <p class="text-sm">
+            <b [class]="nameTints[tint(m.who)]">{{ name(m.who) }}</b><span
+              class="text-muted ml-1 text-xs"
+              >{{ m.at }}</span
+            >
+            @if (pinned === m.id) {
+              <icon name="lucide:pin" class="text-accent ml-1 inline size-3" />
+            }
+          </p>
+          @if (m.quote) {
+            <p
+              class="border-accent text-muted my-0.5 truncate border-l-2 pl-2 text-xs"
+            >
+              {{ m.quote }}
+            </p>
+          }
+          @if (m.deleted) {
+            <p class="text-muted text-sm italic" data-deleted>
+              <icon name="lucide:ban" class="inline size-3.5" /> This message
+              was deleted
+            </p>
+          } @else if (editing === m.id) {
+            <div class="mt-1 grid gap-1">
+              <input
+                class="input w-full flex-none text-sm"
+                aria-label="Edit message"
+                [value]="editText"
+                (input)="editText = $event.target.value"
+                (keydown)="onEditKey($event)"
+                data-edit
+              />
+              <p class="text-muted text-xs">Enter to save · Esc to cancel</p>
+            </div>
+          } @else {
+            <p class="text-sm break-words" data-text>
+              {{ m.text }}
+              @if (m.edited) {
+                <span class="text-muted text-xs">(edited)</span>
+              }
+            </p>
+          }
+          @if (confirm === m.id) {
+            <div
+              class="bg-danger-soft rounded-theme mt-1 flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
+              role="alertdialog"
+              aria-label="Delete message?"
+            >
+              <span class="flex-1">Delete this message for everyone?</span>
+              <button
+                type="button"
+                class="btn btn-ghost px-2 py-1"
+                (click)="confirm = null"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn bg-danger text-bg px-2 py-1"
+                (click)="del(m.id)"
+                data-confirm
+              >
+                Delete
+              </button>
+            </div>
+          }
+        </div>
+        @if (!m.deleted && editing !== m.id) {
+          <div
+            class="border-border bg-surface rounded-theme absolute -top-3 right-3 flex items-center gap-0.5 border p-0.5 opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100"
+            role="toolbar"
+            [aria-label]="'Actions for message from ' + name(m.who)"
+          >
+            <button
+              type="button"
+              [class]="tool"
+              aria-label="Reply"
+              (click)="reply(m.id)"
+              data-reply
+            >
+              <icon name="lucide:reply" class="size-4" />
+            </button>
+            @if (m.who < 0) {
+              <button
+                type="button"
+                [class]="tool"
+                aria-label="Edit"
+                (click)="edit(m)"
+                data-edit-btn
+              >
+                <icon name="lucide:pencil" class="size-4" />
+              </button>
+            }
+            <button
+              type="button"
+              [class]="tool"
+              [aria-label]="pinned === m.id ? 'Unpin' : 'Pin'"
+              [aria-pressed]="pinned === m.id"
+              (click)="pin(m.id)"
+              data-pin
+            >
+              <icon name="lucide:pin" class="size-4" />
+            </button>
+            <button
+              type="button"
+              [class]="tool"
+              aria-label="Forward"
+              (click)="fwd = m.id"
+              data-forward
+            >
+              <icon name="lucide:forward" class="size-4" />
+            </button>
+            @if (m.who < 0) {
+              <button
+                type="button"
+                [class]="tool + ' text-danger'"
+                aria-label="Delete"
+                (click)="confirm = m.id"
+                data-delete
+              >
+                <icon name="lucide:trash-2" class="size-4" />
+              </button>
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+  <div class="grid gap-1 p-3 pt-0">
+    @if (replyMsg) {
+      <div
+        class="bg-surface-2 rounded-theme flex items-center gap-2 px-3 py-1.5 text-xs"
+        data-replying
+      >
+        <icon name="lucide:reply" class="text-accent size-3.5" />
+        <span class="min-w-0 flex-1 truncate"
+          >Replying to <b>{{ name(replyMsg.who) }}</b>:
+          {{ short(replyMsg.text) }}</span
+        >
+        <button
+          type="button"
+          aria-label="Cancel reply"
+          (click)="replyTo = null"
+        >
+          <icon name="lucide:x" class="size-3.5" />
+        </button>
+      </div>
+    }
+    <div
+      class="border-border focus-within:border-accent rounded-theme flex items-center gap-2 border px-3 py-2"
+    >
+      <input
+        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        placeholder="Message #offsite-2025"
+        aria-label="Message #offsite-2025"
+        [id]="'ac-in-' + uid"
+        [value]="draft"
+        (input)="draft = $event.target.value"
+        (keydown)="onKey($event)"
+        data-input
+      />
+      <button
+        type="button"
+        class="bg-accent text-on-accent grid size-8 flex-none place-items-center rounded-full disabled:opacity-40"
+        aria-label="Send"
+        [disabled]="!draft.trim()"
+        (click)="send()"
+        data-send
+      >
+        <icon name="lucide:send-horizontal" class="size-4" />
+      </button>
+    </div>
+  </div>
+  @if (fwd !== null) {
+    <div
+      class="bg-fg/30 absolute inset-0 z-10 grid place-items-center p-4"
+      (click)="fwd = null"
+    ></div>
+    <div
+      class="bg-surface border-border rounded-theme absolute top-1/2 left-1/2 z-20 grid w-[min(20rem,90%)] -translate-x-1/2 -translate-y-1/2 gap-2 border p-4 shadow-xl"
+      role="dialog"
+      aria-label="Forward message"
+      (keydown.esc)="fwd = null"
+      data-dialog
+    >
+      <p class="font-semibold">Forward to…</p>
+      <p class="text-muted truncate text-xs">
+        {{ short(byId(fwd)?.text ?? "") }}
+      </p>
+      @for (t of forwardTargets; track t) {
+        <button
+          type="button"
+          class="hover:bg-surface-2 rounded-theme px-2 py-1.5 text-left text-sm"
+          (click)="forward(t)"
+          data-target
+        >
+          {{ t }}
+        </button>
+      }
+    </div>
+  }
+  @if (toast) {
+    <p
+      class="bg-fg text-bg absolute bottom-16 left-1/2 z-20 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs"
+      role="status"
+      data-toast
+    >
+      {{ toast }}
+    </p>
+  }
+</div>

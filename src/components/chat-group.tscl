@@ -1,0 +1,258 @@
+<script lang="ts">
+  // Telegram-style group: tinted sender names on the first of a run, avatar on the last, admin badge,
+  // a members sheet, and an inline poll whose results show only after you vote (and can be retracted).
+  import { browser } from "clarusjs/runtime";
+  import {
+    groupSeed,
+    groupName,
+    groupMembers,
+    groupAdmins,
+    poll,
+    people,
+    nameTints,
+    type Msg,
+  } from "~/data/chat.ts";
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let msgs = state<Msg[]>(groupSeed);
+  let vote = state<number | null>(null);
+  let members = state(false);
+  let draft = state("");
+  let nextId = 50;
+  const total = derived(
+    () => poll.votes.reduce((a, b) => a + b, 0) + (vote === null ? 0 : 1),
+  );
+  const count = (i: number) => poll.votes[i] + (vote === i ? 1 : 0);
+  const pct = (i: number) => Math.round((count(i) / total) * 100);
+  const firstOf = (i: number) => i === 0 || msgs[i - 1].who !== msgs[i].who;
+  const lastOf = (i: number) =>
+    i === msgs.length - 1 || msgs[i + 1].who !== msgs[i].who;
+  const name = (w: number) => (w < 0 ? "You" : people[w].name);
+  const tint = (w: number) => (w < 0 ? 0 : people[w].tint);
+  const isAdmin = (w: number) => groupAdmins.includes(w);
+  const roster = people.slice(0, 8);
+  const pollAfter = groupSeed[groupSeed.length - 1].id;
+  let log: HTMLElement | null = null;
+  // open at the newest message, like the apps
+  const toEnd = (el: HTMLElement) => {
+    log = el;
+    if (browser) setTimeout(() => (el.scrollTop = el.scrollHeight));
+  };
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    msgs = [...msgs, { id: nextId++, who: -1, text: t, at: "Now" }];
+    draft = "";
+    setTimeout(() => {
+      if (log) log.scrollTop = log.scrollHeight;
+    });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      send();
+    }
+  };
+  const optCls = (i: number) =>
+    "relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-theme border px-3 py-2 text-left text-sm " +
+    (vote === i ? "border-accent" : "border-border");
+</script>
+
+<div
+  class="card relative mx-auto flex h-[36rem] max-w-xl flex-col overflow-hidden p-0"
+>
+  <header class="border-border flex items-center gap-3 border-b px-4 py-2.5">
+    <span
+      class="bg-accent text-on-accent grid size-10 flex-none place-items-center rounded-full"
+      ><icon name="lucide:footprints" class="size-5"
+    /></span>
+    <button
+      type="button"
+      class="min-w-0 flex-1 text-left"
+      [aria-expanded]="members"
+      (click)="members = !members"
+      data-members
+    >
+      <p class="truncate font-semibold">{{ groupName }}</p>
+      <p class="text-muted text-xs">
+        <span class="num">{{ groupMembers }}</span> members, 6 online
+      </p>
+    </button>
+    <icon name="lucide:search" class="text-muted size-5" />
+  </header>
+
+  <ol
+    class="bg-surface-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3"
+    [use]="toEnd"
+    data-log
+  >
+    @for (m of msgs; track m.id) {
+      <li
+        [class]="
+          'flex items-end gap-2 ' +
+          (m.who < 0 ? 'justify-end' : '') +
+          (firstOf($index) && $index > 0 ? ' mt-2' : '')
+        "
+      >
+        @if (m.who >= 0) {
+          @if (lastOf($index)) {
+            <chat-avatar
+              [name]="name(m.who)"
+              [tint]="tint(m.who)"
+              size="size-8"
+            />
+          } @else {
+            <span class="w-8 flex-none"></span>
+          }
+        }
+        <div
+          [class]="
+            'rounded-theme max-w-[78%] px-3 py-1.5 text-sm shadow-sm ' +
+            (m.who < 0 ? 'bg-accent text-on-accent' : 'bg-surface')
+          "
+        >
+          @if (m.who >= 0 && firstOf($index)) {
+            <p [class]="'text-xs font-semibold ' + nameTints[tint(m.who)]">
+              {{ name(m.who) }}
+              @if (isAdmin(m.who)) {
+                <span class="text-muted ml-1 font-normal">admin</span>
+              }
+            </p>
+          }
+          <p class="break-words">
+            {{ m.text }}
+            <span class="ml-1.5 align-bottom text-[0.65rem] opacity-60">{{
+              m.at
+            }}</span>
+          </p>
+        </div>
+      </li>
+      @if (m.id === pollAfter) {
+        <li class="mt-2 flex items-end gap-2">
+          <chat-avatar [name]="name(9)" [tint]="tint(9)" size="size-8" />
+          <fieldset
+            class="bg-surface rounded-theme grid w-full max-w-xs gap-2 p-3 shadow-sm"
+            data-poll
+          >
+            <legend class="sr-only">{{ poll.q }}</legend>
+            <p class="text-sm font-semibold" aria-hidden="true">{{ poll.q }}</p>
+            <p class="text-muted -mt-1.5 text-xs">Anonymous poll</p>
+            @for (o of poll.options; track o) {
+              @if (vote === null) {
+                <button
+                  type="button"
+                  [class]="optCls($index)"
+                  (click)="vote = $index"
+                  data-opt
+                >
+                  <span class="flex items-center gap-2"
+                    ><span
+                      class="border-border size-4 rounded-full border-2"
+                    ></span
+                    >{{ o }}</span
+                  >
+                </button>
+              } @else {
+                <div [class]="optCls($index)" data-result>
+                  <span
+                    class="bg-accent-soft absolute inset-y-0 left-0 transition-[width] duration-500"
+                    [style.width]="pct($index) + '%'"
+                  ></span>
+                  <span class="relative flex items-center gap-2">
+                    @if (vote === $index) {
+                      <icon
+                        name="lucide:circle-check"
+                        class="text-accent size-4"
+                      />
+                    }
+                    {{ o }}</span
+                  >
+                  <b class="num relative text-xs">{{ pct($index) }}%</b>
+                </div>
+              }
+            }
+            <div class="text-muted flex items-center justify-between text-xs">
+              <span class="num" data-total>{{ total }} votes</span>
+              @if (vote !== null) {
+                <button
+                  type="button"
+                  class="text-accent"
+                  (click)="vote = null"
+                  data-retract
+                >
+                  Retract vote
+                </button>
+              }
+            </div>
+          </fieldset>
+        </li>
+      }
+    }
+  </ol>
+
+  <div class="flex items-center gap-2 p-2">
+    <input
+      class="input text-sm"
+      placeholder="Message"
+      aria-label="Message the group"
+      [id]="'gp-in-' + uid"
+      [value]="draft"
+      (input)="draft = $event.target.value"
+      (keydown)="onKey($event)"
+      data-input
+    />
+    <button
+      type="button"
+      class="bg-accent text-on-accent grid size-9 flex-none place-items-center rounded-full disabled:opacity-40"
+      aria-label="Send"
+      [disabled]="!draft.trim()"
+      (click)="send()"
+    >
+      <icon name="lucide:send-horizontal" class="size-4" />
+    </button>
+  </div>
+
+  @if (members) {
+    <div
+      class="bg-surface border-border absolute inset-x-0 bottom-0 z-10 max-h-[70%] overflow-y-auto rounded-t-[1.25rem] border-t p-4 shadow-xl"
+      role="dialog"
+      aria-label="Members"
+      (keydown.esc)="members = false"
+      data-sheet
+    >
+      <div class="mb-2 flex items-center justify-between">
+        <p class="font-semibold">
+          <span class="num">{{ groupMembers }}</span> members
+        </p>
+        <button
+          type="button"
+          class="hover:bg-surface-2 grid size-8 place-items-center rounded-full"
+          aria-label="Close members"
+          (click)="members = false"
+          data-close
+        >
+          <icon name="lucide:x" class="size-4" />
+        </button>
+      </div>
+      <ul class="grid gap-1">
+        @for (p of roster; track p.name) {
+          <li class="flex items-center gap-3 py-1">
+            <chat-avatar
+              [name]="p.name"
+              [tint]="p.tint"
+              [presence]="p.presence"
+            />
+            <span class="min-w-0 flex-1">
+              <b class="block truncate text-sm">{{ p.name }}</b>
+              <span class="text-muted text-xs">{{
+                p.presence === "offline" ? "last seen recently" : "online"
+              }}</span>
+            </span>
+            @if (isAdmin($index)) {
+              <span class="text-accent text-xs">admin</span>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</div>
