@@ -2726,9 +2726,9 @@ export const catalog: Record<
         note: "High-contrast board with statuses. Only where a board is expected.",
       },
       {
-        id: "delivery",
-        label: "Order tracking",
-        note: "Step timeline carries meaning; map and courier support it.",
+        id: "formation",
+        label: "Train formation",
+        note: "DB Navigator's coach sequence and SBB's train formation: coaches drawn against platform sectors A–F with your reserved coach marked, amenity chips that light the coaches with bikes or a quiet zone, and a reversed formation that moves every coach to the other end.",
       },
       {
         id: "scooter",
@@ -5676,14 +5676,14 @@ export const catalog: Record<
         note: "The score rolls in from the direction you voted, Reddit- and Product Hunt-style; voting again undoes it, and the arrow pops so the press registers.",
       },
       {
-        id: "reactions",
-        label: "Emoji reactions",
-        note: "Slack-style reactions: the picker fans out, a new chip pops in, and tapping a chip toggles your own; Escape closes the picker.",
+        id: "deck",
+        label: "Swipe deck",
+        note: "Tinder's card stack: the top card follows the pointer and tilts, a Save or Skip stamp fades in with distance, past the threshold it flies off and short of it springs back; arrow keys and buttons decide, and Undo brings the last card back.",
       },
       {
-        id: "rating",
-        label: "Star rating with follow-up",
-        note: "Stars fill in sequence like the App Store prompt; four or five says thanks, three or fewer slides in a question. Arrow keys move the rating.",
+        id: "autosave",
+        label: "Autosave status",
+        note: "Google Docs and Notion: no Save button, a status beside the title goes Saving… then Saved; offline it counts edits kept on this device and syncs them when the connection returns.",
       },
       {
         id: "hold",
@@ -6137,9 +6137,9 @@ export const catalog: Record<
         note: "A nested folder tree with label colours and counts, as Fastmail and Outlook draw it; filter by a label, add labels to a message from a checklist, and create a new one inline.",
       },
       {
-        id: "zero",
-        label: "Inbox zero",
-        note: "The last few messages with a progress count, then the reward Superhuman and Spark show at zero: a calm photo, a line of praise and an undo for the last archive.",
+        id: "masks",
+        label: "Masked addresses",
+        note: "Firefox Relay and Fastmail Masked Email: a made-up address per site, generated and copied in one step, so a leak names the culprit; each mask forwards all, blocks promotions or blocks everything.",
       },
       {
         id: "signature",

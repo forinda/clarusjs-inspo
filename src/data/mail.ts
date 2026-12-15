@@ -549,9 +549,55 @@ export const swatches = [
   "bg-accent-2",
 ];
 
-// zero
-export const zeroIds = [2, 6, 9, 13];
-export const zeroPhoto = "mail-zero-coast";
+// masks: one made-up address per site, forwarding to me.email (Firefox Relay / Fastmail Masked Email)
+export type MaskMode = "all" | "promos" | "none";
+export const maskModes: { id: MaskMode; label: string }[] = [
+  { id: "all", label: "Forward all" },
+  { id: "promos", label: "Block promos" },
+  { id: "none", label: "Block all" },
+];
+export const maskDomain = "relay.example";
+export const maskWords = fake(2207, (f) => ({
+  adj: Array.from({ length: 12 }, () =>
+    f.word.adjective({ length: { min: 4, max: 7 } }),
+  ),
+  noun: Array.from({ length: 12 }, () => f.animal.type().replace(/\W/g, "")),
+}));
+export type Mask = {
+  id: number;
+  site: string;
+  address: string;
+  mode: MaskMode;
+  forwarded: number;
+  blocked: number;
+  used: string;
+  leak: string;
+};
+// leak: a hint that the address reached senders the site never named, the reason masks exist
+export const masks: Mask[] = [
+  ["Kestrel Air", "all", 18, 0, "8 Dec", ""],
+  [
+    "Paperleaf Books",
+    "promos",
+    6,
+    41,
+    "2 Dec",
+    "41 promos from 9 senders you never gave this address to",
+  ],
+  ["Northwind Gym", "all", 4, 0, "28 Nov", ""],
+  ["Orbit Rewards", "none", 0, 112, "14 Oct", ""],
+  ["Halcyon Rentals", "all", 11, 2, "11 Dec", ""],
+].map(([site, mode, forwarded, blocked, used, leak], i) => ({
+  id: i + 1,
+  site: site as string,
+  address:
+    `${maskWords.adj[i]}.${maskWords.noun[i]}${17 + i * 13}@${maskDomain}`.toLowerCase(),
+  mode: mode as MaskMode,
+  forwarded: forwarded as number,
+  blocked: blocked as number,
+  used: used as string,
+  leak: leak as string,
+}));
 
 // signature
 export const signatures = [

@@ -1,0 +1,257 @@
+<script lang="ts">
+  import {
+    masks,
+    maskModes,
+    maskWords,
+    maskDomain,
+    me,
+    frame,
+  } from "~/data/mail.ts";
+  import type { MaskMode } from "~/data/mail.ts";
+  // Firefox Relay / Fastmail Masked Email: a made-up address per site, so a leak names the culprit. Each mask
+  // forwards everything, blocks promotions or blocks everything; a new one is generated, labelled and copied at once.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  let list = state(masks.map((m) => ({ ...m })));
+  let site = state("");
+  let query = state("");
+  let copied = state(0);
+  let made = state(0);
+  let tried = state(false);
+
+  const shown = derived(() => {
+    const q = query.trim().toLowerCase();
+    return q
+      ? list.filter(
+          (m) => m.site.toLowerCase().includes(q) || m.address.includes(q),
+        )
+      : list;
+  });
+  const blockedTotal = derived(() => list.reduce((a, m) => a + m.blocked, 0));
+  const copy = (id: number) => {
+    const m = list.find((x) => x.id === id);
+    if (!m) return;
+    navigator.clipboard?.writeText(m.address).catch(() => {});
+    copied = id;
+  };
+  const setMode = (id: number, mode: MaskMode) =>
+    (list = list.map((m) => (m.id === id ? { ...m, mode } : m)));
+  // arrow keys move along one mask's radio group
+  const modeKeys = (e: KeyboardEvent, id: number, mode: MaskMode) => {
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = maskModes.findIndex((x) => x.id === mode);
+    const next = maskModes[(i + d + maskModes.length) % maskModes.length];
+    setMode(id, next.id);
+    const group = (e.currentTarget as HTMLElement).parentElement;
+    setTimeout(() =>
+      group
+        ?.querySelector<HTMLElement>('[aria-checked="true"]')
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  // ponytail: addresses come from a fixed word list in order, not a server that checks they're unused
+  const generate = () => {
+    tried = true;
+    const name = site.trim();
+    if (!name) return;
+    const n = list.length;
+    const w = maskWords.adj.length;
+    const id = Math.max(...list.map((m) => m.id)) + 1;
+    const address =
+      `${maskWords.adj[n % w]}.${maskWords.noun[(n * 5) % w]}${17 + n * 13}@${maskDomain}`.toLowerCase();
+    list = [
+      {
+        id,
+        site: name,
+        address,
+        mode: "all",
+        forwarded: 0,
+        blocked: 0,
+        used: "Never",
+        leak: "",
+      },
+      ...list,
+    ];
+    navigator.clipboard?.writeText(address).catch(() => {});
+    copied = id;
+    made = id;
+    site = "";
+    tried = false;
+    query = "";
+  };
+  const onSite = (e: Event) => (site = (e.target as HTMLInputElement).value);
+  const onQuery = (e: Event) => (query = (e.target as HTMLInputElement).value);
+  const onEnter = (e: KeyboardEvent) => {
+    if (e.key === "Enter") generate();
+  };
+  const segCls = (on: boolean, mode: MaskMode) =>
+    "rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors " +
+    (!on
+      ? "text-muted hover:text-fg"
+      : mode === "all"
+        ? "bg-success-soft text-success"
+        : mode === "promos"
+          ? "bg-warning-soft text-warning"
+          : "bg-danger-soft text-danger");
+  const statusLine = (m: (typeof masks)[number]) =>
+    m.mode === "none"
+      ? "Blocking everything"
+      : m.mode === "promos"
+        ? "Promotions blocked"
+        : "Forwarding to " + me.email;
+</script>
+
+<div [class]="frame + ' mx-auto grid max-w-3xl'">
+  <header class="border-border grid gap-3 border-b p-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 class="t-h3">Masked addresses</h3>
+      <p class="text-muted text-sm">
+        {{ list.length }} masks · {{ blockedTotal }} mails blocked
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <label class="sr-only" [for]="uid + '-site'"
+        >Where will you use it?</label
+      >
+      <input
+        [id]="uid + '-site'"
+        [class]="
+          'input min-w-0 ' + (tried && !site.trim() ? 'border-danger' : '')
+        "
+        placeholder="Where will you use it? e.g. Lumen Shoes"
+        [value]="site"
+        (input)="onSite($event)"
+        (keydown)="onEnter($event)"
+      />
+      <button
+        type="button"
+        class="btn btn-primary flex-none"
+        (click)="generate()"
+      >
+        <icon name="lucide:wand-sparkles" class="size-4" />New mask
+      </button>
+    </div>
+    {{-- one reserved line: the hint, the error or the copied note, so nothing below moves --}}
+    <p
+      [class]="
+        'h-5 truncate text-xs ' +
+        (tried && !site.trim() ? 'text-danger' : 'text-muted')
+      "
+      role="status"
+    >
+      {{
+        tried && !site.trim()
+          ? "Name the site, so you know who leaked it later."
+          : made
+            ? "New mask copied. Paste it into the sign-up form."
+            : "Each site gets its own address; mail to it lands in " +
+              me.email +
+              "."
+      }}
+    </p>
+  </header>
+  <div class="border-border border-b px-4 py-2">
+    <label class="text-muted flex items-center gap-2 text-sm">
+      <icon name="lucide:search" class="size-4 flex-none" />
+      <span class="sr-only">Filter masks</span>
+      <input
+        class="min-w-0 flex-1 bg-transparent py-1 outline-none"
+        type="search"
+        placeholder="Filter by site or address"
+        [value]="query"
+        (input)="onQuery($event)"
+      />
+    </label>
+  </div>
+  <ul class="grid min-h-80 grid-cols-[minmax(0,1fr)] content-start">
+    @for (m of shown; track m.id) {
+      <li
+        [class]="
+          'border-border grid gap-2 border-b p-4 ' +
+          (made === m.id ? 'bg-accent-soft/40' : '')
+        "
+      >
+        <div class="flex min-w-0 items-center gap-3">
+          <span
+            [class]="
+              'grid size-9 flex-none place-items-center rounded-full ' +
+              (m.mode === 'none'
+                ? 'bg-surface-2 text-muted'
+                : 'bg-accent-soft text-accent')
+            "
+            aria-hidden="true"
+          >
+            <icon name="lucide:venetian-mask" class="size-4" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium">{{ m.site }}</p>
+            <p class="text-muted truncate font-mono text-xs">{{ m.address }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost flex-none px-2.5 py-1 text-xs"
+            [aria-label]="'Copy ' + m.address"
+            (click)="copy(m.id)"
+          >
+            @if (copied === m.id) {
+              <icon name="lucide:check" class="text-success size-4" />Copied
+            } @else {
+              <icon name="lucide:copy" class="size-4" />Copy
+            }
+          </button>
+        </div>
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 pl-12 @max-md:pl-0"
+        >
+          <div
+            class="bg-surface-2 flex gap-0.5 rounded-full p-0.5"
+            role="radiogroup"
+            [aria-label]="'Mail to ' + m.site + ' mask'"
+          >
+            @for (o of maskModes; track o.id) {
+              <button
+                type="button"
+                role="radio"
+                [aria-checked]="m.mode === o.id ? 'true' : 'false'"
+                [tabindex]="m.mode === o.id ? 0 : -1"
+                [class]="segCls(m.mode === o.id, o.id)"
+                (click)="setMode(m.id, o.id)"
+                (keydown)="modeKeys($event, m.id, m.mode)"
+              >
+                {{ o.label }}
+              </button>
+            }
+          </div>
+          <span class="text-muted text-xs"
+            >{{ m.forwarded }} forwarded · {{ m.blocked }} blocked · used
+            {{ m.used }}</span
+          >
+        </div>
+        <p class="text-muted truncate pl-12 text-xs @max-md:pl-0">
+          {{ statusLine(m) }}
+        </p>
+        @if (m.leak && m.mode !== "none") {
+          <p
+            class="bg-warning-soft rounded-theme ml-12 flex items-start gap-2 p-2 text-xs @max-md:ml-0"
+          >
+            <icon
+              name="lucide:triangle-alert"
+              class="text-warning mt-px size-3.5 flex-none"
+            />
+            <span>Leaked? {{ m.leak }}.</span>
+          </p>
+        }
+      </li>
+    } @empty {
+      <li class="text-muted p-6 text-center text-sm">
+        No mask matches “{{ query }}”.
+      </li>
+    }
+  </ul>
+</div>
