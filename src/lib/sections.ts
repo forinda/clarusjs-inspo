@@ -2292,6 +2292,66 @@ export const catalog: Record<
         label: "Form to record mapping",
         note: "Each target field picks a form answer, a transform or a fixed value; auto-map, a live preview from the last submission and required fields flagged.",
       },
+      {
+        id: "webhook",
+        label: "Webhook catcher",
+        note: "Stripe-style event log: a copyable catch URL, received events by time, the selected payload as JSON, and Send test event to feed later steps real fields.",
+      },
+      {
+        id: "usage",
+        label: "Task usage and limits",
+        note: "Used against plan with the cycle's pace projected (dashed bars), where the tasks go per workflow, and a pause-or-overage choice priced from the projection, as Zapier and Make bill.",
+      },
+      {
+        id: "applets",
+        label: "Applet cards",
+        note: "IFTTT-style one-sentence recipes (If this, then that) as tinted cards with a switch each; Connected shows only what's on. One tap, no builder.",
+      },
+      {
+        id: "datapicker",
+        label: "Data picker",
+        note: "Zapier's data picker: earlier steps' outputs listed with sample values, a click inserts the field at the cursor, and the preview fills it from the last run, flagging fields nothing provides.",
+      },
+      {
+        id: "errors",
+        label: "Error inbox",
+        note: "Failures grouped by cause like Sentry issues, not one row per run: count and sparkline, a fix hint, then replay the affected runs, mute or resolve.",
+      },
+      {
+        id: "ai",
+        label: "Describe to draft",
+        note: "Zapier Copilot-style prompt with examples; the draft appears step by step as editable cards, flags apps to connect, and stays off until each is connected.",
+      },
+      {
+        id: "versions",
+        label: "Version history and diff",
+        note: "Published versions with author and message; pick one to see a step diff against live (added, removed), and restore it as a draft rather than overwriting live, as n8n does.",
+      },
+      {
+        id: "connections",
+        label: "Connected accounts",
+        note: "App accounts with health (connected, expiring, reconnect needed), reconnect in place, and disconnect that first lists the workflows it will stop.",
+      },
+      {
+        id: "replay",
+        label: "Run replay",
+        note: "Step through one past run like an n8n execution: a stepper, scrubber and arrow keys move between steps, with each step's input and output side by side and the failure in danger.",
+      },
+      {
+        id: "escalation",
+        label: "Escalation policy",
+        note: "PagerDuty-style levels: who, how and how long to wait before the next, with the time until the last level recalculated and a repeat count.",
+      },
+      {
+        id: "sequence",
+        label: "Drip sequence",
+        note: "Customer.io-style email sequence: waits between emails with steppers, a day strip that moves as you change them, open rates per email and stop-on-reply.",
+      },
+      {
+        id: "parser",
+        label: "Email parser",
+        note: "Mailparser-style highlight-to-extract: pick a field, click the words in a sample email that fill it; save once every field has a value.",
+      },
     ],
   },
   files: {
