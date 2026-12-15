@@ -23,26 +23,37 @@ export const steps = [
   },
 ];
 
-// checklist: an onboarding list you tick off
-export const checklist = [
-  { title: "Create your workspace", desc: "Name it and pick your time zone." },
+// dates: steps in working days, scheduled from one start or launch date (Asana templates)
+export const plan = [
   {
-    title: "Add your services",
-    desc: "Prices, durations and who can do them.",
+    title: "Kick-off",
+    days: 1,
+    desc: "Goals, owners and the one number we'll judge it by.",
   },
   {
-    title: "Connect your calendar",
-    desc: "So we never book over your own plans.",
+    title: "Discovery",
+    days: 5,
+    desc: "Interviews and an audit of what you have today.",
   },
   {
-    title: "Share your booking link",
-    desc: "On your site, Instagram bio or email footer.",
+    title: "Design",
+    days: 10,
+    desc: "Two rounds of reviews, then a signed-off prototype.",
   },
   {
-    title: "Take your first booking",
-    desc: "Book yourself to see what customers see.",
+    title: "Build",
+    days: 15,
+    desc: "Weekly demos on a staging link you can share.",
+  },
+  {
+    title: "Launch",
+    days: 2,
+    desc: "Go live, watch the numbers, fix what shows up.",
   },
 ];
+// ponytail: fixed "today" so server and browser render the same; swap for new Date() in a real page
+export const planToday = "2026-12-15";
+export const planDefault = "2027-01-11";
 
 // duration: steps with minutes; some can be skipped
 export const timed = [

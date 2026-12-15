@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    nav,
     kpis,
     bars,
     workspaces,
@@ -31,11 +30,15 @@
     settingsNav,
     workspaceName,
     commands,
+    tvBoards,
+    tvSecs,
+    tvClock,
   } from "~/data/dashboard.ts";
+  import { browser } from "clarusjs/runtime";
   import type { RangeId } from "~/data/dashboard.ts";
   import { initials } from "~/lib/fake.ts";
   // uid: unique per section instance on the page, for ids (see page-preview)
-  const { variant = "collapsible", uid = "" } = defProps<{
+  const { variant = "tv", uid = "" } = defProps<{
     variant?: string;
     uid?: string;
   }>();
@@ -53,8 +56,51 @@
       ? "border-accent bg-accent text-on-accent"
       : "border-border bg-surface hover:bg-surface-2");
 
-  // collapsible: the sidebar folds to an icon rail and back (Linear, Notion)
-  let wide = state(true);
+  // tv: a wall display that rotates boards on a timer (Grafana playlists); pause, step, arrow keys
+  let tvAt = state(0);
+  let tvLeft = state(tvSecs);
+  let tvPaused = state(false);
+  const tvGo = (d: number) => {
+    tvAt = (tvAt + d + tvBoards.length) % tvBoards.length;
+    tvLeft = tvSecs;
+  };
+  const mountTv = () => {
+    if (!browser) return;
+    // reduced motion: never move on its own; deferred so the hydrated state sticks (#1134)
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setTimeout(() => (tvPaused = true));
+    const t = setInterval(() => {
+      if (tvPaused) return;
+      if (tvLeft <= 1) tvGo(1);
+      else tvLeft = tvLeft - 1;
+    }, 1000);
+    return () => clearInterval(t);
+  };
+  const tvKeys = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      tvGo(e.key === "ArrowRight" ? 1 : -1);
+    }
+  };
+  const tvBoard = derived(() => tvBoards[tvAt]);
+  const tvNext = derived(() => tvBoards[(tvAt + 1) % tvBoards.length].name);
+  const tvPct = derived(
+    () =>
+      "width:" +
+      ((tvSecs - tvLeft) / (tvSecs - 1)) * 100 +
+      "%" +
+      (tvLeft === tvSecs ? ";transition:none" : ""),
+  );
+  const toneText: Record<string, string> = {
+    success: "text-success",
+    warning: "text-warning",
+    danger: "text-danger",
+  };
+  const tvDot = (i: number) =>
+    "h-1.5 rounded-full transition-all " +
+    (i === tvAt ? "bg-accent w-6" : "bg-border hover:bg-muted w-1.5");
+  const tvBtn =
+    "rounded-theme text-muted hover:bg-surface-2 hover:text-fg grid size-8 flex-none place-items-center";
 
   // command: a palette over the home (Linear, Raycast)
   let palette = state(false);
@@ -319,73 +365,118 @@
 </script>
 
 <section class="bg-surface-2 p-[var(--space)]">
-  @if (variant === "collapsible") {
-    <div [class]="frame">
-      <aside
-        [class]="
-          'border-border bg-surface-2 flex flex-none flex-col gap-1 border-r p-2 transition-[width] ' +
-          (wide ? 'w-52 @max-md:w-44' : 'w-14')
-        "
-        [id]="id('nav')"
+  @if (variant === "tv") {
+    <div
+      [class]="frame + ' flex-col'"
+      [use]="mountTv"
+      (keydown)="tvKeys($event)"
+    >
+      <header
+        class="border-border flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2 @max-md:px-3"
       >
-        <div class="mb-3 flex items-center gap-2 px-1.5 pt-1">
-          @if (wide) {
-            <span class="flex flex-1 items-center gap-2 font-bold"
-              ><i class="bg-accent size-5 rounded-[calc(var(--radius)/2)]"></i
-              >Acme</span
+        <span class="flex items-center gap-2 font-semibold">
+          <i
+            [class]="
+              'size-2 rounded-full ' + (tvPaused ? 'bg-muted' : 'bg-success')
+            "
+          ></i>
+          Ops wall
+        </span>
+        <span
+          class="flex items-center gap-1.5"
+          role="group"
+          aria-label="Boards"
+        >
+          @for (b of tvBoards; track b.name) {
+            <button
+              type="button"
+              class="grid h-6 place-items-center px-0.5"
+              [aria-label]="b.name"
+              [aria-current]="tvAt === $index ? 'true' : 'false'"
+              (click)="tvGo($index - tvAt)"
             >
+              <i [class]="tvDot($index)"></i>
+            </button>
           }
+        </span>
+        <span class="text-muted num ml-auto text-xs" aria-live="off">
+          @if (tvPaused) {
+            Paused
+          } @else {
+            {{ tvNext }} in {{ tvLeft }}s
+          }
+        </span>
+        <span class="flex items-center gap-1">
           <button
             type="button"
-            class="rounded-theme text-muted hover:bg-surface hover:text-fg grid size-8 flex-none place-items-center"
-            [aria-expanded]="wide ? 'true' : 'false'"
-            [aria-controls]="id('nav')"
-            [aria-label]="wide ? 'Collapse sidebar' : 'Expand sidebar'"
-            (click)="wide = !wide"
+            [class]="tvBtn"
+            aria-label="Previous board"
+            (click)="tvGo(-1)"
           >
-            @if (wide) {
-              <icon name="lucide:panel-left-close" class="size-4" />
+            <icon name="lucide:chevron-left" class="size-4" />
+          </button>
+          <button
+            type="button"
+            [class]="tvBtn"
+            [aria-label]="tvPaused ? 'Resume rotation' : 'Pause rotation'"
+            (click)="tvPaused = !tvPaused"
+          >
+            @if (tvPaused) {
+              <icon name="lucide:play" class="size-4" />
             } @else {
-              <icon name="lucide:panel-left-open" class="size-4" />
+              <icon name="lucide:pause" class="size-4" />
             }
           </button>
-        </div>
-        @for (n of nav; track n.label) {
-          <a
-            href="#"
-            [title]="n.label"
-            [class]="
-              ($first
-                ? 'bg-surface text-fg font-medium shadow-sm '
-                : 'text-muted hover:text-fg ') +
-              'rounded-theme flex items-center gap-2.5 px-2.5 py-2'
-            "
-            ><lucide-icon [name]="n.icon" />
-            @if (wide) {
-              <span class="truncate">{{ n.label }}</span>
-            }
-          </a>
-        }
-      </aside>
-      <div class="grid min-w-0 flex-1 content-start gap-4 p-5 @max-md:p-3">
-        <h2 class="text-lg font-semibold">Overview</h2>
+          <button
+            type="button"
+            [class]="tvBtn"
+            aria-label="Next board"
+            (click)="tvGo(1)"
+          >
+            <icon name="lucide:chevron-right" class="size-4" />
+          </button>
+        </span>
+      </header>
+      <div class="bg-surface-2 h-0.5">
         <div
-          class="grid grid-cols-4 gap-3 @max-3xl:grid-cols-2 @max-md:grid-cols-1"
-        >
-          @for (k of kpis; track k.label) {
-            <div [class]="card">
-              <p class="text-muted text-xs">{{ k.label }}</p>
-              <p class="num mt-1 text-xl font-bold">{{ k.value }}</p>
+          class="bg-accent h-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none"
+          [style]="tvPct"
+        ></div>
+      </div>
+      <div
+        class="grid flex-1 content-start gap-5 p-6 @max-md:p-3"
+        [id]="id('board')"
+        aria-live="polite"
+        [aria-label]="tvBoard.name + ' board'"
+        role="region"
+      >
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-step-3 font-heading font-bold">{{ tvBoard.name }}</h2>
+          <span class="text-muted num text-xs">Updated {{ tvClock }}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1 @max-3xl:gap-3">
+          @for (t of tvBoard.tiles; track t.label) {
+            <div [class]="card + ' grid gap-1'">
+              <p class="text-muted">{{ t.label }}</p>
+              <p class="num text-step-5 leading-none font-bold">
+                {{ t.value }}
+              </p>
+              <p [class]="'text-xs font-medium ' + toneText[t.tone]">
+                {{ t.note }}
+              </p>
             </div>
           }
         </div>
-        <div [class]="card + ' flex h-44 items-end gap-1.5'">
-          @for (b of bars; track $index) {
-            <i
-              class="bg-accent flex-1 rounded-t-sm"
-              [style.height]="b + '%'"
-            ></i>
-          }
+        <div [class]="card + ' grid gap-3'">
+          <p class="text-muted text-xs">{{ tvBoard.chart }}</p>
+          <div class="flex h-36 items-end gap-1.5 @max-md:h-24">
+            @for (b of tvBoard.bars; track $index) {
+              <i
+                class="bg-accent flex-1 rounded-t-sm"
+                [style.height]="b + '%'"
+              ></i>
+            }
+          </div>
         </div>
       </div>
     </div>
