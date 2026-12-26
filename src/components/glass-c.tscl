@@ -1,0 +1,592 @@
+<script lang="ts">
+  // Glassmorphism variants, part 3: map, chat, profile, popover, lightbox, depth. Styles: glass-section.
+  import {
+    places,
+    chatSeed,
+    chatReply,
+    profile,
+    controls,
+    shots,
+    materials,
+  } from "~/data/glass.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "map" } = defProps<{ variant?: string }>();
+
+  // map
+  let spot = state(0);
+  const pinStyle = (x: number, y: number) => "left:" + x + "%;top:" + y + "%";
+  const current = derived(() => places[spot]);
+
+  // chat: ponytail: the reply is canned and arrives after 1.2s
+  let msgs = state(chatSeed);
+  let draft = state("");
+  const onDraft = (e: Event) => (draft = (e.target as HTMLInputElement).value);
+  const toBottom = (root: Element | null) =>
+    setTimeout(() => {
+      const el = root?.querySelector<HTMLElement>("[data-thread]");
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  const send = (e: Event) => {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t) return;
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    msgs = [...msgs, { me: true, t }];
+    draft = "";
+    toBottom(root);
+    setTimeout(() => {
+      msgs = [...msgs, { me: false, t: chatReply }];
+      toBottom(root);
+    }, 1200);
+  };
+
+  // profile
+  let following = state(false);
+  const statVal = (k: string, v: number) =>
+    k === "Followers" && following ? v + 1 : v;
+  const compact = (n: number) =>
+    n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
+
+  // popover: opens from the menu bar, closes on Escape or a click outside; focus goes in and comes back.
+  let popOpen = state(false);
+  let on = state<string[]>(["wifi", "bt"]);
+  let bright = state(70);
+  let vol = state(40);
+  const flip = (id: string) =>
+    (on = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]);
+  const openPop = (e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    const next = !popOpen;
+    popOpen = next;
+    if (next)
+      setTimeout(() =>
+        root?.querySelector<HTMLElement>("[data-pop] button")?.focus(),
+      );
+  };
+  const closePop = (e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    popOpen = false;
+    setTimeout(() => root?.querySelector<HTMLElement>("[data-cc]")?.focus());
+  };
+  const popKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closePop(e);
+  };
+  const tile = (id: string) =>
+    "flex items-center gap-2 rounded-xl p-2 text-left " +
+    (on.includes(id) ? "bg-accent text-on-accent" : "bg-fg/5 hover:bg-fg/10");
+  const onNum = (e: Event) => +(e.target as HTMLInputElement).value;
+
+  // lightbox
+  let shot = state(-1);
+  let info = state(true);
+  const openShot = (i: number, e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    shot = i;
+    setTimeout(() => root?.querySelector<HTMLElement>("[data-lb]")?.focus());
+  };
+  const closeShot = (e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    const was = shot;
+    shot = -1;
+    setTimeout(() =>
+      root?.querySelectorAll<HTMLElement>("[data-thumb]")[was]?.focus(),
+    );
+  };
+  const step = (d: number) => (shot = (shot + d + shots.length) % shots.length);
+  const lbKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "Escape") closeShot(e);
+  };
+
+  // depth: click a pane to bring it to the front; switch the backdrop to see where thin glass stops working.
+  let order = state(materials.map((m) => m.id));
+  let busy = state(true);
+  const raise = (id: string) =>
+    (order = [...order.filter((x) => x !== id), id]);
+  const paneStyle = (id: string, i: number) => {
+    const m = materials.find((x) => x.id === id)!;
+    return (
+      "--gl-tint:" +
+      m.tint +
+      "%;--gl-blur:" +
+      m.blur +
+      "px;left:calc(" +
+      i +
+      " * var(--gl-step));top:calc(" +
+      i +
+      " * 2.75rem);z-index:" +
+      (i + 1)
+    );
+  };
+  const matOf = (id: string) => materials.find((x) => x.id === id)!;
+  const useFor = (id: string) =>
+    matOf(id).tint < 50
+      ? "Icons and large type only"
+      : "Body text is safe here";
+</script>
+
+@if (variant === "map") {
+  <div class="gl-stage gl-map h-[460px] @max-md:h-[560px]" data-stage>
+    <div class="absolute inset-0 -z-10" aria-hidden="true">
+      <i
+        class="bg-accent/35 absolute top-[8%] right-[-6%] h-[45%] w-[38%] rotate-12 rounded-[40%]"
+      ></i>
+      <i
+        class="bg-success/30 absolute bottom-[10%] left-[30%] h-[30%] w-[26%] rounded-[45%]"
+      ></i>
+    </div>
+    @for (p of places; track p.id) {
+      <button
+        type="button"
+        [class]="
+          'absolute z-[1] -translate-x-1/2 -translate-y-full ' +
+          (spot === p.id ? 'text-accent scale-125' : 'text-fg')
+        "
+        [style]="pinStyle(p.x, p.y)"
+        [aria-label]="p.name"
+        [aria-pressed]="spot === p.id ? 'true' : 'false'"
+        (click)="spot = p.id"
+        data-pin
+      >
+        <icon name="lucide:map-pin" class="size-8 drop-shadow" />
+      </button>
+    }
+    <aside
+      class="gl-thick absolute top-3 bottom-3 left-3 z-[2] grid w-72 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 rounded-xl p-3 @max-md:top-auto @max-md:right-3 @max-md:h-[52%] @max-md:w-auto"
+      aria-label="Places"
+    >
+      <div class="grid gap-0.5">
+        <b class="text-step-1 truncate" data-spot>{{ current.name }}</b>
+        <span class="text-muted text-sm"
+          >{{ current.kind }} · {{ current.dist }}</span
+        >
+      </div>
+      <ul class="grid content-start gap-1 overflow-y-auto">
+        @for (p of places; track p.id) {
+          <li>
+            <button
+              type="button"
+              [class]="
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ' +
+                (spot === p.id ? 'bg-accent-soft font-medium' : 'hover:bg-fg/5')
+              "
+              (click)="spot = p.id"
+              data-place
+            >
+              <icon
+                name="lucide:store"
+                class="text-muted size-4 flex-none"
+              /><span class="min-w-0 flex-1 truncate">{{ p.name }}</span
+              ><span class="num text-muted text-xs">{{ p.dist }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+      <button type="button" class="btn btn-primary w-full">
+        <icon name="lucide:navigation" class="size-4" />Directions
+      </button>
+    </aside>
+  </div>
+} @else if (variant === "chat") {
+  <div class="grid place-items-center">
+    <div
+      class="gl-stage border-border grid h-[540px] w-full max-w-md grid-rows-[auto_minmax(0,1fr)_auto] border"
+      data-stage
+    >
+      <img
+        [src]="pic('gl-chat-wall', 700, 1100)"
+        alt=""
+        class="absolute inset-0 -z-10 size-full object-cover"
+      />
+      <header
+        class="gl flex items-center gap-3 rounded-none border-x-0 border-t-0 px-4 py-2.5"
+      >
+        <span
+          class="bg-accent-soft grid size-9 place-items-center rounded-full text-sm font-semibold"
+          >MR</span
+        >
+        <span class="grid">
+          <b class="text-sm">Mira Rook</b
+          ><span class="text-muted text-xs">online</span>
+        </span>
+      </header>
+      <ol
+        class="grid content-end gap-2 overflow-y-auto p-3"
+        aria-live="polite"
+        data-thread
+      >
+        @for (m of msgs; track $index) {
+          <li
+            [class]="
+              'max-w-[78%] rounded-2xl px-3 py-2 text-sm ' +
+              (m.me
+                ? 'bg-accent text-on-accent justify-self-end rounded-br-md'
+                : 'gl justify-self-start rounded-bl-md')
+            "
+            data-msg
+          >
+            {{ m.t }}
+          </li>
+        }
+      </ol>
+      <form
+        class="gl flex gap-2 rounded-none border-x-0 border-b-0 p-2"
+        (submit)="send($event)"
+      >
+        <input
+          class="input rounded-full"
+          placeholder="Message"
+          aria-label="Message"
+          [value]="draft"
+          (input)="onDraft($event)"
+          data-draft
+        />
+        <button
+          type="submit"
+          class="btn btn-primary size-10 flex-none rounded-full p-0"
+          aria-label="Send"
+          data-send
+        >
+          <icon name="lucide:arrow-up" class="size-4" />
+        </button>
+      </form>
+    </div>
+  </div>
+} @else if (variant === "profile") {
+  <div
+    class="gl-stage grid min-h-[460px] place-items-center p-6 @max-md:p-3"
+    data-stage
+  >
+    <img
+      [src]="pic('gl-profile-cover', 1400, 900)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <article
+      class="gl w-full max-w-sm rounded-[calc(var(--radius)*2)] p-6 text-center"
+    >
+      <span
+        class="bg-accent text-on-accent mx-auto -mt-14 grid size-20 place-items-center rounded-full text-2xl font-semibold ring-4 ring-[color-mix(in_oklab,var(--bg)_70%,transparent)]"
+      >
+        {{ profile.initials }}
+      </span>
+      <h3 class="t-h3 mt-3">{{ profile.name }}</h3>
+      <p class="text-muted text-sm">
+        {{ profile.role }} ·
+        <icon name="lucide:map-pin" class="inline size-3.5" />{{
+          profile.place
+        }}
+      </p>
+      <dl class="my-4 grid grid-cols-3 gap-2">
+        @for (s of profile.stats; track s.k) {
+          <div class="bg-fg/5 rounded-theme py-2">
+            <dt class="text-muted text-xs">{{ s.k }}</dt>
+            <dd class="num font-semibold" data-stat>
+              {{ compact(statVal(s.k, s.v)) }}
+            </dd>
+          </div>
+        }
+      </dl>
+      <div class="flex gap-2">
+        <button
+          type="button"
+          [class]="'btn flex-1 ' + (following ? 'btn-ghost' : 'btn-primary')"
+          [aria-pressed]="following ? 'true' : 'false'"
+          (click)="following = !following"
+          data-follow
+        >
+          @if (following) {
+            <icon name="lucide:user-check" class="size-4" />Following
+          } @else {
+            <icon name="lucide:user-plus" class="size-4" />Follow
+          }
+        </button>
+        <button type="button" class="btn btn-ghost flex-1">
+          <icon name="lucide:message-circle" class="size-4" />Message
+        </button>
+      </div>
+    </article>
+  </div>
+} @else if (variant === "popover") {
+  <div class="gl-stage h-[480px]" data-stage>
+    <img
+      [src]="pic('gl-cc-wall', 1400, 900)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div
+      class="gl flex items-center gap-3 rounded-none border-x-0 border-t-0 px-3 py-1 text-sm"
+    >
+      <b>Orchard</b><span class="@max-md:hidden">File</span
+      ><span class="@max-md:hidden">View</span>
+      <button
+        type="button"
+        class="hover:bg-fg/10 ml-auto grid size-7 place-items-center rounded-md"
+        aria-label="Control centre"
+        [aria-expanded]="popOpen ? 'true' : 'false'"
+        (click)="openPop($event)"
+        data-cc
+      >
+        <icon name="lucide:sliders-horizontal" class="size-4" />
+      </button>
+      <span class="num">09:41</span>
+    </div>
+    @if (popOpen) {
+      <div
+        class="absolute inset-0 z-10"
+        (click)="closePop($event)"
+        aria-hidden="true"
+      ></div>
+      <div
+        class="gl-thick absolute top-10 right-3 z-20 grid w-80 max-w-[calc(100%-1.5rem)] gap-2 rounded-2xl p-3"
+        role="dialog"
+        aria-label="Control centre"
+        (keydown)="popKey($event)"
+        data-pop
+      >
+        <div class="grid grid-cols-2 gap-2">
+          @for (c of controls; track c.id) {
+            <button
+              type="button"
+              [class]="tile(c.id)"
+              [aria-pressed]="on.includes(c.id) ? 'true' : 'false'"
+              (click)="flip(c.id)"
+              data-tile
+            >
+              <span
+                class="bg-bg/25 grid size-8 flex-none place-items-center rounded-full"
+              >
+                @if (c.icon === "wifi") {
+                  <icon name="lucide:wifi" class="size-4" />
+                } @else if (c.icon === "bluetooth") {
+                  <icon name="lucide:bluetooth" class="size-4" />
+                } @else if (c.icon === "radio") {
+                  <icon name="lucide:radio" class="size-4" />
+                } @else {
+                  <icon name="lucide:moon" class="size-4" />
+                }
+              </span>
+              <span class="grid min-w-0">
+                <b class="truncate text-xs">{{ c.label }}</b>
+                <span class="truncate text-[11px] opacity-80">{{
+                  on.includes(c.id) ? c.sub : "Off"
+                }}</span>
+              </span>
+            </button>
+          }
+        </div>
+        <label class="bg-fg/5 grid gap-1 rounded-xl p-2 text-xs">
+          <span class="flex justify-between font-medium"
+            ><span>Display</span><span class="num">{{ bright }}%</span></span
+          >
+          <input
+            type="range"
+            min="0"
+            max="100"
+            [value]="bright"
+            (input)="bright = onNum($event)"
+            class="accent-accent"
+          />
+        </label>
+        <label class="bg-fg/5 grid gap-1 rounded-xl p-2 text-xs">
+          <span class="flex justify-between font-medium"
+            ><span>Sound</span><span class="num">{{ vol }}%</span></span
+          >
+          <input
+            type="range"
+            min="0"
+            max="100"
+            [value]="vol"
+            (input)="vol = onNum($event)"
+            class="accent-accent"
+          />
+        </label>
+      </div>
+    }
+  </div>
+} @else if (variant === "lightbox") {
+  <div class="gl-stage min-h-[480px] p-3" data-stage>
+    <ul class="grid grid-cols-3 gap-2 @max-md:grid-cols-2">
+      @for (s of shots; track s.id) {
+        <li>
+          <button
+            type="button"
+            class="rounded-theme block w-full overflow-hidden"
+            [aria-label]="'Open ' + s.title"
+            (click)="openShot($index, $event)"
+            data-thumb
+          >
+            <img
+              [src]="pic(s.seed, 500, 360)"
+              alt=""
+              class="bg-surface aspect-[4/3] w-full object-cover"
+              loading="lazy"
+            />
+          </button>
+        </li>
+      }
+    </ul>
+    @if (shot > -1) {
+      <div
+        class="bg-fg/80 absolute inset-0 z-10 grid place-items-center outline-none"
+        role="dialog"
+        aria-modal="true"
+        [aria-label]="shots[shot].title"
+        tabindex="-1"
+        (keydown)="lbKey($event)"
+        data-lb
+      >
+        <img
+          [src]="pic(shots[shot].seed, 1400, 1000)"
+          alt=""
+          class="absolute inset-0 size-full object-cover"
+        />
+        <button
+          type="button"
+          class="gl absolute top-3 right-3 grid size-10 place-items-center rounded-full"
+          aria-label="Close"
+          (click)="closeShot($event)"
+          data-lb-close
+        >
+          <icon name="lucide:x" class="size-5" />
+        </button>
+        <button
+          type="button"
+          class="gl absolute top-1/2 left-3 grid size-10 -translate-y-1/2 place-items-center rounded-full"
+          aria-label="Previous"
+          (click)="step(-1)"
+        >
+          <icon name="lucide:chevron-left" class="size-5" />
+        </button>
+        <button
+          type="button"
+          class="gl absolute top-1/2 right-3 grid size-10 -translate-y-1/2 place-items-center rounded-full"
+          aria-label="Next"
+          (click)="step(1)"
+          data-next
+        >
+          <icon name="lucide:chevron-right" class="size-5" />
+        </button>
+        <div
+          class="gl absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-xl px-4 py-2.5"
+        >
+          <div class="min-w-0 flex-1">
+            <b class="block truncate" data-shot-title>{{
+              shots[shot].title
+            }}</b>
+            @if (info) {
+              <span class="text-muted num block truncate text-xs">{{
+                shots[shot].meta
+              }}</span>
+            }
+          </div>
+          <span class="num text-muted text-xs"
+            >{{ shot + 1 }} / {{ shots.length }}</span
+          >
+          <button
+            type="button"
+            class="hover:bg-fg/10 grid size-8 place-items-center rounded-full"
+            aria-label="Photo info"
+            [aria-pressed]="info ? 'true' : 'false'"
+            (click)="info = !info"
+          >
+            <icon name="lucide:info" class="size-4" />
+          </button>
+        </div>
+      </div>
+    }
+  </div>
+} @else {
+  <div
+    [class]="'gl-stage gl-depth h-[440px] ' + (busy ? '' : 'gl-mesh')"
+    data-stage
+  >
+    @if (busy) {
+      <img
+        [src]="pic('gl-depth-busy', 1400, 900)"
+        alt=""
+        class="absolute inset-0 -z-10 size-full object-cover"
+      />
+    }
+    <div
+      class="absolute top-3 right-3 z-10 flex gap-1 rounded-full bg-[var(--bg)] p-1 text-xs shadow"
+      role="group"
+      aria-label="Backdrop"
+    >
+      <button
+        type="button"
+        [class]="
+          'rounded-full px-2.5 py-1 ' + (busy ? 'bg-accent text-on-accent' : '')
+        "
+        [aria-pressed]="busy ? 'true' : 'false'"
+        (click)="busy = true"
+      >
+        Busy photo
+      </button>
+      <button
+        type="button"
+        [class]="
+          'rounded-full px-2.5 py-1 ' +
+          (!busy ? 'bg-accent text-on-accent' : '')
+        "
+        [aria-pressed]="!busy ? 'true' : 'false'"
+        (click)="busy = false"
+        data-calm
+      >
+        Calm mesh
+      </button>
+    </div>
+    <ol
+      class="absolute inset-x-4 top-14 bottom-4"
+      aria-label="Materials, back to front"
+    >
+      @for (id of order; track id) {
+        <li
+          class="gl gl-anim absolute w-[min(20rem,calc(100%-3*var(--gl-step)))] rounded-xl"
+          [style]="paneStyle(id, $index)"
+        >
+          <button
+            type="button"
+            class="grid w-full gap-0.5 p-4 text-left"
+            (click)="raise(id)"
+            [aria-label]="'Bring ' + matOf(id).label + ' to front'"
+            data-pane
+          >
+            <b>{{ matOf(id).label }}</b>
+            <span class="text-muted num text-xs"
+              >tint {{ matOf(id).tint }}% · blur {{ matOf(id).blur }}px</span
+            >
+            <span class="text-sm">{{ useFor(id) }}</span>
+          </button>
+        </li>
+      }
+    </ol>
+  </div>
+}
+
+<style>
+  /* map: streets as two repeating gradients over the surface, so it follows the theme. */
+  .gl-map {
+    background:
+      repeating-linear-gradient(
+        90deg,
+        transparent 0 58px,
+        color-mix(in oklab, var(--fg) 14%, transparent) 58px 62px
+      ),
+      repeating-linear-gradient(
+        12deg,
+        transparent 0 74px,
+        color-mix(in oklab, var(--fg) 10%, transparent) 74px 79px
+      ),
+      var(--surface-2);
+  }
+  .gl-depth {
+    --gl-step: 4.5rem;
+  }
+  @container (max-width: 40rem) {
+    .gl-depth {
+      --gl-step: 1.5rem;
+    }
+  }
+</style>

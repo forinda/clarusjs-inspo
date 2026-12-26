@@ -61,7 +61,8 @@ export type SectionKind =
   | "filters"
   | "celebrate"
   | "mail"
-  | "chat";
+  | "chat"
+  | "glass";
 
 export interface Variant {
   id: string;
@@ -6363,6 +6364,111 @@ export const catalog: Record<
       },
     ],
   },
+  glass: {
+    label: "Glassmorphism",
+    variants: [
+      {
+        id: "header",
+        label: "Header bar over scrolling content",
+        note: "Clear at the top, frosted once content scrolls under it: iOS and macOS call this the scroll-edge appearance, and it keeps the bar from competing with a hero while it is still readable later.",
+      },
+      {
+        id: "tabbar",
+        label: "Floating bottom tab bar",
+        note: "A pill of glass over the feed keeps the content full-bleed under the thumb while the tabs stay legible, as in iOS tab bars and the floating bars of recent Apple Music and Photos.",
+      },
+      {
+        id: "sidebar",
+        label: "Sidebar over wallpaper",
+        note: "Glass on the source list only, a solid pane for the files: macOS Finder's vibrancy puts the translucency where you navigate and keeps reading surfaces opaque.",
+      },
+      {
+        id: "sheet",
+        label: "Bottom sheet with detents",
+        note: "A thick material sheet at half or full height over a dimmed map, Escape to close and focus back on the opener: the iOS sheet keeps where you came from visible as context.",
+      },
+      {
+        id: "palette",
+        label: "Command palette",
+        note: "Thick glass over the desktop with type-to-filter, arrow keys and Enter, like Spotlight and Raycast: the blurred desktop says you haven't left what you were doing.",
+      },
+      {
+        id: "toasts",
+        label: "Stacked toasts",
+        note: "Newest in front, older ones peek behind and fan out on hover or focus (Sonner-style); only the front toast's blur is seen, so a stack costs about one layer.",
+      },
+      {
+        id: "player",
+        label: "Now playing card",
+        note: "The art is blurred once with filter as the backdrop and the card is glass over it, as Apple Music and Spotify's now-playing do: colour from the music, one live blur layer.",
+      },
+      {
+        id: "weather",
+        label: "Weather tiles over sky",
+        note: "Regular-material tiles over a sky photo with large type and a °C/°F switch, like iOS Weather: big numerals tolerate glass, small labels get the stronger tint.",
+      },
+      {
+        id: "login",
+        label: "Sign-in card over a photo",
+        note: "Thick glass so the form reads at full contrast over a brand photo; validation on submit, then as you fix each field. Common on travel and hotel sign-ins.",
+      },
+      {
+        id: "pricing",
+        label: "Pricing cards on a mesh",
+        note: "Glass cards on an accent mesh with an accent-soft tinted featured plan and a monthly/yearly switch; the tint, not a louder border, picks out the plan you want sold.",
+      },
+      {
+        id: "kpi",
+        label: "KPI tiles over a gradient mesh",
+        note: "Thick tiles so numbers stay crisp over a colourful dashboard background, a 7/30/90 day switch and sparklines; the mesh brands the page, the tiles stay quiet.",
+      },
+      {
+        id: "notifications",
+        label: "Notification centre",
+        note: "Grouped stacks per app that expand to read and clear, as in macOS and iOS Notification Centre; the peeking edge under a stack is a plain tint, not a second blur.",
+      },
+      {
+        id: "dock",
+        label: "Dock with magnification",
+        note: "Thin glass shelf, icons that grow with their neighbours on hover or focus, running dots and arrow-key movement: the macOS Dock, with no JS for the magnification.",
+      },
+      {
+        id: "media",
+        label: "Video controls that hide",
+        note: "Glass controls and captions over the picture that fade while playing and idle, and come back on pointer move or keyboard focus, like the iOS and visionOS players.",
+      },
+      {
+        id: "map",
+        label: "Map with a place panel",
+        note: "A thick panel over the map that lists places and moves the pin; a side panel on desktop, a bottom card on phones, the way Apple Maps place cards sit over the map.",
+      },
+      {
+        id: "chat",
+        label: "Chat over a wallpaper",
+        note: "Incoming bubbles are glass, outgoing ones solid accent, header and composer glass, over a photo wallpaper as Telegram and iMessage allow; the reply is canned.",
+      },
+      {
+        id: "profile",
+        label: "Profile card over a cover",
+        note: "Glass card with initials avatar breaking its top edge, stats and a Follow toggle that updates the count; the cover stays visible as identity, the card as content.",
+      },
+      {
+        id: "popover",
+        label: "Control centre popover",
+        note: "Thick glass popover from a thin menu bar with toggle tiles and sliders, Escape or a click outside to close: macOS Control Centre, where the material marks a transient layer.",
+      },
+      {
+        id: "lightbox",
+        label: "Lightbox with glass caption",
+        note: "Full-bleed photo with glass close, previous/next and a caption you can collapse; arrow keys and Escape work. Photos and Google Photos keep chrome small and translucent so the image wins.",
+      },
+      {
+        id: "depth",
+        label: "Material depth stack",
+        note: "Ultra thin to thick panes, closest on top, over a busy photo or a calm mesh: Apple's material scale and visionOS depth, showing that only the thicker panes can carry body text.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -6439,7 +6545,7 @@ const groupList: [string, string[]][] = [
     ],
   ],
   ["Components", ["inputs", "overlays"]],
-  ["Effects", ["effects", "effects2", "motion", "parallax"]],
+  ["Effects", ["effects", "effects2", "motion", "parallax", "glass"]],
 ];
 export const groups = groupList
   .map(([label, list]) => ({
