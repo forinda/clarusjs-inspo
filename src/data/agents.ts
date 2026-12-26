@@ -2,10 +2,10 @@
 
 export const SITE = "https://inspo.clarusjs.com";
 
-export const title = "Connect an AI agent (MCP) · clarusjs-inspo";
+export const title = "UI design MCP server for Claude and Cursor · clarusjs-inspo";
 
 export const description =
-  "Connect Claude, Cursor, VS Code or any MCP client to clarusjs-inspo's MCP server to search section designs, open components and guides, and turn Composer designs into build briefs.";
+  "Connect Claude, Cursor, VS Code or any MCP client to search UI section designs, read components and guides, and turn Composer pages into build briefs.";
 
 export const prompts = [
   "Find pricing section designs on clarusjs-inspo and build the one that suits a developer tool.",

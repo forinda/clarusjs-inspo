@@ -1,5 +1,6 @@
 ---
 title: Layout patterns
+seo: "UI layout patterns: cards, bento, tables"
 description: Cards, bento, masonry, carousels, card stacks, KPI cards, lists and tables, what each is for and how strong the evidence behind it is.
 ---
 

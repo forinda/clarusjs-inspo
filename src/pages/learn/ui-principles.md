@@ -1,5 +1,6 @@
 ---
 title: UI principles
+seo: "UI design principles with numeric defaults"
 description: Hierarchy, grouping, contrast, alignment, consistency, whitespace and type scale, with the numeric defaults that make each one easy to apply.
 ---
 

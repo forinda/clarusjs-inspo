@@ -1,5 +1,6 @@
 ---
 title: Color and accent
+seo: "UI colour: accent, OKLCH ramps, dark mode"
 description: How to spend one accent on neutral chrome, pick a harmony scheme, build ramps in OKLCH, and adapt a theme for dark mode.
 ---
 

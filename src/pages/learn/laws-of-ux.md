@@ -1,5 +1,6 @@
 ---
 title: Laws of UX
+seo: "Laws of UX for product UI, with examples"
 description: The Laws of UX that matter most for layout and product UI, each with what it means for a screen, a real product example and how clarusjs-inspo applies it.
 ---
 
