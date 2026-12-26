@@ -2,26 +2,26 @@
 // and Markdown out. No runtime import from the package (only its types), so scripts/editor.check.ts runs it in Node.
 // ponytail: defineExtension is the identity; import it from the package when its main entry loads in Node (https://github.com/forinda/clarusjs/issues/1163)
 import type { Extension } from "@clarusjs/editor";
-import { lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
+import { lift, setBlockType, toggleMark, wrapIn } from "@clarusjs/editor/pm";
 import {
   InputRule,
   textblockTypeInputRule,
   wrappingInputRule,
-} from "prosemirror-inputrules";
-import type { MarkType, Node as PMNode, NodeType } from "prosemirror-model";
+} from "@clarusjs/editor/pm";
+import type { MarkType, Node as PMNode, NodeType } from "@clarusjs/editor/pm";
 import {
   liftListItem,
   sinkListItem,
   splitListItem,
   wrapInList,
-} from "prosemirror-schema-list";
+} from "@clarusjs/editor/pm";
 import {
   Plugin,
   TextSelection,
   type Command,
   type EditorState,
-} from "prosemirror-state";
-import type { EditorView, NodeView } from "prosemirror-view";
+} from "@clarusjs/editor/pm";
+import type { EditorView, NodeView } from "@clarusjs/editor/pm";
 
 const defineExtension = (e: Extension) => e;
 

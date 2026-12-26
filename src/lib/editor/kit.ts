@@ -23,8 +23,8 @@ import {
   PluginKey,
   TextSelection,
   type EditorState,
-} from "prosemirror-state";
-import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+} from "@clarusjs/editor/pm";
+import { Decoration, DecorationSet, type EditorView } from "@clarusjs/editor/pm";
 import {
   MARK,
   blockOf,

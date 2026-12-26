@@ -1,6 +1,7 @@
 import { defineConfig, runnerImport, type Connect, type Plugin } from "vite";
 import tailwind from "@tailwindcss/vite";
 import clarus from "clarusjs/vite";
+import netlify from "@clarusjs/deploy/netlify";
 import markdown from "@clarusjs/content";
 import { website } from "clarusjs/seo";
 
@@ -68,11 +69,11 @@ export default defineConfig({
     apply: "serve",
   },
   plugins: [
+    // /spec.md (src/pages/spec.md.ts) runs as a Netlify Function; every page stays a static file.
+    netlify(),
     agentFiles(),
     tailwind(),
     clarus({
-      // /spec.md (src/pages/spec.md.ts) runs as a Netlify Function; every page stays a static file.
-      adapter: "netlify",
       // Headless parts as <cl-*> tags (cl-switch, cl-tabs…); inspo styles them by data-part in src/prims.css.
       components: {
         libraries: [{ from: "@clarusjs/ui-primitives", prefix: "cl" }],
