@@ -1,0 +1,132 @@
+<script lang="ts">
+  // Icon toolbar: role="toolbar" with one tab stop and arrow-key roving; bold/italic/underline are toggle buttons,
+  // alignment is a single-choice group. Pressed keys sink and take the accent, and the preview text shows the result.
+  import { toolbarText } from "~/data/neumorphic.ts";
+  let marks = state<string[]>(["bold"]);
+  let align = state("left");
+  let cur = state(0);
+  const order = ["bold", "italic", "underline", "left", "center", "right"];
+  const toggle = (m: string) => {
+    marks = marks.includes(m) ? marks.filter((x) => x !== m) : [...marks, m];
+  };
+  const hit = (id: string, i: number) => {
+    cur = i;
+    if (i < 3) toggle(id);
+    else align = id;
+  };
+  const on = (id: string) =>
+    marks.includes(id) || align === id ? "true" : "false";
+  const ti = (i: number) => (i === cur ? 0 : -1);
+  const key = (e: KeyboardEvent) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const j =
+      e.key === "Home"
+        ? 0
+        : e.key === "End"
+          ? order.length - 1
+          : d
+            ? (cur + d + order.length) % order.length
+            : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    cur = j;
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLElement>("button")
+      [j]?.focus();
+  };
+  const preview = derived(
+    () =>
+      "rounded-theme neu-inset p-5 text-sm leading-relaxed " +
+      (marks.includes("bold") ? "font-bold " : "") +
+      (marks.includes("italic") ? "italic " : "") +
+      (marks.includes("underline") ? "underline " : "") +
+      (align === "center"
+        ? "text-center"
+        : align === "right"
+          ? "text-right"
+          : "text-left"),
+  );
+  const btn = "neu-btn neu-sm grid size-11 place-items-center rounded-xl";
+  const state1 = derived(
+    () => (marks.length ? marks.join(", ") : "plain") + ", aligned " + align,
+  );
+</script>
+
+<div class="mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] gap-5">
+  <div
+    class="neu-raised flex flex-wrap items-center gap-3 self-start justify-self-start rounded-2xl p-3"
+    role="toolbar"
+    aria-label="Formatting"
+    (keydown)="key($event)"
+    data-toolbar
+  >
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(0)"
+      [aria-pressed]="on('bold')"
+      aria-label="Bold"
+      (click)="hit('bold', 0)"
+      data-bold
+    >
+      <icon name="lucide:bold" />
+    </button>
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(1)"
+      [aria-pressed]="on('italic')"
+      aria-label="Italic"
+      (click)="hit('italic', 1)"
+    >
+      <icon name="lucide:italic" />
+    </button>
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(2)"
+      [aria-pressed]="on('underline')"
+      aria-label="Underline"
+      (click)="hit('underline', 2)"
+      data-underline
+    >
+      <icon name="lucide:underline" />
+    </button>
+    <span class="bg-border mx-1 h-7 w-px" aria-hidden="true"></span>
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(3)"
+      [aria-pressed]="on('left')"
+      aria-label="Align left"
+      (click)="hit('left', 3)"
+    >
+      <icon name="lucide:align-left" />
+    </button>
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(4)"
+      [aria-pressed]="on('center')"
+      aria-label="Align centre"
+      (click)="hit('center', 4)"
+      data-center
+    >
+      <icon name="lucide:align-center" />
+    </button>
+    <button
+      type="button"
+      [class]="btn"
+      [tabindex]="ti(5)"
+      [aria-pressed]="on('right')"
+      aria-label="Align right"
+      (click)="hit('right', 5)"
+    >
+      <icon name="lucide:align-right" />
+    </button>
+  </div>
+  <p [class]="preview" data-preview>{{ toolbarText }}</p>
+  <p class="text-muted text-xs" aria-live="polite" data-state>
+    Now: {{ state1 }}
+  </p>
+</div>

@@ -1,0 +1,142 @@
+<script lang="ts">
+  // Volume knob and EQ: a rotary knob (ARIA slider: arrows, PageUp/Down, Home/End, drag in a circle) with an
+  // accent tick and dotted scale, a mute toggle, and native range sliders with inset tracks for the bands.
+  import { eqBands } from "~/data/neumorphic.ts";
+  import {
+    dialAngle,
+    pointerAngle,
+    polar,
+    sliderKey,
+    clamp,
+  } from "~/lib/neumorphic.ts";
+  let vol = state(35);
+  let muted = state(false);
+  let bands = state(eqBands.map((b) => b.v));
+  let drag = false;
+  const ang = derived(() => dialAngle(vol, 0, 100));
+  const rot = derived(() => "rotate:" + ang.toFixed(1) + "deg");
+  const dots = Array.from({ length: 11 }, (_, i) => {
+    const pt = polar(100, 100, 92, dialAngle(i * 10, 0, 100));
+    return { i, x: pt.x.toFixed(1), y: pt.y.toFixed(1) };
+  });
+  const lit = (i: number) =>
+    !muted && i * 10 <= vol ? "fill-accent" : "fill-[var(--neu-lo)]";
+  const fromPointer = (e: PointerEvent) => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    const a = pointerAngle(
+      e.clientX - r.left - r.width / 2,
+      e.clientY - r.top - r.height / 2,
+    );
+    if (a < -135 || a > 135) return;
+    vol = clamp(Math.round(((a + 135) / 270) * 100), 0, 100);
+  };
+  const down = (e: PointerEvent) => {
+    drag = true;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    fromPointer(e);
+  };
+  const move = (e: PointerEvent) => {
+    if (drag) fromPointer(e);
+  };
+  const up = () => {
+    drag = false;
+  };
+  const key = (e: KeyboardEvent) => {
+    const v = sliderKey(e.key, vol, 0, 100, 1);
+    if (v === null) return;
+    e.preventDefault();
+    vol = v;
+  };
+  const setBand = (i: number, e: Event) => {
+    const v = +(e.target as HTMLInputElement).value;
+    bands = bands.map((x, j) => (j === i ? v : x));
+  };
+  const db = (v: number) => (v > 0 ? "+" + v : String(v)) + " dB";
+  const fill = (v: number) => "--p:" + (((v + 6) / 12) * 100).toFixed(0) + "%";
+  const p = (b: boolean) => (b ? "true" : "false");
+  const valText = derived(() => (muted ? "Muted, " : "") + vol + "%");
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[auto_minmax(0,1fr)] items-center gap-10 @max-2xl:grid-cols-[minmax(0,1fr)] @max-2xl:justify-items-center"
+>
+  <div class="grid justify-items-center gap-4">
+    <div class="relative size-60">
+      <svg
+        viewBox="0 0 200 200"
+        class="absolute inset-0 size-full"
+        aria-hidden="true"
+      >
+        @for (d of dots; track d.i) {
+          <circle [cx]="d.x" [cy]="d.y" r="3" [class]="lit(d.i)" />
+        }
+      </svg>
+      <div
+        class="neu-raised neu-lg absolute inset-6 cursor-grab touch-none rounded-full"
+        role="slider"
+        tabindex="0"
+        aria-label="Volume"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [aria-valuenow]="vol"
+        [aria-valuetext]="valText"
+        (pointerdown)="down($event)"
+        (pointermove)="move($event)"
+        (pointerup)="up()"
+        (keydown)="key($event)"
+        data-knob
+      >
+        <div class="absolute inset-0 rounded-full" [style]="rot">
+          <span
+            class="bg-accent absolute top-4 left-1/2 h-6 w-1.5 -translate-x-1/2 rounded-full"
+          ></span>
+        </div>
+        <div
+          class="neu-inset pointer-events-none absolute inset-12 grid place-content-center rounded-full text-center"
+        >
+          <b class="text-step-2 num" data-vol>{{ muted ? "—" : vol }}</b>
+          <span class="text-muted text-xs">{{
+            muted ? "Muted" : "Volume"
+          }}</span>
+        </div>
+      </div>
+    </div>
+    <button
+      type="button"
+      class="neu-btn neu-sm flex items-center gap-2 rounded-full px-4 py-2 text-sm"
+      [aria-pressed]="p(muted)"
+      (click)="muted = !muted"
+      data-mute
+    >
+      @if (muted) {
+        <icon name="lucide:volume-x" />Muted
+      } @else {
+        <icon name="lucide:volume-2" />Mute
+      }
+    </button>
+  </div>
+  <div class="neu-raised rounded-theme grid w-full gap-5 p-5">
+    <h3 class="text-sm font-semibold">Equaliser</h3>
+    @for (b of eqBands; track b.id) {
+      <label class="grid gap-2 text-sm">
+        <span class="flex justify-between"
+          ><span>{{ b.label }}</span
+          ><span class="text-muted num" [data-db]="b.id">{{
+            db(bands[$index])
+          }}</span></span
+        >
+        <input
+          type="range"
+          class="neu-range"
+          min="-6"
+          max="6"
+          step="1"
+          [value]="bands[$index]"
+          [style]="fill(bands[$index])"
+          (input)="setBand($index, $event)"
+          [data-band]="b.id"
+        />
+      </label>
+    }
+  </div>
+</div>

@@ -1,0 +1,110 @@
+<script lang="ts">
+  // Search: an inset field (the well is the affordance), filter chips that sink and gain a check when on, a live
+  // result count and an empty state that names what to loosen. Esc clears the query.
+  import { recipes, searchTags } from "~/data/neumorphic.ts";
+  let q = state("");
+  let tags = state<string[]>([]);
+  const toggle = (t: string) => {
+    tags = tags.includes(t) ? tags.filter((x) => x !== t) : [...tags, t];
+  };
+  const hits = derived(() =>
+    recipes.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q.trim().toLowerCase()) &&
+        tags.every((t) => r.tags.includes(t)),
+    ),
+  );
+  const onInput = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") q = "";
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const clear = () => {
+    q = "";
+    tags = [];
+  };
+</script>
+
+<div class="mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] gap-5">
+  <label
+    class="neu-inset relative flex items-center gap-3 rounded-full px-5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)]"
+  >
+    <icon name="lucide:search" class="text-muted shrink-0" />
+    <span class="sr-only">Search recipes</span>
+    <input
+      type="search"
+      class="min-w-0 flex-1 bg-transparent py-3.5 outline-none placeholder:text-[var(--muted)] focus-visible:outline-none"
+      placeholder="Search recipes"
+      [value]="q"
+      (input)="onInput($event)"
+      (keydown)="onKey($event)"
+      data-q
+    />
+    @if (q) {
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-8 shrink-0 place-items-center rounded-full"
+        aria-label="Clear search"
+        (click)="q = ''"
+        data-clear
+      >
+        <icon name="lucide:x" />
+      </button>
+    }
+  </label>
+  <div class="flex flex-wrap gap-3" role="group" aria-label="Filters">
+    @for (t of searchTags; track t) {
+      <button
+        type="button"
+        class="neu-btn neu-sm flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm"
+        [aria-pressed]="p(tags.includes(t))"
+        (click)="toggle(t)"
+        data-tag
+      >
+        @if (tags.includes(t)) {
+          <icon name="lucide:check" />
+        }
+        {{ t }}
+      </button>
+    }
+  </div>
+  <p class="text-muted text-xs" aria-live="polite" data-count>
+    {{ hits.length }} of {{ recipes.length }} recipes
+  </p>
+  @if (hits.length) {
+    <ul class="grid gap-3">
+      @for (r of hits; track r.id) {
+        <li
+          class="neu-raised neu-sm rounded-theme grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
+          data-hit
+        >
+          <span class="grid min-w-0"
+            ><b class="truncate text-sm">{{ r.name }}</b
+            ><span class="text-muted truncate text-xs">{{
+              r.tags.join(" · ")
+            }}</span></span
+          >
+          <span class="text-muted num flex items-center gap-1 text-xs"
+            ><icon name="lucide:clock" />{{ r.mins }} min</span
+          >
+        </li>
+      }
+    </ul>
+  } @else {
+    <div
+      class="neu-inset rounded-theme grid justify-items-center gap-2 p-6 text-center text-sm"
+      data-empty
+    >
+      <icon name="lucide:search-x" class="text-muted text-xl" />
+      <p>
+        No recipe matches “{{ q }}” with
+        {{ tags.length ? tags.join(" and ") : "no filters" }}.
+      </p>
+      <button type="button" class="text-accent font-semibold" (click)="clear()">
+        Clear search and filters
+      </button>
+    </div>
+  }
+</div>

@@ -1,0 +1,111 @@
+<script lang="ts">
+  // Toggles and switches: role="switch" rows with an inset track, raised thumb and an On/Off word; native
+  // checkboxes and radios dressed as wells that sink and show a check or dot. Each control states itself in text too.
+  import { switchRows, notifyChannels, qualities } from "~/data/neumorphic.ts";
+  let on = state<string[]>(switchRows.filter((r) => r.on).map((r) => r.id));
+  let channels = state<string[]>(["Push"]);
+  let quality = state("Standard");
+  const isOn = (id: string) => on.includes(id);
+  const flip = (id: string) => {
+    on = isOn(id) ? on.filter((x) => x !== id) : [...on, id];
+  };
+  const toggleCh = (c: string) => {
+    channels = channels.includes(c)
+      ? channels.filter((x) => x !== c)
+      : [...channels, c];
+  };
+  const ch = (b: boolean) => (b ? "true" : "false");
+  const summary = derived(
+    () => (channels.length ? channels.join(", ") : "Nothing") + " · " + quality,
+  );
+</script>
+
+<div class="mx-auto grid max-w-3xl grid-cols-2 gap-8 @max-2xl:grid-cols-1">
+  <ul class="neu-raised rounded-theme grid gap-1 p-3">
+    @for (r of switchRows; track r.id) {
+      <li class="flex items-center gap-3 p-2">
+        <span
+          class="neu-inset neu-sm grid size-9 shrink-0 place-items-center rounded-full"
+        >
+          <neu-icon [name]="r.icon" />
+        </span>
+        <span class="grid min-w-0 flex-1">
+          <b class="text-sm" [id]="'neu-sw-' + r.id">{{ r.label }}</b>
+          @if (isOn(r.id)) {
+            <span class="text-muted truncate text-xs">{{ r.hint }}</span>
+          }
+        </span>
+        <span class="text-muted w-7 text-right text-xs font-semibold">{{
+          isOn(r.id) ? "On" : "Off"
+        }}</span>
+        <button
+          type="button"
+          role="switch"
+          class="neu-switch neu-inset"
+          [aria-checked]="ch(isOn(r.id))"
+          [aria-labelledby]="'neu-sw-' + r.id"
+          (click)="flip(r.id)"
+          data-switch
+        >
+          <i></i>
+        </button>
+      </li>
+    }
+  </ul>
+  <div class="grid content-start gap-6">
+    <fieldset class="grid gap-3">
+      <legend class="mb-3 text-sm font-semibold">Notify me by</legend>
+      <div class="flex flex-wrap gap-3">
+        @for (c of notifyChannels; track c) {
+          <label
+            class="neu-btn neu-sm relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm"
+          >
+            <input
+              type="checkbox"
+              class="peer sr-only"
+              [checked]="channels.includes(c)"
+              (change)="toggleCh(c)"
+              data-check
+            />
+            @if (channels.includes(c)) {
+              <icon name="lucide:check" />
+            } @else {
+              <icon name="lucide:plus" class="text-muted" />
+            }
+            {{ c }}
+          </label>
+        }
+      </div>
+    </fieldset>
+    <fieldset class="grid gap-3">
+      <legend class="mb-3 text-sm font-semibold">Streaming quality</legend>
+      <div class="grid gap-3">
+        @for (q of qualities; track q) {
+          <label
+            class="relative flex cursor-pointer items-center gap-3 text-sm"
+          >
+            <span
+              class="neu-btn neu-sm grid size-7 place-items-center rounded-full"
+            >
+              <input
+                type="radio"
+                name="neu-quality"
+                class="sr-only"
+                [checked]="quality === q"
+                (change)="quality = q"
+                data-radio
+              />
+              @if (quality === q) {
+                <i class="bg-accent size-3 rounded-full"></i>
+              }
+            </span>
+            {{ q }}
+          </label>
+        }
+      </div>
+    </fieldset>
+    <p class="text-muted text-xs" aria-live="polite" data-summary>
+      {{ summary }}
+    </p>
+  </div>
+</div>

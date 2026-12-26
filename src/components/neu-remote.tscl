@@ -1,0 +1,217 @@
+<script lang="ts">
+  // Media remote: a tall raised body with a power toggle, a D-pad (also driven by the arrow keys while it has focus),
+  // channel and volume rockers, and a screen readout that names every press, so it never relies on shadow feedback.
+  import { channels } from "~/data/neumorphic.ts";
+  let power = state(true);
+  let ch = state(0);
+  let vol = state(12);
+  let focus = state(1);
+  let said = state("Ready");
+  const rows = ["Guide", "Live TV", "Apps", "Settings"];
+  const off = derived(() => !power);
+  const tell = (s: string) => {
+    said = s;
+  };
+  const dir = (d: string) => {
+    if (!power) return;
+    if (d === "up") focus = (focus + rows.length - 1) % rows.length;
+    else if (d === "down") focus = (focus + 1) % rows.length;
+    else if (d === "left") ch = (ch + channels.length - 1) % channels.length;
+    else if (d === "right") ch = (ch + 1) % channels.length;
+    tell(
+      d === "ok"
+        ? "Opened " + rows[focus]
+        : d === "up" || d === "down"
+          ? rows[focus]
+          : channels[ch],
+    );
+  };
+  const padKey = (e: KeyboardEvent) => {
+    const m: Record<string, string> = {
+      ArrowUp: "up",
+      ArrowDown: "down",
+      ArrowLeft: "left",
+      ArrowRight: "right",
+    };
+    if (!m[e.key]) return;
+    e.preventDefault();
+    dir(m[e.key]);
+  };
+  const chan = (d: number) => {
+    ch = (ch + d + channels.length) % channels.length;
+    tell(channels[ch]);
+  };
+  const volume = (d: number) => {
+    vol = vol + d < 0 ? 0 : vol + d > 30 ? 30 : vol + d;
+    tell("Volume " + vol);
+  };
+  const toggle = () => {
+    power = !power;
+    tell(power ? "On" : "Off");
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const rowCls = (i: number) =>
+    "rounded-theme px-3 py-1.5 text-sm " +
+    (i === focus ? "bg-accent text-on-accent font-semibold" : "text-muted");
+  const volW = derived(() => "width:" + ((vol / 30) * 100).toFixed(0) + "%");
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_16rem] items-start gap-10 @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <div
+    class="neu-inset rounded-theme grid aspect-video content-between gap-3 p-5 @max-2xl:aspect-auto @max-2xl:min-h-64"
+    aria-live="polite"
+    data-screen
+  >
+    @if (power) {
+      <div class="flex items-center justify-between text-xs">
+        <b class="flex items-center gap-1.5"
+          ><icon name="lucide:tv" class="text-accent" />{{ channels[ch] }}</b
+        >
+        <span class="text-muted num">CH {{ ch + 1 }}</span>
+      </div>
+      <ul class="grid gap-1">
+        @for (r of rows; track r) {
+          <li [class]="rowCls($index)">{{ r }}</li>
+        }
+      </ul>
+      <div class="grid gap-1 text-xs">
+        <span class="text-muted"
+          >Last press: <b class="text-fg" data-said>{{ said }}</b></span
+        >
+        <span class="neu-inset neu-sm block h-2 rounded-full"
+          ><span
+            class="bg-accent block h-full rounded-full"
+            [style]="volW"
+          ></span
+        ></span>
+      </div>
+    } @else {
+      <p class="text-muted grid h-full place-items-center text-sm" data-said>
+        Screen off
+      </p>
+    }
+  </div>
+  <div
+    class="neu-raised neu-lg mx-auto grid w-56 justify-items-center gap-6 rounded-[3rem] px-6 py-8"
+  >
+    <div class="flex w-full items-center justify-between">
+      <span class="text-muted text-xs font-semibold">Orbit</span>
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-10 place-items-center rounded-full"
+        [aria-pressed]="p(power)"
+        aria-label="Power"
+        (click)="toggle()"
+        data-power
+      >
+        <icon
+          name="lucide:power"
+          [class]="power ? 'text-success' : 'text-danger'"
+        />
+      </button>
+    </div>
+    <div
+      class="neu-raised relative size-40 rounded-full"
+      role="group"
+      aria-label="Direction pad, arrow keys work"
+      (keydown)="padKey($event)"
+      data-pad
+    >
+      <button
+        type="button"
+        class="neu-btn neu-sm absolute top-2 left-1/2 grid size-10 -translate-x-1/2 place-items-center rounded-full"
+        aria-label="Up"
+        [disabled]="off"
+        (click)="dir('up')"
+        data-up
+      >
+        <icon name="lucide:chevron-up" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn neu-sm absolute bottom-2 left-1/2 grid size-10 -translate-x-1/2 place-items-center rounded-full"
+        aria-label="Down"
+        [disabled]="off"
+        (click)="dir('down')"
+      >
+        <icon name="lucide:chevron-down" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn neu-sm absolute top-1/2 left-2 grid size-10 -translate-y-1/2 place-items-center rounded-full"
+        aria-label="Left"
+        [disabled]="off"
+        (click)="dir('left')"
+      >
+        <icon name="lucide:chevron-left" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn neu-sm absolute top-1/2 right-2 grid size-10 -translate-y-1/2 place-items-center rounded-full"
+        aria-label="Right"
+        [disabled]="off"
+        (click)="dir('right')"
+        data-right
+      >
+        <icon name="lucide:chevron-right" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn text-accent absolute top-1/2 left-1/2 grid size-14 -translate-1/2 place-items-center rounded-full text-sm font-bold"
+        [disabled]="off"
+        (click)="dir('ok')"
+        data-ok
+      >
+        OK
+      </button>
+    </div>
+    <div class="grid w-full grid-cols-2 gap-4">
+      <div class="neu-inset grid justify-items-center gap-1 rounded-full py-2">
+        <button
+          type="button"
+          class="grid size-9 place-items-center rounded-full"
+          aria-label="Volume up"
+          [disabled]="off"
+          (click)="volume(1)"
+          data-volup
+        >
+          <icon name="lucide:plus" />
+        </button>
+        <span class="text-muted text-[0.65rem] font-semibold">VOL</span>
+        <button
+          type="button"
+          class="grid size-9 place-items-center rounded-full"
+          aria-label="Volume down"
+          [disabled]="off"
+          (click)="volume(-1)"
+        >
+          <icon name="lucide:minus" />
+        </button>
+      </div>
+      <div class="neu-inset grid justify-items-center gap-1 rounded-full py-2">
+        <button
+          type="button"
+          class="grid size-9 place-items-center rounded-full"
+          aria-label="Channel up"
+          [disabled]="off"
+          (click)="chan(1)"
+          data-chup
+        >
+          <icon name="lucide:chevron-up" />
+        </button>
+        <span class="text-muted text-[0.65rem] font-semibold">CH</span>
+        <button
+          type="button"
+          class="grid size-9 place-items-center rounded-full"
+          aria-label="Channel down"
+          [disabled]="off"
+          (click)="chan(-1)"
+        >
+          <icon name="lucide:chevron-down" />
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

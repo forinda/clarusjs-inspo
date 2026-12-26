@@ -1,0 +1,99 @@
+<script lang="ts">
+  // Activity rings: concentric progress arcs in inset grooves, each with its number and goal in text beside it
+  // (the ring alone is decoration). Log buttons add to a ring; a closed ring gets a check, not just a full arc.
+  import { rings } from "~/data/neumorphic.ts";
+  import { arc } from "~/lib/neumorphic.ts";
+  let vals = state(rings.map((r) => r.v));
+  const radius = (i: number) => 80 - i * 22;
+  const groove = (i: number) => arc(100, 100, radius(i), 0, 359.9);
+  const pct = (i: number) => vals[i] / rings[i].goal;
+  const path = (i: number) => {
+    const p = pct(i);
+    return p <= 0 ? "" : arc(100, 100, radius(i), 0, p >= 1 ? 359.9 : p * 360);
+  };
+  const log = (i: number) => {
+    vals = vals.map((v, j) => (j === i ? v + rings[i].step : v));
+  };
+  const reset = () => {
+    vals = rings.map((r) => r.v);
+  };
+  const shown = (i: number) => Math.round(pct(i) * 100) + "%";
+  const closed = derived(
+    () => vals.filter((v, i) => v >= rings[i].goal).length,
+  );
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[auto_minmax(0,1fr)] items-center gap-10 @max-2xl:grid-cols-[minmax(0,1fr)] @max-2xl:justify-items-center"
+>
+  <div class="neu-raised neu-lg relative size-64 rounded-full p-3">
+    <svg
+      viewBox="0 0 200 200"
+      class="size-full"
+      role="img"
+      [aria-label]="closed + ' of 3 rings closed'"
+    >
+      @for (r of rings; track r.id) {
+        <path
+          [d]="groove($index)"
+          class="fill-none"
+          stroke="var(--neu-lo)"
+          stroke-opacity="0.55"
+          stroke-width="16"
+        />
+        <path
+          [d]="path($index)"
+          class="fill-none"
+          [stroke]="r.tone"
+          stroke-width="16"
+          stroke-linecap="round"
+          [data-ring]="r.id"
+        />
+      }
+    </svg>
+  </div>
+  <div class="grid w-full gap-4">
+    @for (r of rings; track r.id) {
+      <div
+        class="neu-raised neu-sm rounded-theme grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-3"
+      >
+        <span
+          class="size-3 rounded-full"
+          [style]="'background:' + r.tone"
+          aria-hidden="true"
+        ></span>
+        <span class="grid">
+          <b class="flex items-center gap-1 text-sm">
+            {{ r.label }}
+            @if (vals[$index] >= r.goal) {
+              <icon name="lucide:circle-check" class="text-success" />
+              <span class="sr-only">closed</span>
+            }
+          </b>
+          <span class="text-muted num text-xs" [data-val]="r.id"
+            >{{ vals[$index] }} / {{ r.goal }} {{ r.unit }} ·
+            {{ shown($index) }}</span
+          >
+        </span>
+        <button
+          type="button"
+          class="neu-btn neu-sm flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold"
+          (click)="log($index)"
+          [aria-label]="'Log ' + r.step + ' ' + r.unit + ' ' + r.label"
+          [data-log]="r.id"
+        >
+          <icon name="lucide:plus" />{{ r.step }}
+        </button>
+      </div>
+    }
+    <p
+      class="text-muted flex items-center justify-between text-xs"
+      aria-live="polite"
+    >
+      <span data-closed>{{ closed }} of 3 rings closed</span>
+      <button type="button" class="text-accent font-semibold" (click)="reset()">
+        Reset
+      </button>
+    </p>
+  </div>
+</div>

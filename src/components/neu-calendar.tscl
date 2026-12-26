@@ -1,0 +1,149 @@
+<script lang="ts">
+  // Day picker: a month grid of soft keys where the picked day sinks and fills with the accent, today has a ring,
+  // busy days a dot. Roving focus: arrows move a day, Up/Down a week, Home/End the week's ends. Then a time slot.
+  import {
+    calMonth,
+    calWeekdays,
+    calBusy,
+    calSlots,
+  } from "~/data/neumorphic.ts";
+  let day = state(28);
+  let slot = state("");
+  let grid: HTMLElement | null = null;
+  const setGrid = (el: HTMLElement) => {
+    grid = el;
+  };
+  const days = Array.from({ length: calMonth.days }, (_, i) => i + 1);
+  const pad = Array.from({ length: calMonth.firstDow }, (_, i) => i);
+  const past = (d: number) => d < calMonth.today;
+  const cls = (d: number) =>
+    "neu-btn neu-sm num relative grid aspect-square place-items-center rounded-full text-sm " +
+    (d === day ? "bg-accent! text-on-accent font-bold " : "") +
+    (d === calMonth.today && d !== day ? "ring-accent ring-2 " : "") +
+    (past(d) ? "opacity-60 " : "");
+  const name = (d: number) => {
+    const dow = calWeekdays[(calMonth.firstDow + d - 1) % 7];
+    return (
+      dow +
+      " " +
+      d +
+      " December" +
+      (calBusy.includes(d) ? ", busy" : "") +
+      (d === calMonth.today ? ", today" : "")
+    );
+  };
+  const pick = (d: number) => {
+    day = d;
+    slot = "";
+  };
+  const key = (e: KeyboardEvent) => {
+    const dow = (calMonth.firstDow + day - 1) % 7;
+    const m: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+      Home: -dow,
+      End: 6 - dow,
+    };
+    if (!(e.key in m)) return;
+    e.preventDefault();
+    const n = day + m[e.key];
+    if (n < calMonth.today || n > calMonth.days) return;
+    day = n;
+    slot = "";
+    setTimeout(() =>
+      grid?.querySelector<HTMLElement>('[data-day="' + n + '"]')?.focus(),
+    );
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const ti = (d: number) => (d === day ? 0 : -1);
+  const summary = derived(
+    () =>
+      name(day).replace(", today", "") +
+      (slot ? " at " + slot : ", pick a time"),
+  );
+  const slotCls = (s: string) =>
+    "neu-btn neu-sm rounded-full px-3 py-1.5 text-sm num " +
+    (s === slot ? "font-semibold" : "");
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[minmax(0,22rem)_minmax(0,1fr)] gap-8 @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <div class="neu-raised rounded-theme grid gap-4 p-5">
+    <div class="flex items-center justify-between">
+      <b>{{ calMonth.label }}</b>
+      <span class="text-muted flex items-center gap-1 text-xs"
+        ><i class="bg-warning size-1.5 rounded-full"></i>busy</span
+      >
+    </div>
+    <div
+      class="grid grid-cols-7 gap-2.5"
+      role="group"
+      aria-label="December 2026, arrow keys move the day"
+      [use]="setGrid"
+      (keydown)="key($event)"
+    >
+      @for (w of calWeekdays; track w) {
+        <span
+          class="text-muted text-center text-xs font-semibold"
+          aria-hidden="true"
+          >{{ w }}</span
+        >
+      }
+      @for (x of pad; track x) {
+        <span aria-hidden="true"></span>
+      }
+      @for (d of days; track d) {
+        <button
+          type="button"
+          [class]="cls(d)"
+          [aria-pressed]="p(d === day)"
+          [aria-label]="name(d)"
+          [aria-current]="d === calMonth.today ? 'date' : undefined"
+          [tabindex]="ti(d)"
+          [disabled]="past(d)"
+          (click)="pick(d)"
+          [data-day]="d"
+        >
+          {{ d }}
+          @if (calBusy.includes(d)) {
+            <i
+              class="bg-warning absolute bottom-1 size-1 rounded-full"
+              aria-hidden="true"
+            ></i>
+          }
+        </button>
+      }
+    </div>
+  </div>
+  <div class="grid content-start gap-4">
+    <h3 class="text-sm font-semibold">Available times</h3>
+    <div class="flex flex-wrap gap-3" role="group" aria-label="Times">
+      @for (s of calSlots; track s) {
+        <button
+          type="button"
+          [class]="slotCls(s)"
+          [aria-pressed]="p(s === slot)"
+          (click)="slot = s"
+          data-slot
+        >
+          @if (s === slot) {
+            <icon name="lucide:check" />
+          }
+          {{ s }}
+        </button>
+      }
+    </div>
+    <p
+      class="neu-inset rounded-theme flex items-center gap-2 p-3 text-sm"
+      aria-live="polite"
+      data-summary
+    >
+      <icon name="lucide:calendar-check" class="text-accent shrink-0" />{{
+        summary
+      }}
+    </p>
+  </div>
+</div>

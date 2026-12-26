@@ -1,0 +1,91 @@
+<script lang="ts">
+  // Quantity steppers: −/+ keys around an inset count, disabled (flat, no shadow, greyed) at the limits so a dead
+  // key looks dead; the line total, subtotal and a free-delivery groove update as you go.
+  import { cartLines, freeShipFrom } from "~/data/neumorphic.ts";
+  let qty = state(cartLines.map((l) => l.qty));
+  const bump = (i: number, d: number) => {
+    qty = qty.map((q, j) => (j === i ? q + d : q));
+  };
+  const money = (n: number) => "£" + n.toFixed(2);
+  const sub = derived(() =>
+    cartLines.reduce((a, l, i) => a + l.price * qty[i], 0),
+  );
+  const left = derived(() => freeShipFrom - sub);
+  const bar = derived(
+    () =>
+      "width:" +
+      (sub >= freeShipFrom ? 100 : (sub / freeShipFrom) * 100).toFixed(0) +
+      "%",
+  );
+  const items = derived(() => qty.reduce((a, b) => a + b, 0));
+</script>
+
+<div class="mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] gap-5">
+  <ul class="grid gap-4">
+    @for (l of cartLines; track l.id) {
+      <li
+        class="neu-raised rounded-theme grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 @max-md:grid-cols-[minmax(0,1fr)]"
+      >
+        <span class="grid min-w-0">
+          <b class="truncate text-sm">{{ l.name }}</b>
+          <span class="text-muted num text-xs"
+            >{{ money(l.price) }} each ·
+            {{ money(l.price * qty[$index]) }}</span
+          >
+        </span>
+        <span
+          class="flex items-center gap-3"
+          role="group"
+          [aria-label]="'Quantity of ' + l.name"
+        >
+          <button
+            type="button"
+            class="neu-btn neu-sm grid size-9 place-items-center rounded-full"
+            aria-label="One fewer"
+            [disabled]="qty[$index] <= 0"
+            (click)="bump($index, -1)"
+            [data-minus]="l.id"
+          >
+            <icon name="lucide:minus" />
+          </button>
+          <output
+            class="neu-inset neu-sm num grid h-9 w-12 place-items-center rounded-full text-sm font-semibold"
+            aria-live="polite"
+            [data-qty]="l.id"
+            >{{ qty[$index] }}</output
+          >
+          <button
+            type="button"
+            class="neu-btn neu-sm grid size-9 place-items-center rounded-full"
+            aria-label="One more"
+            [disabled]="qty[$index] >= l.max"
+            (click)="bump($index, 1)"
+            [data-plus]="l.id"
+          >
+            <icon name="lucide:plus" />
+          </button>
+        </span>
+      </li>
+    }
+  </ul>
+  <div class="neu-inset rounded-theme grid gap-3 p-4 text-sm">
+    <p class="flex justify-between">
+      <span>Subtotal, {{ items }} items</span
+      ><b class="num" data-sub>{{ money(sub) }}</b>
+    </p>
+    <span class="neu-raised neu-sm block h-3 rounded-full p-0.5"
+      ><span class="bg-success block h-full rounded-full" [style]="bar"></span
+    ></span>
+    <p
+      class="text-muted flex items-center gap-1.5 text-xs"
+      aria-live="polite"
+      data-ship
+    >
+      @if (left <= 0) {
+        <icon name="lucide:truck" class="text-success" />Free delivery unlocked
+      } @else {
+        <icon name="lucide:truck" />{{ money(left) }} more for free delivery
+      }
+    </p>
+  </div>
+</div>

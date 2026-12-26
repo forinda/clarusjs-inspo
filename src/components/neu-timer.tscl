@@ -1,0 +1,197 @@
+<script lang="ts">
+  // Clock and timer: a raised analog face beside a focus timer whose ring drains in an inset groove. Presets are a
+  // pressed-state group; start/pause names itself; time is kept from timestamps so a background tab doesn't drift.
+  import { timerPresets, clockNow } from "~/data/neumorphic.ts";
+  import { arc, polar } from "~/lib/neumorphic.ts";
+  let mins = state(5);
+  let left = state(5 * 60000);
+  let running = state(false);
+  let endAt = 0;
+  let iv: ReturnType<typeof setInterval> | undefined;
+  const tickOnce = () => {
+    left = endAt - Date.now() > 0 ? endAt - Date.now() : 0;
+    if (left === 0) stop();
+  };
+  const stop = () => {
+    running = false;
+    clearInterval(iv);
+  };
+  const toggle = () => {
+    if (running) {
+      tickOnce();
+      stop();
+      return;
+    }
+    if (left === 0) left = mins * 60000;
+    endAt = Date.now() + left;
+    running = true;
+    iv = setInterval(tickOnce, 250);
+  };
+  const preset = (m: number) => {
+    stop();
+    mins = m;
+    left = m * 60000;
+  };
+  const reset = () => preset(mins);
+  const secs = derived(() => Math.ceil(left / 1000));
+  const shown = derived(
+    () => Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"),
+  );
+  const ring = derived(() => {
+    const p = left / (mins * 60000);
+    return p <= 0 ? "" : arc(100, 100, 82, 0, p >= 1 ? 359.9 : p * 360);
+  });
+  const groove = arc(100, 100, 82, 0, 359.9);
+  const hand = (deg: number, r: number) => {
+    const pt = polar(100, 100, r, deg);
+    return { x: pt.x.toFixed(1), y: pt.y.toFixed(1) };
+  };
+  const hh = hand(((clockNow.h % 12) + clockNow.m / 60) * 30, 46);
+  const mh = hand(clockNow.m * 6, 64);
+  const sh = hand(clockNow.s * 6, 70);
+  const ticks = Array.from({ length: 12 }, (_, i) => {
+    const a = polar(100, 100, 80, i * 30);
+    const b = polar(100, 100, i % 3 ? 74 : 68, i * 30);
+    return {
+      i,
+      x1: a.x.toFixed(1),
+      y1: a.y.toFixed(1),
+      x2: b.x.toFixed(1),
+      y2: b.y.toFixed(1),
+    };
+  });
+  const p = (b: boolean) => (b ? "true" : "false");
+  const status = derived(() =>
+    left === 0
+      ? "Time's up"
+      : running
+        ? "Running"
+        : left === mins * 60000
+          ? "Ready"
+          : "Paused",
+  );
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-2 items-center gap-10 @max-2xl:grid-cols-[minmax(0,1fr)] @max-2xl:justify-items-center"
+>
+  <figure class="grid justify-items-center gap-3">
+    <div class="neu-raised neu-lg size-56 rounded-full p-2">
+      <svg
+        viewBox="0 0 200 200"
+        class="size-full"
+        role="img"
+        aria-label="Clock showing 10:08"
+      >
+        @for (t of ticks; track t.i) {
+          <line
+            [x1]="t.x1"
+            [y1]="t.y1"
+            [x2]="t.x2"
+            [y2]="t.y2"
+            stroke="var(--muted)"
+            stroke-width="3"
+            stroke-linecap="round"
+          />
+        }
+        <line
+          x1="100"
+          y1="100"
+          [x2]="hh.x"
+          [y2]="hh.y"
+          stroke="var(--fg)"
+          stroke-width="7"
+          stroke-linecap="round"
+        />
+        <line
+          x1="100"
+          y1="100"
+          [x2]="mh.x"
+          [y2]="mh.y"
+          stroke="var(--fg)"
+          stroke-width="4.5"
+          stroke-linecap="round"
+        />
+        <line
+          x1="100"
+          y1="100"
+          [x2]="sh.x"
+          [y2]="sh.y"
+          stroke="var(--accent)"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <circle cx="100" cy="100" r="6" fill="var(--accent)" />
+      </svg>
+    </div>
+    <figcaption class="text-muted text-xs">Lisbon · Sat 26 Dec</figcaption>
+  </figure>
+  <div class="grid justify-items-center gap-5">
+    <div
+      class="neu-inset relative grid size-56 place-items-center rounded-full"
+    >
+      <svg
+        viewBox="0 0 200 200"
+        class="absolute inset-0 size-full"
+        aria-hidden="true"
+      >
+        <path
+          [d]="groove"
+          class="fill-none"
+          stroke="var(--neu-lo)"
+          stroke-opacity="0.5"
+          stroke-width="10"
+        />
+        <path
+          [d]="ring"
+          class="stroke-accent fill-none"
+          stroke-width="10"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="grid text-center">
+        <b class="text-step-4 num" role="timer" aria-live="off" data-left>{{
+          shown
+        }}</b>
+        <span class="text-muted text-xs" aria-live="polite" data-status>{{
+          status
+        }}</span>
+      </div>
+    </div>
+    <div class="flex gap-3" role="group" aria-label="Length">
+      @for (m of timerPresets; track m) {
+        <button
+          type="button"
+          class="neu-btn neu-sm num rounded-full px-3 py-1.5 text-sm"
+          [aria-pressed]="p(m === mins)"
+          (click)="preset(m)"
+          data-preset
+        >
+          {{ m }}m
+        </button>
+      }
+    </div>
+    <div class="flex gap-4">
+      <button
+        type="button"
+        class="neu-btn text-accent flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
+        (click)="toggle()"
+        data-start
+      >
+        @if (running) {
+          <icon name="lucide:pause" />Pause
+        } @else {
+          <icon name="lucide:play" />Start
+        }
+      </button>
+      <button
+        type="button"
+        class="neu-btn flex items-center gap-2 rounded-full px-5 py-2.5 text-sm"
+        (click)="reset()"
+        data-reset
+      >
+        <icon name="lucide:rotate-ccw" />Reset
+      </button>
+    </div>
+  </div>
+</div>

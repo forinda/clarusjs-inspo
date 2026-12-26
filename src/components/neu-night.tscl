@@ -1,0 +1,139 @@
+<script lang="ts">
+  // Always-dark console: soft UI on a near-black surface (the EV climate-panel concept). Shadows are re-derived
+  // from the dark base, the set temperatures use native ranges, seat heat cycles through levels shown as bars
+  // and a word, and toggles carry a lit indicator so state reads without the shadow.
+  import { seatLevels, climateToggles } from "~/data/neumorphic.ts";
+  let temps = state([21, 20]);
+  let fan = state(3);
+  let seats = state([1, 0]);
+  let tog = state<string[]>(
+    climateToggles.filter((t) => t.on).map((t) => t.id),
+  );
+  const sides = ["Driver", "Passenger"];
+  const setTemp = (i: number, e: Event) => {
+    const v = +(e.target as HTMLInputElement).value;
+    temps = temps.map((t, j) => (j === i ? v : t));
+  };
+  const seat = (i: number) => {
+    seats = seats.map((s, j) => (j === i ? (s + 1) % seatLevels.length : s));
+  };
+  const flip = (id: string) => {
+    tog = tog.includes(id) ? tog.filter((x) => x !== id) : [...tog, id];
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const fill = (v: number) => "--p:" + (((v - 16) / 12) * 100).toFixed(0) + "%";
+  const lvl = (i: number, k: number) =>
+    "h-1.5 w-4 rounded-full " +
+    (seats[i] >= k ? "bg-warning" : "bg-[var(--neu-lo)]");
+  const fanDots = [1, 2, 3, 4, 5];
+  const fanCls = (k: number) =>
+    "size-2 rounded-full " + (fan >= k ? "bg-accent" : "bg-[var(--neu-lo)]");
+  const fanBy = (d: number) => {
+    fan = fan + d < 0 ? 0 : fan + d > 5 ? 5 : fan + d;
+  };
+</script>
+
+<div
+  class="neu neu-night rounded-theme mx-auto grid w-full max-w-3xl gap-6 p-6 @max-md:p-4"
+  data-night
+>
+  <div class="grid grid-cols-2 gap-6 @max-xl:grid-cols-1">
+    @for (s of sides; track s) {
+      <div class="neu-raised rounded-theme grid gap-4 p-4">
+        <div class="flex items-center justify-between">
+          <span
+            class="text-muted text-xs font-semibold tracking-wide uppercase"
+            >{{ s }}</span
+          >
+          <b class="text-step-2 num" [data-temp]="$index"
+            >{{ temps[$index].toFixed(1) }}°</b
+          >
+        </div>
+        <label class="grid gap-1 text-xs">
+          <span class="sr-only">{{ s }} temperature</span>
+          <input
+            type="range"
+            class="neu-range"
+            min="16"
+            max="28"
+            step="0.5"
+            [value]="temps[$index]"
+            [style]="fill(temps[$index])"
+            (input)="setTemp($index, $event)"
+          />
+        </label>
+        <button
+          type="button"
+          class="neu-btn neu-sm flex items-center justify-between rounded-full px-4 py-2 text-sm"
+          [aria-pressed]="p(seats[$index] > 0)"
+          [aria-label]="s + ' seat heat: ' + seatLevels[seats[$index]]"
+          (click)="seat($index)"
+          [data-seat]="$index"
+        >
+          <span class="flex items-center gap-2"
+            ><icon name="lucide:armchair" />{{
+              seatLevels[seats[$index]]
+            }}</span
+          >
+          <span class="flex gap-1" aria-hidden="true">
+            <i [class]="lvl($index, 1)"></i><i [class]="lvl($index, 2)"></i
+            ><i [class]="lvl($index, 3)"></i>
+          </span>
+        </button>
+      </div>
+    }
+  </div>
+  <div class="flex flex-wrap items-center justify-between gap-5">
+    <div class="flex items-center gap-3" role="group" aria-label="Fan speed">
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-10 place-items-center rounded-full"
+        aria-label="Fan slower"
+        [disabled]="fan === 0"
+        (click)="fanBy(-1)"
+      >
+        <icon name="lucide:minus" />
+      </button>
+      <span class="neu-inset flex items-center gap-1.5 rounded-full px-3 py-2">
+        <icon name="lucide:fan" class="text-muted" />
+        @for (k of fanDots; track k) {
+          <i [class]="fanCls(k)" aria-hidden="true"></i>
+        }
+        <span class="num ml-1 text-xs" aria-live="polite" data-fan>{{
+          fan === 0 ? "Off" : fan
+        }}</span>
+      </span>
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-10 place-items-center rounded-full"
+        aria-label="Fan faster"
+        [disabled]="fan === 5"
+        (click)="fanBy(1)"
+        data-fanup
+      >
+        <icon name="lucide:plus" />
+      </button>
+    </div>
+    <div class="flex flex-wrap gap-3">
+      @for (t of climateToggles; track t.id) {
+        <button
+          type="button"
+          class="neu-btn neu-sm flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium"
+          [aria-pressed]="p(tog.includes(t.id))"
+          (click)="flip(t.id)"
+          [data-tog]="t.id"
+        >
+          <i
+            [class]="
+              tog.includes(t.id)
+                ? 'bg-success size-2 rounded-full shadow-[0_0_6px_var(--success)]'
+                : 'size-2 rounded-full bg-[var(--neu-lo)]'
+            "
+            aria-hidden="true"
+          ></i
+          >{{ t.label }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

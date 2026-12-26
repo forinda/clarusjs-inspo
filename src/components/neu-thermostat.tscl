@@ -1,0 +1,194 @@
+<script lang="ts">
+  // Thermostat dial: a raised disc in an inset ring with an accent arc for the set point. The dial is an ARIA
+  // slider (arrows, PageUp/Down, Home/End) and can be dragged; −/+ buttons and a mode radio group sit under it.
+  import { thermo, thermoModes } from "~/data/neumorphic.ts";
+  import {
+    arc,
+    clamp,
+    dialAngle,
+    pointerAngle,
+    polar,
+    sliderKey,
+  } from "~/lib/neumorphic.ts";
+  let set = state(thermo.start);
+  let mode = state("heat");
+  let drag = false;
+  const ang = derived(() => dialAngle(set, thermo.min, thermo.max));
+  const track = arc(100, 100, 84, -135, 135);
+  const fill = derived(() =>
+    arc(100, 100, 84, -135, ang < -134.5 ? -134.5 : ang),
+  );
+  const knob = derived(() => polar(100, 100, 84, ang));
+  const label = derived(() => set.toFixed(1) + "°");
+  const status = derived(() =>
+    mode === "eco"
+      ? "Eco: holding near " + label
+      : set > thermo.inside && mode === "heat"
+        ? "Heating to " + label
+        : set < thermo.inside && mode === "cool"
+          ? "Cooling to " + label
+          : "Idle, at " + label,
+  );
+  const snap = (v: number) =>
+    clamp(Math.round(v * 2) / 2, thermo.min, thermo.max);
+  const fromPointer = (e: PointerEvent) => {
+    const svg = (e.currentTarget as Element).closest("svg");
+    if (!svg) return;
+    const r = svg.getBoundingClientRect();
+    const a = pointerAngle(
+      e.clientX - r.left - r.width / 2,
+      e.clientY - r.top - r.height / 2,
+    );
+    if (a < -135 || a > 135) return;
+    set = snap(thermo.min + ((a + 135) / 270) * (thermo.max - thermo.min));
+  };
+  const down = (e: PointerEvent) => {
+    drag = true;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    fromPointer(e);
+  };
+  const move = (e: PointerEvent) => {
+    if (drag) fromPointer(e);
+  };
+  const up = () => {
+    drag = false;
+  };
+  const key = (e: KeyboardEvent) => {
+    const v = sliderKey(e.key, set, thermo.min, thermo.max, thermo.step);
+    if (v === null) return;
+    e.preventDefault();
+    set = v;
+  };
+  const bump = (d: number) => {
+    set = snap(set + d);
+  };
+  const checked = (b: boolean) => (b ? "true" : "false");
+  const modeKey = (e: KeyboardEvent) => {
+    const i = thermoModes.findIndex((m) => m.id === mode);
+    const d =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? 1
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!d) return;
+    e.preventDefault();
+    mode = thermoModes[(i + d + thermoModes.length) % thermoModes.length].id;
+    const btn = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
+      '[data-mode="' + mode + '"]',
+    );
+    btn?.focus();
+  };
+  const tab = (id: string) => (id === mode ? 0 : -1);
+  const kx = derived(() => knob.x.toFixed(2));
+  const ky = derived(() => knob.y.toFixed(2));
+</script>
+
+<div
+  class="mx-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)] justify-items-center gap-6"
+>
+  <div
+    class="neu-raised neu-lg relative grid size-72 place-items-center rounded-full @max-md:size-64"
+  >
+    <svg
+      viewBox="0 0 200 200"
+      class="absolute inset-0 size-full touch-none"
+      aria-hidden="true"
+    >
+      <path
+        [d]="track"
+        class="fill-none"
+        stroke="var(--neu-lo)"
+        stroke-width="10"
+        stroke-linecap="round"
+      />
+      <path
+        [d]="fill"
+        class="stroke-accent fill-none"
+        stroke-width="10"
+        stroke-linecap="round"
+        data-arc
+      />
+    </svg>
+    <svg viewBox="0 0 200 200" class="absolute inset-0 size-full touch-none">
+      <circle
+        [cx]="kx"
+        [cy]="ky"
+        r="11"
+        class="fill-accent cursor-grab"
+        stroke="var(--neu-base)"
+        stroke-width="4"
+        role="slider"
+        tabindex="0"
+        aria-label="Target temperature"
+        [aria-valuemin]="thermo.min"
+        [aria-valuemax]="thermo.max"
+        [aria-valuenow]="set"
+        [aria-valuetext]="label"
+        (pointerdown)="down($event)"
+        (pointermove)="move($event)"
+        (pointerup)="up()"
+        (keydown)="key($event)"
+        data-dial
+      />
+    </svg>
+    <div
+      class="neu-inset pointer-events-none grid size-40 place-content-center rounded-full text-center @max-md:size-36"
+    >
+      <span class="text-muted text-xs">Set to</span>
+      <b class="text-step-4 num font-semibold" data-set>{{ label }}</b>
+      <span class="text-muted text-xs"
+        >Inside {{ thermo.inside }}° · {{ thermo.humidity }}%</span
+      >
+    </div>
+  </div>
+  <p class="text-sm font-medium" aria-live="polite" data-status>
+    <icon name="lucide:thermometer" class="text-accent mr-1 inline size-4" />{{
+      status
+    }}
+  </p>
+  <div class="flex flex-wrap items-center justify-center gap-5">
+    <button
+      type="button"
+      class="neu-btn grid size-12 place-items-center rounded-full"
+      aria-label="Cooler by half a degree"
+      (click)="bump(-0.5)"
+      data-minus
+    >
+      <icon name="lucide:minus" />
+    </button>
+    <div
+      class="neu-inset flex gap-1 rounded-full p-1"
+      role="radiogroup"
+      aria-label="Mode"
+      (keydown)="modeKey($event)"
+    >
+      @for (m of thermoModes; track m.id) {
+        <button
+          type="button"
+          role="radio"
+          [aria-checked]="checked(mode === m.id)"
+          [tabindex]="tab(m.id)"
+          [class]="
+            mode === m.id
+              ? 'neu-raised neu-sm text-accent rounded-full px-3 py-1.5 text-sm font-semibold'
+              : 'text-muted rounded-full border border-transparent px-3 py-1.5 text-sm'
+          "
+          (click)="mode = m.id"
+          [data-mode]="m.id"
+        >
+          {{ m.label }}
+        </button>
+      }
+    </div>
+    <button
+      type="button"
+      class="neu-btn grid size-12 place-items-center rounded-full"
+      aria-label="Warmer by half a degree"
+      (click)="bump(0.5)"
+      data-plus
+    >
+      <icon name="lucide:plus" />
+    </button>
+  </div>
+</div>

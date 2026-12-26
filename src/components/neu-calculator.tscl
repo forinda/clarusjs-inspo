@@ -1,0 +1,87 @@
+<script lang="ts">
+  // Calculator keypad: the classic soft UI demo, made to work. Keys are raised and sink while held; the pending
+  // operator stays pressed (aria-pressed, accent text) until the next number. Typing on the keyboard works too.
+  import { calcKeys, calcKeyMap } from "~/data/neumorphic.ts";
+  import { press, calcStart, type Calc } from "~/lib/neumorphic.ts";
+  let c = state<Calc>(calcStart);
+  let tape = state("");
+  const hit = (k: string) => {
+    const before = c;
+    c = press(c, k);
+    if (k === "=" && before.op && before.acc !== null)
+      tape = before.acc + " " + before.op + " " + before.shown + " =";
+    else if (k === "AC") tape = "";
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const k = /^[0-9]$/.test(e.key) ? e.key : calcKeyMap[e.key];
+    if (!k) return;
+    e.preventDefault();
+    hit(k);
+  };
+  const pending = (k: string) => (c.op === k && c.fresh ? "true" : "false");
+  const cls = (kind: string, wide?: boolean) =>
+    "neu-btn rounded-theme grid h-14 place-items-center text-lg font-medium " +
+    (wide ? "col-span-2 " : "") +
+    (kind === "op"
+      ? "text-accent font-semibold "
+      : kind === "fn"
+        ? "text-muted "
+        : "");
+  const label = (k: string) =>
+    k === "÷"
+      ? "Divide"
+      : k === "×"
+        ? "Multiply"
+        : k === "−"
+          ? "Subtract"
+          : k === "+"
+            ? "Add"
+            : k === "="
+              ? "Equals"
+              : k === "±"
+                ? "Change sign"
+                : k === "%"
+                  ? "Percent"
+                  : k === "AC"
+                    ? "All clear"
+                    : k === "."
+                      ? "Decimal point"
+                      : k;
+</script>
+
+<div
+  class="mx-auto grid w-full max-w-xs grid-cols-[minmax(0,1fr)] gap-5"
+  (keydown)="onKey($event)"
+  data-calc
+>
+  <output
+    class="neu-inset rounded-theme grid min-h-24 content-end justify-items-end gap-1 px-4 py-3"
+    aria-live="polite"
+  >
+    <span class="text-muted num min-h-4 text-xs" data-tape>{{ tape }}</span>
+    <span
+      class="text-step-4 num max-w-full truncate font-semibold"
+      data-display
+      >{{ c.shown }}</span
+    >
+  </output>
+  <div class="grid grid-cols-4 gap-3.5">
+    @for (k of calcKeys; track k.k) {
+      <button
+        type="button"
+        [class]="cls(k.kind, k.wide)"
+        [aria-label]="label(k.k)"
+        [aria-pressed]="
+          k.kind === 'op' && k.k !== '=' ? pending(k.k) : undefined
+        "
+        (click)="hit(k.k)"
+        [data-key]="k.k"
+      >
+        {{ k.label }}
+      </button>
+    }
+  </div>
+  <p class="text-muted text-center text-xs">
+    Type digits, + − * /, Enter and Esc too.
+  </p>
+</div>

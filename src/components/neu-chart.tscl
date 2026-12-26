@@ -1,0 +1,81 @@
+<script lang="ts">
+  // Chart tile: a raised dashboard widget with an inset plot well. Range tabs swap the series; each bar is a button
+  // (focus or hover) that writes its exact value to the headline, so the numbers never live only in bar height.
+  import { chartRanges } from "~/data/neumorphic.ts";
+  let sel = state("7d");
+  let hi = state(-1);
+  const r = derived(
+    () => chartRanges.find((x) => x.id === sel) ?? chartRanges[0],
+  );
+  const max = derived(() => r.v.reduce((a, b) => (b > a ? b : a), 0));
+  const total = derived(() => r.v.reduce((a, b) => a + b, 0));
+  const h = (v: number) => "height:" + ((v / max) * 100).toFixed(0) + "%";
+  const pick = (id: string) => {
+    sel = id;
+    hi = -1;
+  };
+  const s = (b: boolean) => (b ? "true" : "false");
+  const head = derived(() =>
+    (hi < 0 ? total : r.v[hi]).toLocaleString("en-GB"),
+  );
+  const sub = derived(() =>
+    hi < 0 ? "Orders, last " + r.label : r.labels[hi],
+  );
+  const bar = (i: number) =>
+    "w-full rounded-t-lg transition-colors " +
+    (i === hi ? "bg-accent" : "bg-accent/45");
+  const tabCls = (id: string) =>
+    "rounded-full border px-3 py-1 text-xs " +
+    (id === sel
+      ? "neu-raised neu-sm text-accent font-semibold"
+      : "text-muted border-transparent");
+</script>
+
+<div
+  class="neu-raised neu-lg rounded-theme mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] gap-5 p-6 @max-md:p-4"
+>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="grid">
+      <span class="text-muted text-xs" data-sub>{{ sub }}</span>
+      <b class="text-step-3 num" aria-live="polite" data-head>{{ head }}</b>
+    </div>
+    <div
+      class="neu-inset flex gap-1 rounded-full p-1"
+      role="group"
+      aria-label="Range"
+    >
+      @for (x of chartRanges; track x.id) {
+        <button
+          type="button"
+          [class]="tabCls(x.id)"
+          [aria-pressed]="s(x.id === sel)"
+          (click)="pick(x.id)"
+          data-range
+        >
+          {{ x.label }}
+        </button>
+      }
+    </div>
+  </div>
+  <div
+    class="neu-inset rounded-theme grid h-48 grid-flow-col items-end gap-2 p-4"
+    (mouseleave)="hi = -1"
+  >
+    @for (v of r.v; track $index) {
+      <button
+        type="button"
+        class="grid h-full grid-rows-[minmax(0,1fr)_auto] justify-items-center gap-1 rounded"
+        [aria-label]="r.labels[$index] + ': ' + v"
+        (mouseenter)="hi = $index"
+        (focus)="hi = $index"
+        (blur)="hi = -1"
+        data-bar
+      >
+        <span class="flex w-full items-end"
+          ><span [class]="bar($index)" [style]="h(v)"></span
+        ></span>
+        <span class="text-muted text-[0.65rem]">{{ r.labels[$index] }}</span>
+      </button>
+    }
+  </div>
+</div>
