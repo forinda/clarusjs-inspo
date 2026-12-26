@@ -8,7 +8,10 @@ import type { RequestHandler } from "clarusjs/server";
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]; // newest first
 
 export type ToolResult = {
-  content: { type: "text"; text: string }[];
+  content: (
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: string }
+  )[];
   isError?: boolean;
 };
 

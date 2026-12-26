@@ -13,6 +13,7 @@ import {
   lookupTool,
   searchTool,
   ToolError,
+  type ToolResult,
 } from "./core.ts";
 
 let cache: Record<string, string> | null = null;
@@ -84,10 +85,55 @@ export function searchDocs(query: string) {
     .sort((a, b) => b.score - a.score);
 }
 
+/** A file the build wrote (scripts/previews.ts), fetched from the site; null when the build didn't make it. */
+async function fetchBuilt(url: string) {
+  try {
+    const res = await fetch(url);
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One variant: its Markdown (note + rendered markup) and screenshots, or its note alone if previews weren't built. */
+async function variantAnswer(
+  site: string,
+  kind: SectionKind,
+  v: { id: string; label: string; note: string },
+  view: "desktop" | "mobile" | "both" | "none",
+): Promise<ToolResult> {
+  const md = await fetchBuilt(`${site}/gallery/${kind}/${v.id}.md`);
+  // Site paths in the head become absolute; the markup below "## Reference markup" stays as rendered.
+  const absolute = (doc: string) => {
+    const cut = doc.indexOf("## Reference markup");
+    const head = cut < 0 ? doc : doc.slice(0, cut);
+    return (
+      head.replace(/(^|\s)\/(?=[a-z])/g, `$1${site}/`) +
+      (cut < 0 ? "" : doc.slice(cut))
+    );
+  };
+  const text = md
+    ? absolute(await md.text())
+    : `# ${v.label} (\`${kind}/${v.id}\`)\n\n${v.note}\n\nLive: ${site}/gallery/${kind}#${v.id}. No rendered markup or screenshot was built for this deploy.`;
+  const views =
+    view === "both" ? ["desktop", "mobile"] : view === "none" ? [] : [view];
+  const images: ToolResult["content"] = [];
+  for (const w of views) {
+    const res = await fetchBuilt(`${site}/previews/${kind}/${v.id}-${w}.jpg`);
+    if (res)
+      images.push({
+        type: "image",
+        mimeType: "image/jpeg",
+        data: Buffer.from(await res.arrayBuffer()).toString("base64"),
+      });
+  }
+  return { content: [{ type: "text", text }, ...images] };
+}
+
 const groupNames = () => groups.map((g) => g.label).join(", ");
 
 const INSTRUCTIONS = `clarusjs-inspo: UI design examples to build from. Page sections (kind/variant ids such as hero/split), documented UI components, and practical guides on colour, type, spacing, layout and UX.
-Explore with search_sections (plain words) or list_sections; open a category with get_section for every variant's notes and reference markup, which uses the classes in get_design_kit. Components: list_components, get_component. Guides: list_guides, get_guide. search_docs searches all of it. A /composer#<code> link the user shares is a composed page: get_design_brief turns it into a build brief.`;
+Explore with search_sections (plain words) or list_sections; open a category with get_section for every variant's notes, then get_section with a kind/variant id for that variant's rendered markup and a screenshot to look at. The markup uses the classes in get_design_kit. Components: list_components, get_component. Guides: list_guides, get_guide. search_docs searches all of it. A /composer#<code> link the user shares is a composed page: get_design_brief turns it into a build brief.`;
 
 /** The site's tools; `site` is the origin used in links. Also listed on /agents. */
 export function siteTools(origin: string) {
@@ -143,14 +189,36 @@ export function siteTools(origin: string) {
           .join("\n\n");
       },
     }),
-    lookupTool({
+    defineTool({
       name: "get_section",
       description:
-        "One section category as Markdown: every variant with its note, anatomy and reference markup. Takes a kind (pricing) or a kind/variant id (pricing/toggle).",
-      param: "kind",
-      paramDescription: "A kind (pricing) or kind/variant (pricing/toggle)",
-      get: (id) => all()[`gallery/${id.split("/")[0] as SectionKind}.md`],
-      hint: "Call search_sections or list_sections for ids.",
+        "A section category or one variant. A kind (pricing) lists every variant with its note. A kind/variant id (pricing/toggle) returns that variant: its note, its rendered reference markup and a screenshot you can look at (view: desktop, mobile, both or none).",
+      input: z.object({
+        kind: z
+          .string()
+          .trim()
+          .min(1)
+          .describe("A kind (pricing) or kind/variant (pricing/toggle)"),
+        view: z
+          .enum(["desktop", "mobile", "both", "none"])
+          .default("desktop")
+          .describe("Screenshots to include with a kind/variant id"),
+      }),
+      run: async ({ kind: id, view }) => {
+        const [kind, variant] = id.split("/") as [SectionKind, string?];
+        const doc = all()[`gallery/${kind}.md`];
+        if (!doc)
+          throw new ToolError(
+            `Nothing for "${id}". Call search_sections or list_sections for ids.`,
+          );
+        if (!variant) return doc;
+        const v = catalog[kind].variants.find((x) => x.id === variant);
+        if (!v)
+          throw new ToolError(
+            `No variant "${variant}" in ${kind}. Its variants: ${catalog[kind].variants.map((x) => x.id).join(", ")}.`,
+          );
+        return variantAnswer(site, kind, v, view);
+      },
     }),
     listTool({
       name: "list_components",

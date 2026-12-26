@@ -259,7 +259,7 @@ ${o.markup ? `\n## Reference markup${demo !== undefined ? `: ${p.demos[demo]}` :
 export function kindDoc(kind: SectionKind, site = ""): string {
   return `# ${catalog[kind].label} (\`${kind}\`)
 
-Variants of this section kind. Ask for one by id, e.g. \`${kind}/${catalog[kind].variants[0].id}\`. Live previews: ${site}/gallery#${kind}. Theme classes and default tokens: ${site}/design-kit.css.
+Variants of this section kind. Open one by id, e.g. \`${kind}/${catalog[kind].variants[0].id}\`, for its rendered markup and screenshots: ${site}/gallery/${kind}/<variant>.md, ${site}/previews/${kind}/<variant>-desktop.jpg and -mobile.jpg. Live previews: ${site}/gallery#${kind}. Theme classes and default tokens: ${site}/design-kit.css.
 
 ${catalog[kind].variants.map((v) => `## ${v.label} (\`${kind}/${v.id}\`)\n\n${v.note}`).join("\n\n")}
 `;
