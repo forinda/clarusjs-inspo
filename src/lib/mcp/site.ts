@@ -85,11 +85,17 @@ export function searchDocs(query: string) {
     .sort((a, b) => b.score - a.score);
 }
 
-/** A file the build wrote (scripts/previews.ts), fetched from the site; null when the build didn't make it. */
-async function fetchBuilt(url: string) {
+/** Largest preview file read (Markdown or JPEG); the built ones are tens of KB. */
+const MAX_PREVIEW = 512 * 1024;
+
+/** A file the build wrote (scripts/previews.ts), read whole; null when it is missing, too big or fails mid-read. */
+async function fetchBuilt(url: string): Promise<Uint8Array | null> {
   try {
     const res = await fetch(url);
-    return res.ok ? res : null;
+    if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_PREVIEW)
+      return null;
+    const body = new Uint8Array(await res.arrayBuffer());
+    return body.byteLength > MAX_PREVIEW ? null : body;
   } catch {
     return null;
   }
@@ -113,18 +119,18 @@ async function variantAnswer(
     );
   };
   const text = md
-    ? absolute(await md.text())
+    ? absolute(new TextDecoder().decode(md))
     : `# ${v.label} (\`${kind}/${v.id}\`)\n\n${v.note}\n\nLive: ${site}/gallery/${kind}#${v.id}. No rendered markup or screenshot was built for this deploy.`;
   const views =
     view === "both" ? ["desktop", "mobile"] : view === "none" ? [] : [view];
   const images: ToolResult["content"] = [];
   for (const w of views) {
-    const res = await fetchBuilt(`${site}/previews/${kind}/${v.id}-${w}.jpg`);
-    if (res)
+    const jpg = await fetchBuilt(`${site}/previews/${kind}/${v.id}-${w}.jpg`);
+    if (jpg)
       images.push({
         type: "image",
         mimeType: "image/jpeg",
-        data: Buffer.from(await res.arrayBuffer()).toString("base64"),
+        data: Buffer.from(jpg).toString("base64"),
       });
   }
   return { content: [{ type: "text", text }, ...images] };

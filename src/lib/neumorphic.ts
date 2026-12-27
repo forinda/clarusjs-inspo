@@ -64,6 +64,9 @@ export interface Calc {
   acc: number | null;
   op: Op | null;
   fresh: boolean;
+  /** The display can't be edited (1e-10 from %): the next digit or point starts a new number. Unlike fresh,
+   *  it still counts as the entered operand, so 2 × 1e-10 + … keeps the multiplication. */
+  restart?: boolean;
 }
 export const calcStart: Calc = { shown: "0", acc: null, op: null, fresh: true };
 
@@ -79,12 +82,14 @@ export function press(c: Calc, key: string): Calc {
   if (key === "AC") return calcStart;
   if (c.shown === "Error") c = calcStart;
   if (/^[0-9]$/.test(key)) {
-    if (c.fresh) return { ...c, shown: key, fresh: false };
+    if (c.fresh || c.restart)
+      return { ...c, shown: key, fresh: false, restart: false };
     if (c.shown.replace(/[-.]/g, "").length >= 9) return c;
     return { ...c, shown: c.shown === "0" ? key : c.shown + key };
   }
   if (key === ".") {
-    if (c.fresh) return { ...c, shown: "0.", fresh: false };
+    if (c.fresh || c.restart)
+      return { ...c, shown: "0.", fresh: false, restart: false };
     return c.shown.includes(".") ? c : { ...c, shown: c.shown + "." };
   }
   if (key === "±")
@@ -99,7 +104,7 @@ export function press(c: Calc, key: string): Calc {
   if (key === "%") {
     const shown = fmt(Number(c.shown) / 100);
     // Scientific notation (1e-10) isn't editable: the next digit or point starts a new number.
-    return { ...c, shown, fresh: c.fresh || /e/.test(shown) };
+    return { ...c, shown, restart: /e/.test(shown) };
   }
   const cur = Number(c.shown);
   const total =

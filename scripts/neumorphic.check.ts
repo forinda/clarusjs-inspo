@@ -36,5 +36,27 @@ assert.equal(
   "0.",
 );
 assert.equal(run(["5", "%", "."]), "0.05");
+// ...but the scientific result is still the operand: 2 × 1e-10, then + 0 =, keeps the product.
+assert.equal(
+  run([
+    "2",
+    "×",
+    "0",
+    ".",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "0",
+    "1",
+    "%",
+    "+",
+    "0",
+    "=",
+  ]),
+  "2e-10",
+);
 
 console.log("neumorphic ok");

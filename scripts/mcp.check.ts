@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   createMcpServer,
   defineTool,
+  MAX_BATCH,
   mcpEndpoint,
   listTool,
   lookupTool,
@@ -128,6 +129,14 @@ const batch = (await server.handle([
   { jsonrpc: "2.0", method: "x" },
 ])) as object[];
 assert.equal(batch.length, 1, "batch drops notifications");
+const big = (await server.handle(
+  Array.from({ length: MAX_BATCH + 1 }, (_, i) => ({
+    jsonrpc: "2.0",
+    id: i,
+    method: "ping",
+  })),
+)) as { error: { code: number } };
+assert.equal(big.error.code, -32600, "oversized batch refused");
 assert.equal(
   (
     (await server.handle({ jsonrpc: "2.0", id: 3, method: "nope" })) as {
