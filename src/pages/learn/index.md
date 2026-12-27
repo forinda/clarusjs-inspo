@@ -1,5 +1,6 @@
 ---
 title: Learn
+seo: "Learn UI design: colour, type and spacing"
 description: The concepts behind clarusjs-inspo, from a 100-product review, the Laws of UX, Figma's UI principles and Material Design 3.
 ---
 

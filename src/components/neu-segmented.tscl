@@ -1,0 +1,101 @@
+<script lang="ts">
+  // uid keeps ids unique when the same variant shows twice on a page.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // Segmented control as tabs: an inset track with the chosen segment raised out of it (the inverse of a pressed
+  // button) plus accent text; arrow keys, Home and End move between segments and the panel below follows.
+  import { periods } from "~/data/neumorphic.ts";
+  let sel = state("week");
+  const p = derived(() => periods.find((x) => x.id === sel) ?? periods[0]);
+  const max = derived(() => p.bars.reduce((a, b) => (b > a ? b : a), 0));
+  const h = (v: number) => "height:" + ((v / max) * 100).toFixed(0) + "%";
+  const n = (v: number) => v.toLocaleString("en-GB");
+  const key = (e: KeyboardEvent) => {
+    const i = periods.findIndex((x) => x.id === sel);
+    const j =
+      e.key === "ArrowRight"
+        ? (i + 1) % periods.length
+        : e.key === "ArrowLeft"
+          ? (i - 1 + periods.length) % periods.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? periods.length - 1
+              : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    sel = periods[j].id;
+    (e.currentTarget as HTMLElement)
+      .querySelectorAll<HTMLElement>("[role=tab]")
+      [j]?.focus();
+  };
+  const tabCls = (id: string) =>
+    "rounded-full border px-4 py-2 text-sm transition-shadow @max-md:px-2 " +
+    (id === sel
+      ? "neu-raised neu-sm text-accent font-semibold"
+      : "text-muted border-transparent");
+  const s = (b: boolean) => (b ? "true" : "false");
+  const ti = (id: string) => (id === sel ? 0 : -1);
+</script>
+
+<div class="mx-auto grid w-full max-w-xl grid-cols-[minmax(0,1fr)] gap-6">
+  <div
+    class="neu-inset grid grid-cols-4 gap-1 rounded-full p-1.5"
+    role="tablist"
+    aria-label="Activity period"
+    (keydown)="key($event)"
+  >
+    @for (x of periods; track x.id) {
+      <button
+        type="button"
+        role="tab"
+        [id]="uid + 'neu-seg-' + x.id"
+        [aria-controls]="uid + 'neu-seg-panel'"
+        [aria-selected]="s(x.id === sel)"
+        [tabindex]="ti(x.id)"
+        [class]="tabCls(x.id)"
+        (click)="sel = x.id"
+        data-seg
+      >
+        {{ x.label }}
+      </button>
+    }
+  </div>
+  <div
+    [id]="uid + 'neu-seg-panel'"
+    role="tabpanel"
+    [aria-labelledby]="uid + 'neu-seg-' + sel"
+    class="neu-raised rounded-theme grid gap-5 p-5"
+    data-panel
+  >
+    <dl class="grid grid-cols-3 gap-3 text-center">
+      <div class="grid gap-1">
+        <dt class="text-muted flex items-center justify-center gap-1 text-xs">
+          <icon name="lucide:footprints" />Steps
+        </dt>
+        <dd class="text-step-1 num font-semibold" data-steps>
+          {{ n(p.steps) }}
+        </dd>
+      </div>
+      <div class="grid gap-1">
+        <dt class="text-muted flex items-center justify-center gap-1 text-xs">
+          <icon name="lucide:route" />Distance
+        </dt>
+        <dd class="text-step-1 num font-semibold">{{ n(p.km) }} km</dd>
+      </div>
+      <div class="grid gap-1">
+        <dt class="text-muted flex items-center justify-center gap-1 text-xs">
+          <icon name="lucide:flame" />Energy
+        </dt>
+        <dd class="text-step-1 num font-semibold">{{ n(p.kcal) }}</dd>
+      </div>
+    </dl>
+    <div
+      class="neu-inset rounded-theme flex h-32 items-end gap-2 p-3"
+      aria-hidden="true"
+    >
+      @for (b of p.bars; track $index) {
+        <span class="bg-accent flex-1 rounded-full" [style]="h(b)"></span>
+      }
+    </div>
+  </div>
+</div>

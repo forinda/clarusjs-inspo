@@ -1,5 +1,6 @@
 ---
 title: Whitespace and spacing
+seo: "UI spacing: 4/8px scale and whitespace"
 description: The shared 4/8px spacing scale, section padding, density, grouping by space, and what the whitespace research actually shows.
 ---
 

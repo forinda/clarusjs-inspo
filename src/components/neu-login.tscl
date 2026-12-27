@@ -1,0 +1,143 @@
+<script lang="ts">
+  // uid keeps ids unique when the same variant shows twice on a page.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // Sign-in card: inset fields carved into a raised card, visible labels (never placeholder-only), errors in text
+  // with an icon and aria-invalid, a show-password toggle and a pressed "remember me" switch.
+  let email = state("");
+  let pw = state("");
+  let show = state(false);
+  let remember = state(true);
+  let tried = state(false);
+  let done = state(false);
+  const emailErr = derived(() =>
+    !tried
+      ? ""
+      : !email.trim()
+        ? "Enter your email"
+        : !/^\S+@\S+\.\S+$/.test(email)
+          ? "That email looks incomplete"
+          : "",
+  );
+  const pwErr = derived(() =>
+    !tried ? "" : pw.length < 8 ? "At least 8 characters" : "",
+  );
+  const submit = (e: Event) => {
+    e.preventDefault();
+    tried = true;
+    done = !emailErr && !pwErr;
+  };
+  const val = (e: Event) => (e.target as HTMLInputElement).value;
+  const b = (x: boolean) => (x ? "true" : "false");
+</script>
+
+<form
+  class="neu-raised neu-lg rounded-theme mx-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)] gap-5 p-7 @max-md:p-5"
+  novalidate="true"
+  (submit)="submit($event)"
+  data-login
+>
+  <div class="grid justify-items-center gap-3 text-center">
+    <span
+      class="neu-raised text-accent grid size-14 place-items-center rounded-full text-xl"
+      ><icon name="lucide:feather"
+    /></span>
+    <h3 class="text-step-1 font-semibold">Sign in to Plume</h3>
+  </div>
+  <label class="grid gap-1.5 text-sm">
+    <span class="font-medium">Email</span>
+    <input
+      type="email"
+      autocomplete="email"
+      class="neu-input rounded-full px-4 py-2.5"
+      [value]="email"
+      (input)="email = val($event); done = false"
+      [aria-invalid]="b(!!emailErr)"
+      [aria-describedby]="uid + 'neu-login-e'"
+      data-email
+    />
+    <span
+      [id]="uid + 'neu-login-e'"
+      class="text-danger flex min-h-4 items-center gap-1 text-xs"
+    >
+      @if (emailErr) {
+        <icon name="lucide:circle-alert" />{{ emailErr }}
+      }
+    </span>
+  </label>
+  <label class="grid gap-1.5 text-sm">
+    <span class="font-medium">Password</span>
+    <span class="relative flex">
+      <input
+        [type]="show ? 'text' : 'password'"
+        autocomplete="current-password"
+        class="neu-input w-full rounded-full py-2.5 pr-12 pl-4"
+        [value]="pw"
+        (input)="pw = val($event); done = false"
+        [aria-invalid]="b(!!pwErr)"
+        [aria-describedby]="uid + 'neu-login-p'"
+        data-pw
+      />
+      <button
+        type="button"
+        class="neu-btn neu-sm absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-full"
+        [aria-pressed]="b(show)"
+        aria-label="Show password"
+        (click)="show = !show"
+        data-show
+      >
+        @if (show) {
+          <icon name="lucide:eye-off" />
+        } @else {
+          <icon name="lucide:eye" />
+        }
+      </button>
+    </span>
+    <span
+      [id]="uid + 'neu-login-p'"
+      class="text-danger flex min-h-4 items-center gap-1 text-xs"
+    >
+      @if (pwErr) {
+        <icon name="lucide:circle-alert" />{{ pwErr }}
+      }
+    </span>
+  </label>
+  <div class="flex items-center justify-between gap-3 text-sm">
+    <span class="flex items-center gap-2">
+      <button
+        type="button"
+        role="switch"
+        class="neu-switch neu-inset"
+        [aria-checked]="b(remember)"
+        [aria-labelledby]="uid + 'neu-login-r'"
+        (click)="remember = !remember"
+        data-remember
+      >
+        <i></i>
+      </button>
+      <span [id]="uid + 'neu-login-r'">Remember me</span>
+    </span>
+    <button
+      type="button"
+      class="text-accent font-medium underline-offset-2 hover:underline"
+    >
+      Forgot?
+    </button>
+  </div>
+  <button
+    type="submit"
+    class="neu-btn text-accent rounded-full py-3 font-semibold"
+    data-submit
+  >
+    Sign in
+  </button>
+  @if (done) {
+    <p
+      class="bg-success-soft rounded-theme flex items-center gap-2 p-3 text-sm"
+      role="status"
+      data-ok
+    >
+      <icon name="lucide:circle-check" class="text-success" />Signed in as
+      {{ email }}
+    </p>
+  }
+</form>

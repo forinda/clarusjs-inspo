@@ -1,0 +1,166 @@
+<script lang="ts">
+  // Glassmorphism: 20 real jobs for frosted glass, all sharing the .gl material below. Every variant sits on a
+  // busy backdrop (photo or accent mesh) on purpose, and the "Fallback" switch shows the opaque version that
+  // browsers without backdrop-filter and people with Reduce transparency or Increase contrast get.
+  const { variant = "header", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string | number;
+  }>();
+  const b = [
+    "weather",
+    "login",
+    "pricing",
+    "kpi",
+    "notifications",
+    "dock",
+    "media",
+  ];
+  const c = ["map", "chat", "profile", "popover", "lightbox", "depth"];
+  let solid = state(false);
+</script>
+
+<section class="section">
+  <div class="wrap grid gap-3">
+    <div [class]="'gl-root ' + (solid ? 'gl-solid' : '')" data-gl-root>
+      @if (b.includes(variant)) {
+        <glass-b [variant]="variant" />
+      } @else if (c.includes(variant)) {
+        <glass-c [variant]="variant" />
+      } @else {
+        <glass-a [variant]="variant" [uid]="uid" />
+      }
+    </div>
+    <div
+      class="text-step-xs text-muted flex flex-wrap items-center justify-between gap-2"
+    >
+      <span
+        >Opaque under no backdrop-filter, Reduce transparency or Increase
+        contrast.</span
+      >
+      <button
+        type="button"
+        class="btn btn-ghost px-3 py-1 text-xs"
+        [aria-pressed]="solid ? 'true' : 'false'"
+        (click)="solid = !solid"
+        data-gl-solid
+      >
+        <icon name="lucide:square" class="size-3.5" />{{
+          solid ? "Show glass" : "Show fallback"
+        }}
+      </button>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* The material. Tint comes from --bg so it follows light and dark; saturate keeps blurred colour from going
+     muddy. --gl-tint and --gl-blur can be set per element. Text on it uses --fg: at 62% tint it keeps about
+     4.5:1 even if the blurred backdrop were pure black or white, so thinner glass only sits behind icons. */
+  .gl,
+  .gl-thin,
+  .gl-thick,
+  .gl-tinted {
+    --gl-tint: 62%;
+    --gl-blur: 18px;
+    background: color-mix(in oklab, var(--bg) var(--gl-tint), transparent);
+    -webkit-backdrop-filter: blur(var(--gl-blur)) saturate(170%);
+    backdrop-filter: blur(var(--gl-blur)) saturate(170%);
+    border: 1px solid color-mix(in oklab, var(--fg) 12%, transparent);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--bg) 55%, transparent),
+      0 10px 30px -14px rgb(0 0 0 / 0.45);
+    color: var(--fg);
+  }
+  .gl-thin {
+    --gl-tint: 42%;
+    --gl-blur: 10px;
+  }
+  .gl-thick {
+    --gl-tint: 80%;
+    --gl-blur: 28px;
+  }
+  .gl-tinted {
+    background: color-mix(in oklab, var(--accent-soft) 78%, transparent);
+  }
+  /* No backdrop-filter: blur can't hide the backdrop, so the tint has to. */
+  @supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    .gl,
+    .gl-thin,
+    .gl-thick {
+      background: var(--bg);
+    }
+    .gl-tinted {
+      background: var(--accent-soft);
+    }
+  }
+  /* Reduce transparency (Safari, Firefox flag) and Increase contrast: go solid, like the OS does. The
+     .gl-solid switch below previews the same thing. */
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .gl,
+    .gl-thin,
+    .gl-thick {
+      background: var(--bg);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .gl-tinted {
+      background: var(--accent-soft);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  @media (prefers-contrast: more) {
+    .gl,
+    .gl-thin,
+    .gl-thick,
+    .gl-tinted {
+      border-color: var(--fg);
+    }
+  }
+  .gl-solid :is(.gl, .gl-thin, .gl-thick) {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .gl-solid .gl-tinted {
+    background: var(--accent-soft);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Backdrops: an accent mesh that follows the theme, and a stage that clips everything. */
+  .gl-stage {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+  }
+  .gl-mesh {
+    background:
+      radial-gradient(circle at 15% 20%, var(--accent) 0, transparent 38%),
+      radial-gradient(circle at 85% 25%, var(--accent-2) 0, transparent 40%),
+      radial-gradient(circle at 70% 85%, var(--accent-3) 0, transparent 42%),
+      radial-gradient(circle at 20% 90%, var(--accent-4) 0, transparent 40%),
+      var(--surface-2);
+  }
+  .gl-root :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .gl-root .gl-anim {
+    transition:
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.2s,
+      background-color 0.2s,
+      height 0.25s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gl-root .gl-anim {
+      transition: none;
+      animation: none;
+    }
+  }
+</style>

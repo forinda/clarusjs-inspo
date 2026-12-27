@@ -1,0 +1,84 @@
+<script lang="ts">
+  // Smart-home panel: device tiles are toggle buttons (aria-pressed) that sink when on, light the icon in the
+  // accent and say their state in words; scenes switch a set of devices at once and stay pressed while they match.
+  import { devices, homeStart, scenes } from "~/data/neumorphic.ts";
+  let on = state<string[]>(homeStart);
+  const isOn = (id: string) => on.includes(id);
+  const toggle = (id: string) => {
+    on = isOn(id) ? on.filter((x) => x !== id) : [...on, id];
+  };
+  const same = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((x) => b.includes(x));
+  const activeScene = derived(
+    () => scenes.find((s) => same(s.on, on))?.id ?? "",
+  );
+  const apply = (ids: string[]) => {
+    on = [...ids];
+  };
+  const pressed = (b: boolean) => (b ? "true" : "false");
+  const count = derived(() => on.length);
+</script>
+
+<div class="mx-auto grid max-w-3xl gap-6">
+  <header class="flex flex-wrap items-end justify-between gap-2">
+    <div>
+      <p class="text-muted text-sm">Hearth home</p>
+      <h3 class="text-step-2 font-semibold">Good evening</h3>
+    </div>
+    <p class="text-muted text-sm" aria-live="polite" data-count>
+      {{ count }} of {{ devices.length }} devices on
+    </p>
+  </header>
+  <div
+    class="grid grid-cols-4 gap-4 @max-md:grid-cols-2"
+    role="group"
+    aria-label="Scenes"
+  >
+    @for (s of scenes; track s.id) {
+      <button
+        type="button"
+        class="neu-btn neu-sm rounded-theme flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium"
+        [aria-pressed]="pressed(activeScene === s.id)"
+        (click)="apply(s.on)"
+        data-scene
+      >
+        <neu-icon [name]="s.icon" />{{ s.label }}
+      </button>
+    }
+  </div>
+  <ul class="grid grid-cols-3 gap-5 @max-xl:grid-cols-2">
+    @for (d of devices; track d.id) {
+      <li>
+        <button
+          type="button"
+          class="neu-btn rounded-theme grid w-full gap-3 p-4 text-left"
+          [aria-pressed]="pressed(isOn(d.id))"
+          (click)="toggle(d.id)"
+          data-device
+        >
+          <span class="flex items-center justify-between">
+            <span
+              class="neu-raised neu-sm grid size-10 place-items-center rounded-full text-lg"
+            >
+              <neu-icon [name]="d.icon" />
+            </span>
+            <span
+              [class]="
+                isOn(d.id)
+                  ? 'bg-accent text-on-accent rounded-full px-2 py-0.5 text-xs font-semibold'
+                  : 'text-muted rounded-full px-2 py-0.5 text-xs font-semibold'
+              "
+              >{{ isOn(d.id) ? "On" : "Off" }}</span
+            >
+          </span>
+          <span class="grid">
+            <b class="text-sm">{{ d.name }}</b>
+            <span class="text-muted text-xs"
+              >{{ d.room }} · {{ isOn(d.id) ? d.on : d.off }}</span
+            >
+          </span>
+        </button>
+      </li>
+    }
+  </ul>
+</div>

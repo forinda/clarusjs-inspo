@@ -1,0 +1,690 @@
+<script lang="ts">
+  // Glassmorphism variants, part 2: weather, login, pricing, kpi, notifications, dock, media. Styles: glass-section.
+  import {
+    forecast,
+    weatherCity,
+    plans,
+    kpiRanges,
+    kpis,
+    notifGroups,
+    dockApps,
+    video,
+  } from "~/data/glass.ts";
+  import { pic } from "~/lib/img.ts";
+  const { variant = "weather" } = defProps<{ variant?: string }>();
+
+  // weather
+  let unitF = state(false);
+  const deg = (c: number) => (unitF ? Math.round((c * 9) / 5 + 32) : c) + "°";
+
+  // login: validate on submit, then per field as you fix it.
+  let email = state("");
+  let pw = state("");
+  let showPw = state(false);
+  let tried = state(false);
+  let signedIn = state(false);
+  const emailErr = derived(() =>
+    !tried
+      ? ""
+      : !email.trim()
+        ? "Enter your email"
+        : /^\S+@\S+\.\S+$/.test(email)
+          ? ""
+          : "That doesn't look like an email",
+  );
+  const pwErr = derived(() =>
+    !tried ? "" : pw.length < 8 ? "At least 8 characters" : "",
+  );
+  const onEmail = (e: Event) => (email = (e.target as HTMLInputElement).value);
+  const onPw = (e: Event) => (pw = (e.target as HTMLInputElement).value);
+  const submit = (e: Event) => {
+    e.preventDefault();
+    tried = true;
+    if (/^\S+@\S+\.\S+$/.test(email) && pw.length >= 8) signedIn = true;
+  };
+
+  // pricing: yearly is ten months' price.
+  let yearly = state(false);
+  let chosen = state("team");
+  const price = (m: number) => (yearly ? Math.round((m * 10) / 12) : m);
+  const segBtn = (on: boolean) =>
+    "rounded-full px-3 py-1 text-sm " +
+    (on ? "bg-bg font-medium shadow-sm" : "text-muted");
+
+  // kpi
+  let range = state<(typeof kpiRanges)[number]>("30d");
+  const fmt = (v: number, unit: string) =>
+    unit === "%"
+      ? v.toFixed(1) + "%"
+      : (unit === "$" ? "$" : "") + v.toLocaleString("en-US");
+  const deltaText = (d: number) => (d > 0 ? "+" : "") + d.toFixed(1) + "%";
+  // churn going up is bad: flip the colour for it
+  const good = (label: string, d: number) =>
+    label === "Churn" ? d < 0 : d > 0;
+  const spark = (pts: number[]) =>
+    pts
+      .map((v, i) => i * (100 / (pts.length - 1)) + "," + (30 - v * 2.4))
+      .join(" ");
+
+  // notifications: stacks per app, expand to read, clear a group or all.
+  let open = state<string[]>([]);
+  let groups = state(notifGroups);
+  const isOpen = (app: string) => open.includes(app);
+  const toggleGroup = (app: string) =>
+    (open = isOpen(app) ? open.filter((a) => a !== app) : [...open, app]);
+  const clearGroup = (app: string) =>
+    (groups = groups.filter((g) => g.app !== app));
+
+  // dock: roving focus with arrows; Enter or click opens the app.
+  let running = state<string[]>(["finder"]);
+  let front = state("finder");
+  const launch = (id: string) => {
+    front = id;
+    if (!running.includes(id)) running = [...running, id];
+  };
+  const frontLabel = derived(() => dockApps.find((a) => a.id === front)!.label);
+  const dockKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const btns = [
+      ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+        "button",
+      ),
+    ];
+    const i = btns.indexOf(document.activeElement as HTMLElement);
+    btns[
+      (i + (e.key === "ArrowRight" ? 1 : -1) + btns.length) % btns.length
+    ].focus();
+  };
+
+  // media: ponytail: a photo with a slow pan stands in for video, playback is a 1s interval
+  let vPos = state(37);
+  let vPlay = state(false);
+  let muted = state(false);
+  let cc = state(true);
+  let idle = state(false);
+  let vTimer: ReturnType<typeof setInterval> | undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const wake = () => {
+    idle = false;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (idle = vPlay), 2500);
+  };
+  const vToggle = () => {
+    if (vPlay) {
+      clearInterval(vTimer);
+      clearTimeout(idleTimer); // a pending hide would fire while paused
+      vPlay = false;
+      idle = false;
+      return;
+    }
+    vPlay = true;
+    vTimer = setInterval(
+      () => (vPos = vPos >= video.length ? 0 : vPos + 1),
+      1000,
+    );
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (idle = true), 2500);
+  };
+  const vSeek = (e: Event) => (vPos = +(e.target as HTMLInputElement).value);
+  const mmss = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+</script>
+
+@if (variant === "weather") {
+  <div
+    class="gl-stage grid min-h-[440px] place-items-center p-6 @max-md:p-3"
+    data-stage
+  >
+    <img
+      [src]="pic('gl-sky', 1400, 900)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div class="grid w-full max-w-md gap-3">
+      <div class="gl rounded-[calc(var(--radius)*2)] p-5 text-center">
+        <p class="text-sm font-medium">{{ weatherCity.name }}</p>
+        <p class="t-display num leading-none font-light" data-now>
+          {{ deg(forecast[0].c) }}
+        </p>
+        <p class="text-sm">{{ weatherCity.cond }}</p>
+        <p class="text-muted text-sm">
+          H:{{ deg(weatherCity.hi) }} L:{{ deg(weatherCity.lo) }}
+        </p>
+      </div>
+      <div class="gl rounded-[calc(var(--radius)*2)] p-4">
+        <div class="mb-2 flex items-center justify-between">
+          <p class="text-muted text-xs font-semibold uppercase">Hourly</p>
+          <button
+            type="button"
+            class="hover:bg-fg/10 rounded-full px-2 py-0.5 text-xs font-medium"
+            (click)="unitF = !unitF"
+            [aria-label]="unitF ? 'Show Celsius' : 'Show Fahrenheit'"
+            data-unit
+          >
+            {{ unitF ? "°F" : "°C" }}
+          </button>
+        </div>
+        <ul class="grid grid-cols-6 gap-1 text-center text-sm">
+          @for (h of forecast; track h.h) {
+            <li class="grid justify-items-center gap-1.5">
+              <span class="text-muted text-xs">{{ h.h }}</span>
+              @if (h.icon === "sun") {
+                <icon name="lucide:sun" class="text-warning size-5" />
+              } @else if (h.icon === "cloud-sun") {
+                <icon name="lucide:cloud-sun" class="size-5" />
+              } @else if (h.icon === "cloud") {
+                <icon name="lucide:cloud" class="size-5" />
+              } @else {
+                <icon name="lucide:cloud-rain" class="text-accent size-5" />
+              }
+              <b class="num">{{ deg(h.c) }}</b>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "login") {
+  <div
+    class="gl-stage grid min-h-[500px] place-items-center p-6 @max-md:p-3"
+    data-stage
+  >
+    <img
+      [src]="pic('gl-login', 1400, 1000)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div class="gl-thick w-full max-w-sm rounded-[calc(var(--radius)*2)] p-6">
+      @if (signedIn) {
+        <div class="grid justify-items-center gap-2 py-6 text-center" data-done>
+          <icon name="lucide:circle-check" class="text-success size-10" />
+          <b>Signed in</b>
+          <p class="text-muted text-sm">Welcome back, {{ email }}</p>
+        </div>
+      } @else {
+        <form class="grid gap-3" (submit)="submit($event)" novalidate data-form>
+          <div>
+            <h3 class="t-h3">Sign in to Lumen</h3>
+            <p class="text-muted text-sm">Use your work email.</p>
+          </div>
+          <label class="grid gap-1 text-sm">
+            <span class="font-medium">Email</span>
+            <input
+              class="input"
+              type="email"
+              autocomplete="email"
+              [value]="email"
+              (input)="onEmail($event)"
+              [aria-invalid]="emailErr ? 'true' : 'false'"
+              data-email
+            />
+            @if (emailErr) {
+              <span class="text-danger text-xs" data-err>{{ emailErr }}</span>
+            }
+          </label>
+          <label class="grid gap-1 text-sm">
+            <span class="font-medium">Password</span>
+            <span class="flex gap-2">
+              <input
+                class="input"
+                [type]="showPw ? 'text' : 'password'"
+                autocomplete="current-password"
+                [value]="pw"
+                (input)="onPw($event)"
+                [aria-invalid]="pwErr ? 'true' : 'false'"
+                data-pw
+              />
+              <button
+                type="button"
+                class="btn btn-ghost flex-none px-2.5"
+                [aria-label]="showPw ? 'Hide password' : 'Show password'"
+                [aria-pressed]="showPw ? 'true' : 'false'"
+                (click)="showPw = !showPw"
+              >
+                @if (showPw) {
+                  <icon name="lucide:eye-off" class="size-4" />
+                } @else {
+                  <icon name="lucide:eye" class="size-4" />
+                }
+              </button>
+            </span>
+            @if (pwErr) {
+              <span class="text-danger text-xs" data-err>{{ pwErr }}</span>
+            }
+          </label>
+          <button type="submit" class="btn btn-primary w-full" data-submit>
+            Continue
+          </button>
+          <a
+            href="#"
+            class="text-muted justify-self-center text-xs underline underline-offset-4"
+            >Forgot password?</a
+          >
+        </form>
+      }
+    </div>
+  </div>
+} @else if (variant === "pricing") {
+  <div class="gl-stage gl-mesh grid gap-5 p-6 @max-md:p-3" data-stage>
+    <div class="grid justify-items-center gap-3 text-center">
+      <h3 class="t-h2">Pick a plan</h3>
+      <div
+        class="gl flex gap-1 rounded-full p-1"
+        role="group"
+        aria-label="Billing"
+      >
+        <button
+          type="button"
+          [class]="segBtn(!yearly)"
+          [aria-pressed]="!yearly ? 'true' : 'false'"
+          (click)="yearly = false"
+        >
+          Monthly
+        </button>
+        <button
+          type="button"
+          [class]="segBtn(yearly)"
+          [aria-pressed]="yearly ? 'true' : 'false'"
+          (click)="yearly = true"
+          data-yearly
+        >
+          Yearly · 2 months free
+        </button>
+      </div>
+    </div>
+    <div class="grid grid-cols-3 gap-4 @max-3xl:grid-cols-1">
+      @for (p of plans; track p.id) {
+        <article
+          [class]="
+            (p.id === 'team' ? 'gl-tinted' : 'gl') +
+            ' grid content-start gap-3 rounded-[calc(var(--radius)*1.5)] p-5'
+          "
+        >
+          <div class="flex items-center justify-between">
+            <b class="text-step-1">{{ p.name }}</b>
+            @if (p.id === "team") {
+              <span
+                class="bg-accent text-on-accent rounded-full px-2 py-0.5 text-xs"
+                >Popular</span
+              >
+            }
+          </div>
+          <p class="text-sm">{{ p.blurb }}</p>
+          <p>
+            <b class="text-step-4 num" data-price>${{ price(p.month) }}</b
+            ><span class="text-muted text-sm"> / month</span>
+          </p>
+          <ul class="grid gap-1.5 text-sm">
+            @for (f of p.feats; track f) {
+              <li class="flex gap-2">
+                <icon
+                  name="lucide:check"
+                  class="text-success mt-0.5 size-4 flex-none"
+                />{{ f }}
+              </li>
+            }
+          </ul>
+          <button
+            type="button"
+            [class]="
+              'btn mt-1 w-full ' +
+              (chosen === p.id ? 'btn-primary' : 'btn-ghost')
+            "
+            [aria-pressed]="chosen === p.id ? 'true' : 'false'"
+            (click)="chosen = p.id"
+          >
+            {{ chosen === p.id ? "Selected" : "Choose " + p.name }}
+          </button>
+        </article>
+      }
+    </div>
+  </div>
+} @else if (variant === "kpi") {
+  <div class="gl-stage gl-mesh grid gap-4 p-6 @max-md:p-3" data-stage>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h3 class="t-h3">Overview</h3>
+      <div
+        class="gl-thick flex gap-1 rounded-full p-1"
+        role="group"
+        aria-label="Range"
+      >
+        @for (r of kpiRanges; track r) {
+          <button
+            type="button"
+            [class]="segBtn(range === r)"
+            [aria-pressed]="range === r ? 'true' : 'false'"
+            (click)="range = r"
+            data-range
+          >
+            {{ r }}
+          </button>
+        }
+      </div>
+    </div>
+    <div
+      class="grid grid-cols-4 gap-4 @max-4xl:grid-cols-2 @max-md:grid-cols-1"
+    >
+      @for (k of kpis; track k.label) {
+        <article class="gl-thick rounded-theme grid gap-1 p-4">
+          <span class="text-muted text-sm">{{ k.label }}</span>
+          <b class="text-step-3 num" data-kpi>{{
+            fmt(k.vals[range], k.unit)
+          }}</b>
+          <span
+            [class]="
+              'num text-xs font-medium ' +
+              (good(k.label, k.delta[range]) ? 'text-success' : 'text-danger')
+            "
+            >{{ deltaText(k.delta[range]) }} vs previous {{ range }}</span
+          >
+          <svg
+            viewBox="0 0 100 30"
+            class="text-accent mt-1 h-8 w-full"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <polyline
+              [points]="spark(k.spark)"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+        </article>
+      }
+    </div>
+  </div>
+} @else if (variant === "notifications") {
+  <div class="gl-stage min-h-[480px] p-4" data-stage>
+    <img
+      [src]="pic('gl-notif', 1400, 1000)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div class="ml-auto grid w-full max-w-sm gap-3">
+      <div class="flex items-center justify-between">
+        <b class="gl rounded-full px-3 py-1 text-sm">Notifications</b>
+        @if (groups.length) {
+          <button
+            type="button"
+            class="gl rounded-full px-3 py-1 text-xs font-medium"
+            (click)="groups = []"
+            data-clear-all
+          >
+            Clear all
+          </button>
+        }
+      </div>
+      @for (g of groups; track g.app) {
+        <section class="grid" [aria-label]="g.app" data-group>
+          @if (isOpen(g.app)) {
+            <div class="mb-1 flex items-center justify-between px-1">
+              <b class="gl rounded-full px-3 py-0.5 text-sm">{{ g.app }}</b>
+              <span class="flex gap-1">
+                <button
+                  type="button"
+                  class="gl rounded-full px-2 py-0.5 text-xs"
+                  (click)="toggleGroup(g.app)"
+                >
+                  Show less
+                </button>
+                <button
+                  type="button"
+                  class="gl rounded-full px-2 py-0.5 text-xs"
+                  [aria-label]="'Clear ' + g.app"
+                  (click)="clearGroup(g.app)"
+                >
+                  <icon name="lucide:x" class="size-3" />
+                </button>
+              </span>
+            </div>
+            <ul class="grid gap-1.5">
+              @for (n of g.items; track n.b) {
+                <li class="gl rounded-theme p-3 text-sm">
+                  <div class="flex justify-between gap-2">
+                    <b class="truncate">{{ n.t }}</b><span
+                      class="text-muted text-xs"
+                      >{{ n.ago }}</span
+                    >
+                  </div>
+                  <p class="text-muted truncate">{{ n.b }}</p>
+                </li>
+              }
+            </ul>
+          } @else {
+            <button
+              type="button"
+              class="gl rounded-theme relative z-[1] grid gap-0.5 p-3 text-left text-sm"
+              [aria-expanded]="'false'"
+              (click)="toggleGroup(g.app)"
+              data-stack
+            >
+              <span class="flex justify-between gap-2"
+                ><b class="truncate">{{ g.app }} · {{ g.items[0].t }}</b
+                ><span class="text-muted text-xs">{{
+                  g.items[0].ago
+                }}</span></span
+              >
+              <span class="text-muted truncate">{{ g.items[0].b }}</span>
+              @if (g.items.length > 1) {
+                <span class="text-accent text-xs font-medium"
+                  >{{ g.items.length - 1 }} more</span
+                >
+              }
+            </button>
+            @if (g.items.length > 1) {
+              {{-- Peeking edge: a plain tint, no second blur layer. --}}
+              <i
+                class="mx-3 -mt-1.5 h-3 rounded-b-[var(--radius)] bg-[color-mix(in_oklab,var(--bg)_55%,transparent)]"
+                aria-hidden="true"
+              ></i>
+            }
+          }
+        </section>
+      } @empty {
+        <p class="gl rounded-theme p-4 text-center text-sm" data-empty>
+          No notifications
+        </p>
+      }
+    </div>
+  </div>
+} @else if (variant === "dock") {
+  <div class="gl-stage h-[420px]" data-stage>
+    <img
+      [src]="pic('gl-dock-wall', 1400, 900)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <p
+      class="gl absolute top-3 left-3 rounded-full px-3 py-1 text-sm font-medium"
+      aria-live="polite"
+      data-front
+    >
+      {{ frontLabel }}
+    </p>
+    <div
+      class="gl-thin gl-dock absolute inset-x-0 bottom-3 mx-auto flex w-fit items-end gap-2 rounded-2xl p-2 @max-md:gap-0.5 @max-md:p-1.5"
+      role="toolbar"
+      aria-label="Dock"
+      (keydown)="dockKey($event)"
+    >
+      @for (a of dockApps; track a.id) {
+        <button
+          type="button"
+          class="gl-dock-item gl-anim relative grid flex-none justify-items-center"
+          [aria-label]="a.label"
+          [aria-pressed]="front === a.id ? 'true' : 'false'"
+          (click)="launch(a.id)"
+          [tabindex]="$index === 0 ? '0' : '-1'"
+          data-app
+        >
+          <span
+            class="gl-tip gl-thick pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 rounded-md px-2 py-0.5 text-xs whitespace-nowrap"
+            >{{ a.label }}</span
+          >
+          <span
+            class="bg-accent text-on-accent grid size-12 place-items-center rounded-xl shadow-md @max-md:size-8"
+          >
+            @if (a.icon === "folder") {
+              <icon name="lucide:folder" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "mail") {
+              <icon name="lucide:mail" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "music") {
+              <icon name="lucide:music" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "image") {
+              <icon name="lucide:image" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "notebook-pen") {
+              <icon name="lucide:notebook-pen" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "calendar") {
+              <icon name="lucide:calendar" class="size-6 @max-md:size-5" />
+            } @else if (a.icon === "terminal") {
+              <icon name="lucide:terminal" class="size-6 @max-md:size-5" />
+            } @else {
+              <icon name="lucide:settings" class="size-6 @max-md:size-5" />
+            }
+          </span>
+          <i
+            [class]="
+              'mt-1 size-1 rounded-full ' +
+              (running.includes(a.id) ? 'bg-fg' : 'bg-transparent')
+            "
+            aria-hidden="true"
+          ></i>
+        </button>
+      }
+    </div>
+  </div>
+} @else {
+  <div
+    [class]="
+      'gl-stage gl-video aspect-video max-h-[520px] w-full ' +
+      (idle ? 'gl-idle' : '')
+    "
+    (pointermove)="wake()"
+    data-stage
+  >
+    <img
+      [src]="pic(video.seed, 1600, 900)"
+      alt=""
+      [class]="
+        'gl-pan absolute inset-0 -z-10 size-full object-cover ' +
+        (vPlay ? '' : 'gl-paused')
+      "
+    />
+    <p
+      class="gl-chrome gl gl-anim absolute top-3 left-3 rounded-full px-3 py-1 text-sm font-medium"
+    >
+      {{ video.title }}
+    </p>
+    @if (cc) {
+      <p
+        class="gl-thick absolute inset-x-0 bottom-20 mx-auto w-fit max-w-[90%] rounded-md px-3 py-1 text-center text-sm @max-md:bottom-16"
+        data-cc
+      >
+        [water] Bubbles rise past the canopy.
+      </p>
+    }
+    <div
+      class="gl-chrome gl gl-anim absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-full px-2 py-1.5"
+      data-controls
+    >
+      <button
+        type="button"
+        class="hover:bg-fg/10 grid size-9 flex-none place-items-center rounded-full"
+        [aria-label]="vPlay ? 'Pause' : 'Play'"
+        (click)="vToggle()"
+        data-vplay
+      >
+        @if (vPlay) {
+          <icon name="lucide:pause" class="size-5" />
+        } @else {
+          <icon name="lucide:play" class="size-5" />
+        }
+      </button>
+      <span class="num w-10 flex-none text-xs @max-md:hidden">{{
+        mmss(vPos)
+      }}</span>
+      <label class="min-w-0 flex-1">
+        <span class="sr-only">Seek</span>
+        <input
+          type="range"
+          min="0"
+          [max]="video.length"
+          [value]="vPos"
+          (input)="vSeek($event)"
+          class="accent-accent w-full"
+        />
+      </label>
+      <span class="num w-10 flex-none text-right text-xs @max-md:hidden">{{
+        mmss(video.length)
+      }}</span>
+      <button
+        type="button"
+        class="hover:bg-fg/10 grid size-9 flex-none place-items-center rounded-full"
+        [aria-pressed]="cc ? 'true' : 'false'"
+        aria-label="Captions"
+        (click)="cc = !cc"
+        data-cc-btn
+      >
+        <icon name="lucide:captions" class="size-5" />
+      </button>
+      <button
+        type="button"
+        class="hover:bg-fg/10 grid size-9 flex-none place-items-center rounded-full"
+        [aria-label]="muted ? 'Unmute' : 'Mute'"
+        (click)="muted = !muted"
+      >
+        @if (muted) {
+          <icon name="lucide:volume-x" class="size-5" />
+        } @else {
+          <icon name="lucide:volume-2" class="size-5" />
+        }
+      </button>
+    </div>
+  </div>
+}
+
+<style>
+  /* dock: hovered or focused icon grows, its neighbours a little (macOS magnification without JS). */
+  .gl-dock-item:is(:hover, :focus-visible) {
+    transform: translateY(-6px) scale(1.18);
+  }
+  .gl-dock-item:has(+ .gl-dock-item:is(:hover, :focus-visible)),
+  .gl-dock-item:is(:hover, :focus-visible) + .gl-dock-item {
+    transform: translateY(-2px) scale(1.07);
+  }
+  .gl-tip {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .gl-dock-item:is(:hover, :focus-visible) .gl-tip {
+    opacity: 1;
+  }
+  /* media: chrome hides while playing and idle; keyboard focus inside brings it back. */
+  .gl-idle .gl-chrome {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .gl-idle:focus-within .gl-chrome {
+    opacity: 1;
+    transform: none;
+  }
+  .gl-pan {
+    animation: gl-pan 24s ease-in-out infinite alternate;
+  }
+  .gl-paused {
+    animation-play-state: paused;
+  }
+  @keyframes gl-pan {
+    to {
+      transform: scale(1.12) translateX(-3%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gl-pan {
+      animation: none;
+    }
+  }
+</style>

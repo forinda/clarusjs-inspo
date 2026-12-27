@@ -6,9 +6,14 @@ import { z } from "zod";
 import type { RequestHandler } from "clarusjs/server";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]; // newest first
+/** Most messages one batch may hold: each tool call can do real work (fetches, encoding), so a public endpoint caps it. */
+export const MAX_BATCH = 20;
 
 export type ToolResult = {
-  content: { type: "text"; text: string }[];
+  content: (
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: string }
+  )[];
   isError?: boolean;
 };
 
@@ -266,6 +271,15 @@ export function createMcpServer(spec: {
     async handle(message) {
       if (!Array.isArray(message)) return one(message);
       if (!message.length) return invalid(null);
+      if (message.length > MAX_BATCH)
+        return {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: -32600,
+            message: `Batch too large: at most ${MAX_BATCH} messages`,
+          },
+        };
       const out = (await Promise.all(message.map(one))).filter(
         (r) => r !== undefined,
       );

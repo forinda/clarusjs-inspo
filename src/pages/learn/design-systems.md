@@ -1,5 +1,6 @@
 ---
 title: Design systems
+seo: "Design systems: tokens, naming and scales"
 description: How tiered tokens, careful naming, small scales and plain versioning rules keep a design system predictable as it grows.
 ---
 

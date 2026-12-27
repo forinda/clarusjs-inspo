@@ -1,0 +1,581 @@
+<script lang="ts">
+  // Glassmorphism variants, part 1: header, tabbar, sidebar, sheet, palette, toasts, player. Styles: glass-section.
+  import {
+    headerLinks,
+    headerCards,
+    tabs,
+    tabFeed,
+    sideGroups,
+    sideFiles,
+    sheetStops,
+    commands,
+    toastPool,
+    track,
+  } from "~/data/glass.ts";
+  import { pic } from "~/lib/img.ts";
+  import { trapTab } from "~/lib/prims/overlays.ts";
+  const { variant = "header", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string | number;
+  }>();
+
+  // header: clear at the top, material once content scrolls under it (iOS scroll-edge appearance).
+  let scrolled = state(false);
+  let navOn = state("Discover");
+  const onScroll = (e: Event) =>
+    (scrolled = (e.currentTarget as HTMLElement).scrollTop > 8);
+
+  // tabbar
+  let tab = state("home");
+  const tabTitle = derived(() => tabs.find((t) => t.id === tab)!.label);
+  const tabBtn = (id: string) =>
+    "grid flex-1 justify-items-center gap-0.5 rounded-full py-1.5 text-[11px] font-medium " +
+    (tab === id ? "text-accent" : "text-muted");
+
+  // sidebar
+  let place = state("Documents");
+  const sideBtn = (n: string) =>
+    "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm " +
+    (place === n ? "bg-accent-soft font-medium" : "hover:bg-fg/5");
+
+  // sheet: closed, half or full detent; Escape closes and focus returns to the opener.
+  let detent = state("closed");
+  let picked = state(-1);
+  const openSheet = (e: Event) => {
+    detent = "half";
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    setTimeout(() => root?.querySelector<HTMLElement>("[data-sheet]")?.focus());
+  };
+  const closeSheet = (e: Event) => {
+    const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+    detent = "closed";
+    setTimeout(() => root?.querySelector<HTMLElement>("[data-open]")?.focus());
+  };
+  // aria-modal doesn't confine focus: Tab wraps inside the sheet, so Escape always reaches sheetKey.
+  const sheetKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeSheet(e);
+    else trapTab(e);
+  };
+  const sheetClass = derived(
+    () =>
+      "gl-thick gl-anim absolute inset-x-0 bottom-0 z-20 grid content-start gap-3 rounded-t-[calc(var(--radius)*2)] p-4 outline-none " +
+      (detent === "full" ? "h-[92%]" : "h-[55%]"),
+  );
+
+  // palette: type to filter, arrows move, Enter runs.
+  let q = state("");
+  let sel = state(0);
+  let ran = state("");
+  const found = derived(() => {
+    const t = q.trim().toLowerCase();
+    return t
+      ? commands.filter((c) => c.label.toLowerCase().includes(t))
+      : commands;
+  });
+  const onQ = (e: Event) => {
+    q = (e.target as HTMLInputElement).value;
+    sel = 0;
+  };
+  const palKey = (e: KeyboardEvent) => {
+    const n = found.length;
+    if (!n) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      // Focus stays in the input, so keep the selected row in the list's view (after the write renders).
+      const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+      setTimeout(() =>
+        root
+          ?.querySelector('[role="option"][aria-selected="true"]')
+          ?.scrollIntoView({ block: "nearest" }),
+      );
+    } else if (e.key === "Enter") ran = found[sel].label;
+  };
+  const palRow = (i: number) =>
+    "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm " +
+    (i === sel ? "bg-accent-soft" : "hover:bg-fg/5");
+
+  // toasts: newest in front, the rest peek behind; hover or focus fans the stack out (Sonner-style).
+  type Toast = { id: number; title: string; body: string };
+  let toasts = state<Toast[]>([]);
+  let nextToast = 0;
+  const notify = () => {
+    const t = toastPool[nextToast % toastPool.length];
+    toasts = [{ id: nextToast++, ...t }, ...toasts].slice(0, 4);
+  };
+  const dismiss = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
+  const toastStyle = (i: number) => "--i:" + i + ";z-index:" + (10 - i);
+
+  // player: ponytail: simulated playback on a 1s interval, a real <audio> element would drive this
+  let pos = state(48);
+  let playing = state(false);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const toggle = () => {
+    if (playing) {
+      clearInterval(timer);
+      playing = false;
+      return;
+    }
+    playing = true;
+    timer = setInterval(() => (pos = pos >= track.length ? 0 : pos + 1), 1000);
+  };
+  const mmss = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const onSeek = (e: Event) => (pos = +(e.target as HTMLInputElement).value);
+  const skip = (d: number) =>
+    (pos = Math.min(track.length, Math.max(0, pos + d)));
+</script>
+
+@if (variant === "header") {
+  <div class="gl-stage h-[440px]" data-stage>
+    <div
+      class="h-full overflow-y-auto"
+      (scroll)="onScroll($event)"
+      data-scroller
+    >
+      <header
+        [class]="
+          'gl-anim sticky top-0 z-10 flex items-center gap-4 px-4 py-3 ' +
+          (scrolled ? 'gl' : 'border border-transparent')
+        "
+        data-header
+      >
+        <b class="font-heading">Wayfar</b>
+        <nav class="flex gap-1 text-sm @max-md:hidden" aria-label="Main">
+          @for (l of headerLinks; track l) {
+            <button
+              type="button"
+              [class]="
+                'rounded-full px-3 py-1 ' +
+                (navOn === l ? 'bg-accent-soft font-medium' : 'hover:bg-fg/5')
+              "
+              [aria-current]="navOn === l ? 'page' : 'false'"
+              (click)="navOn = l"
+            >
+              {{ l }}
+            </button>
+          }
+        </nav>
+        <button type="button" class="btn btn-primary ml-auto px-3 py-1 text-sm">
+          Sign in
+        </button>
+      </header>
+      <div class="grid gap-3 p-4">
+        <p class="text-step-xs text-muted">
+          {{
+            scrolled
+              ? "Content under the bar: material on"
+              : "At the top: bar stays clear"
+          }}
+        </p>
+        <div class="grid grid-cols-2 gap-3 @max-md:grid-cols-1">
+          @for (c of headerCards; track c.id) {
+            <article class="rounded-theme bg-surface relative overflow-hidden">
+              <img
+                [src]="pic(c.seed, 600, 360)"
+                alt=""
+                class="bg-surface-2 aspect-[5/3] w-full object-cover"
+                loading="lazy"
+              />
+              <div class="p-3">
+                <b class="text-sm">{{ c.title }}</b>
+                <p class="text-muted text-xs">{{ c.sub }}</p>
+              </div>
+            </article>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "tabbar") {
+  <div class="grid place-items-center">
+    <div
+      class="gl-stage border-border h-[560px] w-full max-w-[360px] border"
+      data-stage
+    >
+      <div class="h-full overflow-y-auto px-3 pt-4 pb-24">
+        <h3 class="t-h3 mb-3">{{ tabTitle }}</h3>
+        <div class="grid grid-cols-2 gap-3">
+          @for (s of tabFeed; track s.id) {
+            <div class="grid gap-1">
+              <img
+                [src]="pic(s.seed + tab, 300, 300)"
+                alt=""
+                class="rounded-theme bg-surface aspect-square w-full object-cover"
+                loading="lazy"
+              />
+              <b class="truncate text-sm">{{ s.title }}</b>
+              <span class="text-muted truncate text-xs">{{ s.by }}</span>
+            </div>
+          }
+        </div>
+      </div>
+      <nav
+        class="gl absolute inset-x-3 bottom-3 flex gap-1 rounded-full p-1.5"
+        aria-label="Tabs"
+        data-tabbar
+      >
+        @for (t of tabs; track t.id) {
+          <button
+            type="button"
+            [class]="tabBtn(t.id)"
+            [aria-current]="tab === t.id ? 'page' : 'false'"
+            (click)="tab = t.id"
+          >
+            @if (t.id === "home") {
+              <icon name="lucide:house" class="size-5" />
+            } @else if (t.id === "search") {
+              <icon name="lucide:search" class="size-5" />
+            } @else if (t.id === "library") {
+              <icon name="lucide:library" class="size-5" />
+            } @else {
+              <icon name="lucide:circle-user" class="size-5" />
+            }
+            {{ t.label }}
+          </button>
+        }
+      </nav>
+    </div>
+  </div>
+} @else if (variant === "sidebar") {
+  <div class="gl-stage h-[440px]" data-stage>
+    <img
+      [src]="pic('gl-wallpaper', 1400, 800)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div
+      class="absolute inset-4 grid grid-cols-[13rem_minmax(0,1fr)] overflow-hidden rounded-xl shadow-2xl @max-md:inset-2 @max-md:grid-cols-[9.5rem_minmax(0,1fr)]"
+    >
+      <aside
+        class="gl overflow-y-auto rounded-none border-0 p-2"
+        aria-label="Places"
+      >
+        <div class="mb-2 flex gap-1.5 px-1 pt-1" aria-hidden="true">
+          <i class="bg-danger size-3 rounded-full"></i
+          ><i class="bg-warning size-3 rounded-full"></i
+          ><i class="bg-success size-3 rounded-full"></i>
+        </div>
+        @for (g of sideGroups; track g.label) {
+          <p class="text-muted mt-2 px-2 text-[11px] font-semibold">
+            {{ g.label }}
+          </p>
+          <ul>
+            @for (n of g.items; track n) {
+              <li>
+                <button
+                  type="button"
+                  [class]="sideBtn(n)"
+                  [aria-current]="place === n ? 'true' : 'false'"
+                  (click)="place = n"
+                >
+                  <icon
+                    name="lucide:folder"
+                    class="text-accent size-4 flex-none"
+                  /><span class="truncate">{{ n }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </aside>
+      <div class="bg-bg grid content-start gap-2 p-4">
+        <h3 class="t-h3 truncate" data-place>{{ place }}</h3>
+        <ul class="divide-border divide-y text-sm">
+          @for (f of sideFiles; track f.name) {
+            <li class="flex gap-2 py-1.5">
+              <icon
+                name="lucide:file"
+                class="text-muted size-4 flex-none"
+              /><span class="min-w-0 flex-1 truncate">{{ f.name }}</span
+              ><span class="text-muted text-xs @max-md:hidden">{{
+                f.size
+              }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </div>
+} @else if (variant === "sheet") {
+  <div class="gl-stage h-[480px]" data-stage>
+    <img
+      [src]="pic('gl-sheet-map', 1200, 800)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div class="grid h-full place-items-center p-4">
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="openSheet($event)"
+        [aria-expanded]="detent !== 'closed' ? 'true' : 'false'"
+        data-open
+      >
+        <icon name="lucide:bus" class="size-4" />Nearby stops
+      </button>
+    </div>
+    @if (detent !== "closed") {
+      <div
+        class="absolute inset-0 z-10 bg-black/25"
+        (click)="closeSheet($event)"
+        aria-hidden="true"
+      ></div>
+      <div
+        [class]="sheetClass"
+        role="dialog"
+        aria-modal="true"
+        [aria-labelledby]="uid + '-sheet-h'"
+        tabindex="-1"
+        (keydown)="sheetKey($event)"
+        data-sheet
+      >
+        <button
+          type="button"
+          class="mx-auto -mt-1 grid h-6 w-16 place-items-center"
+          [aria-label]="detent === 'full' ? 'Shrink sheet' : 'Expand sheet'"
+          (click)="detent = detent === 'full' ? 'half' : 'full'"
+          data-grabber
+        >
+          <i class="bg-fg/40 h-1.5 w-10 rounded-full"></i>
+        </button>
+        <div class="flex items-center gap-2">
+          <h3 class="t-h3 flex-1" [id]="uid + '-sheet-h'">Nearby stops</h3>
+          <button
+            type="button"
+            class="btn btn-ghost size-8 p-0"
+            aria-label="Close"
+            (click)="closeSheet($event)"
+            data-close
+          >
+            <icon name="lucide:x" class="size-4" />
+          </button>
+        </div>
+        <ul class="grid gap-1 overflow-y-auto">
+          @for (s of sheetStops; track s.id) {
+            <li>
+              <button
+                type="button"
+                [class]="
+                  'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm ' +
+                  (picked === s.id ? 'bg-accent-soft' : 'hover:bg-fg/5')
+                "
+                (click)="picked = s.id"
+              >
+                <icon
+                  name="lucide:map-pin"
+                  class="text-accent size-4 flex-none"
+                /><span class="min-w-0 flex-1 truncate">{{ s.name }}</span
+                ><span class="num text-muted text-xs">{{ s.eta }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+} @else if (variant === "palette") {
+  <div
+    class="gl-stage gl-mesh grid min-h-[440px] place-items-start p-6 pt-12 @max-md:p-3 @max-md:pt-8"
+    data-stage
+  >
+    <img
+      [src]="pic('gl-desk', 1400, 900)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover opacity-70"
+    />
+    <div class="gl-thick mx-auto w-full max-w-lg overflow-hidden rounded-xl">
+      <label
+        class="flex items-center gap-2 border-b border-[color-mix(in_oklab,var(--fg)_12%,transparent)] px-4"
+      >
+        <icon name="lucide:search" class="text-muted size-5 flex-none" />
+        <input
+          class="min-w-0 flex-1 bg-transparent py-3.5 text-base outline-none"
+          placeholder="Search apps and commands"
+          [value]="q"
+          (input)="onQ($event)"
+          (keydown)="palKey($event)"
+          role="combobox"
+          aria-expanded="true"
+          [aria-controls]="uid + '-pal'"
+          aria-label="Search apps and commands"
+          data-q
+        />
+      </label>
+      <ul
+        class="max-h-64 overflow-y-auto p-2"
+        role="listbox"
+        [id]="uid + '-pal'"
+      >
+        @for (c of found; track c.label) {
+          <li role="option" [aria-selected]="sel === $index ? 'true' : 'false'">
+            <button
+              type="button"
+              [class]="palRow($index)"
+              (click)="ran = c.label"
+            >
+              @if (c.group === "Apps") {
+                <icon name="lucide:app-window" class="text-accent size-4" />
+              } @else {
+                <icon name="lucide:command" class="text-muted size-4" />
+              }
+              <span class="flex-1">{{ c.label }}</span><span
+                class="text-muted text-xs"
+                >{{ c.hint }}</span
+              >
+            </button>
+          </li>
+        } @empty {
+          <li class="text-muted px-3 py-6 text-center text-sm">
+            No matches for “{{ q }}”
+          </li>
+        }
+      </ul>
+      <p
+        class="text-muted border-t border-[color-mix(in_oklab,var(--fg)_12%,transparent)] px-4 py-2 text-xs"
+        aria-live="polite"
+        data-ran
+      >
+        {{ ran ? "Ran: " + ran : "↑↓ move · Enter run" }}
+      </p>
+    </div>
+  </div>
+} @else if (variant === "toasts") {
+  <div class="gl-stage h-[420px]" data-stage>
+    <img
+      [src]="pic('gl-toast-bg', 1400, 800)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full object-cover"
+    />
+    <div class="p-4">
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="notify()"
+        data-notify
+      >
+        <icon name="lucide:bell-plus" class="size-4" />Send a notification
+      </button>
+    </div>
+    <ol
+      class="gl-toasts absolute right-4 bottom-4 w-[min(22rem,calc(100%-2rem))]"
+      aria-live="polite"
+      aria-label="Notifications"
+      data-toasts
+    >
+      @for (t of toasts; track t.id) {
+        <li
+          class="gl gl-toast gl-anim rounded-theme absolute right-0 bottom-0 left-0 flex items-start gap-3 p-3"
+          [style]="toastStyle($index)"
+          data-toast
+        >
+          <icon
+            name="lucide:bell"
+            class="text-accent mt-0.5 size-4 flex-none"
+          />
+          <div class="min-w-0 flex-1">
+            <b class="block truncate text-sm">{{ t.title }}</b>
+            <span class="text-muted block truncate text-xs">{{ t.body }}</span>
+          </div>
+          <button
+            type="button"
+            class="hover:bg-fg/10 grid size-6 flex-none place-items-center rounded-full"
+            [aria-label]="'Dismiss ' + t.title"
+            (click)="dismiss(t.id)"
+            data-dismiss
+          >
+            <icon name="lucide:x" class="size-3.5" />
+          </button>
+        </li>
+      }
+    </ol>
+  </div>
+} @else {
+  <div
+    class="gl-stage grid min-h-[440px] place-items-center p-6 @max-md:p-3"
+    data-stage
+  >
+    {{-- One blurred copy of the art with filter (cheap, static) instead of backdrop-filter on every control. --}}
+    <img
+      [src]="pic(track.seed, 600, 600)"
+      alt=""
+      class="absolute inset-0 -z-10 size-full scale-125 object-cover blur-2xl saturate-150"
+    />
+    <div class="gl w-full max-w-sm rounded-[calc(var(--radius)*2)] p-5">
+      <img
+        [src]="pic(track.seed, 600, 600)"
+        alt=""
+        class="rounded-theme bg-surface-2 aspect-square w-full object-cover shadow-xl"
+      />
+      <div class="mt-4 grid gap-0.5">
+        <b class="text-step-1 truncate">{{ track.title }}</b>
+        <span class="text-muted truncate text-sm"
+          >{{ track.artist }} · {{ track.album }}</span
+        >
+      </div>
+      <label class="mt-3 grid gap-1">
+        <span class="sr-only">Position</span>
+        <input
+          type="range"
+          min="0"
+          [max]="track.length"
+          [value]="pos"
+          (input)="onSeek($event)"
+          class="accent-accent w-full"
+          data-seek
+        />
+        <span class="num text-muted flex justify-between text-xs"
+          ><span data-pos>{{ mmss(pos) }}</span
+          ><span>-{{ mmss(track.length - pos) }}</span></span
+        >
+      </label>
+      <div class="mt-2 flex items-center justify-center gap-4">
+        <button
+          type="button"
+          class="hover:bg-fg/10 grid size-11 place-items-center rounded-full"
+          aria-label="Back 15 seconds"
+          (click)="skip(-15)"
+        >
+          <icon name="lucide:rotate-ccw" class="size-5" />
+        </button>
+        <button
+          type="button"
+          class="bg-fg text-bg grid size-14 place-items-center rounded-full"
+          [aria-label]="playing ? 'Pause' : 'Play'"
+          (click)="toggle()"
+          data-play
+        >
+          @if (playing) {
+            <icon name="lucide:pause" class="size-6" />
+          } @else {
+            <icon name="lucide:play" class="size-6" />
+          }
+        </button>
+        <button
+          type="button"
+          class="hover:bg-fg/10 grid size-11 place-items-center rounded-full"
+          aria-label="Forward 15 seconds"
+          (click)="skip(15)"
+        >
+          <icon name="lucide:rotate-cw" class="size-5" />
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<style>
+  .gl-toast {
+    transform: translateY(calc(var(--i) * -10px))
+      scale(calc(1 - var(--i) * 0.05));
+    transform-origin: bottom center;
+  }
+  .gl-toast:not(:first-child) {
+    opacity: 0.9;
+  }
+  .gl-toasts:hover .gl-toast,
+  .gl-toasts:focus-within .gl-toast {
+    transform: translateY(calc(var(--i) * (-100% - 8px)));
+    opacity: 1;
+  }
+</style>

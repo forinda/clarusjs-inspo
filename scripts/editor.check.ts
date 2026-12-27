@@ -8,8 +8,8 @@ import {
 } from "../src/lib/editor/provider.ts";
 import { composerExtensions } from "@clarusjs/editor/extensions";
 import { renderHTML, validate } from "@clarusjs/editor/server";
-import { Node } from "prosemirror-model";
-import { EditorState, TextSelection } from "prosemirror-state";
+import { Node } from "@clarusjs/editor/pm";
+import { EditorState, TextSelection } from "@clarusjs/editor/pm";
 import {
   blockOf,
   heading,

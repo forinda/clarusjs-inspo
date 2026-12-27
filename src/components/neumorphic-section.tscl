@@ -1,0 +1,272 @@
+<script lang="ts">
+  // Neumorphism (soft UI): controls extruded from or pressed into a same-coloured surface by a light and a dark
+  // shadow. One neu-<variant>.tscl each; copy and records in ~/data/neumorphic.ts, logic in ~/lib/neumorphic.ts.
+  // The shadow colours are derived from the surface token below, so every theme, light or dark, gets its own pair.
+  import { neuCaution } from "~/data/neumorphic.ts";
+  // uid (from page-preview) keeps ids unique when the same variant shows twice on a page.
+  const { variant = "home", uid = "" } = defProps<{
+    variant?: string;
+    uid?: string | number;
+  }>();
+  const u = String(uid);
+</script>
+
+<section class="section bg-surface-2">
+  <div class="wrap grid grid-cols-[minmax(0,1fr)] gap-4">
+    <div class="neu rounded-theme p-8 @max-md:p-4">
+      @if (variant === "home") {
+        <neu-home />
+      } @else if (variant === "thermostat") {
+        <neu-thermostat [uid]="u" />
+      } @else if (variant === "player") {
+        <neu-player [uid]="u" />
+      } @else if (variant === "calculator") {
+        <neu-calculator />
+      } @else if (variant === "switches") {
+        <neu-switches [uid]="u" />
+      } @else if (variant === "segmented") {
+        <neu-segmented [uid]="u" />
+      } @else if (variant === "knob") {
+        <neu-knob [uid]="u" />
+      } @else if (variant === "login") {
+        <neu-login [uid]="u" />
+      } @else if (variant === "rings") {
+        <neu-rings [uid]="u" />
+      } @else if (variant === "bank") {
+        <neu-bank [uid]="u" />
+      } @else if (variant === "remote") {
+        <neu-remote [uid]="u" />
+      } @else if (variant === "calendar") {
+        <neu-calendar [uid]="u" />
+      } @else if (variant === "search") {
+        <neu-search [uid]="u" />
+      } @else if (variant === "toolbar") {
+        <neu-toolbar [uid]="u" />
+      } @else if (variant === "stepper") {
+        <neu-stepper [uid]="u" />
+      } @else if (variant === "timer") {
+        <neu-timer [uid]="u" />
+      } @else if (variant === "settings") {
+        <neu-settings [uid]="u" />
+      } @else if (variant === "chart") {
+        <neu-chart />
+      } @else if (variant === "composer") {
+        <neu-composer [uid]="u" />
+      } @else {
+        <neu-night [uid]="u" />
+      }
+    </div>
+    <p class="text-muted flex max-w-3xl gap-2 text-sm" data-neu-caution>
+      <icon name="lucide:info" class="mt-0.5 size-4 shrink-0" />{{ neuCaution }}
+    </p>
+  </div>
+</section>
+
+<style global>
+  /* In the components layer so Tailwind utilities on the same element still win. */
+  @layer components {
+    /* Soft UI kit, shared by every neu-* variant. --neu-base is the surface the controls are carved from; the light
+       and dark shadows come from it (OKLCH lightness up and down), with a color-mix fallback for older browsers. */
+    .neu {
+      --neu-base: var(--surface-2);
+      --neu-hi: color-mix(in oklch, var(--neu-base), white 60%);
+      --neu-lo: color-mix(in oklch, var(--neu-base), black 16%);
+      --neu-d: 6px;
+      background: var(--neu-base);
+      color: var(--fg);
+    }
+    @supports (color: oklch(from red l c h)) {
+      .neu {
+        --neu-hi: oklch(from var(--neu-base) calc(l + 0.07) c h);
+        --neu-lo: oklch(from var(--neu-base) calc(l - 0.11) c h);
+      }
+    }
+    /* Always-dark console: a near-black surface mixed from the theme's background and accent. */
+    .neu.neu-night {
+      --neu-base: color-mix(
+        in oklch,
+        color-mix(in oklch, var(--bg), black 78%),
+        var(--accent) 6%
+      );
+      --fg: oklch(0.95 0.01 260);
+      --muted: oklch(0.78 0.02 260);
+      --neu-d: 5px;
+      color: var(--fg);
+    }
+    @supports (color: oklch(from red l c h)) {
+      .neu.neu-night {
+        --neu-hi: oklch(from var(--neu-base) calc(l + 0.06) c h);
+        --neu-lo: oklch(from var(--neu-base) calc(l - 0.12) c h);
+      }
+    }
+    .neu-raised,
+    .neu-inset,
+    .neu-btn,
+    .neu-input {
+      background: var(--neu-base);
+      border: 1px solid transparent;
+    }
+    .neu-raised,
+    .neu-btn {
+      box-shadow:
+        var(--neu-d) var(--neu-d) calc(var(--neu-d) * 2) var(--neu-lo),
+        calc(var(--neu-d) * -1) calc(var(--neu-d) * -1) calc(var(--neu-d) * 2)
+          var(--neu-hi);
+    }
+    .neu-inset,
+    .neu-input,
+    .neu-btn:active,
+    .neu-btn[aria-pressed="true"],
+    .neu-btn[aria-checked="true"],
+    .neu-btn[aria-selected="true"],
+    .neu-btn:has(> input:checked) {
+      box-shadow:
+        inset calc(var(--neu-d) * 0.6) calc(var(--neu-d) * 0.6)
+          calc(var(--neu-d) * 1.2) var(--neu-lo),
+        inset calc(var(--neu-d) * -0.6) calc(var(--neu-d) * -0.6)
+          calc(var(--neu-d) * 1.2) var(--neu-hi);
+    }
+    .neu-sm {
+      --neu-d: 3px;
+    }
+    .neu-lg {
+      --neu-d: 10px;
+    }
+    .neu-btn {
+      cursor: pointer;
+      transition:
+        box-shadow 160ms ease,
+        color 160ms ease;
+    }
+    .neu-btn:disabled {
+      cursor: not-allowed;
+      box-shadow: none;
+      color: var(--muted);
+    }
+    /* State beyond shadow: the pressed control's icons take the accent (components also change a word or icon). */
+    .neu-btn[aria-pressed="true"] svg,
+    .neu-btn[aria-checked="true"] svg,
+    .neu-btn[aria-selected="true"] svg,
+    .neu-btn:has(> input:checked) svg {
+      color: var(--accent);
+    }
+    .neu-input {
+      color: var(--fg);
+      outline: none;
+    }
+    .neu-input::placeholder {
+      color: var(--muted);
+    }
+    .neu :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .neu .neu-input:focus-visible,
+    .neu .neu-input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    /* Switch: inset track, raised thumb that slides; "On"/"Off" text sits next to it in the markup. */
+    .neu-switch {
+      position: relative;
+      width: 3.25rem;
+      height: 1.75rem;
+      border-radius: 999px;
+      flex: none;
+    }
+    .neu-switch > i {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: calc(1.75rem - 8px);
+      height: calc(1.75rem - 8px);
+      border-radius: 999px;
+      background: var(--neu-base);
+      box-shadow:
+        2px 2px 4px var(--neu-lo),
+        -2px -2px 4px var(--neu-hi);
+      transition:
+        translate 180ms ease,
+        background 180ms ease;
+    }
+    .neu-switch[aria-checked="true"] > i,
+    .neu-switch:has(> input:checked) > i {
+      translate: 1.5rem 0;
+      background: var(--accent);
+    }
+    @media (prefers-contrast: more) {
+      .neu-raised,
+      .neu-inset,
+      .neu-btn,
+      .neu-input,
+      .neu-switch > i {
+        border: 1px solid color-mix(in oklch, var(--fg) 70%, transparent);
+      }
+      .neu-btn[aria-pressed="true"],
+      .neu-btn[aria-checked="true"],
+      .neu-btn[aria-selected="true"],
+      .neu-btn:has(> input:checked) {
+        border-color: var(--accent);
+        outline: 1px solid var(--accent);
+      }
+    }
+    @media (forced-colors: active) {
+      .neu-raised,
+      .neu-inset,
+      .neu-btn,
+      .neu-input {
+        border: 1px solid CanvasText;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .neu *,
+      .neu *::before,
+      .neu *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+
+    /* A visually hidden native input: the visible wrapper shows its focus. */
+    .neu :has(> input.sr-only:focus-visible) {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    /* Native range: inset groove, accent fill up to --p (set inline), raised thumb with an accent rim. */
+    .neu-range {
+      appearance: none;
+      width: 100%;
+      height: 0.75rem;
+      border-radius: 999px;
+      background:
+        linear-gradient(var(--accent), var(--accent)) 0 / var(--p, 50%) 100%
+          no-repeat,
+        var(--neu-base);
+      box-shadow:
+        inset 2px 2px 4px var(--neu-lo),
+        inset -2px -2px 4px var(--neu-hi);
+      cursor: pointer;
+    }
+    .neu-range::-webkit-slider-thumb {
+      appearance: none;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 999px;
+      background: var(--neu-base);
+      border: 3px solid var(--accent);
+      box-shadow:
+        3px 3px 6px var(--neu-lo),
+        -3px -3px 6px var(--neu-hi);
+    }
+    .neu-range::-moz-range-thumb {
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 999px;
+      background: var(--neu-base);
+      border: 3px solid var(--accent);
+      box-shadow:
+        3px 3px 6px var(--neu-lo),
+        -3px -3px 6px var(--neu-hi);
+    }
+  }
+</style>

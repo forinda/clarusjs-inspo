@@ -61,7 +61,9 @@ export type SectionKind =
   | "filters"
   | "celebrate"
   | "mail"
-  | "chat";
+  | "chat"
+  | "glass"
+  | "neumorphic";
 
 export interface Variant {
   id: string;
@@ -6363,6 +6365,216 @@ export const catalog: Record<
       },
     ],
   },
+  glass: {
+    label: "Glassmorphism",
+    variants: [
+      {
+        id: "header",
+        label: "Header bar over scrolling content",
+        note: "Clear at the top, frosted once content scrolls under it: iOS and macOS call this the scroll-edge appearance, and it keeps the bar from competing with a hero while it is still readable later.",
+      },
+      {
+        id: "tabbar",
+        label: "Floating bottom tab bar",
+        note: "A pill of glass over the feed keeps the content full-bleed under the thumb while the tabs stay legible, as in iOS tab bars and the floating bars of recent Apple Music and Photos.",
+      },
+      {
+        id: "sidebar",
+        label: "Sidebar over wallpaper",
+        note: "Glass on the source list only, a solid pane for the files: macOS Finder's vibrancy puts the translucency where you navigate and keeps reading surfaces opaque.",
+      },
+      {
+        id: "sheet",
+        label: "Bottom sheet with detents",
+        note: "A thick material sheet at half or full height over a dimmed map, Escape to close and focus back on the opener: the iOS sheet keeps where you came from visible as context.",
+      },
+      {
+        id: "palette",
+        label: "Command palette",
+        note: "Thick glass over the desktop with type-to-filter, arrow keys and Enter, like Spotlight and Raycast: the blurred desktop says you haven't left what you were doing.",
+      },
+      {
+        id: "toasts",
+        label: "Stacked toasts",
+        note: "Newest in front, older ones peek behind and fan out on hover or focus (Sonner-style); only the front toast's blur is seen, so a stack costs about one layer.",
+      },
+      {
+        id: "player",
+        label: "Now playing card",
+        note: "The art is blurred once with filter as the backdrop and the card is glass over it, as Apple Music and Spotify's now-playing do: colour from the music, one live blur layer.",
+      },
+      {
+        id: "weather",
+        label: "Weather tiles over sky",
+        note: "Regular-material tiles over a sky photo with large type and a °C/°F switch, like iOS Weather: big numerals tolerate glass, small labels get the stronger tint.",
+      },
+      {
+        id: "login",
+        label: "Sign-in card over a photo",
+        note: "Thick glass so the form reads at full contrast over a brand photo; validation on submit, then as you fix each field. Common on travel and hotel sign-ins.",
+      },
+      {
+        id: "pricing",
+        label: "Pricing cards on a mesh",
+        note: "Glass cards on an accent mesh with an accent-soft tinted featured plan and a monthly/yearly switch; the tint, not a louder border, picks out the plan you want sold.",
+      },
+      {
+        id: "kpi",
+        label: "KPI tiles over a gradient mesh",
+        note: "Thick tiles so numbers stay crisp over a colourful dashboard background, a 7/30/90 day switch and sparklines; the mesh brands the page, the tiles stay quiet.",
+      },
+      {
+        id: "notifications",
+        label: "Notification centre",
+        note: "Grouped stacks per app that expand to read and clear, as in macOS and iOS Notification Centre; the peeking edge under a stack is a plain tint, not a second blur.",
+      },
+      {
+        id: "dock",
+        label: "Dock with magnification",
+        note: "Thin glass shelf, icons that grow with their neighbours on hover or focus, running dots and arrow-key movement: the macOS Dock, with no JS for the magnification.",
+      },
+      {
+        id: "media",
+        label: "Video controls that hide",
+        note: "Glass controls and captions over the picture that fade while playing and idle, and come back on pointer move or keyboard focus, like the iOS and visionOS players.",
+      },
+      {
+        id: "map",
+        label: "Map with a place panel",
+        note: "A thick panel over the map that lists places and moves the pin; a side panel on desktop, a bottom card on phones, the way Apple Maps place cards sit over the map.",
+      },
+      {
+        id: "chat",
+        label: "Chat over a wallpaper",
+        note: "Incoming bubbles are glass, outgoing ones solid accent, header and composer glass, over a photo wallpaper as Telegram and iMessage allow; the reply is canned.",
+      },
+      {
+        id: "profile",
+        label: "Profile card over a cover",
+        note: "Glass card with initials avatar breaking its top edge, stats and a Follow toggle that updates the count; the cover stays visible as identity, the card as content.",
+      },
+      {
+        id: "popover",
+        label: "Control centre popover",
+        note: "Thick glass popover from a thin menu bar with toggle tiles and sliders, Escape or a click outside to close: macOS Control Centre, where the material marks a transient layer.",
+      },
+      {
+        id: "lightbox",
+        label: "Lightbox with glass caption",
+        note: "Full-bleed photo with glass close, previous/next and a caption you can collapse; arrow keys and Escape work. Photos and Google Photos keep chrome small and translucent so the image wins.",
+      },
+      {
+        id: "depth",
+        label: "Material depth stack",
+        note: "Ultra thin to thick panes, closest on top, over a busy photo or a calm mesh: Apple's material scale and visionOS depth, showing that only the thicker panes can carry body text.",
+      },
+    ],
+  },
+  neumorphic: {
+    label: "Neumorphism",
+    variants: [
+      {
+        id: "home",
+        label: "Smart-home panel",
+        note: "Device tiles are toggle buttons that sink when on, light their icon and say On or Off; scenes switch a set at once and stay pressed while they match. The Dribbble smart-home concepts that made soft UI famous, fixed so state isn't shadow-only.",
+      },
+      {
+        id: "thermostat",
+        label: "Thermostat dial",
+        note: "A raised disc in an inset ring with an accent arc for the set point, after the round wall thermostats it imitates. The dial is a real ARIA slider (arrows, PageUp/Down, Home/End, drag), with −/+ keys and a mode radio group.",
+      },
+      {
+        id: "player",
+        label: "Music player",
+        note: "The soft UI music player concept, live: raised transport keys, play as a toggle whose icon swaps to pause, a native range in an inset groove, and the playing row sunk in the up-next list.",
+      },
+      {
+        id: "calculator",
+        label: "Calculator keypad",
+        note: "The classic soft UI demo made to work: keys sink while held and the pending operator stays pressed with accent text, like the iOS calculator's lit operator. Keyboard input works too.",
+      },
+      {
+        id: "switches",
+        label: "Toggles and switches",
+        note: 'role="switch" rows with an inset track, a raised thumb that turns accent and an On/Off word; native checkboxes and radios as soft wells that gain a check or dot. The settings-panel set soft UI kits all show.',
+      },
+      {
+        id: "segmented",
+        label: "Segmented control",
+        note: "The inverse of a pressed key: the chosen segment rises out of an inset track (iOS segmented controls, fitness-app period switchers), with accent text and arrow-key tabs driving the panel below.",
+      },
+      {
+        id: "knob",
+        label: "Volume knob and EQ",
+        note: "A rotary knob in the hi-fi amplifier style soft UI borrows, as an ARIA slider you can drag in a circle or step with keys, a lit dot scale and mute toggle, plus native range bands with inset grooves.",
+      },
+      {
+        id: "login",
+        label: "Sign-in card",
+        note: "Inset fields carved into a raised card, the most-shot soft UI screen, with what the shots skip: visible labels, errors in words with an icon and aria-invalid, a show-password toggle and a switch for remember me.",
+      },
+      {
+        id: "rings",
+        label: "Activity rings",
+        note: "Concentric progress arcs in inset grooves, after Apple Watch's Move, Exercise and Stand rings; each ring's number and goal is written beside it, and a closed ring gets a check, not just a full arc.",
+      },
+      {
+        id: "bank",
+        label: "Banking card and balance",
+        note: "Alexander Plyuto's 2019 Skeuomorph Mobile Banking shot started the trend; here a raised card, a balance behind a hide toggle (the privacy eye Revolut and other banking apps offer for use in public), round quick actions with a real Freeze toggle, and recent activity in one inset well.",
+      },
+      {
+        id: "remote",
+        label: "Media remote",
+        note: "A tall raised remote body (Apple TV and Chromecast remotes are near soft UI already): power toggle, a D-pad the arrow keys drive, volume and channel rockers, and a screen readout naming every press.",
+      },
+      {
+        id: "calendar",
+        label: "Day picker",
+        note: "A month of soft keys where the picked day sinks and fills with the accent, today gets a ring and busy days a dot, then time slots; one tab stop with arrow-key roving, as in booking pickers like Calendly.",
+      },
+      {
+        id: "search",
+        label: "Search with filters",
+        note: "The inset well is the affordance: a carved search field, filter chips that sink and gain a check, a live count and an empty state that names what to loosen. Esc clears, like most app search bars.",
+      },
+      {
+        id: "toolbar",
+        label: "Icon toolbar",
+        note: 'role="toolbar" with one tab stop and arrow-key roving (the editor toolbar pattern in Google Docs and Notion): bold, italic and underline toggle, alignment is single-choice, and the preview shows the result.',
+      },
+      {
+        id: "stepper",
+        label: "Quantity steppers",
+        note: "−/+ keys around an inset count go flat and grey at their limits so a dead key looks dead, with line totals, a subtotal and a free-delivery groove (the cart progress bar shops use to lift basket size).",
+      },
+      {
+        id: "timer",
+        label: "Clock and timer",
+        note: "A raised analog face beside a focus timer whose ring drains in an inset groove, Pomodoro-app style; presets are a pressed group and time runs from timestamps so a background tab doesn't drift.",
+      },
+      {
+        id: "settings",
+        label: "Settings list",
+        note: "iOS grouped-table structure on a soft surface: rows sit in inset wells, switches say On or Off, link rows open a detail pane, and a text-size range previews live.",
+      },
+      {
+        id: "chart",
+        label: "Chart tile",
+        note: "A raised dashboard widget with an inset plot well, the soft UI analytics-card concept; range tabs swap the series and every bar is a focusable button that writes its exact value to the headline.",
+      },
+      {
+        id: "composer",
+        label: "Chat input",
+        note: "An inset message well with attach and send keys; send only takes the accent and enables once there's text (as Messages and WhatsApp do), Enter sends, Shift+Enter breaks the line.",
+      },
+      {
+        id: "night",
+        label: "Dark console",
+        note: "Soft UI on a near-black surface, after EV climate-panel concepts: shadows re-derived from the dark base, native ranges for each side's temperature, seat heat as bars plus a word, and toggles with a lit indicator.",
+      },
+    ],
+  },
 };
 
 export const kinds = Object.keys(catalog) as SectionKind[];
@@ -6439,7 +6651,7 @@ const groupList: [string, string[]][] = [
     ],
   ],
   ["Components", ["inputs", "overlays"]],
-  ["Effects", ["effects", "effects2", "motion", "parallax"]],
+  ["Effects", ["effects", "effects2", "motion", "parallax", "glass", "neumorphic"]],
 ];
 export const groups = groupList
   .map(([label, list]) => ({
@@ -6678,6 +6890,15 @@ export const presets: Record<string, Preset> = {
       ["forex", "calendar"],
     ],
   },
+  softui: {
+    label: "Soft UI control panel",
+    sections: [
+      ["neumorphic", "home"],
+      ["neumorphic", "thermostat"],
+      ["neumorphic", "player"],
+      ["neumorphic", "settings"],
+    ],
+  },
 };
 
 export const fromPreset = (key: string) =>
@@ -6734,6 +6955,7 @@ export function pageLints(sections: Section[]): Lint[] {
     "celebrate",
     "mail",
     "chat",
+    "neumorphic",
   ];
   if (content.every((k) => appKinds.includes(k))) {
     if (count("dashboard") > 1)

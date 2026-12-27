@@ -1,5 +1,6 @@
 ---
 title: Page anatomy
+seo: "Landing page structure: sections and order"
 description: The sections of a marketing or service page, the order that works and why, the app screens behind them, and the rules the Composer checks.
 ---
 

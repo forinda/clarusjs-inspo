@@ -1,0 +1,133 @@
+<script lang="ts">
+  // uid keeps ids unique when the same variant shows twice on a page.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // Settings list: grouped rows sit in inset wells (iOS grouped-table structure, soft UI surface) with switches
+  // that say On/Off and link rows that open a detail pane; a text-size range previews live.
+  import { settingGroups } from "~/data/neumorphic.ts";
+  let on = state<string[]>(
+    settingGroups.flatMap((g) => g.rows.filter((r) => r.on).map((r) => r.id)),
+  );
+  let open = state("");
+  let size = state(100);
+  const isOn = (id: string) => on.includes(id);
+  const flip = (id: string) => {
+    on = isOn(id) ? on.filter((x) => x !== id) : [...on, id];
+  };
+  const c = (b: boolean) => (b ? "true" : "false");
+  const fill = derived(
+    () => "--p:" + (((size - 80) / 60) * 100).toFixed(0) + "%",
+  );
+  const prev = derived(() => "font-size:" + (size / 100).toFixed(2) + "rem");
+  const openRow = derived(() =>
+    settingGroups.flatMap((g) => g.rows).find((r) => r.id === open),
+  );
+  const onSize = (e: Event) => {
+    size = +(e.target as HTMLInputElement).value;
+  };
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_minmax(0,16rem)] gap-8 @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-6">
+    @for (g of settingGroups; track g.title) {
+      <section class="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <h3
+          class="text-muted px-2 text-xs font-semibold tracking-wide uppercase"
+        >
+          {{ g.title }}
+        </h3>
+        <ul class="neu-inset rounded-theme grid grid-cols-[minmax(0,1fr)] p-2">
+          @for (r of g.rows; track r.id) {
+            <li class="flex items-center gap-3 px-2 py-2.5">
+              <span
+                class="neu-raised neu-sm grid size-8 shrink-0 place-items-center rounded-lg text-sm"
+                ><neu-icon [name]="r.icon"
+              /></span>
+              @if (r.kind === "switch") {
+                <span
+                  class="min-w-0 flex-1 text-sm"
+                  [id]="uid + 'neu-set-' + r.id"
+                  >{{ r.label }}</span
+                >
+                <span class="text-muted text-xs">{{
+                  isOn(r.id) ? "On" : "Off"
+                }}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  class="neu-switch neu-inset"
+                  [aria-checked]="c(isOn(r.id))"
+                  [aria-labelledby]="uid + 'neu-set-' + r.id"
+                  (click)="flip(r.id)"
+                  [data-set]="r.id"
+                >
+                  <i></i>
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-1 items-center gap-2 rounded text-left text-sm"
+                  [aria-expanded]="c(open === r.id)"
+                  [aria-controls]="uid + 'neu-set-detail'"
+                  (click)="open = open === r.id ? '' : r.id"
+                  [data-link]="r.id"
+                >
+                  <span class="min-w-0 flex-1 truncate">{{ r.label }}</span>
+                  <span class="text-muted truncate text-xs">{{ r.value }}</span>
+                  <icon
+                    name="lucide:chevron-right"
+                    class="text-muted shrink-0"
+                  />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    <label class="grid gap-2 px-2 text-sm">
+      <span class="flex justify-between"
+        ><span>Text size</span
+        ><span class="text-muted num">{{ size }}%</span></span
+      >
+      <input
+        type="range"
+        class="neu-range"
+        min="80"
+        max="140"
+        step="5"
+        [value]="size"
+        [style]="fill"
+        (input)="onSize($event)"
+        data-size
+      />
+    </label>
+  </div>
+  <aside
+    [id]="uid + 'neu-set-detail'"
+    class="neu-raised rounded-theme grid content-start gap-3 self-start p-5"
+    aria-live="polite"
+    data-detail
+  >
+    @if (openRow) {
+      <b class="text-sm">{{ openRow.label }}</b>
+      <p class="text-muted text-sm">
+        Currently {{ openRow.value }}. The detail page for this setting opens
+        here.
+      </p>
+      <button
+        type="button"
+        class="neu-btn neu-sm self-start rounded-full px-4 py-1.5 text-sm"
+        (click)="open = ''"
+      >
+        Done
+      </button>
+    } @else {
+      <b class="text-sm">Preview</b>
+      <p [style]="prev" class="leading-snug" data-preview>
+        Messages and lists use this size.
+      </p>
+    }
+  </aside>
+</div>

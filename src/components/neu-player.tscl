@@ -1,0 +1,173 @@
+<script lang="ts">
+  // uid keeps ids unique when the same variant shows twice on a page.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // Music player: round raised transport buttons, play is a toggle (aria-pressed, icon swaps to pause), a native
+  // range for the position in an inset track, like and shuffle toggles, and an up-next list that sinks the playing row.
+  import { tracks } from "~/data/neumorphic.ts";
+  import { pic } from "~/lib/img.ts";
+  let cur = state(0);
+  let playing = state(false);
+  let pos = state(42);
+  let liked = state(false);
+  let shuffle = state(false);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const t = derived(() => tracks[cur]);
+  const mmss = (s: number) =>
+    Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const art = pic("neu-player", 400, 400);
+  const go = (d: number) => {
+    cur = (cur + d + tracks.length) % tracks.length;
+    pos = 0;
+  };
+  // ponytail: a 1s interval stands in for an audio element's timeupdate
+  const play = () => {
+    playing = !playing;
+    clearInterval(timer);
+    if (playing)
+      timer = setInterval(() => {
+        if (pos + 1 >= tracks[cur].secs) go(1);
+        else pos = pos + 1;
+      }, 1000);
+  };
+  const pick = (i: number) => {
+    cur = i;
+    pos = 0;
+    if (!playing) play();
+  };
+  const seek = (e: Event) => {
+    pos = +(e.target as HTMLInputElement).value;
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const fillPct = derived(
+    () => "--p:" + ((pos / t.secs) * 100).toFixed(1) + "%",
+  );
+</script>
+
+<div
+  class="mx-auto grid max-w-3xl grid-cols-[minmax(0,20rem)_minmax(0,1fr)] gap-8 @max-2xl:grid-cols-[minmax(0,1fr)]"
+>
+  <div class="grid gap-5">
+    <div class="neu-raised neu-lg rounded-theme overflow-hidden p-3">
+      <img
+        [src]="art"
+        alt=""
+        class="rounded-theme bg-surface aspect-square w-full object-cover"
+      />
+    </div>
+    <div class="flex items-start justify-between gap-3">
+      <div class="grid min-w-0">
+        <b class="truncate" data-title>{{ t.title }}</b>
+        <span class="text-muted truncate text-sm">{{ t.artist }}</span>
+      </div>
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-10 shrink-0 place-items-center rounded-full"
+        [aria-pressed]="p(liked)"
+        aria-label="Like"
+        (click)="liked = !liked"
+        data-like
+      >
+        @if (liked) {
+          <icon name="lucide:heart" class="fill-current" />
+        } @else {
+          <icon name="lucide:heart" />
+        }
+      </button>
+    </div>
+    <label class="grid gap-1.5 text-xs">
+      <span class="sr-only">Position</span>
+      <input
+        type="range"
+        class="neu-range"
+        min="0"
+        [max]="t.secs"
+        [value]="pos"
+        [style]="fillPct"
+        (input)="seek($event)"
+        data-seek
+      />
+      <span class="text-muted num flex justify-between"
+        ><span>{{ mmss(pos) }}</span
+        ><span>{{ mmss(t.secs) }}</span></span
+      >
+    </label>
+    <div class="flex items-center justify-between">
+      <button
+        type="button"
+        class="neu-btn neu-sm grid size-10 place-items-center rounded-full"
+        [aria-pressed]="p(shuffle)"
+        aria-label="Shuffle"
+        (click)="shuffle = !shuffle"
+        data-shuffle
+      >
+        <icon name="lucide:shuffle" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn grid size-12 place-items-center rounded-full"
+        aria-label="Previous"
+        (click)="go(-1)"
+        data-prev
+      >
+        <icon name="lucide:skip-back" />
+      </button>
+      <button
+        type="button"
+        class="neu-btn neu-lg text-accent grid size-16 place-items-center rounded-full text-xl"
+        [aria-pressed]="p(playing)"
+        aria-label="Play"
+        (click)="play()"
+        data-play
+      >
+        @if (playing) {
+          <icon name="lucide:pause" />
+        } @else {
+          <icon name="lucide:play" />
+        }
+      </button>
+      <button
+        type="button"
+        class="neu-btn grid size-12 place-items-center rounded-full"
+        aria-label="Next"
+        (click)="go(1)"
+        data-next
+      >
+        <icon name="lucide:skip-forward" />
+      </button>
+      <span class="text-muted w-10 text-center text-xs">{{
+        playing ? "Playing" : "Paused"
+      }}</span>
+    </div>
+  </div>
+  <div class="grid content-start gap-3">
+    <h3 class="text-muted text-sm font-semibold">Up next</h3>
+    <ol class="grid gap-3">
+      @for (tr of tracks; track tr.id) {
+        <li>
+          <button
+            type="button"
+            class="neu-btn neu-sm rounded-theme grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 text-left text-sm"
+            [aria-pressed]="p($index === cur)"
+            (click)="pick($index)"
+            data-track
+          >
+            @if ($index === cur) {
+              <icon name="lucide:audio-lines" class="text-accent" />
+            } @else {
+              <span class="text-muted num w-4 text-center text-xs">{{
+                $index + 1
+              }}</span>
+            }
+            <span class="grid min-w-0"
+              ><b class="truncate">{{ tr.title }}</b
+              ><span class="text-muted truncate text-xs">{{
+                tr.artist
+              }}</span></span
+            >
+            <span class="text-muted num text-xs">{{ mmss(tr.secs) }}</span>
+          </button>
+        </li>
+      }
+    </ol>
+  </div>
+</div>

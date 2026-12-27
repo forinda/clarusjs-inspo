@@ -1,5 +1,6 @@
 ---
 title: The 100-product review
+seo: "100 product UIs reviewed and scored"
 description: How 100 real products were scored, which ones led and trailed each category, and the failure modes the low scorers share.
 ---
 

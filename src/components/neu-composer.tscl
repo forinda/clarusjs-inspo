@@ -1,0 +1,130 @@
+<script lang="ts">
+  // uid keeps ids unique when the same variant shows twice on a page.
+  const { uid = "" } = defProps<{ uid?: string }>();
+  // Chat input: an inset message well with attach and emoji keys, a send key that only gets the accent (and only
+  // enables) once there is text, Enter to send, Shift+Enter for a new line, and the thread above it in soft bubbles.
+  import { tick } from "clarusjs/runtime";
+  import { chatSeed, chatReplies, chatPeer } from "~/data/neumorphic.ts";
+  let msgs = state(chatSeed);
+  let draft = state("");
+  let attached = state(false);
+  let n = 0;
+  let id = 10;
+  let log: HTMLElement | null = null;
+  const setLog = (el: HTMLElement) => {
+    log = el;
+  };
+  const toEnd = async () => {
+    await tick();
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  const empty = derived(() => !draft.trim() && !attached);
+  const send = () => {
+    if (empty) return;
+    const text = (attached ? "[photo] " : "") + draft.trim();
+    msgs = [...msgs, { id: id++, mine: true, text }];
+    draft = "";
+    attached = false;
+    toEnd();
+    const k = n++;
+    // ponytail: canned replies on a timer stand in for the other person
+    setTimeout(() => {
+      msgs = [
+        ...msgs,
+        { id: id++, mine: false, text: chatReplies[k % chatReplies.length] },
+      ];
+      toEnd();
+    }, 1200);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229) return; // Enter confirms an IME candidate, it doesn't send
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    }
+  };
+  const onInput = (e: Event) => {
+    draft = (e.target as HTMLTextAreaElement).value;
+  };
+  const p = (b: boolean) => (b ? "true" : "false");
+  const bubble = (mine: boolean) =>
+    "max-w-[80%] rounded-2xl px-4 py-2 text-sm break-words " +
+    (mine
+      ? "bg-accent text-on-accent self-end rounded-br-md"
+      : "neu-raised neu-sm self-start rounded-bl-md");
+  const sendCls = derived(
+    () =>
+      "neu-btn grid size-11 shrink-0 place-items-center rounded-full " +
+      (empty ? "" : "text-accent"),
+  );
+</script>
+
+<div class="mx-auto grid w-full max-w-md grid-cols-[minmax(0,1fr)] gap-4">
+  <p class="text-muted text-center text-xs">{{ chatPeer }} · design review</p>
+  <ol
+    class="flex h-72 flex-col gap-3 overflow-y-auto p-2"
+    [use]="setLog"
+    aria-live="polite"
+    data-log
+  >
+    @for (m of msgs; track m.id) {
+      <li [class]="bubble(m.mine)" data-msg>
+        <span class="sr-only">{{ m.mine ? "You:" : chatPeer + ":" }}</span>{{
+          m.text
+        }}
+      </li>
+    }
+  </ol>
+  @if (attached) {
+    <p
+      class="neu-inset neu-sm flex items-center gap-2 self-start rounded-full px-3 py-1 text-xs"
+      data-chip
+    >
+      <icon name="lucide:image" class="text-accent" />photo.jpg
+      <button
+        type="button"
+        class="grid size-5 place-items-center rounded-full"
+        aria-label="Remove attachment"
+        (click)="attached = false"
+      >
+        <icon name="lucide:x" />
+      </button>
+    </p>
+  }
+  <div class="flex items-end gap-3">
+    <button
+      type="button"
+      class="neu-btn neu-sm grid size-11 shrink-0 place-items-center rounded-full"
+      [aria-pressed]="p(attached)"
+      aria-label="Attach a photo"
+      (click)="attached = !attached"
+      data-attach
+    >
+      <icon name="lucide:paperclip" />
+    </button>
+    <label
+      class="neu-inset relative flex min-w-0 flex-1 items-center rounded-3xl px-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--accent)]"
+    >
+      <span class="sr-only">Message</span>
+      <textarea
+        rows="1"
+        class="max-h-28 min-w-0 flex-1 resize-none bg-transparent py-3 text-sm outline-none placeholder:text-[var(--muted)] focus-visible:outline-none"
+        placeholder="Message"
+        [value]="draft"
+        (input)="onInput($event)"
+        (keydown)="onKey($event)"
+        data-draft
+      ></textarea>
+    </label>
+    <button
+      type="button"
+      [class]="sendCls"
+      aria-label="Send"
+      [disabled]="empty"
+      (click)="send()"
+      data-send
+    >
+      <icon name="lucide:send-horizontal" />
+    </button>
+  </div>
+</div>

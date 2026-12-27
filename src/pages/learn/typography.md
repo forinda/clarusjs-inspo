@@ -1,6 +1,7 @@
 ---
 title: Typography
-description: Hand-tuned type scales, leading and tracking that fall with size, two or three weights, one UI sans with an optional voice, typography tokens, and how to load fonts.
+seo: "UI typography: type scales and fonts"
+description: Hand-tuned type scales, leading and tracking that fall with size, two or three weights, one UI sans, type tokens, and how to load fonts.
 ---
 
 # Typography
