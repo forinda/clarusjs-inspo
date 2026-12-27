@@ -2,6 +2,7 @@ import { defineConfig, runnerImport, type Connect, type Plugin } from "vite";
 import tailwind from "@tailwindcss/vite";
 import clarus from "clarusjs/vite";
 import netlify from "@clarusjs/deploy/netlify";
+import { clarusjsDevtools } from "@clarusjs/devtools";
 import markdown from "@clarusjs/content";
 import { website } from "clarusjs/seo";
 
@@ -111,5 +112,7 @@ export default defineConfig({
         }),
       ],
     }),
+    // Dev only: page tree, islands, routes (Alt+Shift+D). Nothing reaches the build.
+    clarusjsDevtools(),
   ],
 });
