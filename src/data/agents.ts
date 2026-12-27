@@ -2,7 +2,8 @@
 
 export const SITE = "https://inspo.clarusjs.com";
 
-export const title = "UI design MCP server for Claude and Cursor · clarusjs-inspo";
+export const title =
+  "UI design MCP server for Claude and Cursor · clarusjs-inspo";
 
 export const description =
   "Connect Claude, Cursor, VS Code or any MCP client to search UI section designs, read components and guides, and turn Composer pages into build briefs.";

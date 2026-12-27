@@ -98,7 +98,8 @@ export const scenes: {
     icon: "sun",
     on: ["light", "kettle", "blinds", "speaker"],
   },
-  { id: "away", label: "Away", icon: "house", on: ["lock", "purifier"] },
+  // Each scene needs its own device set: the panel presses the scene that matches what is on.
+  { id: "away", label: "Away", icon: "house", on: ["lock"] },
   { id: "movie", label: "Movie", icon: "film", on: ["speaker", "lock"] },
   { id: "night", label: "Night", icon: "moon", on: ["lock", "purifier"] },
 ];

@@ -96,7 +96,11 @@ export function press(c: Calc, key: string): Calc {
           ? "0"
           : "-" + c.shown,
     };
-  if (key === "%") return { ...c, shown: fmt(Number(c.shown) / 100) };
+  if (key === "%") {
+    const shown = fmt(Number(c.shown) / 100);
+    // Scientific notation (1e-10) isn't editable: the next digit or point starts a new number.
+    return { ...c, shown, fresh: c.fresh || /e/.test(shown) };
+  }
   const cur = Number(c.shown);
   const total =
     c.acc !== null && c.op && !c.fresh

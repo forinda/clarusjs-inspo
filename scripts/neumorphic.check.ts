@@ -30,4 +30,11 @@ assert.equal(
   run(["1", "2", "3", "4", "5", "6", "7", "8", "9", "1"]),
   "123456789",
 );
+// A tiny % result shows as 1e-10; a point after it starts a new number instead of "1e-10."
+assert.equal(
+  run(["0", ".", "0", "0", "0", "0", "0", "0", "0", "1", "%", "%", "."]),
+  "0.",
+);
+assert.equal(run(["5", "%", "."]), "0.05");
+
 console.log("neumorphic ok");

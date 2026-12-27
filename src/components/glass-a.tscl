@@ -13,6 +13,7 @@
     track,
   } from "~/data/glass.ts";
   import { pic } from "~/lib/img.ts";
+  import { trapTab } from "~/lib/prims/overlays.ts";
   const { variant = "header", uid = "" } = defProps<{
     variant?: string;
     uid?: string | number;
@@ -50,8 +51,10 @@
     detent = "closed";
     setTimeout(() => root?.querySelector<HTMLElement>("[data-open]")?.focus());
   };
+  // aria-modal doesn't confine focus: Tab wraps inside the sheet, so Escape always reaches sheetKey.
   const sheetKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") closeSheet(e);
+    else trapTab(e);
   };
   const sheetClass = derived(
     () =>
@@ -79,6 +82,13 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      // Focus stays in the input, so keep the selected row in the list's view (after the write renders).
+      const root = (e.currentTarget as HTMLElement).closest("[data-stage]");
+      setTimeout(() =>
+        root
+          ?.querySelector('[role="option"][aria-selected="true"]')
+          ?.scrollIntoView({ block: "nearest" }),
+      );
     } else if (e.key === "Enter") ran = found[sel].label;
   };
   const palRow = (i: number) =>

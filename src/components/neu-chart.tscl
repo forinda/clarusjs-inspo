@@ -3,7 +3,10 @@
   // (focus or hover) that writes its exact value to the headline, so the numbers never live only in bar height.
   import { chartRanges } from "~/data/neumorphic.ts";
   let sel = state("7d");
-  let hi = state(-1);
+  // Hover and keyboard focus are tracked apart: leaving with the pointer keeps a focused bar's value.
+  let hov = state(-1);
+  let foc = state(-1);
+  const hi = derived(() => (hov >= 0 ? hov : foc));
   const r = derived(
     () => chartRanges.find((x) => x.id === sel) ?? chartRanges[0],
   );
@@ -12,7 +15,8 @@
   const h = (v: number) => "height:" + ((v / max) * 100).toFixed(0) + "%";
   const pick = (id: string) => {
     sel = id;
-    hi = -1;
+    hov = -1;
+    foc = -1;
   };
   const s = (b: boolean) => (b ? "true" : "false");
   const head = derived(() =>
@@ -59,16 +63,16 @@
   </div>
   <div
     class="neu-inset rounded-theme grid h-48 grid-flow-col items-end gap-2 p-4"
-    (mouseleave)="hi = -1"
+    (mouseleave)="hov = -1"
   >
     @for (v of r.v; track $index) {
       <button
         type="button"
         class="grid h-full grid-rows-[minmax(0,1fr)_auto] justify-items-center gap-1 rounded"
         [aria-label]="r.labels[$index] + ': ' + v"
-        (mouseenter)="hi = $index"
-        (focus)="hi = $index"
-        (blur)="hi = -1"
+        (mouseenter)="hov = $index"
+        (focus)="foc = $index"
+        (blur)="foc = -1"
         data-bar
       >
         <span class="flex w-full items-end"

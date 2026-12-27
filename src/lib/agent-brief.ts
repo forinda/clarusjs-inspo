@@ -259,7 +259,7 @@ ${o.markup ? `\n## Reference markup${demo !== undefined ? `: ${p.demos[demo]}` :
 export function kindDoc(kind: SectionKind, site = ""): string {
   return `# ${catalog[kind].label} (\`${kind}\`)
 
-Variants of this section kind. Open one by id, e.g. \`${kind}/${catalog[kind].variants[0].id}\`, for its rendered markup and screenshots: ${site}/gallery/${kind}/<variant>.md, ${site}/previews/${kind}/<variant>-desktop.jpg and -mobile.jpg. Live previews: ${site}/gallery#${kind}. Theme classes and default tokens: ${site}/design-kit.css.
+Variants of this section kind. Open one by id, e.g. \`${kind}/${catalog[kind].variants[0].id}\` (MCP: get_section), for its rendered markup and screenshots. Where the deploy built previews they are also files: ${site}/gallery/${kind}/<variant>.md and ${site}/previews/${kind}/<variant>-desktop.jpg (and -mobile.jpg); if one is missing, use the live preview instead. Live previews: ${site}/gallery#${kind}. Theme classes and default tokens: ${site}/design-kit.css.
 
 ${catalog[kind].variants.map((v) => `## ${v.label} (\`${kind}/${v.id}\`)\n\n${v.note}`).join("\n\n")}
 `;

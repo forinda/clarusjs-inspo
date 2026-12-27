@@ -218,7 +218,7 @@ export const controls = [
   { id: "wifi", label: "Wi-Fi", sub: "Home 5G", icon: "wifi" },
   { id: "bt", label: "Bluetooth", sub: "On", icon: "bluetooth" },
   { id: "air", label: "AirShare", sub: "Contacts only", icon: "radio" },
-  { id: "focus", label: "Focus", sub: "Off", icon: "moon" },
+  { id: "focus", label: "Focus", sub: "On", icon: "moon" },
 ] as const;
 
 export const shots = fakeList(4107, 6, (f, i) => ({
